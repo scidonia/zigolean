@@ -242,7 +242,7 @@ resource algebra than lowercase `star` over footprints. The hand-authored LLVM
       "title": "Nullable pointer assertion repair",
       "outcome": "The pointer codec distinguishes a failed read or decode from an initialized null, the source and target field claims require an actual successful read returning the expected Option Loc, and the interpretation, footprint, framing and ListRep fold/unfold results are re-established; singleton regressions reject an uninitialized next and a rejected non-null encoding, and accept an initialized null and a two-node successor.",
       "dependsOn": ["P2", "P6"],
-      "ownedPaths": ["Zigolean/Memory/Interpret.lean", "Zigolean/Memory/Assertion.lean", "tests/fixtures/pointer/"],
+      "ownedPaths": ["Zigolean/Memory/Interpret.lean", "Zigolean/Memory/Assertion.lean", "Zigolean/Representation/List.lean", "tests/fixtures/pointer/"],
       "profile": "Assurance",
       "workflow": "lean-proof",
       "evidence": [
