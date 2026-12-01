@@ -46,14 +46,20 @@ wrapper in the dev shell refuses `update` and `upgrade`.
 
 ```bash
 bash tools/checks/z1-devshell.sh
+bash tests/checks/z7-compare.sh
 ```
 
-The scenario copies the tree to a fresh directory, evaluates the pins with
+The first scenario copies the tree to a fresh directory, evaluates the pins with
 `nix eval --offline`, and runs `tools/checks/z1-probe.sh` in `nix develop
 --offline` with a dead proxy, then asserts the pinned revisions and versions,
 that the package override points LeanLLVM and mathlib at the pinned store paths,
 that the materialized LeanLLVM copy matches the archived source with no `.git`,
 and that `lake build` exits 0 without a fetch marker.
+
+The second runs the admitted fixtures through the Lean interpreter and the
+pinned Zig compiler on the same empty, all-zero, all-nonzero, and mixed byte
+inputs, compares the two result tables, and checks the rejection fixtures
+against their error kinds.
 
 ## Remote build
 

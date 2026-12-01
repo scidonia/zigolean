@@ -26,13 +26,13 @@ axiom must be recorded here before it is used, and every theorem gets
 
 ## Tests
 
-- The repository has no Lean test framework yet. Checks are tracked bash
-  scenarios under `tools/checks/` run with plain `bash`; a scenario may invoke
-  `nix develop --offline`.
+- The repository has no Lean test framework. Checks are tracked bash
+  scenarios under `tools/checks/` and `tests/checks/` run with plain `bash`; a
+  scenario may invoke `nix develop --offline`.
 - Scenario files are contracts: an implementer does not edit one to make it
   pass.
-- The pinned checks are re-run after each later work item. Zig fixture
-  comparison arrives with Z7.
+- The pinned checks are re-run after each later work item: `bash
+  tools/checks/z1-devshell.sh` and `bash tests/checks/z7-compare.sh`.
 
 ## Environment limits
 
