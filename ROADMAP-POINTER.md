@@ -46,9 +46,11 @@ only where one item consumes a declaration, module, or decision another produces
 | P4 | `packNonzero` loop path and emitted contract | P2 | `Zigolean/Lowering/Pack/Loop.lean` |
 | P5 | Producer and hand-authored consumer composition | P4 | `Zigolean/Lowering/Pack/Compose.lean` |
 | P6 | `ListRep` and node field predicates | P2, P3 | `Zigolean/Representation/List.lean` |
-| P7 | In-place reversal lowering and contract | P3, P6 | `Zigolean/Representation/Reverse.lean`, `Zigolean/Lowering/Reverse/` |
+| P7 | In-place reversal lowering and contract | P3, P6, P11 | `Zigolean/Representation/Reverse.lean`, `Zigolean/Lowering/Reverse/` |
 | P8 | Reversal consumer and case fixtures | P7 | `Zigolean/Representation/Consumer.lean`, `tests/fixtures/list/` |
 | P9 | Native artifact and ABI evidence | P7, P8 | `Zigolean/Artifact/Pointer/`, `docs/abi/`, `tools/checks/`, `tests/native/` |
+| P10 | Nullable pointer assertion repair | P2, P6 | `Zigolean/Memory/Interpret.lean`, `Zigolean/Memory/Assertion.lean`, `tests/fixtures/pointer/` |
+| P11 | Emitted next load | P10 | `Zigolean/Lowering/Load/` |
 
 ## Parallelism
 
@@ -58,9 +60,11 @@ The module import graph, not the feature list, sets the parallel work:
 - Wave 2 — P2 on P1's definitions.
 - Wave 3 — P4 and P6. The byte-loop path theorem and the list predicate share the
   interpretation, not a module; front-end support is then in place for both.
-- Wave 4 — P5, P7.
-- Wave 5 — P8.
-- Wave 6 — P9.
+- Wave 4 — P10. The nullable-pointer repair, on the interpretation and the predicate.
+- Wave 5 — P5 and P11. The byte-loop consumer and the emitted next load.
+- Wave 6 — P7.
+- Wave 7 — P8.
+- Wave 8 — P9.
 
 Items that share a module run one after the other: P4 then P5 both live under
 `Lowering/Pack/`, and P6 then P7 then P8 both live under `Representation/`.
@@ -185,7 +189,7 @@ resource algebra than lowercase `star` over footprints. The hand-authored LLVM
       "id": "P7",
       "title": "In-place reversal lowering and contract",
       "outcome": "The reversal program is admitted, emitted and proved: given ListRep(head, xs, ns) it returns a head satisfying ListRep(result, xs.reverse, ns.reverse), preserves allocation identities and payloads and caller memory outside the next fields, justifies every pointer access, and terminates by todo.length; the emitted LLVM establishes the ordered abstract result, node reuse and access confinement.",
-      "dependsOn": ["P3", "P6"],
+      "dependsOn": ["P3", "P6", "P11"],
       "ownedPaths": ["Zigolean/Representation/Reverse.lean", "Zigolean/Lowering/Reverse/"],
       "profile": "Assurance",
       "workflow": "lean-proof",
@@ -232,6 +236,41 @@ resource algebra than lowercase `star` over footprints. The hand-authored LLVM
         "recorded backend and native correspondence assumptions"
       ],
       "commit": "artifact: check the reversal ABI and native result"
+    },
+    {
+      "id": "P10",
+      "title": "Nullable pointer assertion repair",
+      "outcome": "The pointer codec distinguishes a failed read or decode from an initialized null, the source and target field claims require an actual successful read returning the expected Option Loc, and the interpretation, footprint, framing and ListRep fold/unfold results are re-established; singleton regressions reject an uninitialized next and a rejected non-null encoding, and accept an initialized null and a two-node successor.",
+      "dependsOn": ["P2", "P6"],
+      "ownedPaths": ["Zigolean/Memory/Interpret.lean", "Zigolean/Memory/Assertion.lean", "tests/fixtures/pointer/"],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "codec result type separates read/decode failure (none) from initialized null (some none) and a placed pointer (some (some loc))",
+        "source and target field claims require the actual field read to return the expected successor",
+        "interpretation, footprint locality, framing and ListRep fold/unfold re-proved after the repair",
+        "singleton regression: fixed payload, reject uninitialized next, reject codec-rejected encoding, accept initialized null, accept two-node successor",
+        "kernel check with #print axioms and no sorry"
+      ],
+      "commit": "memory: distinguish initialized null pointers from failed reads"
+    },
+    {
+      "id": "P11",
+      "title": "Emitted next load",
+      "outcome": "For a typed fixture that loads a node's next field, execution of the exact emitted body or counted segment reaches its exit within a stated bound without modeled undefined behavior, reads only the admitted pointer field at the placed offset and width, preserves memory, and returns the target null value for an initialized null or the placed successor address for a valid non-null field.",
+      "dependsOn": ["P10"],
+      "ownedPaths": ["Zigolean/Lowering/Load/"],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "typed fixture loading the next field admitted by the front end and emitted to one body or counted segment",
+        "execution reaches the exit within the stated bound and is free of modeled undefined behavior",
+        "read confined to the placed pointer field offset and width; memory preserved",
+        "initialized null returns the target null value; valid non-null returns the placed successor address",
+        "failing read/decode cases retained as regressions",
+        "kernel check with #print axioms and no sorry"
+      ],
+      "commit": "lowering: prove the emitted next load"
     }
   ]
 }
