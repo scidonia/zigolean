@@ -1,0 +1,5 @@
+unsupported-pub	parse	unsupportedKeyword:pub
+unsupported-multiply	parse	unsupportedOperator:*
+unsupported-string	parse	unsupportedLiteral:string
+readonly-store	elab	readonlyStore
+assign-const	elab	immutableWrite:x

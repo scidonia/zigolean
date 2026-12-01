@@ -1,0 +1,440 @@
+# Zigolian roadmap
+
+A verified lowering from a small, real Zig surface to the LLVM AST of
+[Lean-LLVM](https://github.com/scidonia/lean-llvm/tree/dcfcb07491d200cde9179b59e044a0f49a3db722)
+(`dcfcb07`). The design is the repository's [theory handoff](zig-theory-handoff.md), extended by the
+[refinement handoff](docs/zigolean-lean-llvm-refinement-handoff.md); this file is the plan
+of record for how it is built.
+
+The plan is a dependency graph of independently deliverable work items, not a linear
+sequence. Each item names an observable outcome, the paths it owns, and the evidence that
+proves the outcome. Edges exist only where one item consumes a declaration, module, or
+decision another produces; `.`-level adjacency is not an edge.
+
+## Delivery decisions
+
+- Collector branch: `dag/zigolean-subset`, based on `main`.
+- Accepted items land on the collector by local merge. No pull request is opened until
+  one is asked for.
+- CI is advisory: the local build and kernel check named by an item's evidence is the
+  gate.
+- The first delivery is milestones A and B of the handoff (source theory and the first
+  lowering theorem). C and D are in the graph behind them and are not started early.
+- The project is greenfield, and its module layering and core abstractions are
+  foundational: the source representation, heap model, and lowering relation are
+  `Assurance`. Scaffolding, front-end plumbing, and artifact work are `Standard`.
+
+## Build environment
+
+The project is a Nix flake pinned to the Lean toolchain `Lean-LLVM@dcfcb07` uses
+(Lean 4.35.0) and to a nixpkgs revision that carries the pinned Zig compiler. Lean
+elaboration, Mathlib-dependent dependencies, and proof checking run on a remote Linux
+build host from the flake's archived closure. The host never resolves a flake input or a
+git dependency itself: the closure is archived from the checkout and copied, so a build
+is reproducible without forge access. Local `nix develop -c lake build` must produce the
+same result as the remote one; no item may require a check that only the remote host can
+perform.
+
+## Pinned inputs
+
+| Input | Revision | Where recorded |
+| --- | --- | --- |
+| Lean toolchain | `leanprover/lean4:v4.35.0` | `lean-toolchain` |
+| Lean-LLVM | `dcfcb07491d200cde9179b59e044a0f49a3db722` | `lakefile.toml`, `lake-manifest.json` |
+| nixpkgs (Lean, Zig) | the flake lock revision | `flake.lock` |
+| Zig compiler | the version the locked nixpkgs provides | `docs/spec/zig-surface.md`, build manifest |
+
+## Refinement checkpoint and pin policy
+
+Lean-LLVM stays an external dependency pinned by full commit SHA (`dcfcb07`), imported
+directly rather than vendored. A lemma stated entirely in Lean-LLVM vocabulary belongs
+upstream in Lean-LLVM; a lemma relating Zigolean allocation identities or initialized
+bytes to an LLVM memory state belongs in `Zigolean/Refinement/`, next to the placement
+relation, and the public theorem keeps the exact emitted `Function` in view so the
+emitter and the proof name the same body.
+
+Z15 is the early checkpoint of the refinement work: a typed-core write/read fixture with
+two slice views of one allocation, lowered to one function, proved with a concrete fuel
+bound and a `Satisfies` postcondition, and a deliberately failing variant. The demo
+`packNonzero` and hand-authored `sumBytes` composition remain Z11–Z13.
+
+Moving the pin is one dedicated change: update `lakefile.toml`, the `leanllvm` flake
+input and `leanllvmRev` in `flake.nix`, `tools/gen-lake-manifest.sh`, `flake.lock`, and
+the regenerated `lake-manifest.json` together, then rerun `tools/checks/z1-devshell.sh`
+and the affected refinement checks. The build never runs `lake update`. Offline builders
+receive the new source through the existing flake archive.
+
+## Interfaces
+
+Each edge below is a declaration surface the dependent item consumes.
+
+| Producer | Interface the dependent consumes |
+| --- | --- |
+| Z1 | `lake build` entry point, module roots, `AGENTS.md` allowed axiom set, Zig executable path from the dev shell |
+| Z2 | `Zigolean.Core` types, values, slice descriptors, allocation ids, spans, core syntax |
+| Z3 | `Zigolean.Surface` parser and span-carrying surface AST |
+| Z4 | `elaborate : Surface → Except ElabError Core` |
+| Z5 | `Heap`, `Slice`, access and fault predicates, `Step` preconditions |
+| Z6 | `Step` relation, `Interp` fuel interpreter, agreement theorem |
+| Z8 | `SourceTotalCorrect` and the rule lemmas for the demo kernel |
+| Z9 | `lower : Core → Except LowerError LLVM.Function` and its printer path |
+| Z15 | the write/read bridge: placement equality for two views of one allocation and a fuel-bounded `Satisfies` theorem over the emitted `Function` |
+| Z10 | `Placement`, the related-state relation, primitive simulation lemmas |
+| Z11 | `BudgetSound` and the loop simulation |
+| Z12 | `liftContract` and the property-transport theorem |
+| Z13 | the exit-to-entry composition rule |
+
+## Work items
+
+| Item | Title | Depends on | Owned paths |
+| --- | --- | --- | --- |
+| Z0 | Surface specification | Z1 | `docs/spec/` |
+| Z1 | Nix build and remote compilation | — | `flake.nix`, `flake.lock`, `lakefile.toml`, `lake-manifest.json`, `lean-toolchain`, `AGENTS.md`, `.gitignore`, `Zigolean.lean`, `tools/`, `README.md` |
+| Z2 | Typed core representation | Z1 | `Zigolean/Core/` |
+| Z3 | Surface parser | Z1 | `Zigolean/Surface/` |
+| Z4 | Elaborator | Z2, Z3 | `Zigolean/Elab/` |
+| Z5 | Heap and slice model | Z2 | `Zigolean/Semantics/Model/` |
+| Z6 | Execution semantics and interpreter | Z2, Z5 | `Zigolean/Semantics/Exec/` |
+| Z7 | Zig fixtures and reference comparison | Z1, Z4, Z6 | `tests/`, `examples/zig/` |
+| Z8 | Source total-correctness contract | Z4, Z6 | `Zigolean/Theory/Source/` |
+| Z9 | LLVM lowering | Z1, Z2 | `Zigolean/Lowering/Emit/` |
+| Z15 | Write/read refinement checkpoint | Z5, Z9 | `Zigolean/Refinement/` |
+| Z10 | Placement and primitive simulation | Z15 | `Zigolean/Lowering/Rel/` |
+| Z11 | Loop simulation and budget | Z8, Z10 | `Zigolean/Lowering/Sim/` |
+| Z12 | Lifted contract and property transport | Z11 | `Zigolean/Lowering/Lift/` |
+| Z13 | Region composition | Z8, Z12 | `Zigolean/Lowering/Compose/`, `examples/llvm/` |
+| Z14 | Native artifact and maintenance check | Z7, Z13 | `Zigolean/Artifact/`, `bench/`, `tests/native/` |
+| Z16 | Surface and elaborator reconciliation | Z0, Z3, Z4 | `docs/spec/`, `Zigolean/Surface/`, `Zigolean/Elab/` |
+
+## Parallelism
+
+The module import graph, not the feature list, sets the parallel work:
+
+- Wave 1 — Z1. The build entry point, toolchain pin, and remote build.
+- Wave 2 — Z0, Z2, and Z3. The written surface, core representation, and parser in disjoint paths.
+- Wave 3 — Z4, Z5, Z9. Elaboration, heap model, and lowering emission in disjoint modules.
+- Wave 4 — Z6 and Z15. Execution semantics and the write/read refinement checkpoint,
+  disjoint module trees.
+- Wave 5 — Z7, Z8, and Z10. Reference comparison, the source contract, and the
+  generalized placement relation.
+- Wave 6 — Z11, then Z12, Z13, Z14 in dependency order.
+
+Two items that share a module are run one after the other even when no logical edge
+separates them. Z2 and Z3, Z4 and Z5 and Z9, Z6 and Z10, and Z7 and Z8 each touch
+disjoint directories, so they run together.
+
+## Non-goals for the first grammar
+
+General `comptime`, arbitrary builtins and imports, raw pointer casts, allocation and
+deallocation, error unions, floating point, SIMD, volatile access, and concurrency stay
+out of the admitted surface until a kernel supplies a need and a fixture. Scalar returns
+only; first-order calls are added with a static call graph when an admitted program needs
+them.
+
+```json
+{
+  "version": 1,
+  "collector": "dag/zigolean-subset",
+  "base": "main",
+  "merge": "merge",
+  "delivery": "branch",
+  "ci": "advisory",
+  "items": [
+    {
+      "id": "Z0",
+      "title": "Surface specification",
+      "outcome": "docs/spec states the admitted Zig surface grammar, the elaboration and coercion rules, the rejection list, and the pinned Zig release and x86-64 target, matching the theory handoff.",
+      "dependsOn": ["Z1"],
+      "ownedPaths": ["docs/spec/"],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "evidence": [
+        "every admitted expression and statement form enumerated with its grammar",
+        "coercion table listing exactly the admitted coercions and their preconditions",
+        "unsupported forms and rejection list, including ill-typed writes",
+        "pinned Zig release, target triple, and 64-bit usize recorded"
+      ],
+      "commit": "docs: specify the admitted Zig surface and elaboration rules"
+    },
+    {
+      "id": "Z1",
+      "title": "Nix build and remote compilation",
+      "outcome": "nix develop -c lake build builds the empty Zigolean library from the pinned flake, and the same build runs on a fresh remote NixOS host from the archived flake closure with no forge access and no local store paths.",
+      "dependsOn": [],
+      "ownedPaths": [
+        "flake.nix",
+        "flake.lock",
+        "lakefile.toml",
+        "lake-manifest.json",
+        "lean-toolchain",
+        "AGENTS.md",
+        ".gitignore",
+        "Zigolean.lean",
+        "tools/",
+        "README.md"
+      ],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "evidence": [
+        "clean local nix develop -c lake build on the pinned toolchain",
+        "remote build on a fresh host with only the archived closure copied",
+        "Lean-LLVM at dcfcb07 resolved by the build without worker-side forge access",
+        "pinned Zig compiler version printed from the dev shell",
+        "AGENTS.md records allowed axioms, build commands, and test decisions"
+      ],
+      "commit": "build: pin the Lean toolchain, LeanLLVM baseline, and Zig release"
+    },
+    {
+      "id": "Z2",
+      "title": "Typed core representation",
+      "outcome": "Zigolean/Core defines the admitted types, values, slice descriptors, allocation identities, spans, and typed core syntax, independent of LLVM and of the surface parser.",
+      "dependsOn": ["Z1"],
+      "ownedPaths": ["Zigolean/Core/"],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "constructors for every admitted core expression and statement",
+        "decidable well-formedness predicates for types and slice descriptors",
+        "module import set limited to the pinned standard library",
+        "kernel build of the module"
+      ],
+      "commit": "core: define types, values, slices, and typed core syntax"
+    },
+    {
+      "id": "Z3",
+      "title": "Surface parser",
+      "outcome": "Zigolean/Surface parses claimed Zig source into a span-carrying surface AST, and rejects syntax outside the admitted grammar with the offending span.",
+      "dependsOn": ["Z1"],
+      "ownedPaths": ["Zigolean/Surface/"],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "evidence": [
+        "parses the demo kernel and one fixture per admitted form",
+        "rejects unsupported syntax with its source span",
+        "structural parse tests for every admitted expression and statement",
+        "kernel build of the module"
+      ],
+      "commit": "frontend: parse the admitted Zig surface with spans"
+    },
+    {
+      "id": "Z4",
+      "title": "Elaborator",
+      "outcome": "Zigolean/Elab resolves names to locals, records mutability, applies the admitted coercions, produces core, and reports ill-typed or unsupported programs at their spans.",
+      "dependsOn": ["Z2", "Z3"],
+      "ownedPaths": ["Zigolean/Elab/"],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "elaborates the demo kernel to the typed core",
+        "one test per admitted coercion and per rejected coercion",
+        "rejection tests for ill-typed writes and unsupported forms, with spans",
+        "kernel build of the module"
+      ],
+      "commit": "frontend: elaborate the surface into the typed core"
+    },
+    {
+      "id": "Z5",
+      "title": "Heap and slice model",
+      "outcome": "Zigolean/Semantics/Model defines allocations, heaps with initialisation, slice descriptors, aliasing and overlap, permissions, logical bounds, and the fault predicates used by execution.",
+      "dependsOn": ["Z2"],
+      "ownedPaths": ["Zigolean/Semantics/Model/"],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "allocation, extent, byte map, and initialisation definitions",
+        "slice identity, offset, length, and access-mode definitions",
+        "aliasing, overlap, logical bounds, and empty-slice rules stated",
+        "read, write, subslicing, and fault predicates",
+        "kernel build of the module"
+      ],
+      "commit": "semantics: define the heap, slice, and access model"
+    },
+    {
+      "id": "Z6",
+      "title": "Execution semantics and interpreter",
+      "outcome": "Zigolean/Semantics/Exec defines the deterministic step relation, normal returns and semantic faults, an interpreter with fuel, and proves the interpreter agrees with the relation at sufficient fuel.",
+      "dependsOn": ["Z2", "Z5"],
+      "ownedPaths": ["Zigolean/Semantics/Exec/"],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "step relation covering every admitted core form",
+        "fuel interpreter with exhaustion as a distinct result",
+        "agreement theorem between interpreter and relation at sufficient fuel",
+        "kernel check, #print axioms, and a non-triviality witness"
+      ],
+      "commit": "semantics: add the step relation, fuel interpreter, and agreement theorem"
+    },
+    {
+      "id": "Z7",
+      "title": "Zig fixtures and reference comparison",
+      "outcome": "tests/fixtures holds the admitted programs, examples/zig holds the stock-Zig kernels, and a harness runs the Lean interpreter and the pinned Zig executable on the same empty, all-zero, all-nonzero, and mixed byte inputs.",
+      "dependsOn": ["Z1", "Z4", "Z6"],
+      "ownedPaths": ["tests/", "examples/zig/"],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "evidence": [
+        "four input classes per fixture, with both results recorded",
+        "stock Zig run at the pinned release and target",
+        "rejection fixtures for unsupported syntax and ill-typed writes",
+        "harness command and output recorded"
+      ],
+      "commit": "tests: compare the interpreter with the pinned Zig compiler"
+    },
+    {
+      "id": "Z8",
+      "title": "Source total-correctness contract",
+      "outcome": "Zigolean/Theory/Source defines SourceTotalCorrect, the rules for sequencing, branches, loads, stores, and the counted loop, and proves the packNonzero contract with its invariant, variant, exact output prefix, and frame.",
+      "dependsOn": ["Z4", "Z6"],
+      "ownedPaths": ["Zigolean/Theory/Source/"],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "SourceTotalCorrect with termination, postcondition, and retained frame",
+        "one rule each for sequence, branch, load, store, and loop",
+        "packNonzero proof with k <= i <= src.len, the compaction invariant, and variant src.len - i",
+        "kernel check, #print axioms, and a non-triviality witness"
+      ],
+      "commit": "theory: prove total correctness for the packNonzero kernel"
+    },
+    {
+      "id": "Z9",
+      "title": "LLVM lowering",
+      "outcome": "Zigolean/Lowering/Emit lowers every admitted core form to the pinned Lean-LLVM AST and prints .ll, emitting only the instruction fragment the theorem covers.",
+      "dependsOn": ["Z1", "Z2"],
+      "ownedPaths": ["Zigolean/Lowering/Emit/"],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "lowering for scalars, slices, indexing, subslicing, arithmetic, branches, loops, and return",
+        "LLVM verifier accepts the printed module",
+        "printing and re-parsing the emitted fragment agree",
+        "no inbounds, overflow flags, or aliasing attributes emitted",
+        "kernel build of the module"
+      ],
+      "commit": "lowering: emit the admitted core forms as LeanLLVM AST"
+    },
+    {
+      "id": "Z10",
+      "title": "Placement and primitive simulation",
+      "outcome": "Zigolean/Lowering/Rel defines placement and the related-state relation and proves simulation for scalar arguments, byte loads and stores, and branch joins, with justified accesses and adequate target fuel.",
+      "dependsOn": ["Z15"],
+      "ownedPaths": ["Zigolean/Lowering/Rel/"],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "placement maps live allocations to target extents preserving intended aliasing and separation",
+        "related-state relation for scalar locals, slice descriptors, and initialised bytes",
+        "simulation lemmas for loads, stores, and branch joins",
+        "fuel adequacy for each simulated segment",
+        "kernel check, #print axioms, and non-triviality witnesses"
+      ],
+      "commit": "lowering: relate source and target states and simulate primitive steps"
+    },
+    {
+      "id": "Z15",
+      "title": "Write/read refinement checkpoint",
+      "outcome": "Zigolean/Refinement lowers a typed-core fixture in which two slice views share one allocation and a retained byte, with the shared byte logically uninitialized, and proves placement maps both views to one address, the write through the writable view initializes the byte, the read through the read-only view returns it, caller storage outside the write is preserved, and the emitted Function returns within a concrete fuel bound with a Satisfies postcondition about the actual return and memory excluding .ub.",
+      "dependsOn": ["Z5", "Z9"],
+      "ownedPaths": ["Zigolean/Refinement/"],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "typed-core fixture with two slice views of one allocation and offset, plus a separate retained byte",
+        "placement proves both views map to the same address and the read-only view observes writes through the alias",
+        "the write initializes the byte; the read returns the written value; the retained byte and other storage are preserved",
+        "concrete fuel bound and a defined return from every admitted entry state",
+        "Satisfies postcondition about the actual return and memory, excluding .ub",
+        "failing case: removing the initializing write, or granting the reader only the first byte, fails the proof",
+        "kernel check, #print axioms, and a non-triviality witness"
+      ],
+      "commit": "refinement: prove the write/read memory bridge over the pinned backend"
+    },
+    {
+      "id": "Z11",
+      "title": "Loop simulation and budget",
+      "outcome": "Zigolean/Lowering/Sim proves the demo loop simulation, the progress bound for the actual emitted execution, and budget soundness derived from the source variant.",
+      "dependsOn": ["Z8", "Z10"],
+      "ownedPaths": ["Zigolean/Lowering/Sim/"],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "loop simulation with carried locals resolved to SSA values and phi nodes",
+        "progress bound for the emitted execution, not only behaviour inclusion",
+        "BudgetSound under the source precondition and placement",
+        "kernel check, #print axioms, and a non-triviality witness"
+      ],
+      "commit": "lowering: simulate the demo loop and bound the emitted execution"
+    },
+    {
+      "id": "Z12",
+      "title": "Lifted contract and property transport",
+      "outcome": "Zigolean/Lowering/Lift defines liftContract over LeanLLVM's Satisfies and proves the main theorem carrying a source contract to the generated function's LLVM contract.",
+      "dependsOn": ["Z11"],
+      "ownedPaths": ["Zigolean/Lowering/Lift/"],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "liftContract precondition and postcondition relating arguments, memory, and allocator base",
+        "main theorem from SourceTotalCorrect and BudgetSound to Satisfies",
+        "noCalls instance for exactly the generated body",
+        "kernel check, #print axioms, and a non-triviality witness"
+      ],
+      "commit": "lowering: lift source contracts onto generated LLVM functions"
+    },
+    {
+      "id": "Z13",
+      "title": "Region composition",
+      "outcome": "Zigolean/Lowering/Compose proves exit-to-entry contract implication under a common placement, applies it to compose packNonzero with a hand-authored sumBytes region, and rejects the variant requiring k+1 readable bytes.",
+      "dependsOn": ["Z8", "Z12"],
+      "ownedPaths": ["Zigolean/Lowering/Compose/", "examples/llvm/"],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "composition rule retaining execution, framing, and access guarantees",
+        "hand-authored sumBytes region proved against the same interface",
+        "sum modulo 2^64 and the consumer read footprint",
+        "k+1 variant fails at the interface",
+        "all-zero workspace-reuse case checked",
+        "kernel check, #print axioms, and non-triviality witnesses"
+      ],
+      "commit": "lowering: compose generated and hand-authored regions"
+    },
+    {
+      "id": "Z14",
+      "title": "Native artifact and maintenance check",
+      "outcome": "bench builds the emitted IR directly, compares the linked Lean entry with the reference on identical inputs, rebuilds the caller proof with an unrolled sum region, and records Lean checking time separately from manual proof work.",
+      "dependsOn": ["Z7", "Z13"],
+      "ownedPaths": ["Zigolean/Artifact/", "bench/", "tests/native/"],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "evidence": [
+        "object compiled from the emitted IR with llc",
+        "artifact manifest records target, compiler flags, and hashes binding the checked IR to the linked object",
+        "linked entry matches the reference on identical inputs",
+        "unrolled sum region rebuilds against the same contract",
+        "Lean checking time and manual proof effort recorded separately",
+        "native baseline benchmark with the same ABI and observable outputs"
+      ],
+      "commit": "artifact: compile the emitted IR and measure the linked entry"
+    },
+    {
+      "id": "Z16",
+      "title": "Surface and elaborator reconciliation",
+      "outcome": "The published specification, the parser, and the elaborator agree on every admitted form, with one recorded decision per divergence: @intCast, chained postfix, and reserved binding names. The specification's verification section cites the executing consumers that enforce each row.",
+      "dependsOn": ["Z0", "Z3", "Z4"],
+      "ownedPaths": ["docs/spec/", "Zigolean/Surface/", "Zigolean/Elab/"],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "evidence": [
+        "one recorded decision for @intCast, chained postfix, and reserved binding names",
+        "spec rows and rejection rules match the parser and elaborator behaviour on the decided forms",
+        "fixtures exercise each decided form",
+        "build and the existing checks pass",
+        "the spec's limits section names which rows are enforced by an executing consumer"
+      ],
+      "commit": "frontend: reconcile the specification with parser and elaborator"
+    }
+  ]
+}
+```

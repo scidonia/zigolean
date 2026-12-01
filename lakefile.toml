@@ -1,0 +1,12 @@
+name = "Zigolean"
+version = "0.1.0"
+defaultTargets = ["Zigolean"]
+
+[[require]]
+name = "LeanLLVM"
+git = "https://github.com/scidonia/lean-llvm"
+rev = "dcfcb07491d200cde9179b59e044a0f49a3db722"
+
+[[lean_lib]]
+name = "Zigolean"
+globs = ["Zigolean", "Zigolean.*"]
