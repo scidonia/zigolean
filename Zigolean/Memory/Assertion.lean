@@ -12,10 +12,12 @@ namespace Zigolean.Memory
 open Zigolean.Core
 
 /-- A source-level memory view: the byte present at a location and the logical
-pointer stored at a location, with `none` for null. -/
+pointer stored at a location. The pointer projection keeps a failed or unreadable
+field (`none`), a field decoded as null (`some none`), and a field decoded to a
+placed pointer (`some (some l)`) apart. -/
 structure SourceMem where
   byte : Loc → Option UInt8
-  ptr  : Loc → Option Loc
+  ptr  : Loc → Option (Option Loc)
 
 /-- A source assertion: a footprint and a condition on a source memory. -/
 structure Assertion where
@@ -34,11 +36,12 @@ def scalarField (id : AllocId) (off : Nat) (bs : List UInt8) : Assertion where
   fp := Footprint.range id off bs.length
   holds := fun m => ∀ k (hk : k < bs.length), m.byte ⟨id, off + k⟩ = some (bs[k]'hk)
 
-/-- The logical pointer stored at the field is `target`; `none` is null. The byte
-width is a layout parameter. -/
+/-- The field's bytes were read, decoded, and denote `target`; `none` is the
+decoded null and `some l` a placed pointer. A field that was not read or did not
+decode does not satisfy it. The byte width is a layout parameter. -/
 def pointerField (id : AllocId) (off width : Nat) (target : Option Loc) : Assertion where
   fp := Footprint.range id off width
-  holds := fun m => m.ptr ⟨id, off⟩ = target
+  holds := fun m => m.ptr ⟨id, off⟩ = some target
 
 /-- A pure fact: empty footprint, no memory requirement. -/
 def pure (φ : Prop) : Assertion where
@@ -149,7 +152,10 @@ private def witnessMem : SourceMem where
     if l.alloc = 0 ∧ l.off < 4 then some (if l.off = 0 then 42 else 0)
     else if l.alloc = 0 ∧ l.off < 16 then some 0
     else none
-  ptr := fun l => if l.alloc = 0 ∧ l.off = 8 then some ⟨1, 0⟩ else none
+  ptr := fun l =>
+    if l.alloc = 0 ∧ l.off = 8 then some (some ⟨1, 0⟩)
+    else if l.alloc = 0 ∧ l.off = 16 then some none
+    else none
 
 example : (Assertion.byteRange 0 0 4).holds witnessMem := by
   intro k hk
@@ -162,7 +168,15 @@ example : (Assertion.scalarField 0 0 [42, 0, 0, 0]).holds witnessMem := by
   rcases h with rfl | rfl | rfl | rfl <;> simp [witnessMem]
 
 example : (Assertion.pointerField 0 8 8 (some ⟨1, 0⟩)).holds witnessMem := by
-  show witnessMem.ptr ⟨0, 8⟩ = some ⟨1, 0⟩
+  show witnessMem.ptr ⟨0, 8⟩ = some (some ⟨1, 0⟩)
+  simp [witnessMem]
+
+example : (Assertion.pointerField 0 16 8 none).holds witnessMem := by
+  show witnessMem.ptr ⟨0, 16⟩ = some none
+  simp [witnessMem]
+
+example : ¬ (Assertion.pointerField 0 24 8 none).holds witnessMem := by
+  show witnessMem.ptr ⟨0, 24⟩ ≠ some none
   simp [witnessMem]
 
 example : (Assertion.pure True).holds witnessMem := by

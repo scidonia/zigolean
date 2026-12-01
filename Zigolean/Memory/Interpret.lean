@@ -19,12 +19,12 @@ open Zigolean.Lowering.Rel (Placement Placed)
 open LeanLLVM (Claim bytes star Mem readByte readBytes writeByte emptyRegion)
 
 /-- An explicit pointer codec for one target ABI: the pointer field width in
-bytes and the decoder from a field's bytes to a logical pointer. `none` is the
-null pointer; a decode failure is also `none`, so a field-window premise is
-supplied where null-versus-absent matters. -/
+bytes and the decoder from a field's bytes to a logical pointer. `none` means the
+field was not read or did not decode, `some none` is the target's designated null
+encoding, and `some (some l)` is a placed pointer. -/
 structure PointerCodec where
   width : Nat
-  decode : List UInt8 → Option Loc
+  decode : List UInt8 → Option (Option Loc)
 
 /-- The target image of a logical footprint: `base id + offset` for each
 logical byte location in the footprint. -/
@@ -91,10 +91,11 @@ def presentBytes (a n : Nat) : Claim where
   holds := fun mem => ∀ k, k < n → (readByte mem (a + k)).isSome
   foot := LeanLLVM.extent a n
 
-/-- The target claim for a pointer field: the placed field's bytes decode to the
-logical pointer. -/
+/-- The target claim for a pointer field: the placed field's bytes are read in
+full and decode to the logical pointer, so a short or failed read and a rejected
+encoding both fail it. -/
 def pointerClaim (codec : PointerCodec) (a : Nat) (target : Option Loc) : Claim where
-  holds := fun mem => (readBytes mem a codec.width).bind codec.decode = target
+  holds := fun mem => (readBytes mem a codec.width).bind codec.decode = some target
   foot := LeanLLVM.extent a codec.width
 
 /-- The target claim for a pure fact: no memory requirement, empty footprint. -/
@@ -334,6 +335,33 @@ theorem readBytes_eq_some_of_forall {mem : Mem} {a : Nat} {bs : List UInt8}
         simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using this
       rw [htail]
 
+/-! ## A satisfied field claim supplies its read and decode -/
+
+theorem pointerField_read_success {codec : PointerCodec} {h : Heap} {id : AllocId}
+    {off width : Nat} {target : Option Loc}
+    (hz : ZigHolds codec h (Assertion.pointerField id off width target)) :
+    ∃ bs, sourceReadBytes h id off codec.width = some bs ∧ codec.decode bs = some target := by
+  have hbind : (sourceReadBytes h id off codec.width).bind codec.decode = some target := by
+    simpa [ZigHolds, Assertion.pointerField, sourceMemOf] using hz
+  cases hb : sourceReadBytes h id off codec.width with
+  | none =>
+      rw [hb] at hbind
+      cases hbind
+  | some bs =>
+      exact ⟨bs, rfl, by rw [hb] at hbind; simpa using hbind⟩
+
+theorem pointerClaim_read_success {codec : PointerCodec} {a : Nat} {target : Option Loc}
+    {mem : Mem}
+    (h : (pointerClaim codec a target).holds mem) :
+    ∃ bs, readBytes mem a codec.width = some bs ∧ codec.decode bs = some target := by
+  have hbind : (readBytes mem a codec.width).bind codec.decode = some target := h
+  cases hb : readBytes mem a codec.width with
+  | none =>
+      rw [hb] at hbind
+      cases hbind
+  | some bs =>
+      exact ⟨bs, rfl, by rw [hb] at hbind; simpa using hbind⟩
+
 /-! ## Constructor claim agreement -/
 
 theorem interpret_byteRange_agrees (codec : PointerCodec) (p : Placement)
@@ -484,7 +512,7 @@ theorem depends_pointerField (id : AllocId) (off width : Nat) (target : Option L
     Depends (Assertion.pointerField id off width target)
       Footprint.empty (Footprint.range id off 1) := by
   intro m m' _ hw
-  change m.ptr ⟨id, off⟩ = target ↔ m'.ptr ⟨id, off⟩ = target
+  change m.ptr ⟨id, off⟩ = some target ↔ m'.ptr ⟨id, off⟩ = some target
   constructor
   · intro h
     have hin : (⟨id, off⟩ : Loc) ∈ Footprint.range id off 1 := by
@@ -783,12 +811,14 @@ private def wMem : Mem :=
   (List.range 16).map
     (fun k => (100 + k, if k = 0 then 42 else if k = 8 then 1 else 0))
 
+private def wZeroMem : Mem := (List.range 8).map (fun k => (108 + k, 0))
+
 private def wCodec : PointerCodec where
   width := 8
   decode := fun bs =>
     match bs with
-    | [0, 0, 0, 0, 0, 0, 0, 0] => none
-    | [1, 0, 0, 0, 0, 0, 0, 0] => some ⟨1, 0⟩
+    | [0, 0, 0, 0, 0, 0, 0, 0] => some none
+    | [1, 0, 0, 0, 0, 0, 0, 0] => some (some ⟨1, 0⟩)
     | _ => none
 
 private theorem wHeap_lookup_zero : wHeap.lookup 0 = some wAlloc := by
@@ -874,12 +904,59 @@ private theorem wZigScalar :
 
 private theorem wZigPointer :
     ZigHolds wCodec wHeap (Assertion.pointerField 0 8 8 (some ⟨1, 0⟩)) := by
-  show (sourceReadBytes wHeap 0 8 wCodec.width).bind wCodec.decode = some ⟨1, 0⟩
+  show (sourceReadBytes wHeap 0 8 wCodec.width).bind wCodec.decode = some (some ⟨1, 0⟩)
   rw [show wCodec.width = 8 from rfl]
   have hread : sourceReadBytes wHeap 0 8 8 = some [1, 0, 0, 0, 0, 0, 0, 0] := by
     decide
   rw [hread]
   rfl
+
+example : wCodec.decode [0, 0, 0, 0, 0, 0, 0, 0] = some none := by
+  decide
+
+example : wCodec.decode [1, 0, 0, 0, 0, 0, 0, 0] = some (some ⟨1, 0⟩) := by
+  decide
+
+example : wCodec.decode [2, 0, 0, 0, 0, 0, 0, 0] = none := by
+  decide
+
+example : (sourceMemOf wCodec wHeap).ptr ⟨0, 8⟩ = some (some ⟨1, 0⟩) := by
+  show (sourceReadBytes wHeap 0 8 wCodec.width).bind wCodec.decode = some (some ⟨1, 0⟩)
+  rw [show wCodec.width = 8 from rfl]
+  have hread : sourceReadBytes wHeap 0 8 8 = some [1, 0, 0, 0, 0, 0, 0, 0] := by
+    decide
+  rw [hread]
+  rfl
+
+example : (sourceMemOfMem wCodec wPlacement wZeroMem).ptr ⟨0, 8⟩ = some none := by
+  show (readBytes wZeroMem (100 + 8) wCodec.width).bind wCodec.decode = some none
+  decide
+
+example : (pointerClaim wCodec 108 (some ⟨1, 0⟩)).holds wMem := by
+  show (readBytes wMem 108 wCodec.width).bind wCodec.decode = some (some ⟨1, 0⟩)
+  decide
+
+example : ¬ (pointerClaim wCodec 108 none).holds wMem := by
+  show (readBytes wMem 108 wCodec.width).bind wCodec.decode ≠ some none
+  decide
+
+example : (pointerClaim wCodec 108 none).holds wZeroMem := by
+  show (readBytes wZeroMem 108 wCodec.width).bind wCodec.decode = some none
+  decide
+
+example : ¬ (pointerClaim wCodec 108 (some ⟨1, 0⟩)).holds wZeroMem := by
+  show (readBytes wZeroMem 108 wCodec.width).bind wCodec.decode ≠ some (some ⟨1, 0⟩)
+  decide
+
+example : ∃ bs, sourceReadBytes wHeap 0 8 8 = some bs ∧
+    wCodec.decode bs = some (some ⟨1, 0⟩) :=
+  pointerField_read_success wZigPointer
+
+example : ∃ bs, readBytes wMem 108 wCodec.width = some bs ∧
+    wCodec.decode bs = some (some ⟨1, 0⟩) :=
+  pointerClaim_read_success (a := 108) (target := some ⟨1, 0⟩) (mem := wMem) (by
+    show (readBytes wMem 108 wCodec.width).bind wCodec.decode = some (some ⟨1, 0⟩)
+    decide)
 
 private theorem wZigPure : ZigHolds wCodec wHeap (Assertion.pure True) := by
   trivial
@@ -1001,6 +1078,22 @@ example : (interpret wCodec wPlacement
     (interpret_holds_pointerField wPlaced rfl
       ⟨wAlloc, wHeap_lookup_zero, by decide⟩ wZigPointer)
 
+example : (interpret wCodec wPlacement
+    (Assertion.pointerField 0 8 8 (some ⟨1, 0⟩))).holds (writeByte wMem 100 0) :=
+  interpret_frame_writeByte
+    (P := Assertion.pointerField 0 8 8 (some ⟨1, 0⟩))
+    (B := Footprint.empty) (W := Footprint.range 0 8 1) (c := 100) (v := 0)
+    (depends_pointerField 0 8 8 (some ⟨1, 0⟩))
+    (fun _ h => absurd h (Footprint.mem_empty _))
+    (fun l hl k hk => by
+      obtain ⟨j, hj, rfl⟩ := eq_range_mk hl
+      have hj0 : j = 0 := by omega
+      subst hj0
+      show 100 + 8 + k ≠ 100
+      omega)
+    (interpret_holds_pointerField wPlaced rfl
+      ⟨wAlloc, wHeap_lookup_zero, by decide⟩ wZigPointer)
+
 example : ClaimAgrees (interpret wCodec wPlacement (Assertion.byteRange 0 0 4))
     (presentBytes (wPlacement.base 0 + 0) 4) :=
   interpret_byteRange_agrees wCodec wPlacement 0 0 4
@@ -1057,6 +1150,8 @@ example : (interpret wCodec wPlacement
 #print axioms sourceByte?_isSome_iff
 #print axioms sourceReadBytes_eq_readBytes
 #print axioms readBytes_eq_some_of_forall
+#print axioms pointerField_read_success
+#print axioms pointerClaim_read_success
 #print axioms interpret_byteRange_agrees
 #print axioms interpret_scalarField_agrees
 #print axioms interpret_pointerField_agrees
@@ -1080,6 +1175,8 @@ example : (interpret wCodec wPlacement
 #print axioms subFootprint_range_one
 #print axioms interpret_frame_disjoint
 #print axioms interpret_frame_disjoint_of_placed
+#print axioms wZeroMem
+#print axioms wCodec
 #print axioms wPlaced
 
 end Zigolean.Memory
