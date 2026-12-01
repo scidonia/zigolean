@@ -112,6 +112,79 @@ def retStmt : String := "fn f() u64 { return 0; }"
 
 def twoFunctions : String := "fn a() u64 { return 0; } fn b() u64 { return 1; }"
 
+/-! ## Record units
+
+The record header is shared by every admitted node fixture; a unit is the
+header, one blank line, and the function body, with no trailing newline. -/
+
+def recordHeader : String :=
+  "const Node = extern struct { payload: u32, next: ?*Node };"
+
+def nodeReverse : String :=
+  recordHeader ++ "\n\n" ++
+  "fn reverse(head: ?*Node) ?*Node {\n" ++
+  "    var prev: ?*Node = null;\n" ++
+  "    var curr: ?*Node = head;\n" ++
+  "    while (curr != null) {\n" ++
+  "        const n = curr.?;\n" ++
+  "        const next = n.next;\n" ++
+  "        n.next = prev;\n" ++
+  "        prev = n;\n" ++
+  "        curr = next;\n" ++
+  "    }\n" ++
+  "    return prev;\n" ++
+  "}"
+
+def nodePeek : String :=
+  recordHeader ++ "\n\n" ++ "fn peek(p: *Node) u32 { return p.payload; }"
+
+def nodeIsNull : String :=
+  recordHeader ++ "\n\n" ++ "fn isNull(p: ?*Node) bool { return p == null; }"
+
+def nodeSetPayload : String :=
+  recordHeader ++ "\n\n" ++
+  "fn setPayload(p: *Node, v: u32) u32 { p.payload = v; return p.payload; }"
+
+def nodeNext : String :=
+  recordHeader ++ "\n\n" ++ "fn nextOf(n: *Node) ?*Node { return n.next; }"
+
+def nodeUnwrap : String :=
+  recordHeader ++ "\n\n" ++ "fn deref(p: ?*Node) *Node { return p.?; }"
+
+def nodeSame : String :=
+  recordHeader ++ "\n\n" ++ "fn same(p: ?*Node, q: ?*Node) bool { return p == q; }"
+
+def nodeDiffers : String :=
+  recordHeader ++ "\n\n" ++
+  "fn differs(p: *Node, q: ?*Node) bool { return p != q; }"
+
+def nodeHasNext : String :=
+  recordHeader ++ "\n\n" ++
+  "fn hasNext(n: *Node) bool { return n.next != null; }"
+
+def nodePayloadZero : String :=
+  recordHeader ++ "\n\n" ++
+  "fn payloadZero(p: *Node) bool { return p.payload == 0; }"
+
+def nodeBump : String :=
+  recordHeader ++ "\n\n" ++
+  "fn bump(p: *Node) u32 { var v = p.payload; v = v + 1; return v; }"
+
+/-- The admitted record units as `(name, source)`, in inventory order. -/
+def nodeFixtures : Array (String × String) := #[
+  ("nodeReverse", nodeReverse),
+  ("nodePeek", nodePeek),
+  ("nodeIsNull", nodeIsNull),
+  ("nodeSetPayload", nodeSetPayload),
+  ("nodeNext", nodeNext),
+  ("nodeUnwrap", nodeUnwrap),
+  ("nodeSame", nodeSame),
+  ("nodeDiffers", nodeDiffers),
+  ("nodeHasNext", nodeHasNext),
+  ("nodePayloadZero", nodePayloadZero),
+  ("nodeBump", nodeBump)
+]
+
 /-- Every fixture as `(name, source)`, in inventory order: the demo kernel,
 the seven type forms, the seventeen expression forms, the thirteen statement
 forms, and the two-function module. -/

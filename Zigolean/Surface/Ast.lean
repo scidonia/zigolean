@@ -66,6 +66,10 @@ inductive Ty where
   | usize (span : Span)
   /-- A byte slice, `[]const u8` when `isConst` and `[]u8` otherwise. -/
   | slice (span : Span) (isConst : Bool) (elem : Ty)
+  /-- The record pointer `*Node`. -/
+  | nodePtr (span : Span)
+  /-- The optional record pointer `?*Node`. -/
+  | nodeOptPtr (span : Span)
   deriving Repr, BEq, DecidableEq
 
 namespace Ty
@@ -78,8 +82,17 @@ def span : Ty → Span
   | .u64 s => s
   | .usize s => s
   | .slice s _ _ => s
+  | .nodePtr s => s
+  | .nodeOptPtr s => s
 
 end Ty
+
+/-- A field of the admitted record: the `u32` payload or the optional
+`?*Node` successor. -/
+inductive NodeField where
+  | payload
+  | next
+  deriving Repr, BEq, DecidableEq
 
 /-- An admitted binary operator. -/
 inductive BinOp where
@@ -105,6 +118,12 @@ inductive Expr where
   | subslice (span : Span) (e : Expr) (lo hi : Expr)
   | ascribe (span : Span) (ty : Ty) (e : Expr)
   | intCast (span : Span) (e : Expr)
+  /-- The `null` literal of the admitted record unit. -/
+  | nullLit (span : Span)
+  /-- A record field read, `recv.payload` or `recv.next`. -/
+  | field (span : Span) (recv : Expr) (field : NodeField)
+  /-- An optional-pointer unwrap, `recv.?`. -/
+  | unwrap (span : Span) (e : Expr)
   deriving Repr, BEq, DecidableEq
 
 namespace Expr
@@ -120,6 +139,9 @@ def span : Expr → Span
   | .subslice s _ _ _ => s
   | .ascribe s _ _ => s
   | .intCast s _ => s
+  | .nullLit s => s
+  | .field s _ _ => s
+  | .unwrap s _ => s
 
 end Expr
 
@@ -130,6 +152,8 @@ inductive LValue where
   /-- A byte store, `base[index] = e`. `base` is the receiver expression,
   which may be a subsliced view. -/
   | byteStore (span : Span) (base : Expr) (index : Expr)
+  /-- A record field store, `base.field = e`. -/
+  | fieldStore (span : Span) (base : Expr) (field : NodeField)
   deriving Repr, BEq, DecidableEq
 
 namespace LValue
@@ -138,6 +162,7 @@ namespace LValue
 def span : LValue → Span
   | .local s _ => s
   | .byteStore s _ _ => s
+  | .fieldStore s _ _ => s
 
 end LValue
 
@@ -201,10 +226,35 @@ structure Func where
   span : Span
   deriving Repr, BEq
 
-/-- A parsed module: a sequence of functions covering the whole input. -/
+/-- One field of the admitted record declaration. -/
+structure RecordField where
+  name : String
+  nameSpan : Span
+  ty : Ty
+  /-- From the field name's first byte through its type's last byte. -/
+  span : Span
+  deriving Repr, BEq
+
+/-- The admitted record declaration, `const Node = extern struct { … };`. -/
+structure RecordDecl where
+  name : String
+  nameSpan : Span
+  fields : Array RecordField
+  span : Span
+  deriving Repr, BEq
+
+/-- A record unit: the record declaration and its one function. -/
+structure NodeUnit where
+  record : RecordDecl
+  func : Func
+  deriving Repr, BEq
+
+/-- A parsed module: a sequence of scalar functions covering the whole input,
+or one record unit. -/
 structure Module where
   funcs : Array Func
   span : Span
+  nodeUnit : Option NodeUnit := none
   deriving Repr, BEq
 
 end Zigolean.Surface

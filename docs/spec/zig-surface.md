@@ -22,11 +22,16 @@ The pin is Zig 0.17.1 on x86-64 with 64-bit `usize`. Section 2 records the comma
 established it.
 
 At this revision Z3 (`Zigolean/Surface`) supplies the span-carrying surface AST, lexer and
-parser, and Z4 (`Zigolean/Elab`) supplies `elaborate : Surface -> Except ElabError Core`. Both
-modules exist and implement this document. The parser and elaborator remain trusted, not
-verified: the Z7 fixture comparison against the pinned compiler and the source theorem (Z8),
-which is stated on the elaborated core rather than on the surface text, do not exist. Nothing
-in this document asserts that any Z7 or Z8 machinery exists.
+parser, and Z4 (`Zigolean/Elab`) supplies `elaborate : Surface -> Except ElabError Core` for
+scalar units and `Zigolean.Elab.Node.elaborateNode : Surface -> Except NodeError NodeModule`
+for the admitted record unit. Both modules exist and implement this document. The record unit
+is exactly one fixed-layout declaration, `const Node = extern struct { payload: u32, next:
+?*Node };`, followed by one function over the closed node types `bool`, `u32`, `*Node` and
+`?*Node`; it is the only form in which a pointer or an optional type is admitted. The parser
+and elaborators remain trusted, not verified: the Z7 fixture comparison against the pinned
+compiler and the source theorem (Z8), which is stated on the elaborated core rather than on
+the surface text, do not exist. Nothing in this document asserts that any Z7 or Z8 machinery
+exists.
 
 A byte source span must survive parsing and elaboration, because the same span carries Z8's
 proof obligations: arithmetic and slice obligations are generated at the corresponding
@@ -96,26 +101,30 @@ statement after a terminating one), because the reference compiler's
 unused-binding, never-mutated and unreachable-code diagnostics are not modeled here.
 
 **Consumers.** Each row family is executed at build time by the consumer named here, and the
-three committed `#guard` modules are the checks that run it. `lake build` compiles them because
+six committed `#guard` modules are the checks that run it. `lake build` compiles them because
 the library's globs are `Zigolean` and `Zigolean.*`.
 
 | Row family | Consumer | Executing checks |
 | --- | --- | --- |
-| Lexical grammar of section 3, including the closed reserved set and the two admitted `@` tokens; the type, function, expression and statement grammar of sections 4 to 7; parser-phase rejections R1-R6, R8-R11 and R14; the parser half of R7; the parser half of W6; and reserved-word rejection | `Zigolean.Surface.parse` (`Zigolean/Surface/Parser.lean`, `Zigolean/Surface/Lexer.lean`) | `#guard` scenarios in `Zigolean/Surface/Contract.lean` and `Zigolean/Surface/Tests.lean` |
+| Lexical grammar of section 3, including the closed reserved set and the two admitted `@` tokens; the scalar type, function, expression and statement grammar of sections 4 to 7; parser-phase rejections R1-R6, R8-R11 and R14; the parser half of R7; the parser half of W6; and reserved-word rejection | `Zigolean.Surface.parse` (`Zigolean/Surface/Parser.lean`, `Zigolean/Surface/Lexer.lean`) | `#guard` scenarios in `Zigolean/Surface/Contract.lean` and `Zigolean/Surface/Tests.lean` |
 | Typing rows E1-E10 including E5b; statement rows S1-S11; coercions C1-C11 and X1-X8; elaborator-phase rejections R12-R13, the elaborator half of R7, W1-W5 and the elaborator half of W6; the body-termination rule of section 5 | `Zigolean.Elab.elaborate` (`Zigolean/Elab/Basic.lean`) | `#guard` scenarios in `Zigolean/Elab/Tests.lean` |
+| Record-unit grammar of sections 4a, 5, 6a, 7 and 10: the record declaration, the node types, field, unwrap and `null` forms, the field store, and the parser-phase record rejections | `Zigolean.Surface.parse` node mode (`Zigolean/Surface/Parser.lean`, `Zigolean/Surface/Lexer.lean`) | `#guard` scenarios in `Zigolean/Surface/NodeContract.lean` and `Zigolean/Surface/NodeTests.lean` |
+| Node typing rows N1-N12; statement form S12; coercion C12 and rejections X9-X10; the record-shape, node-error and body-termination rules; the closed scalar rejection of a record unit | `Zigolean.Elab.Node.elaborateNode` (`Zigolean/Elab/Node.lean`) | `#guard` scenarios in `Zigolean/Elab/NodeTests.lean` |
+| Record layout facts of section 4b | `Zigolean.Surface.Record` (`Zigolean/Surface/Record.lean`) | `#print axioms` in that module, compiled by `lake build` |
 
 The mapping is the claim: the `#guard` scenarios execute the consumers and pin the decided forms
 and rejections, but they are not an exhaustive scenario per row, and no count of rows is implied.
 
 **Limit.** The grammar, the coercion table and the rejection list are no longer prose only: the
-`#guard` scenarios in `Zigolean/Surface/Contract.lean`, `Zigolean/Surface/Tests.lean` and
-`Zigolean/Elab/Tests.lean` execute them, and `lake build` compiles those modules under the
-`Zigolean.*` glob. No file under `tools/` asserts them; `tools/checks/z1-devshell.sh` asserts the
-pins (the Zig release, the Lean toolchain, and the Lean-LLVM revision) and runs the build. The
-parser and elaborator are trusted, not verified; the Z7 fixture comparison and the Z8 theorem do
-not exist; and neither the target triple nor the 64-bit `usize` width is asserted by any committed
-check. A disagreement is still resolved by amending this document and its consumer in the same
-change, with this document normative.
+`#guard` scenarios in `Zigolean/Surface/Contract.lean`, `Zigolean/Surface/Tests.lean`,
+`Zigolean/Surface/NodeContract.lean`, `Zigolean/Surface/NodeTests.lean`,
+`Zigolean/Elab/Tests.lean` and `Zigolean/Elab/NodeTests.lean` execute them, and `lake build`
+compiles those modules under the `Zigolean.*` glob. No file under `tools/` asserts them;
+`tools/checks/z1-devshell.sh` asserts the pins (the Zig release, the Lean toolchain, and the
+Lean-LLVM revision) and runs the build. The parser and elaborators are trusted, not verified;
+the Z7 fixture comparison and the Z8 theorem do not exist; and neither the target triple nor
+the 64-bit `usize` width is asserted by any committed check. A disagreement is still resolved by
+amending this document and its consumer in the same change, with this document normative.
 
 ## 3. Lexical grammar
 
@@ -167,10 +176,15 @@ from this list, adding it is a narrowing change.
 
 Integer literals are decimal only: no `_` digit separators, no `0x`, `0o` or `0b` prefix, no
 leading `+`, and a leading `-` is not part of a literal. There are no string or character
-literals, no float literals, and no `null` or `undefined` keywords.
+literals and no float literals. `undefined` is rejected everywhere. In a scalar unit `null` is
+rejected; in a record unit `null` is the admitted null-pointer literal of section 6a.
 
 `@as` and `@intCast` are the only admitted `@` tokens. Any other `@`-prefixed token is rejected
-by the parser at that token's span.
+by the parser at that token's span. `?` is a token only in a record unit, where it prefixes the
+type `?*Node` and forms the unwrap postfix `.?`; in a scalar unit the parser rejects it with
+`unsupportedOperator "?"` at its own span. The record declaration spells `extern` and `struct`
+as identifier text, not as general keywords, and `Node`, `payload` and `next` are ordinary
+identifiers outside their record positions.
 
 ## 4. Types
 
@@ -183,6 +197,8 @@ by the parser at that token's span.
 | T5 | `usize` | unsigned pointer-width integer, 64 bits at the pinned target | length, index and endpoint type |
 | T6 | `[]const u8` | read-only byte-slice view: allocation identity, offset, length, read-only mode | loads, `.len` and subslicing; no stores |
 | T7 | `[]u8` | writable byte-slice view: allocation identity, offset, length, writable mode | loads, stores, `.len` and subslicing |
+| T8 | `*Node` | non-null pointer to the record | record unit only: field receiver, unwrap result, comparison, return |
+| T9 | `?*Node` | optional pointer to the record, address 0 encoding null | record unit only: the `next` field, `null`, declarations, assignment, comparison |
 
 ```text
 Type      = "bool" | "u8" | "u32" | "u64" | "usize" | "[]const u8" | "[]u8"
@@ -199,26 +215,121 @@ only for diagnostics (section 5).
 width. The slice descriptors are views, not ownership. Both slice types can refer to the same
 caller-provided bytes, and a store through a `[]u8` view is visible through any view over the
 same bytes. `[]const u8` limits writes through that view only; it does not require the
-underlying bytes to be immutable. There is no pointer type, no array type, no optional, no
-error union, no signed type, no float, and no `void`.
+underlying bytes to be immutable. In a scalar unit there is no pointer type, no array type, no
+optional, no error union, no signed type, no float, and no `void`. A record unit admits exactly
+the two node pointer types T8 and T9, and no other pointer or optional form.
+
+### 4a. Record-unit types
+
+A record unit's type production is closed to the four node types; `bool` and `u32` are T1 and
+T3, and `*Node` and `?*Node` are T8 and T9:
+
+```text
+TypeNode  = "bool" | "u32" | "*Node" | "?*Node"
+```
+
+No `u8`, `u64`, `usize`, slice, array, or any other pointer or optional form is admitted in a
+record unit. The node core carries the corresponding closed type `NodeTy` with constructors
+`bool`, `u32`, `ptr` and `optPtr`.
+
+### 4b. Record layout at the pinned target
+
+The record declaration is `const Node = extern struct { payload: u32, next: ?*Node };`.
+`extern struct` uses the target C ABI, the System V AMD64 ABI's data layout for C structures,
+so fields keep declaration order and the layout is the C layout of the equivalent structure.
+A plain `struct` is free to reorder fields; the measured plain structure placed `next` at
+offset 0 and `payload` at offset 8, which is why the admitted declaration is `extern struct`.
+
+| Item | Value | Justification |
+| --- | --- | --- |
+| `payload` size / align | 4 / 4 | `u32` scalar |
+| `payload` offset | 0 | first field, already 4-aligned |
+| padding | bytes 4–7 | `next` requires 8-alignment |
+| `next` size / align | 8 / 8 | optional pointer is pointer-sized |
+| `next` offset | 8 | next multiple of 8 |
+| record size | 16 | `8 + 8`, rounded up to the maximum alignment |
+| record align | 8 | `max(4, 8)` |
+| `*Node` size / align | 8 / 8 | C pointer |
+| `?*Node` size / align | 8 / 8 | optional pointer keeps the pointer layout |
+| null encoding | address 0, all-zero bits | measured `@intFromPtr(@as(?*Node, null)) = 0` |
+
+The facts are definitions with computation-checked proofs in `Zigolean.Surface.Record`:
+`payloadOffset`, `payloadSize`, `payloadAlign`, `nextOffset`, `nextSize`, `nextAlign`, `size`,
+`align`, `ptrSize`, `ptrAlign` and `nullAddress`. The relations `nextOffset = payloadOffset +
+payloadSize + 4`, `size = nextOffset + nextSize`, `size % align = 0`, the offset alignments and
+`ptrSize = nextSize` are proved by `rfl` or `decide`, and `#print axioms` reports no axiom.
+
+The probe is outside the admitted grammar and exists only to observe the layout. It creates its
+input in the same block and was executed on 2026-12-01:
+
+```bash
+tmp=$(mktemp -d)
+cat > "$tmp/node_layout.zig" <<'EOF'
+const Node = extern struct { payload: u32, next: ?*Node };
+comptime {
+    if (@offsetOf(Node, "payload") != 0) @compileError("payload offset");
+    if (@offsetOf(Node, "next") != 8) @compileError("next offset");
+    if (@sizeOf(Node) != 16) @compileError("Node size");
+    if (@alignOf(Node) != 8) @compileError("Node align");
+    if (@sizeOf(*Node) != 8) @compileError("pointer size");
+    if (@alignOf(*Node) != 8) @compileError("pointer align");
+    if (@sizeOf(?*Node) != 8) @compileError("optional pointer size");
+    if (@alignOf(?*Node) != 8) @compileError("optional pointer align");
+    if (@intFromPtr(@as(?*Node, null)) != 0) @compileError("null encoding");
+}
+pub fn main() void {}
+EOF
+nix develop --offline -c zig build-exe "$tmp/node_layout.zig" -femit-bin="$tmp/node_layout"
+```
+
+Observed: exit status 0, no compiler output (the dev shell prints only its Git-tree dirty
+warning). The plain-`struct` measurement used the same compiler and target:
+
+```bash
+tmp=$(mktemp -d)
+cat > "$tmp/plain_layout.zig" <<'EOF'
+const std = @import("std");
+const Node = struct { payload: u32, next: ?*Node };
+pub fn main() void {
+    std.debug.print("payload={d} next={d} size={d} align={d}\n", .{
+        @offsetOf(Node, "payload"), @offsetOf(Node, "next"),
+        @sizeOf(Node), @alignOf(Node) });
+}
+EOF
+nix develop --offline -c zig build-exe "$tmp/plain_layout.zig" -femit-bin="$tmp/plain_layout"
+"$tmp/plain_layout"
+```
+
+Observed: `payload=8 next=0 size=16 align=8`.
 
 ## 5. Compilation unit and function form
 
 ```text
-Unit      = Function
+Unit       = Function | RecordUnit
+RecordUnit = RecordDecl Function
+RecordDecl = "const" "Node" "=" "extern" "struct" "{" "payload" ":" "u32" ","
+             "next" ":" "?*Node" "}" ";"
 Function  = "fn" ident "(" [ Param { "," Param } ] ")" Type Block
 Param     = ident ":" Type
 Block     = "{" { Statement } "}"
 ```
 
-Exactly one function per unit. Calls are outside the first grammar, so a second function would
-be unreachable and is rejected. Every parameter and the result type are explicit; the result
-type is required and must be one of `bool`, `u8`, `u32`, `u64` or `usize`; `void` is not an
-admitted type. Parameters are immutable bindings inside the body. There is no trailing comma
-after the last parameter, and no `pub`, `export`, `extern`, `inline`, `noinline`, `callconv`,
-`align`, attributes, generic parameters, `comptime` parameters, varargs, or nested functions.
-The function name is irrelevant to elaboration except for diagnostics; a reserved spelling as a
-function name is rejected by the parser at the name's span.
+A scalar unit is exactly one function. A record unit is exactly one record declaration followed
+by exactly one function; no other top-level declaration is admitted. The record name is `Node`,
+and its fields are `payload: u32` and `next: ?*Node`, in that order, separated by one comma and
+with no trailing comma. A syntactic deviation from the record declaration is a parser
+rejection; a wrong record name, field name, or admitted-but-wrong field type is a node
+elaborator rejection with a span. The `Function` production of a record unit uses the node type
+set of section 4a, so its result type is one of `bool`, `u32`, `*Node` or `?*Node`.
+
+Calls are outside the grammar, so a second function would be unreachable and is rejected.
+Every parameter and the result type are explicit; in a scalar unit the result type is required
+and must be one of `bool`, `u8`, `u32`, `u64` or `usize`; `void` is not an admitted type.
+Parameters are immutable bindings inside the body. There is no trailing comma after the last
+parameter, and no `pub`, `export`, `inline`, `noinline`, `callconv`, `align`, attributes,
+generic parameters, `comptime` parameters, varargs, or nested functions. The function name is
+irrelevant to elaboration except for diagnostics; a reserved spelling as a function name is
+rejected by the parser at the name's span.
 
 A statement list terminates when it contains a `return`, a block that terminates, or an
 `if`/`if-else` whose every branch terminates; a `while` never terminates. A function body must
@@ -260,11 +371,52 @@ Each receiver must have type T6 or T7; a receiver that is not a slice is an elab
 at the receiver's span, so `x.len.len` is rejected at the inner `.len` because `usize` is not a
 slice. The result of a subslicing is a view with the same allocation identity and slice type as
 `s` (T6 gives T6, T7 gives T7), so stores through a `[]u8` result are visible through any view
-over the same bytes. Calls and fields other than `.len` remain parser rejections.
+over the same bytes. In a scalar unit, calls and fields other than `.len` remain parser
+rejections; a record unit uses the node expression forms of section 6a instead.
 
 `+`, `-` and `+%` share one precedence level and are left-associative, so `a - b + c` means
 `(a - b) + c`. Comparison binds looser than addition, and at most one comparison appears per
 expression, so `a < b < c` is a parse rejection. There are no unary operators.
+
+### 6a. Record-unit expressions
+
+A record unit keeps the precedence, postfix composition and primary shapes of section 6, and
+replaces the type-specific forms with the closed node set. The postfixes are:
+
+```text
+NodePostfix = "." "payload" | "." "next" | "." "?"
+```
+
+The node primary and comparison forms are:
+
+```text
+NodePrimary = int_lit | "true" | "false" | "null" | ident | "(" NodeExpr ")"
+            | "@as" "(" TypeNode "," NodeExpr ")" | "@intCast" "(" NodeExpr ")"
+NodeExpr    = NodePrimary { NodePostfix } [ CompareOp NodePrimary { NodePostfix } ]
+```
+
+A primary with additive operators uses the same `AddExpr` shape as section 6; the operands must
+be `u32` after a literal takes the other side's type. The admitted forms and their rules are:
+
+| ID | Form | Result | Requirement | Rejection |
+| --- | --- | --- | --- | --- |
+| N1 | `n` (u32 literal) | `u32` at the expected type | expected type is `u32`; value ≤ 2^32−1 | `literalNeedsType`, `literalAtNonInteger`, `literalOutOfRange` |
+| N2 | `true`, `false` | `bool` | expected type `bool` or none | `typeMismatch` |
+| N3 | `null` | `?*Node` | the expected type is exactly `?*Node` | `nullNeedsPointer` |
+| N4 | `p.payload` | `u32` | receiver type `*Node` | `fieldOnOptional` for `?*Node`, `fieldOnNonPointer` otherwise |
+| N5 | `n.next` | `?*Node` | receiver type `*Node` | as N4 |
+| N6 | `q.?` | `*Node` | receiver type `?*Node` | `unwrapNonOptional` |
+| N7 | pointer `==`/`!=` | `bool` | pointer pairs; `*Node`/`?*Node` unify at `?*Node` with the non-null side coerced; either side may be `null` | `nullNeedsPointer` for `null == null`, else `typeMismatch` |
+| N8 | pointer `<`, `<=`, `>`, `>=` | — | never on a pointer | `pointerOrdering (op)` |
+| N9 | pointer `+`, `-`, `+%` | — | never on a pointer | `pointerArithmetic (op)` |
+| N10 | `u32` comparison or arithmetic | `bool` / `u32` | both operands `u32`; a literal takes the other side's type | `typeMismatch` |
+| N11 | `bool` `==`/`!=` | `bool` | both operands `bool` | `typeMismatch` |
+| N12 | `.len`, indexing, subslice, `@as`, `@intCast` | — | not admitted in a record unit | `unsupportedExpression (form)` |
+
+Postfixes compose left to right, so `q.?.payload` is admitted: it unwraps `q` to `*Node` and
+reads `payload`. `null` is typed only at `?*Node`; a pointer is never coerced to or from `u32`
+or `bool`, and `u32` never widens, narrows, or mixes with `bool` inside a record unit. The
+coercions are those of section 9 plus C12 and X9.
 
 ## 7. Statements
 
@@ -275,10 +427,14 @@ ConstDecl = "const" ident [ ":" Type ] "=" Expr ";"
 VarDecl   = "var" ident [ ":" Type ] "=" Expr ";"
 Assign    = ident "=" Expr ";"
 Store     = ident "[" Expr "]" "=" Expr ";"
+StoreNode = ident "." ( "payload" | "next" ) "=" Expr ";"
 If        = "if" "(" Expr ")" Statement [ "else" ( If | Statement ) ]
 While     = "while" "(" Expr ")" Statement
 Return    = "return" Expr ";"
 ```
+
+A record unit replaces `Store` with `StoreNode`: a byte store and any field name other than
+`payload` or `next` are not admitted there.
 
 | ID | Zig spelling | Grammar production | Result type / effect | Operand requirements | Fault rule |
 | --- | --- | --- | --- | --- | --- |
@@ -293,6 +449,7 @@ Return    = "return" Expr ";"
 | S9 | `if (expr) stmt else stmt` | `If` with `else` | conditional statement | the same condition rule; `else` followed by another `if` forms an else-if chain; `else` is otherwise followed by a statement, normally a block | none |
 | S10 | `while (expr) stmt` | `"while" "(" Expr ")" Statement` | loop statement | the condition's type must be exactly `bool`; the body is any admitted statement, normally a block; no continue expression, no `else`, no labels, no `break`, no `continue` | none |
 | S11 | `return expr;` | `"return" Expr ";"` | returns from the function | the value must coerce to the function's declared result type; a bare `return;` is rejected because the result type is required and `void` is not admitted | none |
+| S12 | `p.payload = e;`, `p.next = e;` | `ident "." ( "payload" \| "next" ) "=" Expr ";"` | field store; initializes that field | the base must have type `*Node`; the value must coerce to the field type (`u32` for `payload`, `?*Node` for `next`); a `const` pointer binding may store through its pointee; a store through `?*Node` is rejected with `fieldStoreBaseOptional` and a non-pointer base with `fieldStoreBaseNotPointer` | none |
 
 Elaboration rules that are not per-form: name resolution is to locals only, with no globals, no
 shadowing of an outer binding, and no duplicate declaration in one scope. Mutability is
@@ -344,12 +501,15 @@ only where the proof shows no overflow, which is why its fault is modeled rather
 | C9 | integer literal | `u8`, `u32`, `u64` or `usize` | `0 <= value <= 2^w - 1` for destination width `w`; elaboration-time range check; an out-of-range literal is rejected (X6) | every position expecting an integer type |
 | C10 | `[]u8` | `[]const u8` | always; the result carries read-only mode, so writes through it are rejected (W1). The reverse direction is not admitted | declaration initializer, assignment |
 | C11 | explicit `@as(T, e)` and `@intCast(e)` | `T` | admitted exactly when the pair (type of `e`, `T`) is C1-C10; neither form introduces a conversion the table does not already admit | wherever an expression is expected |
+| C12 | `*Node` | `?*Node` | always; the non-null pointer becomes the optional pointer with the same address | record-unit declaration initializer, assignment, field store, `return`, and pointer-comparison unification |
 
 The coercion sites are: the declaration initializer to an annotated type; the assignment
 right-hand side to the binding's type; the byte-store value to `u8`; the load index, store index
 and subslicing endpoints to `usize`; arithmetic operands resolved by C1-C6 and C9; comparison
-operands resolved the same way; and the `return` value to the result type. Conditions are not
-a coercion site: `if` and `while` require exactly `bool`.
+operands resolved the same way; and the `return` value to the result type. In a record unit the
+sites are the declaration initializer, the assignment right-hand side, the field-store value,
+the `return` value, and pointer-comparison unification. Conditions are not a coercion site:
+`if` and `while` require exactly `bool`.
 
 C7 and C8 are admitted because `usize` is 64 bits at the pinned target. The elaborator must
 refuse both pairs if the target changes (X7), and Z7's fixture comparison is where the pairs are
@@ -372,6 +532,8 @@ enclosing site and has no target type of its own.
 | X6 | integer literal outside the destination's range | that integer type | the literal value does not fit the destination width | elaborator |
 | X7 | `u64` | `usize`, and `usize` to `u64` | the C7/C8 precondition fails at a target whose `usize` is not 64 bits | elaborator |
 | X8 | slice | slice of a different element type | only byte slices are admitted, and element types must agree | elaborator |
+| X9 | `?*Node` | `*Node` | an optional pointer may be null, so the narrowing is not admitted; only C12's widening direction exists | node elaborator |
+| X10 | `*Node` or `?*Node` | `u32`, `bool`, or the reverse | a pointer is never coerced to or from a scalar, and the reverse direction is not admitted | node elaborator |
 
 ## 10. Rejections
 
@@ -390,11 +552,11 @@ closing brace, as stated in section 5.
 
 | ID | Form or construct | Why it is outside the admitted surface | Phase |
 | --- | --- | --- | --- |
-| R1 | string and character literals, float literals, `null`, `undefined`, non-decimal integer literals, `_` digit separators, doc-comment semantics | outside the lexical grammar of section 3 | parser |
-| R2 | `@import`, file-scope declarations other than the single function, `test` blocks, `struct`, `union`, `enum` and `opaque` containers, `usingnamespace` | the unit is exactly one function; imports and containers are not admitted | parser |
+| R1 | string and character literals, float literals, `undefined`, non-decimal integer literals, `_` digit separators, doc-comment semantics; in a scalar unit, `null` | outside the lexical grammar of section 3; `null` is admitted only as the record-unit literal N3 | parser |
+| R2 | `@import`, file-scope declarations other than the record declaration and the single function, `test` blocks, `struct`, `union`, `enum` and `opaque` containers other than the admitted record declaration, `usingnamespace` | the unit is a scalar function or the record unit of section 5; imports and other containers are not admitted | parser |
 | R3 | `pub`, `export`, `extern`, `inline`, `noinline`, `callconv`, `align`, varargs `...`, generic parameters, `comptime` parameters, a missing, `void` or slice result type, nested functions | only the function form of section 5 is admitted | parser |
-| R4 | any type not in the seven-row type table: signed integers, floats, `void`, `noreturn`, `type`, `anytype`, `comptime_int`, `comptime_float`, `c_int`, `isize`, vectors | the type set is closed by section 4 | parser |
-| R5 | `*T`, `*const T`, `[*]T`, `&e`, `*p`, `@ptrCast`, `@alignCast`, `@ptrFromInt`, `@intFromPtr` | no pointer type and no address operation is admitted | parser |
+| R4 | any type not in the seven-row scalar table and not a record-unit node type: signed integers, floats, `void`, `noreturn`, `type`, `anytype`, `comptime_int`, `comptime_float`, `c_int`, `isize`, vectors; in a record unit, `u8`, `u64`, `usize`, slices and arrays | the scalar type set is closed by section 4 and the record-unit type set by section 4a | parser |
+| R5 | `*T`, `*const T`, `[*]T`, `&e`, `*p`, `@ptrCast`, `@alignCast`, `@ptrFromInt`, `@intFromPtr`; in a record unit, any pointer or optional form other than exactly `*Node` and `?*Node` | no address operation is admitted, and the record unit admits only T8 and T9 | parser |
 | R6 | `[N]u8`, `[:0]u8`, `[*]u8`, `[]u16`, and the pointer-to-array type a string literal would have | arrays and non-byte slices are not admitted | parser |
 | R7 | every call expression including method-call syntax, every builtin except `@as` and `@intCast`, `@as` to a type outside the table, `@as` on a pair outside C1-C10, `@intCast` with no expected type or on a pair outside C1-C10 | the grammar has no call production, and no builtin other than `@as` and `@intCast` is admitted | parser for a call or an unknown `@` token, elaborator for a rejected `@as` pair or `@intCast` operand |
 | R8 | `*`, `/`, `%`, `<<`, `>>`, `&`, `\|`, `^`, `~`, unary `-`, `!`, unary `&`, unary `*`, `and`, `or`, chained comparisons | not among the operators of section 6 | parser |
@@ -402,8 +564,10 @@ closing brace, as stated in section 5.
 | R10 | `comptime` in any position, `asm`, `async` and `await`, `suspend` and `resume`, `nosuspend`, `@frame`, volatile access, atomics, concurrency, SIMD | outside the first grammar (see section 12) | parser |
 | R11 | `var` without an initializer, an `undefined` initializer, multiple declarators in one statement, destructuring, `const` without an initializer | declarations are only S1 to S4, and every local requires an initializer | parser |
 | R12 | `s1 == s2`, ordering on slices, and any comparison whose operands do not resolve to one admitted type by C1-C6 and C9 | comparison is limited to one resolved admitted type per expression (E7) | elaborator |
-| R13 | every row of the rejected-coercion table (X1-X8), at any coercion site | those coercions are not admitted | elaborator |
+| R13 | every row of the rejected-coercion table (X1-X10), at any coercion site | those coercions are not admitted | elaborator for X1-X8, node elaborator for X9-X10 |
 | R14 | bare expression statements, the empty statement `;`, `return;` without a value, `if` or `while` used where a value is expected | statements of section 7 are the only statement forms; a statement is never a value | parser |
+| R15 | in a record unit: a non-`extern` record declaration, a third field, a trailing comma, a missing function after the record, a second function or further top-level declaration, `?T` or `*T` other than the two node types, `u8`/`u64`/`usize`/slice/array in a field or parameter, a field-store field name other than `payload` or `next` (`unsupportedField` at the field-postfix span), `p.? = v` as an assignment target, an `orelse` expression | the record unit grammar of sections 4a, 5, 6a and 7 is closed; each deviation is reported at its offending token or span | parser |
+| R16 | in a record unit: a field read through `?*Node` (`fieldOnOptional`) or a non-pointer (`fieldOnNonPointer`), `.?` on a non-optional (`unwrapNonOptional`), `null` not at `?*Node` (`nullNeedsPointer`, including `null == null`), ordering or arithmetic on a pointer (`pointerOrdering`, `pointerArithmetic`), a non-pointer or `?*Node` field-store base (`fieldStoreBaseNotPointer`, `fieldStoreBaseOptional`), a non-`bool` condition (`nonBoolCondition`), an immutable write, a duplicate or reserved binding, a non-terminating body, a wrong record name or field name or field type, a byte store (`unsupportedStore`), `.len`/index/subslice/`@as`/`@intCast` (`unsupportedExpression`), an out-of-range literal, a literal with no expected type, and `?*Node → *Node` (`typeMismatch`) | the node elaborator's closed vocabulary `NodeErrorKind`; the scalar elaborator rejects a record unit as `.noFunction` at the module span because it has no scalar function | node elaborator, and scalar elaborator for the record-unit dispatch |
 
 ### 10b. Ill-typed writes
 
@@ -415,20 +579,37 @@ closing brace, as stated in section 5.
 | W4 | byte store of a value not coercible to `u8`: a `bool`, a slice, a wider-integer value (narrowing is X1), or an out-of-range literal (X6) | the store value must coerce to `u8` | elaborator |
 | W5 | store index not coercible to `usize`: a `bool`, a slice, or an out-of-range literal | the store index must be usable as `usize` | elaborator |
 | W6 | assignment to a non-place: `.len`, a literal, a parenthesized expression, or the result of a load or subslicing | the left-hand side of S5 is a local name; S6 is the only store form, and its target is a plain local identifier subscripted once. A chained store's base, such as `y[0..1]` in `y[0..1][0] = v;`, is not a plain local identifier and is rejected with `nonStoreTarget` at the target span | parser for the syntactic shape, elaborator for the target's type |
+| W7 | field store through a `?*Node` base, e.g. `q.payload = v;` with `q: ?*Node` | the base of S12 must be `*Node`; an optional base may be null, so it is rejected with `fieldStoreBaseOptional` at the base expression's span | node elaborator |
+| W8 | field store through a non-pointer base, e.g. `x.payload = v;` with `x: u32` or `x: bool` | the base of S12 must be `*Node`; a non-pointer base is rejected with `fieldStoreBaseNotPointer` at the base expression's span | node elaborator |
+| W9 | field store whose field name is not `payload` or `next`, e.g. `p.foo = 1;` in a record unit | S12 admits only `payload` and `next`; the parser rejects the field postfix with `unsupportedField "foo"` at its span (the dot through the field name) | parser |
+| W10 | byte store in a record unit, or a field-store value not coercible to the field type | S12 is the only store form in a record unit; a byte store is `unsupportedStore "byte store"`, and a value of the wrong type is `typeMismatch` | node elaborator |
 
 ## 11. Binding to the implementation
 
-Z3 (`Zigolean/Surface`) is the parser: it implements the lexical, type, function, expression and
-statement grammar of sections 3 to 7 and rejects everything outside it with the offending span.
-Z4 (`Zigolean/Elab`) implements the typing rules of sections 6 and 7, the coercion table of
-section 9, and the rejection list of section 10 with spans, and produces the typed core defined
-by Z2. Z5 and Z6 consume section 8's faults; Z7 exercises the admitted surface against the
-pinned compiler; Z9 and Z10 consume the same surface for emission and simulation.
+Z3 (`Zigolean/Surface`) is the parser: it implements the lexical, scalar type, function,
+expression and statement grammar of sections 3 to 7 and the record-unit grammar of sections 4a,
+5, 6a and 7, and rejects everything outside it with the offending span. Z4 (`Zigolean/Elab`)
+implements the scalar typing rules of sections 6 and 7, the coercion table of section 9, and
+the rejection list of section 10 with spans, and produces the typed core defined by Z2. The
+record unit's elaborator is `Zigolean.Elab.Node.elaborateNode : Surface → Except NodeError
+NodeModule` in `Zigolean/Elab/Node.lean`; its closed `NodeErrorKind` vocabulary implements
+sections 6a, 7 and 10 for record units, and its `NodeModule` carries the typed node core the
+reversal and verification items consume. `Zigolean/Surface/Record.lean` defines the layout
+facts of section 4b and proves them without an extra axiom. Z5 and Z6 consume section 8's
+faults; Z7 exercises the admitted surface against the pinned compiler; Z9 and Z10 consume the
+same surface for emission and simulation.
 
 Both `Zigolean/Surface` and `Zigolean/Elab` exist at this revision and implement this document;
 the `#guard` scenarios named in section 2a are the committed checks that execute the parser and
-elaborator at build time. The Z7 fixture comparison and the Z8 theorem do not exist, so this
-document remains normative for both modules.
+both elaborators at build time. The Z7 fixture comparison and the Z8 theorem do not exist, so
+this document remains normative for both modules.
+
+A directly constructed `Surface.Module` that places `*Node` or `?*Node` in `funcs` is outside
+the scalar elaborator's domain: `parse` never produces such a module, because a record unit is
+stored in `Module.nodeUnit` and its `funcs` is empty. The scalar `elabTy` maps the two node
+types to `.usize` only to keep `elaborate` total; that image is not an admission of a node type
+in a scalar function and does not make a directly constructed such module part of the admitted
+surface. No scalar rejection constructor is added for this case.
 
 Precedence of authority: this document is normative for those items. A disagreement is fixed
 here first and in the consumer in the same change; no consumer may silently accept a form this
@@ -442,14 +623,16 @@ features when a kernel supplies a concrete need and a test.
 
 General `comptime`, arbitrary builtins and imports, raw pointer casts, allocation and
 deallocation, error unions, floating point, SIMD, volatile access, and concurrency stay outside
-the admitted surface. Scalar returns only; first-order calls arrive with a static call graph
-when an admitted program needs them.
+the admitted surface. A scalar unit returns only a scalar type; a record unit returns one of
+`bool`, `u32`, `*Node` or `?*Node`. Pointer arithmetic and pointer ordering stay outside both
+units, and no pointer or optional form other than `*Node` and `?*Node` is admitted anywhere.
+First-order calls arrive with a static call graph when an admitted program needs them.
 
 Loop invariants and variants live in adjacent Lean declarations, not in the Zig text, so the
 Zig files remain valid stock Zig under section 1's fixture constraint: they read every binding
 they declare, mutate every `var` they declare, and place no statement after a terminating one.
 
-## 13. Admitted example
+## 13. Admitted examples
 
 The `packNonzero` kernel from the theory handoff, verbatim:
 
@@ -480,3 +663,129 @@ The kernel reads every binding it declares (`src`, `dst`, `i`, `k`, `b`), mutate
 bindings `i` and `k`, and places no statement after a terminating one, so it satisfies
 section 1's fixture constraint and passes the reference compiler's unused-binding,
 never-mutated and unreachable-code checks.
+
+### 13a. Admitted record units
+
+The eleven admitted record units are constants in `Zigolean/Surface/Fixtures.lean`; the
+parse contract's copies in `Zigolean/Surface/NodeContract.lean` are byte-identical, and
+`Zigolean/Surface/NodeTests.lean` asserts that identity. Each unit is the shared header, one
+blank line, and the function body, with no trailing newline; a fenced block below ends at its
+closing fence, and the fixture string has no newline after its last source line. The shared
+header is:
+
+```zig
+const Node = extern struct { payload: u32, next: ?*Node };
+```
+
+`nodeReverse`:
+
+```zig
+const Node = extern struct { payload: u32, next: ?*Node };
+
+fn reverse(head: ?*Node) ?*Node {
+    var prev: ?*Node = null;
+    var curr: ?*Node = head;
+    while (curr != null) {
+        const n = curr.?;
+        const next = n.next;
+        n.next = prev;
+        prev = n;
+        curr = next;
+    }
+    return prev;
+}
+```
+
+`nodePeek`:
+
+```zig
+const Node = extern struct { payload: u32, next: ?*Node };
+
+fn peek(p: *Node) u32 { return p.payload; }
+```
+
+`nodeIsNull`:
+
+```zig
+const Node = extern struct { payload: u32, next: ?*Node };
+
+fn isNull(p: ?*Node) bool { return p == null; }
+```
+
+`nodeSetPayload`:
+
+```zig
+const Node = extern struct { payload: u32, next: ?*Node };
+
+fn setPayload(p: *Node, v: u32) u32 { p.payload = v; return p.payload; }
+```
+
+`nodeNext`:
+
+```zig
+const Node = extern struct { payload: u32, next: ?*Node };
+
+fn nextOf(n: *Node) ?*Node { return n.next; }
+```
+
+`nodeUnwrap`:
+
+```zig
+const Node = extern struct { payload: u32, next: ?*Node };
+
+fn deref(p: ?*Node) *Node { return p.?; }
+```
+
+`nodeSame`:
+
+```zig
+const Node = extern struct { payload: u32, next: ?*Node };
+
+fn same(p: ?*Node, q: ?*Node) bool { return p == q; }
+```
+
+`nodeDiffers`:
+
+```zig
+const Node = extern struct { payload: u32, next: ?*Node };
+
+fn differs(p: *Node, q: ?*Node) bool { return p != q; }
+```
+
+`nodeHasNext`:
+
+```zig
+const Node = extern struct { payload: u32, next: ?*Node };
+
+fn hasNext(n: *Node) bool { return n.next != null; }
+```
+
+`nodePayloadZero`:
+
+```zig
+const Node = extern struct { payload: u32, next: ?*Node };
+
+fn payloadZero(p: *Node) bool { return p.payload == 0; }
+```
+
+`nodeBump`:
+
+```zig
+const Node = extern struct { payload: u32, next: ?*Node };
+
+fn bump(p: *Node) u32 { var v = p.payload; v = v + 1; return v; }
+```
+
+Each unit satisfies section 1's fixture constraint: every binding is read, every `var` is
+mutated, and no statement follows a terminating one. For each fixture the probe file is exactly
+the fixture bytes followed by `"\ncomptime { _ = &<function>; }\n"`, and the acceptance
+invocation is:
+
+```bash
+nix develop --offline -c zig build-obj <file>.zig -target x86_64-linux-gnu -femit-bin=<file>.o
+```
+
+This was executed for all eleven units on 2026-12-01; each exited 0 with no compiler output
+(the dev shell prints only its Git-tree dirty warning). The observed exit statuses were:
+`nodeReverse` 0, `nodePeek` 0, `nodeIsNull` 0, `nodeSetPayload` 0, `nodeNext` 0, `nodeUnwrap` 0,
+`nodeSame` 0, `nodeDiffers` 0, `nodeHasNext` 0, `nodePayloadZero` 0, `nodeBump` 0.

@@ -7,11 +7,11 @@ characters. Whitespace and `//` line comments are skipped.
 
 Rejections raised here: unterminated string/character literals, multi-line
 string literals, floats, non-decimal integers, digit separators, unknown
-characters, and the operators outside the admitted set. `*` and the string and
-character literals are emitted as tokens, because the position they occur in
-decides the rejection the parser reports (`unsupportedType` for a pointer type,
-`unsupportedOperator` for `*`, `unsupportedLiteral` for a literal reached at any
-parse position).
+characters, and the operators outside the admitted set. `*`, `?`, and the
+string and character literals are emitted as tokens, because the position they
+occur in decides the rejection the parser reports (`unsupportedType` for a
+pointer or optional type, `unsupportedOperator` for `*` or `?` outside a record
+unit, `unsupportedLiteral` for a literal reached at any parse position).
 -/
 
 import Zigolean.Surface.Span
@@ -34,6 +34,7 @@ inductive TokenKind where
   | plus | plusPercent | minus
   | star
   | dot | dotDot | lbracket | rbracket | at
+  | question
   deriving Repr, BEq, DecidableEq
 
 namespace TokenKind
@@ -76,6 +77,7 @@ def text : TokenKind → String
   | .lbracket => "["
   | .rbracket => "]"
   | .at => "@"
+  | .question => "?"
 
 end TokenKind
 
@@ -308,7 +310,7 @@ mutual
     else if decide (c = '|') then .error ⟨Span.of off (off + 1), .unsupportedOperator "|"⟩
     else if decide (c = '^') then .error ⟨Span.of off (off + 1), .unsupportedOperator "^"⟩
     else if decide (c = '~') then .error ⟨Span.of off (off + 1), .unsupportedOperator "~"⟩
-    else if decide (c = '?') then .error ⟨Span.of off (off + 1), .unsupportedOperator "?"⟩
+    else if decide (c = '?') then emit1 s toks .question i off
     else
       .error ⟨Span.of off (off + charBytes c), .unsupportedLiteral "unknown character"⟩
 

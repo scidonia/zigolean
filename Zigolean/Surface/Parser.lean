@@ -17,11 +17,16 @@ namespace Zigolean.Surface
 
 open Lexer (TokenKind Tok)
 
-/-- Parser state: the token array, the cursor, and the input's byte length. -/
+/-- Parser state: the token array, the cursor, the input's byte length, and
+the record-unit state. `nodeMode` is set once a record declaration is entered,
+so the node type and expression grammar is used for the rest of the unit. -/
 structure PState where
   toks : Array Tok
   pos : Nat
   srcStop : Nat
+  nodeMode : Bool := false
+  sawRecord : Bool := false
+  recordDecl : Option RecordDecl := none
 
 /-- A parser action: state-threading over `Except ParseError`. -/
 abbrev P (α : Type) := StateT PState (Except ParseError) α
@@ -35,7 +40,8 @@ namespace Parser
 def failWith (span : Span) (kind : ParseErrorKind) : P α := fun _ => throw ⟨span, kind⟩
 
 /-- The current token, rejecting a string or character literal at the position
-where the parser reaches it. -/
+where the parser reaches it, and rejecting `?` outside a record unit at its
+own span (the lexer emits it as a token so a record unit can admit it). -/
 def peek? : P (Option Tok) := do
   let s ← get
   match s.toks[s.pos]? with
@@ -43,6 +49,9 @@ def peek? : P (Option Tok) := do
     match t.kind with
     | .stringLit _ => failWith t.span (.unsupportedLiteral "string")
     | .charLit _ => failWith t.span (.unsupportedLiteral "char")
+    | .question =>
+        if s.nodeMode then pure (some t)
+        else failWith t.span (.unsupportedOperator "?")
     | _ => pure (some t)
   | none => pure none
 
@@ -128,49 +137,98 @@ partial def parseSliceConst : P Bool := do
     | _ => pure false
   | none => pure false
 
-/-- Parse an admitted type. -/
+/-- Parse an admitted type. In a record unit the set is `bool`, `u32`,
+`*Node` and `?*Node`; the scalar grammar keeps its seven spellings. -/
 partial def parseTy : P Ty := do
+  let nodeMode := (← get).nodeMode
   match ← peek? with
   | none => failEnd "type"
   | some t =>
-    match t.kind with
-    | .ident n =>
-      if n = "bool" then do
-        advance
-        pure (Ty.bool t.span)
-      else if n = "u8" then do
-        advance
-        pure (Ty.u8 t.span)
-      else if n = "u32" then do
-        advance
-        pure (Ty.u32 t.span)
-      else if n = "u64" then do
-        advance
-        pure (Ty.u64 t.span)
-      else if n = "usize" then do
-        advance
-        pure (Ty.usize t.span)
-      else failWith t.span (.unsupportedType n)
-    | .lbracket => do
-      advance
-      match ← peek? with
-      | none => failEnd "']'"
-      | some t2 =>
-        match t2.kind with
-        | .rbracket => do
+    if nodeMode then
+      match t.kind with
+      | .ident n =>
+        if n = "bool" then do
           advance
-          let isConst ← parseSliceConst
-          let elem ← parseTy
-          match elem with
-          | .u8 _ => pure (.slice (Span.of t.span.start elem.span.stop) isConst elem)
-          | _ => failWith elem.span (.unsupportedType "slice element type")
-        | .intLit _ => failWith t2.span (.unexpectedToken "']'" t2.kind.text)
-        | _ => failWith (Span.of t.span.start t2.span.stop) (.unsupportedType "array type")
-    | .star => do
-      advance
-      let elem ← parseTy
-      failWith (Span.of t.span.start elem.span.stop) (.unsupportedType "pointer type")
-    | k => failWith t.span (.unsupportedType k.text)
+          pure (Ty.bool t.span)
+        else if n = "u32" then do
+          advance
+          pure (Ty.u32 t.span)
+        else failWith t.span (.unsupportedType n)
+      | .lbracket => failWith t.span (.unsupportedType "slice type")
+      | .star => do
+        advance
+        match ← peek? with
+        | none => failEnd "type"
+        | some t2 =>
+          match t2.kind with
+          | .ident n =>
+            if n = "Node" then do
+              advance
+              pure (.nodePtr (Span.of t.span.start t2.span.stop))
+            else
+              failWith (Span.of t.span.start t2.span.stop) (.unsupportedType "pointer type")
+          | _ =>
+            failWith (Span.of t.span.start t2.span.stop) (.unsupportedType "pointer type")
+      | .question => do
+        advance
+        match ← peek? with
+        | none => failWith t.span (.unsupportedType "optional type")
+        | some t2 =>
+          match t2.kind with
+          | .star => do
+            advance
+            match ← peek? with
+            | none => failWith t.span (.unsupportedType "optional type")
+            | some t3 =>
+              match t3.kind with
+              | .ident n =>
+                if n = "Node" then do
+                  advance
+                  pure (.nodeOptPtr (Span.of t.span.start t3.span.stop))
+                else failWith t.span (.unsupportedType "optional type")
+              | _ => failWith t.span (.unsupportedType "optional type")
+          | _ => failWith t.span (.unsupportedType "optional type")
+      | k => failWith t.span (.unsupportedType k.text)
+    else
+      match t.kind with
+      | .ident n =>
+        if n = "bool" then do
+          advance
+          pure (Ty.bool t.span)
+        else if n = "u8" then do
+          advance
+          pure (Ty.u8 t.span)
+        else if n = "u32" then do
+          advance
+          pure (Ty.u32 t.span)
+        else if n = "u64" then do
+          advance
+          pure (Ty.u64 t.span)
+        else if n = "usize" then do
+          advance
+          pure (Ty.usize t.span)
+        else failWith t.span (.unsupportedType n)
+      | .lbracket => do
+        advance
+        match ← peek? with
+        | none => failEnd "']'"
+        | some t2 =>
+          match t2.kind with
+          | .rbracket => do
+            advance
+            let isConst ← parseSliceConst
+            let elem ← parseTy
+            match elem with
+            | .u8 _ => pure (.slice (Span.of t.span.start elem.span.stop) isConst elem)
+            | _ => failWith elem.span (.unsupportedType "slice element type")
+          | .intLit _ => failWith t2.span (.unexpectedToken "']'" t2.kind.text)
+          | _ => failWith (Span.of t.span.start t2.span.stop) (.unsupportedType "array type")
+      | .star => do
+        advance
+        let elem ← parseTy
+        failWith (Span.of t.span.start elem.span.stop) (.unsupportedType "pointer type")
+      | .question => failWith t.span (.unsupportedOperator "?")
+      | k => failWith t.span (.unsupportedType k.text)
 
 /-- Parse one parameter, `name: type`. -/
 partial def parseParam : P Param := do
@@ -291,17 +349,51 @@ mutual
 
   partial def parseLValue : P LValue := do
     let (name, nsp) ← expectIdent
-    let acc ← parseLvSuffixes { e := .var nsp name, count := 0, lastIndex := false }
-    if acc.count == 0 then
-      pure (.local nsp name)
-    else if acc.lastIndex then
-      match acc.e with
-      | .index sp base idx => pure (.byteStore sp base idx)
-      | _ => failWith nsp (.invalidAssignmentTarget "assignment target")
-    else
+    let nodeMode := (← get).nodeMode
+    if nodeMode then
       match ← peek? with
-      | some t => failWith t.span (.invalidAssignmentTarget t.kind.text)
-      | none => failEnd "assignment target"
+      | some t =>
+        if t.kind == .dot then do
+          advance
+          match ← peek? with
+          | none => failEnd "field name"
+          | some t2 =>
+            match t2.kind with
+            | .ident n =>
+              if n = "payload" then do
+                advance
+                pure (.fieldStore (Span.of nsp.start t2.span.stop) (.var nsp name) .payload)
+              else if n = "next" then do
+                advance
+                pure (.fieldStore (Span.of nsp.start t2.span.stop) (.var nsp name) .next)
+              else failWith (Span.of t.span.start t2.span.stop) (.unsupportedField n)
+            | .question => failWith t2.span (.invalidAssignmentTarget "?")
+            | k => failWith (Span.of t.span.start t2.span.stop) (.unsupportedField k.text)
+        else
+          let acc ← parseLvSuffixes { e := .var nsp name, count := 0, lastIndex := false }
+          if acc.count == 0 then
+            pure (.local nsp name)
+          else if acc.lastIndex then
+            match acc.e with
+            | .index sp base idx => pure (.byteStore sp base idx)
+            | _ => failWith nsp (.invalidAssignmentTarget "assignment target")
+          else
+            match ← peek? with
+            | some t => failWith t.span (.invalidAssignmentTarget t.kind.text)
+            | none => failEnd "assignment target"
+      | none => pure (.local nsp name)
+    else
+      let acc ← parseLvSuffixes { e := .var nsp name, count := 0, lastIndex := false }
+      if acc.count == 0 then
+        pure (.local nsp name)
+      else if acc.lastIndex then
+        match acc.e with
+        | .index sp base idx => pure (.byteStore sp base idx)
+        | _ => failWith nsp (.invalidAssignmentTarget "assignment target")
+      else
+        match ← peek? with
+        | some t => failWith t.span (.invalidAssignmentTarget t.kind.text)
+        | none => failEnd "assignment target"
 
   partial def parseLvSuffixes (acc : LvAcc) : P LvAcc := do
     match ← peek? with
@@ -371,6 +463,7 @@ mutual
     parsePostfixLoop p
 
   partial def parsePostfixLoop (e : Expr) : P Expr := do
+    let nodeMode := (← get).nodeMode
     match ← peek? with
     | some t =>
       match t.kind with
@@ -381,11 +474,20 @@ mutual
         | some t2 =>
           match t2.kind with
           | .ident n =>
-            if n = "len" then do
+            if nodeMode && n = "payload" then do
+              advance
+              parsePostfixLoop (.field (Span.of e.span.start t2.span.stop) e .payload)
+            else if nodeMode && n = "next" then do
+              advance
+              parsePostfixLoop (.field (Span.of e.span.start t2.span.stop) e .next)
+            else if n = "len" then do
               advance
               parsePostfixLoop (.len (Span.of e.span.start t2.span.stop) e)
             else
               failWith (Span.of t.span.start t2.span.stop) (.unsupportedField n)
+          | .question => do
+            advance
+            parsePostfixLoop (.unwrap (Span.of e.span.start t2.span.stop) e)
           | k => failWith (Span.of t.span.start t2.span.stop) (.unsupportedField k.text)
       | .lbracket => do
         advance
@@ -424,7 +526,10 @@ mutual
         advance
         pure (.boolLit t.span false)
       | .ident n =>
-        if isReservedName n then failWith t.span (.unsupportedKeyword n)
+        if n = "null" && (← get).nodeMode then do
+          advance
+          pure (.nullLit t.span)
+        else if isReservedName n then failWith t.span (.unsupportedKeyword n)
         else do
           advance
           pure (Expr.var t.span n)
@@ -499,6 +604,58 @@ partial def parseFunc : P Func := do
   pure { name := name, params := params, retTy := retTy, body := body,
          span := Span.of fnSpan.start body.span.stop }
 
+/-- Whether the cursor is at the four tokens that follow `const` in the
+admitted record declaration: an identifier, `=`, `extern`, `struct`. -/
+def isRecordStart : P Bool := do
+  let s ← get
+  match s.toks[s.pos]?, s.toks[s.pos + 1]?, s.toks[s.pos + 2]?,
+        s.toks[s.pos + 3]?, s.toks[s.pos + 4]? with
+  | some t0, some t1, some t2, some t3, some t4 =>
+      pure (t0.kind == .kwConst &&
+        match t1.kind, t2.kind, t3.kind, t4.kind with
+        | .ident _, .eq, .ident "extern", .ident "struct" => true
+        | _, _, _, _ => false)
+  | _, _, _, _, _ => pure false
+
+/-- Parse one record field, `name: Type`. -/
+partial def parseRecordField : P RecordField := do
+  let (name, nsp) ← expectIdent
+  let _ ← expectTok .colon "':'"
+  let ty ← parseTy
+  pure { name := name, nameSpan := nsp, ty := ty, span := Span.of nsp.start ty.span.stop }
+
+/-- Parse the admitted record declaration. The record body switches the
+parser into node mode, so its field types and the following function use the
+record type set. -/
+partial def parseRecordDecl : P RecordDecl := do
+  let kw ← expectTok .kwConst "const"
+  let (name, nsp) ← expectIdent
+  let _ ← expectTok .eq "'='"
+  let _ ← expectTok (.ident "extern") "extern"
+  let _ ← expectTok (.ident "struct") "struct"
+  let _ ← expectTok .lbrace "'{'"
+  modify fun s => { s with nodeMode := true }
+  let f1 ← parseRecordField
+  let _ ← expectTok .comma "','"
+  let f2 ← parseRecordField
+  match ← peek? with
+  | some t =>
+    if t.kind == .comma then do
+      advance
+      match ← peek? with
+      | some t2 =>
+        match t2.kind with
+        | .rbrace => failWith t.span (.unexpectedToken "}" ",")
+        | .ident _ => failWith t2.span (.unsupportedForm "record field")
+        | k => failWith t2.span (.unexpectedToken "record field" k.text)
+      | none => failEnd "'}'"
+    else pure ()
+  | none => failEnd "'}'"
+  let _ ← expectTok .rbrace "'}'"
+  let semi ← expectTok .semi "';'"
+  pure { name := name, nameSpan := nsp, fields := #[f1, f2],
+         span := Span.of kw.start semi.stop }
+
 /-- Parse top-level declarations until the input is exhausted. A function name
 is a name position: `parseFunc` consumes it through `expectIdent`, so a
 reserved spelling there is rejected at its own span. A reserved word at a
@@ -514,11 +671,30 @@ partial def parseModuleAux (funcs : Array Func) : P (Array Func) := do
       else failWith t.span (.unsupportedForm "top-level declaration")
     | _ => failWith t.span (.unsupportedForm "top-level declaration")
 
-/-- Parse a module: zero or more functions, whole input consumed. -/
+/-- Parse a module: a record unit (the record declaration and exactly one
+function) when the input starts with one, otherwise zero or more scalar
+functions, whole input consumed. -/
 partial def parseModule : P Module := do
-  let funcs ← parseModuleAux #[]
-  let s ← get
-  pure { funcs := funcs, span := Span.of 0 s.srcStop }
+  if ← isRecordStart then
+    let record ← parseRecordDecl
+    modify fun s => { s with sawRecord := true, recordDecl := some record }
+    match ← peek? with
+    | none => failEnd "fn"
+    | some t =>
+      match t.kind with
+      | .kwFn => do
+        let func ← parseFunc
+        match ← peek? with
+        | none => do
+          let s ← get
+          pure { funcs := #[], span := Span.of 0 s.srcStop,
+                 nodeUnit := some { record := record, func := func } }
+        | some t2 => failWith t2.span (.unsupportedForm "top-level declaration")
+      | _ => failWith t.span (.unsupportedForm "top-level declaration")
+  else do
+    let funcs ← parseModuleAux #[]
+    let s ← get
+    pure { funcs := funcs, span := Span.of 0 s.srcStop }
 
 end Parser
 
