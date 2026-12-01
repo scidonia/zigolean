@@ -9,3 +9,4 @@ rev = "dcfcb07491d200cde9179b59e044a0f49a3db722"
 
 [[lean_lib]]
 name = "Zigolean"
+globs = ["Zigolean", "Zigolean.*"]
