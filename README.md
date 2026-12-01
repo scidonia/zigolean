@@ -84,3 +84,7 @@ archived source on the host; Lake then copies each pinned package into
   check. No script here drives a remote host or asserts anything about one.
 - The `nix flake archive` step needs the local network once, at archive time;
   the host build after it does not.
+
+## License
+
+Apache License 2.0. See [`LICENSE`](LICENSE).
