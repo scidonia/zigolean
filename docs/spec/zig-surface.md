@@ -1,0 +1,457 @@
+# Zig surface specification
+
+## 1. Scope and status
+
+This document is the normative statement of the admitted Zig surface for this project. It
+records the source language the project accepts: the lexical grammar, the type and expression
+forms, the statement forms, the elaboration and coercion rules, the definedness conditions,
+and the rejection list. It is not a tutorial, and it is not a Zig-language document. Where it
+and the Zig language reference differ, this document defines what this project accepts.
+Admission is a claim about the grammar and the typing rules stated here; it is not a claim
+that stock Zig accepts every admitted unit. This document models none of the reference
+compiler's other diagnostics: stock Zig also rejects an unused parameter, an unused local
+`var` or `const`, a local `var` that is never mutated, and a statement following a terminating
+statement as unreachable code, and none of those is modeled here, so an admitted unit may still
+be rejected by the reference compiler for one of them. The reference comparison (Z7) compiles
+admitted fixtures at the pinned release, so a fixture must read every binding it declares,
+mutate every `var` it declares (by assigning it or by storing through it; a binding that is
+only read is declared `const`), and place no statement after a statement that terminates in
+the sense of section 5.
+
+The pin is Zig 0.17.1 on x86-64 with 64-bit `usize`. Section 2 records the commands that
+established it.
+
+The parser and elaborator that consume this document are later roadmap items: Z3
+(`Zigolean/Surface`) supplies the span-carrying surface AST and parser, and Z4
+(`Zigolean/Elab`) supplies `elaborate : Surface -> Except ElabError Core`. Neither module
+exists at the base revision. At the first delivery the parser and elaborator are trusted, not
+verified: their conformance to this document is checked by the Z7 fixture comparison against
+the pinned compiler, and the source theorem (Z8) is stated on the elaborated core, not on the
+surface text. Nothing in this document asserts that any of that machinery exists.
+
+A byte source span must survive parsing and elaboration, because the same span carries Z8's
+proof obligations: arithmetic and slice obligations are generated at the corresponding
+source spans. Every rejection in section 10 reports the offending byte span for the same
+reason.
+
+## 2. Pinned inputs
+
+Every command in this section was executed at this worktree on 2026-12-01. The
+`nix develop --offline -c ...` commands were executed inside the pinned dev shell, and the
+`nix eval --offline ...` commands were evaluated offline from the flake; every listed command
+exited 0. The recorded output is what each command printed, with the two `zig env` fields
+de-indented as noted below.
+
+| Pin | Value | Source of truth | Command | Observed output | Guard |
+| --- | --- | --- | --- | --- | --- |
+| Zig release | `0.17.1` | `flake.nix` (`pins.zigVersion`, the version of the locked nixpkgs) | `nix eval --offline --raw .#pins.zigVersion` | `0.17.1` | `tools/checks/z1-devshell.sh` |
+| Zig release in the dev shell | `0.17.1` | the `zig` executable the dev shell exposes | `nix develop --offline -c zig version` | `0.17.1` | `tools/checks/z1-devshell.sh` |
+| Target | native triple `x86_64-linux-gnu`; native target string `x86_64-linux.7.0...7.0-gnu.2.44`; pointer width 64; index width 64 | `nix develop --offline -c zig env` | `nix develop --offline -c zig env` | `.version = "0.17.1",` and `.target = "x86_64-linux.7.0...7.0-gnu.2.44",` (the two fields below, with the printer's indentation removed, otherwise byte-for-byte) | none |
+| `usize` width | 64 bits | comptime probe compiled by the pinned compiler (block below) | `nix develop --offline -c zig build-exe ...` | no output; exit 0 | none |
+| nixpkgs revision | `e713fda5ec9fad59317d86214b1ee646a11896ea` | `flake.lock:145` | none: the value is read from the lock | `"rev": "e713fda5ec9fad59317d86214b1ee646a11896ea"` | indirect: `tools/checks/z1-devshell.sh` evaluates the same flake pins |
+| Lean toolchain (context) | `leanprover/lean4:v4.35.0` | `lean-toolchain` | `nix eval --offline --raw .#pins.leanVersion` | `4.35.0` | `tools/checks/z1-devshell.sh` |
+| Lean-LLVM (context) | `dcfcb07491d200cde9179b59e044a0f49a3db722` | `lakefile.toml`, `lake-manifest.json` | none: context for the project, not a property of the surface | n/a | `tools/checks/z1-devshell.sh` asserts `pins.leanllvmRev` |
+
+`zig env` prints a large structure whose remaining fields are host-specific, so only the two
+fields this document relies on are reproduced with the printer's indentation removed and
+otherwise byte-for-byte:
+
+```text
+.version = "0.17.1",
+.target = "x86_64-linux.7.0...7.0-gnu.2.44",
+```
+
+The canonical triple is `x86_64-linux-gnu`, the pointer width is 64, and the index width is
+64. The LLVM data-layout string and the pointer attributes are Z9's emission concern and are
+not pinned here.
+
+`usize` is 64 bits at this target. The evidence is a comptime probe compiled by the pinned
+compiler; the probe is outside the admitted grammar of sections 3 to 7, and exists only to
+observe the width. It creates its input in the same block:
+
+```bash
+tmp=$(mktemp -d)
+cat > "$tmp/usize_width.zig" <<'EOF'
+comptime {
+    if (@bitSizeOf(usize) != 64) @compileError("usize is not 64 bits");
+}
+pub fn main() void {}
+EOF
+nix develop --offline -c zig build-exe "$tmp/usize_width.zig" -femit-bin="$tmp/usize_width"
+```
+
+Executed on 2026-12-01: exit status 0, no output. The build fails if `usize` is not 64 bits.
+
+### 2a. Verification and its limits
+
+**Coverage.** The Zig release and the Lean toolchain claims are guarded mechanically by the
+committed check `tools/checks/z1-devshell.sh`, which asserts that `.#pins.zigVersion` is
+`0.17.1`, that the dev shell's `zig version` reports `0.17.1`, and that `lean --version`
+reports `4.35.0` (with `lean-toolchain` naming `leanprover/lean4:v4.35.0`). AGENTS.md requires
+that check to be re-run after each later work item. The target triple and the 64-bit width of
+`usize` are not asserted by any committed check today: they are established by executing
+the commands above and by inspection, and they become observable in a compiled program at Z7,
+when admitted fixtures are compiled at the pinned release and target. Those fixtures are
+subject to section 1's fixture constraint (every binding read, every `var` mutated, no
+statement after a terminating one), because the reference compiler's
+unused-binding, never-mutated and unreachable-code diagnostics are not modeled here.
+
+**Limit.** The grammar, the coercion table and the rejection list are prose contracts. Nothing
+executes them at Z0. Their first mechanical enforcement is the parser (Z3), the elaborator
+(Z4), and the fixture comparison against the pinned compiler (Z7). A disagreement found there
+is resolved by amending this document and its consumer in the same change, with this document
+normative.
+
+No file under `tools/` asserts this document's grammar, coercions or rejections. `tools/` belongs
+to the build item (Z1), and this document is prose with no executable boundary of its own.
+`tools/checks/z1-devshell.sh` asserts the Zig release (`.#pins.zigVersion` and the dev shell's
+`zig version`), the Lean toolchain, and the Lean-LLVM revision; it asserts no property of this
+document's grammar, coercions, rejections, target triple, or `usize` width, and no committed
+check does.
+
+## 3. Lexical grammar
+
+Source is UTF-8, but the admitted alphabet is ASCII. Whitespace (space, tab, CR, LF) separates
+tokens. `//` to the end of the line is a comment, and `///` has no doc-comment semantics: it is
+the same comment. There are no block comments in the admitted surface; `/* */` is not admitted
+and is rejected.
+
+```text
+digit      = "0" ... "9"
+int_lit    = digit { digit }
+ident      = ( letter | "_" ) { letter | digit | "_" }
+letter     = "a" ... "z" | "A" ... "Z"
+```
+
+Reserved words may not be used as identifiers. The reserved set is closed:
+- Zig keyword spellings: addrspace, align, allowzero, and, anyframe, anytype, asm, break,
+  callconv, catch, comptime, const, continue, defer, else, enum, errdefer, error, export,
+  extern, fn, for, if, inline, linksection, noalias, noinline, nosuspend, opaque, or, orelse,
+  packed, pub, resume, return, struct, suspend, switch, test, threadlocal, try, union,
+  unreachable, var, volatile, while.
+- Former keyword spellings reserved for compatibility: async, await, usingnamespace. Zig 0.17
+  no longer treats them as keywords, but this surface reserves them, which narrows the admitted
+  set without admitting any spelling the reference compiler rejects.
+- Literal words: true, false, null, undefined.
+- The admitted type names that are word spellings: bool, u8, u32, u64, usize. (The two slice
+  spellings are not identifiers.)
+- Other primitive-type spellings, and width-suffixed spellings reserved for compatibility:
+  type, void, noreturn, anyopaque, anyerror, comptime_int, comptime_float, isize, c_char,
+  c_short, c_ushort, c_int, c_uint, c_long, c_ulong, c_longlong, c_ulonglong, c_longdouble,
+  and every word matching `i<digits>`, `u<digits>` or `f<digits>`.
+
+  The `i<digits>` and `u<digits>` spellings are primitive integer type names; the `f<digits>`
+  shape is reserved for compatibility even though only `f16`, `f32`, `f64`, `f80` and `f128` are
+  primitive, so a word such as `f99` is rejected here although stock Zig would admit it as an
+  identifier. Reserving it is a deliberate narrowing.
+- The single underscore `_`.
+
+The five word-spelling type names `bool`, `u8`, `u32`, `u64` and `usize` are reserved
+identifiers, and only the type production of section 4 admits them, in type position.
+
+An identifier is an ident token that is not a reserved word. A reserved word where an
+identifier is expected is rejected by the parser with that token's span. Reserving a word can
+only narrow the admitted surface, so it never admits a spelling the reference compiler
+rejects; if a later item finds a stock-Zig special spelling missing from this list, adding it
+is a narrowing change.
+
+Integer literals are decimal only: no `_` digit separators, no `0x`, `0o` or `0b` prefix, no
+leading `+`, and a leading `-` is not part of a literal. There are no string or character
+literals, no float literals, and no `null` or `undefined` keywords.
+
+`@as` is the only `@` token admitted. Any other `@`-prefixed token is rejected by the parser
+with the span of the token.
+
+## 4. Types
+
+| ID | Spelling | Description | Role notes |
+| --- | --- | --- | --- |
+| T1 | `bool` | boolean | condition type; equality only, no ordering |
+| T2 | `u8` | unsigned 8-bit integer | byte value type; load result and store value |
+| T3 | `u32` | unsigned 32-bit integer | scalar value |
+| T4 | `u64` | unsigned 64-bit integer | scalar value |
+| T5 | `usize` | unsigned pointer-width integer, 64 bits at the pinned target | length, index and endpoint type |
+| T6 | `[]const u8` | read-only byte-slice view: allocation identity, offset, length, read-only mode | loads, `.len` and subslicing; no stores |
+| T7 | `[]u8` | writable byte-slice view: allocation identity, offset, length, writable mode | loads, stores, `.len` and subslicing |
+
+```text
+Type      = "bool" | "u8" | "u32" | "u64" | "usize" | "[]const u8" | "[]u8"
+```
+
+The five word-spelling type names are reserved identifiers (section 3), so no binding,
+parameter, or function may share a type's spelling.
+
+`usize` is distinct from `u64` even where both are 64 bits wide, and the two do not unify by
+width. The slice descriptors are views, not ownership. Both slice types can refer to the same
+caller-provided bytes, and a store through a `[]u8` view is visible through any view over the
+same bytes. `[]const u8` limits writes through that view only; it does not require the
+underlying bytes to be immutable. There is no pointer type, no array type, no optional, no
+error union, no signed type, no float, and no `void`.
+
+## 5. Compilation unit and function form
+
+```text
+Unit      = Function
+Function  = "fn" ident "(" [ Param { "," Param } ] ")" Type Block
+Param     = ident ":" Type
+Block     = "{" { Statement } "}"
+```
+
+Exactly one function per unit. Calls are outside the first grammar, so a second function would
+be unreachable and is rejected. Every parameter and the result type are explicit; the result
+type is required and must be one of `bool`, `u8`, `u32`, `u64` or `usize`; `void` is not an
+admitted type. Parameters are immutable bindings inside the body. There is no trailing comma
+after the last parameter, and no `pub`, `export`, `extern`, `inline`, `noinline`, `callconv`,
+`align`, attributes, generic parameters, `comptime` parameters, varargs, or nested functions.
+The function name is irrelevant to elaboration except for diagnostics.
+
+A statement list terminates when it contains a `return`, a block that terminates, or an
+`if`/`if-else` whose every branch terminates; a `while` never terminates. A function body must
+terminate; otherwise it is rejected at elaboration with the span of the body's closing brace.
+This is deliberately conservative: an infinite loop whose body always returns is rejected here
+even where stock Zig accepts it.
+
+## 6. Expressions
+
+```text
+Expr        = CompareExpr
+CompareExpr = AddExpr [ CompareOp AddExpr ]
+CompareOp   = "==" | "!=" | "<" | "<=" | ">" | ">="
+AddExpr     = PostfixExpr { AddOp PostfixExpr }
+AddOp       = "+" | "-" | "+%"
+PostfixExpr = Primary [ Postfix ]
+Postfix     = "[" Expr "]" | "[" Expr ".." Expr "]" | "." "len"
+Primary     = int_lit | "true" | "false" | ident | "(" Expr ")"
+            | "@as" "(" Type "," Expr ")"
+```
+
+| ID | Zig spelling | Grammar production | Result type | Operand requirements | Fault rule |
+| --- | --- | --- | --- | --- | --- |
+| E1 | integer literal, e.g. `255` | `int_lit` | the type required by context (C9) | a literal with no expected integer type is rejected: there is no default integer type and `comptime_int` is not an admitted type | none |
+| E2 | `true`, `false` | `"true"` / `"false"` | `bool` | none | none |
+| E3 | local reference, e.g. `x` | `ident` | declared or inferred type of the binding | the name must be a parameter or a previously declared `const`/`var` in scope | none |
+| E4 | `( e )` | `"(" Expr ")"` | type of the inner expression | none | inherits the inner expression |
+| E5 | `@as(T, e)` | `"@as" "(" Type "," Expr ")"` | `T` | the type of `e` must coerce to `T` by C1-C10; it adds no conversion beyond the table | inherits the inner expression |
+| E6 | `a + b`, `a - b`, `a +% b` | `AddExpr { AddOp PostfixExpr }` | the resolved operand type | both operands must resolve to one admitted unsigned integer type (a literal takes the other operand's type, or one of C2-C6 applies to the narrower side); two non-literals of equal width but distinct types (`u64` and `usize`) are rejected as ambiguous | `+` requires F5; `-` requires F6; `+%` is total and wraps per F8 |
+| E7 | `a == b`, `a != b`, `a < b`, `a <= b`, `a > b`, `a >= b` | `CompareExpr` with one `CompareOp` | `bool` | `==` and `!=` take both operands of one admitted type, including `bool` equality; `<`, `<=`, `>`, `>=` take one unsigned integer type only. Comparing slices is rejected. Operands are resolved by C1-C6 and C9; a mixed `u64`/`usize` comparison is rejected as ambiguous, like arithmetic | none |
+| E8 | `s[i]` | `PostfixExpr "[" Expr "]"` | `u8` | `s` has type T6 or T7; the index must be usable as `usize` (C1, C4, C6, C7, C9) | F1 |
+| E9 | `s.len` | `PostfixExpr "." "len"` | `usize` | `s` has type T6 or T7 | none (total) |
+| E10 | `s[lo..hi]` | `PostfixExpr "[" Expr ".." Expr "]"` | the slice type of `s` (T6 gives T6, T7 gives T7) | `s` has type T6 or T7; both endpoints must be usable as `usize` | F3 and F4 |
+
+At most one postfix operator applies to a primary in the first grammar. `s[a..b][i]` and
+`s[0..k].len` are rejected; chained postfix is future work when a kernel needs it. The result
+of a subslicing is a view with the same allocation identity as `s`, so stores through a `[]u8`
+result are visible through any view over the same bytes.
+
+`+`, `-` and `+%` share one precedence level and are left-associative, so `a - b + c` means
+`(a - b) + c`. Comparison binds looser than addition, and at most one comparison appears per
+expression, so `a < b < c` is a parse rejection. There are no unary operators.
+
+## 7. Statements
+
+```text
+Statement = ConstDecl | VarDecl | Assign | Store | Block
+          | If | While | Return
+ConstDecl = "const" ident [ ":" Type ] "=" Expr ";"
+VarDecl   = "var" ident [ ":" Type ] "=" Expr ";"
+Assign    = ident "=" Expr ";"
+Store     = ident "[" Expr "]" "=" Expr ";"
+If        = "if" "(" Expr ")" Statement [ "else" ( If | Statement ) ]
+While     = "while" "(" Expr ")" Statement
+Return    = "return" Expr ";"
+```
+
+| ID | Zig spelling | Grammar production | Result type / effect | Operand requirements | Fault rule |
+| --- | --- | --- | --- | --- | --- |
+| S1 | `const name = expr;` | `"const" ident "=" Expr ";"` | declares an immutable local | the initializer must already have an admitted type after coercion; a bare integer literal cannot infer one (E1) and is rejected | none |
+| S2 | `const name: Type = expr;` | `"const" ident ":" Type "=" Expr ";"` | declares an immutable local of `Type` | the initializer must coerce to `Type` (section 9) | none |
+| S3 | `var name = expr;` | `"var" ident "=" Expr ";"` | declares an assignable local | same inference as S1: the initializer must already have an admitted type | none |
+| S4 | `var name: Type = expr;` | `"var" ident ":" Type "=" Expr ";"` | declares an assignable local of `Type` | the initializer must coerce to `Type` | none |
+| S5 | `name = expr;` | `ident "=" Expr ";"` | assignment to an existing local | `name` must be a `var` binding, not a parameter and not a `const`; the value must coerce to the binding's type; no compound assignment | none |
+| S6 | `s[i] = expr;` | `ident "[" Expr "]" "=" Expr ";"` | byte store; initializes that byte | the target is a local identifier subscripted once; the identifier's type must be T7; the index must be usable as `usize`; the value must coerce to `u8` | F2 |
+| S7 | `{ ... }` | `"{" { Statement } "}"` | introduces a scope; a statement, never a value | declarations are in scope from their statement to the end of the enclosing block; use before declaration is rejected; an empty block is admitted | none |
+| S8 | `if (expr) stmt` | `If` without `else` | conditional statement | the condition's type must be exactly `bool`; no truthiness and no integer-to-bool coercion | none |
+| S9 | `if (expr) stmt else stmt` | `If` with `else` | conditional statement | the same condition rule; `else` followed by another `if` forms an else-if chain; `else` is otherwise followed by a statement, normally a block | none |
+| S10 | `while (expr) stmt` | `"while" "(" Expr ")" Statement` | loop statement | the condition's type must be exactly `bool`; the body is any admitted statement, normally a block; no continue expression, no `else`, no labels, no `break`, no `continue` | none |
+| S11 | `return expr;` | `"return" Expr ";"` | returns from the function | the value must coerce to the function's declared result type; a bare `return;` is rejected because the result type is required and `void` is not admitted | none |
+
+Elaboration rules that are not per-form: name resolution is to locals only, with no globals, no
+shadowing of an outer binding, and no duplicate declaration in one scope. Mutability is
+recorded at elaboration from `const`, `var`, or parameter position; parameters are immutable.
+Expected types propagate from the annotated declaration, the assignment target, the store value
+and index, the subslicing endpoints, the arithmetic or comparison peer, the condition, and the
+`return` position.
+
+## 8. Definedness and faults
+
+This table is the semantic contract that Z5 and Z6 implement. It is not a rejection list: a
+well-typed program may fault.
+
+| ID | Operation | Precondition | Fault |
+| --- | --- | --- | --- |
+| F1 | byte load at `i` | `i < s.len` | bounds fault |
+| F2 | byte store at `i` | `i < s.len` | bounds fault |
+| F3 | subslicing `s[lo..hi]` | `hi <= s.len` | bounds fault |
+| F4 | subslicing `s[lo..hi]` | `lo <= hi` | bounds fault |
+| F5 | ordinary `+` | the mathematical sum fits the operand width | arithmetic fault |
+| F6 | ordinary `-` | the left operand is at least the right operand | arithmetic fault |
+| F7 | byte read | that byte is initialized | uninitialized-read fault |
+| F8 | wrapping `+%` | none | none: total, yielding `(a + b) mod 2^w` for width `w` |
+
+Indexing or storing at index 0 on a zero-length slice is F1 or F2, not a special case: there is
+no dereference of an empty slice. A fault is defined semantics for an out-of-domain input, not
+a rejection. The admitted surface cannot itself create uninitialized bytes, because every local
+requires an initializer and every store initializes its byte; F7 is therefore a precondition on
+caller-provided buffers, stated for completeness of the model. Ordinary arithmetic is admitted
+only where the proof shows no overflow, which is why its fault is modeled rather than removed.
+
+## 9. Coercions
+
+### 9a. Admitted coercions
+
+| ID | From | To | Precondition | Sites |
+| --- | --- | --- | --- | --- |
+| C1 | any admitted type | the same type | always | every coercion site |
+| C2 | `u8` | `u32` | always | declaration initializer, assignment, arithmetic and comparison operands, `return` |
+| C3 | `u8` | `u64` | always | declaration initializer, assignment, arithmetic and comparison operands, `return` |
+| C4 | `u8` | `usize` | `usize` width at least 8 (holds: 64) | declaration initializer, assignment, index, endpoint, arithmetic and comparison operands, `return` |
+| C5 | `u32` | `u64` | always | declaration initializer, assignment, arithmetic and comparison operands, `return` |
+| C6 | `u32` | `usize` | `usize` width at least 32 (holds: 64) | declaration initializer, assignment, index, endpoint, arithmetic and comparison operands, `return` |
+| C7 | `u64` | `usize` | `usize` width exactly 64; target-conditional, admitted only because the pinned target has 64-bit `usize` | declaration initializer, assignment, index, endpoint, `@as` target, `return` |
+| C8 | `usize` | `u64` | `usize` width exactly 64; same target-conditional precondition as C7 | declaration initializer, assignment, `@as` target, `return` |
+| C9 | integer literal | `u8`, `u32`, `u64` or `usize` | `0 <= value <= 2^w - 1` for destination width `w`; elaboration-time range check; an out-of-range literal is rejected (X6) | every position expecting an integer type |
+| C10 | `[]u8` | `[]const u8` | always; the result carries read-only mode, so writes through it are rejected (W1). The reverse direction is not admitted | declaration initializer, assignment |
+| C11 | explicit `@as(T, e)` | `T` | admitted exactly when the pair (type of `e`, `T`) is C1-C10; it introduces no conversion the table does not already admit | wherever an expression is expected |
+
+The coercion sites are: the declaration initializer to an annotated type; the assignment
+right-hand side to the binding's type; the byte-store value to `u8`; the load index, store index
+and subslicing endpoints to `usize`; arithmetic operands resolved by C1-C6 and C9; comparison
+operands resolved the same way; and the `return` value to the result type. Conditions are not
+a coercion site: `if` and `while` require exactly `bool`.
+
+C7 and C8 are admitted because `usize` is 64 bits at the pinned target. The elaborator must
+refuse both pairs if the target changes (X7), and Z7's fixture comparison is where the pairs are
+exercised against the pinned compiler.
+
+Mixed `u64`/`usize` arithmetic and comparison are rejected as ambiguous (E6, E7, R12). The
+explicit conversion is `@as(usize, e)` or `@as(u64, e)`: the cast target supplies the known
+expected type in which C7/C8 apply.
+
+### 9b. Rejected coercions
+
+| ID | From | To | Why | Phase |
+| --- | --- | --- | --- | --- |
+| X1 | any of `u32`, `u64`, `usize` | a narrower unsigned type | narrowing is not admitted; for C2-C6 the reverse direction is the rejected direction, and C7/C8 are equal-width pairs whose refusal is X7 | elaborator |
+| X2 | `[]const u8` | `[]u8` | a cast cannot discard the const qualifier; the read-only mode would be lost | elaborator |
+| X3 | integer, or `bool` | `bool`, or integer (both directions) | no truthiness, and no integer-to-boolean or boolean-to-integer conversion | elaborator |
+| X4 | signed integer | unsigned integer, and the reverse | signed types are outside the type table, so such a program is already rejected; the row states the refusal | elaborator |
+| X5 | integer | slice, and slice to integer | a slice is a view descriptor, not a scalar | elaborator |
+| X6 | integer literal outside the destination's range | that integer type | the literal value does not fit the destination width | elaborator |
+| X7 | `u64` | `usize`, and `usize` to `u64` | the C7/C8 precondition fails at a target whose `usize` is not 64 bits | elaborator |
+| X8 | slice | slice of a different element type | only byte slices are admitted, and element types must agree | elaborator |
+
+## 10. Rejections
+
+Every rejection in this section reports the byte span of the offending token or construct; no
+rejection is silent. Grammar-level rejections are reported by the parser, and type-level
+rejections by the elaborator. A rejected program yields no partial core. The span requirement
+comes from the theory handoff.
+
+A reserved word (section 3) appearing where an identifier is expected is rejected by the parser
+at that token's span, so a reserved spelling such as `null`, `pub`, `switch`, `comptime` or
+`type` is refused as a name even where no R row names that spelling in construct position. A
+function body that does not terminate is rejected at elaboration with the span of the body's
+closing brace, as stated in section 5.
+
+### 10a. Unsupported forms
+
+| ID | Form or construct | Why it is outside the admitted surface | Phase |
+| --- | --- | --- | --- |
+| R1 | string and character literals, float literals, `null`, `undefined`, non-decimal integer literals, `_` digit separators, doc-comment semantics | outside the lexical grammar of section 3 | parser |
+| R2 | `@import`, file-scope declarations other than the single function, `test` blocks, `struct`, `union`, `enum` and `opaque` containers, `usingnamespace` | the unit is exactly one function; imports and containers are not admitted | parser |
+| R3 | `pub`, `export`, `extern`, `inline`, `noinline`, `callconv`, `align`, varargs `...`, generic parameters, `comptime` parameters, a missing, `void` or slice result type, nested functions | only the function form of section 5 is admitted | parser |
+| R4 | any type not in the seven-row type table: signed integers, floats, `void`, `noreturn`, `type`, `anytype`, `comptime_int`, `comptime_float`, `c_int`, `isize`, vectors | the type set is closed by section 4 | parser for the spelling, elaborator for an out-of-table type name |
+| R5 | `*T`, `*const T`, `[*]T`, `&e`, `*p`, `@ptrCast`, `@alignCast`, `@ptrFromInt`, `@intFromPtr` | no pointer type and no address operation is admitted | parser for the syntax, elaborator for a pointer type name |
+| R6 | `[N]u8`, `[:0]u8`, `[*]u8`, `[]u16`, and the pointer-to-array type a string literal would have | arrays and non-byte slices are not admitted | parser |
+| R7 | every call expression including method-call syntax, every builtin except `@as`, `@as` to a type outside the table, `@as` on a pair outside C1-C10 | the grammar has no call production, and `@as` is the only admitted builtin | parser for a call or an unknown `@` token, elaborator for a rejected `@as` pair |
+| R8 | `*`, `/`, `%`, `<<`, `>>`, `&`, `\|`, `^`, `~`, unary `-`, `!`, unary `&`, unary `*`, `and`, `or`, chained comparisons | not among the operators of section 6 | parser |
+| R9 | `switch`, `for`, labels, `break`, `continue`, `unreachable`, `defer`, `errdefer`, block expressions with a value, `if` or `while` used as an expression, `while` continue expressions, `while ... else` | the statement set is closed by section 7 | parser |
+| R10 | `comptime` in any position, `asm`, `async` and `await`, `suspend` and `resume`, `nosuspend`, `@frame`, volatile access, atomics, concurrency, SIMD | outside the first grammar (see section 12) | parser |
+| R11 | `var` without an initializer, an `undefined` initializer, multiple declarators in one statement, destructuring, `const` without an initializer | declarations are only S1 to S4, and every local requires an initializer | parser |
+| R12 | `s1 == s2`, ordering on slices, and any comparison whose operands do not resolve to one admitted type by C1-C6 and C9 | comparison is limited to one resolved admitted type per expression (E7) | elaborator |
+| R13 | every row of the rejected-coercion table (X1-X8), at any coercion site | those coercions are not admitted | elaborator |
+| R14 | bare expression statements, the empty statement `;`, `return;` without a value, `if` or `while` used where a value is expected | statements of section 7 are the only statement forms; a statement is never a value | parser |
+
+### 10b. Ill-typed writes
+
+| ID | Form | Why it is ill-typed | Phase |
+| --- | --- | --- | --- |
+| W1 | store through a `[]const u8` view, including a `var` binding of type `[]const u8` and a `[]u8` value narrowed by C10 | the view's mode, not the underlying allocation's mutability, decides: the target of S6 must be T7 | elaborator |
+| W2 | assignment to a `const` binding | the binding's value may not change. A `const` binding of type `[]u8` still permits stores through the slice, which is S6 and admitted | elaborator |
+| W3 | assignment to a parameter | parameters are immutable | elaborator |
+| W4 | byte store of a value not coercible to `u8`: a `bool`, a slice, a wider-integer value (narrowing is X1), or an out-of-range literal (X6) | the store value must coerce to `u8` | elaborator |
+| W5 | store index not coercible to `usize`: a `bool`, a slice, or an out-of-range literal | the store index must be usable as `usize` | elaborator |
+| W6 | assignment to a non-place: `.len`, a literal, a parenthesized expression, or the result of a load or subslicing | the left-hand side of S5 is a local name; S6 is the only store form, and its target is a local identifier subscripted once | parser for the syntactic shape, elaborator for the target's type |
+
+## 11. Binding to the implementation
+
+Z3 (`Zigolean/Surface`) is the parser: it implements the lexical, type, function, expression and
+statement grammar of sections 3 to 7 and rejects everything outside it with the offending span.
+Z4 (`Zigolean/Elab`) implements the typing rules of sections 6 and 7, the coercion table of
+section 9, and the rejection list of section 10 with spans, and produces the typed core defined
+by Z2. Z5 and Z6 consume section 8's faults; Z7 exercises the admitted surface against the
+pinned compiler; Z9 and Z10 consume the same surface for emission and simulation.
+
+Neither `Zigolean/Surface` nor `Zigolean/Elab` exists at the base revision. This document
+describes a contract to be implemented, not observed behavior.
+
+Precedence of authority: this document is normative for those items. A disagreement is fixed
+here first and in the consumer in the same change; no consumer may silently accept a form this
+document does not admit. Trust: the parser and elaborator are trusted at the first delivery;
+the Z7 fixture comparison is the conformance check, and the Z8 theorem is stated on the
+elaborated core. Change procedure: adding a form requires the grammar row, the typing rule, the
+coercion and rejection updates, and a fixture, matching the theory handoff's rule to add
+features when a kernel supplies a concrete need and a test.
+
+## 12. Non-goals
+
+General `comptime`, arbitrary builtins and imports, raw pointer casts, allocation and
+deallocation, error unions, floating point, SIMD, volatile access, and concurrency stay outside
+the admitted surface. Scalar returns only; first-order calls arrive with a static call graph
+when an admitted program needs them.
+
+Loop invariants and variants live in adjacent Lean declarations, not in the Zig text, so the
+Zig files remain valid stock Zig under section 1's fixture constraint: they read every binding
+they declare, mutate every `var` they declare, and place no statement after a terminating one.
+
+## 13. Admitted example
+
+The `packNonzero` kernel from the theory handoff, verbatim:
+
+```zig
+fn packNonzero(src: []const u8, dst: []u8) usize {
+    var i: usize = 0;
+    var k: usize = 0;
+    while (i < src.len) {
+        const b = src[i];
+        if (b != 0) {
+            dst[k] = b;
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    return k;
+}
+```
+
+It uses declarations S1 and S4, assignment S5, byte store S6, block S7, `while` S10, `if`
+without `else` S8, and `return` S11; and expressions E1, E3, E6, E7, E8 and E9, namely
+integer literals, local references, ordinary addition, integer comparison, a byte load, and
+`.len`. That this kernel lies in the admitted surface is the minimum coverage check for the
+grammar: a form that `packNonzero` needs and this document omits would leave the first
+demonstration outside the specified surface.
+
+The kernel reads every binding it declares (`src`, `dst`, `i`, `k`, `b`), mutates its `var`
+bindings `i` and `k`, and places no statement after a terminating one, so it satisfies
+section 1's fixture constraint and passes the reference compiler's unused-binding,
+never-mutated and unreachable-code checks.
