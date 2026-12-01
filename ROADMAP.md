@@ -2,8 +2,9 @@
 
 A verified lowering from a small, real Zig surface to the LLVM AST of
 [Lean-LLVM](https://github.com/scidonia/lean-llvm/tree/dcfcb07491d200cde9179b59e044a0f49a3db722)
-(`dcfcb07`). The design is the repository's [theory handoff](zig-theory-handoff.md); this
-file is the plan of record for how it is built.
+(`dcfcb07`). The design is the repository's [theory handoff](zig-theory-handoff.md), extended by the
+[refinement handoff](docs/zigolean-lean-llvm-refinement-handoff.md); this file is the plan
+of record for how it is built.
 
 The plan is a dependency graph of independently deliverable work items, not a linear
 sequence. Each item names an observable outcome, the paths it owns, and the evidence that
@@ -43,6 +44,26 @@ perform.
 | nixpkgs (Lean, Zig) | the flake lock revision | `flake.lock` |
 | Zig compiler | the version the locked nixpkgs provides | `docs/spec/zig-surface.md`, build manifest |
 
+## Refinement checkpoint and pin policy
+
+Lean-LLVM stays an external dependency pinned by full commit SHA (`dcfcb07`), imported
+directly rather than vendored. A lemma stated entirely in Lean-LLVM vocabulary belongs
+upstream in Lean-LLVM; a lemma relating Zigolean allocation identities or initialized
+bytes to an LLVM memory state belongs in `Zigolean/Refinement/`, next to the placement
+relation, and the public theorem keeps the exact emitted `Function` in view so the
+emitter and the proof name the same body.
+
+Z15 is the early checkpoint of the refinement work: a typed-core write/read fixture with
+two slice views of one allocation, lowered to one function, proved with a concrete fuel
+bound and a `Satisfies` postcondition, and a deliberately failing variant. The demo
+`packNonzero` and hand-authored `sumBytes` composition remain Z11–Z13.
+
+Moving the pin is one dedicated change: update `lakefile.toml`, the `leanllvm` flake
+input and `leanllvmRev` in `flake.nix`, `tools/gen-lake-manifest.sh`, `flake.lock`, and
+the regenerated `lake-manifest.json` together, then rerun `tools/checks/z1-devshell.sh`
+and the affected refinement checks. The build never runs `lake update`. Offline builders
+receive the new source through the existing flake archive.
+
 ## Interfaces
 
 Each edge below is a declaration surface the dependent item consumes.
@@ -57,6 +78,7 @@ Each edge below is a declaration surface the dependent item consumes.
 | Z6 | `Step` relation, `Interp` fuel interpreter, agreement theorem |
 | Z8 | `SourceTotalCorrect` and the rule lemmas for the demo kernel |
 | Z9 | `lower : Core → Except LowerError LLVM.Function` and its printer path |
+| Z15 | the write/read bridge: placement equality for two views of one allocation and a fuel-bounded `Satisfies` theorem over the emitted `Function` |
 | Z10 | `Placement`, the related-state relation, primitive simulation lemmas |
 | Z11 | `BudgetSound` and the loop simulation |
 | Z12 | `liftContract` and the property-transport theorem |
@@ -76,7 +98,8 @@ Each edge below is a declaration surface the dependent item consumes.
 | Z7 | Zig fixtures and reference comparison | Z1, Z4, Z6 | `tests/`, `examples/zig/` |
 | Z8 | Source total-correctness contract | Z4, Z6 | `Zigolean/Theory/Source/` |
 | Z9 | LLVM lowering | Z1, Z2 | `Zigolean/Lowering/Emit/` |
-| Z10 | Placement and primitive simulation | Z5, Z9 | `Zigolean/Lowering/Rel/` |
+| Z15 | Write/read refinement checkpoint | Z5, Z9 | `Zigolean/Refinement/` |
+| Z10 | Placement and primitive simulation | Z15 | `Zigolean/Lowering/Rel/` |
 | Z11 | Loop simulation and budget | Z8, Z10 | `Zigolean/Lowering/Sim/` |
 | Z12 | Lifted contract and property transport | Z11 | `Zigolean/Lowering/Lift/` |
 | Z13 | Region composition | Z8, Z12 | `Zigolean/Lowering/Compose/`, `examples/llvm/` |
@@ -89,9 +112,10 @@ The module import graph, not the feature list, sets the parallel work:
 - Wave 1 — Z1. The build entry point, toolchain pin, and remote build.
 - Wave 2 — Z0, Z2, and Z3. The written surface, core representation, and parser in disjoint paths.
 - Wave 3 — Z4, Z5, Z9. Elaboration, heap model, and lowering emission in disjoint modules.
-- Wave 4 — Z6 and Z10. Execution semantics and primitive simulation, disjoint module
-  trees.
-- Wave 5 — Z7 and Z8. Reference comparison and the source contract, both against Z6.
+- Wave 4 — Z6 and Z15. Execution semantics and the write/read refinement checkpoint,
+  disjoint module trees.
+- Wave 5 — Z7, Z8, and Z10. Reference comparison, the source contract, and the
+  generalized placement relation.
 - Wave 6 — Z11, then Z12, Z13, Z14 in dependency order.
 
 Two items that share a module are run one after the other even when no logical edge
@@ -293,7 +317,7 @@ them.
       "id": "Z10",
       "title": "Placement and primitive simulation",
       "outcome": "Zigolean/Lowering/Rel defines placement and the related-state relation and proves simulation for scalar arguments, byte loads and stores, and branch joins, with justified accesses and adequate target fuel.",
-      "dependsOn": ["Z5", "Z9"],
+      "dependsOn": ["Z15"],
       "ownedPaths": ["Zigolean/Lowering/Rel/"],
       "profile": "Assurance",
       "workflow": "lean-proof",
@@ -305,6 +329,25 @@ them.
         "kernel check, #print axioms, and non-triviality witnesses"
       ],
       "commit": "lowering: relate source and target states and simulate primitive steps"
+    },
+    {
+      "id": "Z15",
+      "title": "Write/read refinement checkpoint",
+      "outcome": "Zigolean/Refinement lowers a typed-core fixture in which two slice views share one allocation and a retained byte, with the shared byte logically uninitialized, and proves placement maps both views to one address, the write through the writable view initializes the byte, the read through the read-only view returns it, caller storage outside the write is preserved, and the emitted Function returns within a concrete fuel bound with a Satisfies postcondition about the actual return and memory excluding .ub.",
+      "dependsOn": ["Z5", "Z9"],
+      "ownedPaths": ["Zigolean/Refinement/"],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "typed-core fixture with two slice views of one allocation and offset, plus a separate retained byte",
+        "placement proves both views map to the same address and the read-only view observes writes through the alias",
+        "the write initializes the byte; the read returns the written value; the retained byte and other storage are preserved",
+        "concrete fuel bound and a defined return from every admitted entry state",
+        "Satisfies postcondition about the actual return and memory, excluding .ub",
+        "failing case: removing the initializing write, or granting the reader only the first byte, fails the proof",
+        "kernel check, #print axioms, and a non-triviality witness"
+      ],
+      "commit": "refinement: prove the write/read memory bridge over the pinned backend"
     },
     {
       "id": "Z11",
@@ -366,6 +409,7 @@ them.
       "workflow": "build-first",
       "evidence": [
         "object compiled from the emitted IR with llc",
+        "artifact manifest records target, compiler flags, and hashes binding the checked IR to the linked object",
         "linked entry matches the reference on identical inputs",
         "unrolled sum region rebuilds against the same contract",
         "Lean checking time and manual proof effort recorded separately",
