@@ -534,6 +534,29 @@ def conventionSrc : String := "fn f(x: u64) u64 { return x +% 1; }"
 #guard errOf? "fn f() u8 { var for = 1; return 0; }" ==
   some (ParseErrorKind.unsupportedKeyword "for", Span.of 16 19)
 
+/-! ### Reserved type-name spellings at every identifier position -/
+
+#guard errOf? "fn f() u8 { const u64: u8 = 0; return 0; }" ==
+  some (ParseErrorKind.unsupportedKeyword "u64", Span.of 18 21)
+
+#guard errOf? "fn f() u8 { const u16: u8 = 0; return 0; }" ==
+  some (ParseErrorKind.unsupportedKeyword "u16", Span.of 18 21)
+
+#guard errOf? "fn f() u8 { const isize: u8 = 0; return 0; }" ==
+  some (ParseErrorKind.unsupportedKeyword "isize", Span.of 18 23)
+
+#guard errOf? "fn f() u8 { const volatile: u8 = 0; return 0; }" ==
+  some (ParseErrorKind.unsupportedKeyword "volatile", Span.of 18 26)
+
+#guard errOf? "fn f(u64: u8) u8 { return 0; }" ==
+  some (ParseErrorKind.unsupportedKeyword "u64", Span.of 5 8)
+
+#guard errOf? "fn u64() u8 { return 0; }" ==
+  some (ParseErrorKind.unsupportedKeyword "u64", Span.of 3 6)
+
+#guard errOf? "fn f() u8 { return u64; }" ==
+  some (ParseErrorKind.unsupportedKeyword "u64", Span.of 19 22)
+
 #guard (parseOk? "fn form() u8 { return 0; }").isSome
 #guard (parseOk? "fn f() u8 { var fork = 1; return 0; }").isSome
 

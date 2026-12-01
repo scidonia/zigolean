@@ -838,33 +838,43 @@ def sc45Expected (m : Zigolean.Surface.Module) : Zigolean.Elab.ElabError :=
 #guard resultEq (Zigolean.Elab.elaborate (parsed sc45Src))
   (.error (sc45Expected (parsed sc45Src)))
 
-def sc46Src : String := "fn f() u8 { const u64: u8 = 0; return 0; }"
-def sc46Expected (m : Zigolean.Surface.Module) : Zigolean.Elab.ElabError :=
-  errAt (se (stmt m 0)) (.reservedBinding "u64")
-#guard parses sc46Src
-#guard resultEq (Zigolean.Elab.elaborate (parsed sc46Src))
-  (.error (sc46Expected (parsed sc46Src)))
+/-! ### SC46–SC49: the retained reserved-binding guard on a hand-built module
 
-def sc47Src : String := "fn f() u8 { const u16: u8 = 0; return 0; }"
-def sc47Expected (m : Zigolean.Surface.Module) : Zigolean.Elab.ElabError :=
-  errAt (se (stmt m 0)) (.reservedBinding "u16")
-#guard parses sc47Src
-#guard resultEq (Zigolean.Elab.elaborate (parsed sc47Src))
-  (.error (sc47Expected (parsed sc47Src)))
+The parser rejects every reserved spelling at an identifier position, so no
+source string reaches the elaborator with such a binding. These scenarios build
+the surface module directly, with the binding and statement spans defined here,
+to exercise `elaborate`'s retained `reservedBinding` guard for a caller that
+does not go through `parse`. -/
 
-def sc48Src : String := "fn f() u8 { const isize: u8 = 0; return 0; }"
-def sc48Expected (m : Zigolean.Surface.Module) : Zigolean.Elab.ElabError :=
-  errAt (se (stmt m 0)) (.reservedBinding "isize")
-#guard parses sc48Src
-#guard resultEq (Zigolean.Elab.elaborate (parsed sc48Src))
-  (.error (sc48Expected (parsed sc48Src)))
+/-- A one-function module whose body declares `const <name>: u8 = 0;` at
+`bindSpan` and then returns. -/
+def reservedBindingModule (name : String) (bindSpan : Zigolean.Surface.Span) :
+    Zigolean.Surface.Module :=
+  { funcs := #[
+      { name := "f", params := #[],
+        retTy := .u8 ⟨0, 2⟩,
+        body := .mk #[
+          .letConst bindSpan name (some (.u8 ⟨0, 2⟩)) (.intLit ⟨0, 1⟩ 0),
+          .ret ⟨21, 30⟩ (.intLit ⟨0, 1⟩ 0)] ⟨0, 30⟩,
+        span := ⟨0, 30⟩ } ],
+    span := ⟨0, 30⟩ }
 
-def sc49Src : String := "fn f() u8 { const volatile: u8 = 0; return 0; }"
-def sc49Expected (m : Zigolean.Surface.Module) : Zigolean.Elab.ElabError :=
-  errAt (se (stmt m 0)) (.reservedBinding "volatile")
-#guard parses sc49Src
-#guard resultEq (Zigolean.Elab.elaborate (parsed sc49Src))
-  (.error (sc49Expected (parsed sc49Src)))
+def sc46BindingSpan : Zigolean.Surface.Span := ⟨18, 21⟩
+def sc47BindingSpan : Zigolean.Surface.Span := ⟨18, 21⟩
+def sc48BindingSpan : Zigolean.Surface.Span := ⟨18, 23⟩
+def sc49BindingSpan : Zigolean.Surface.Span := ⟨18, 26⟩
+
+#guard resultEq (Zigolean.Elab.elaborate (reservedBindingModule "u64" sc46BindingSpan))
+  (.error (errAt (cs sc46BindingSpan) (.reservedBinding "u64")))
+
+#guard resultEq (Zigolean.Elab.elaborate (reservedBindingModule "u16" sc47BindingSpan))
+  (.error (errAt (cs sc47BindingSpan) (.reservedBinding "u16")))
+
+#guard resultEq (Zigolean.Elab.elaborate (reservedBindingModule "isize" sc48BindingSpan))
+  (.error (errAt (cs sc48BindingSpan) (.reservedBinding "isize")))
+
+#guard resultEq (Zigolean.Elab.elaborate (reservedBindingModule "volatile" sc49BindingSpan))
+  (.error (errAt (cs sc49BindingSpan) (.reservedBinding "volatile")))
 
 def sc50Src : String := "fn f(x: u8) u8 { const x: u8 = 0; return x; }"
 def sc50Expected (m : Zigolean.Surface.Module) : Zigolean.Elab.ElabError :=

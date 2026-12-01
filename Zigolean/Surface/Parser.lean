@@ -66,28 +66,17 @@ def expectTok (k : TokenKind) (expected : String) : P Span := do
       failWith t.span (.unexpectedToken expected t.kind.text)
   | none => failEnd expected
 
-/-- Words reserved by the surface but not admitted; they are lexed as
-identifiers and rejected by name wherever an identifier may appear: a
-declaration, statement, type, or expression start, or a name position such as
-a function name, parameter, or binding. -/
-def reservedWords : List String :=
-  ["for", "switch", "break", "continue", "defer", "comptime", "unreachable",
-   "pub", "export", "extern", "test", "usingnamespace", "and", "or", "orelse",
-   "catch", "try", "async", "await", "suspend", "nosuspend", "asm", "align",
-   "allowzero", "callconv", "threadlocal", "linksection", "noinline", "inline",
-   "packed", "enum", "struct", "union", "opaque", "error", "anyerror", "void",
-   "null", "undefined", "_"]
-
-def isReserved (n : String) : Bool := reservedWords.contains n
-
-/-- Consume an identifier token, returning its name and span. A reserved word
-is rejected at its own span rather than consumed as a name. -/
+/-- Consume an identifier token, returning its name and span. A word of the
+surface's closed reserved set (`Surface.isReservedName`: the specification's
+section 3 spellings and the `i`/`u`/`f`-digit shapes) is rejected at its own
+span rather than consumed as a name; this is the shared check every identifier
+position uses. -/
 def expectIdent : P (String × Span) := do
   match ← peek? with
   | some t =>
     match t.kind with
     | .ident n =>
-      if isReserved n then failWith t.span (.unsupportedKeyword n)
+      if isReservedName n then failWith t.span (.unsupportedKeyword n)
       else do
         advance
         pure (n, t.span)
@@ -198,6 +187,9 @@ structure LvAcc where
 
 mutual
 
+  /-- Parse one statement. A reserved word at a statement's start — an
+  assignment target or the start of an expression statement — is rejected at
+  its own span. -/
   partial def parseStmt : P Stmt := do
     match ← peek? with
     | none => failEnd "statement"
@@ -212,7 +204,7 @@ mutual
         let b ← parseBlock
         pure (.nestedBlock b)
       | .ident n =>
-        if isReserved n then failWith t.span (.unsupportedKeyword n)
+        if isReservedName n then failWith t.span (.unsupportedKeyword n)
         else parseAssign
       | k => failWith t.span (.unexpectedToken "statement" k.text)
 
@@ -415,6 +407,8 @@ mutual
       | _ => pure e
     | none => pure e
 
+  /-- Parse an atomic expression. A reserved word at an expression start is
+  rejected at its own span. -/
   partial def parsePrimary : P Expr := do
     match ← peek? with
     | none => failEnd "expression"
@@ -430,7 +424,7 @@ mutual
         advance
         pure (.boolLit t.span false)
       | .ident n =>
-        if isReserved n then failWith t.span (.unsupportedKeyword n)
+        if isReservedName n then failWith t.span (.unsupportedKeyword n)
         else do
           advance
           pure (Expr.var t.span n)
@@ -505,7 +499,10 @@ partial def parseFunc : P Func := do
   pure { name := name, params := params, retTy := retTy, body := body,
          span := Span.of fnSpan.start body.span.stop }
 
-/-- Parse top-level declarations until the input is exhausted. -/
+/-- Parse top-level declarations until the input is exhausted. A function name
+is a name position: `parseFunc` consumes it through `expectIdent`, so a
+reserved spelling there is rejected at its own span. A reserved word at a
+top-level declaration position is likewise rejected at its own span. -/
 partial def parseModuleAux (funcs : Array Func) : P (Array Func) := do
   match ← peek? with
   | none => pure funcs
@@ -513,7 +510,7 @@ partial def parseModuleAux (funcs : Array Func) : P (Array Func) := do
     match t.kind with
     | .kwFn => parseModuleAux (funcs.push (← parseFunc))
     | .ident n =>
-      if isReserved n then failWith t.span (.unsupportedKeyword n)
+      if isReservedName n then failWith t.span (.unsupportedKeyword n)
       else failWith t.span (.unsupportedForm "top-level declaration")
     | _ => failWith t.span (.unsupportedForm "top-level declaration")
 

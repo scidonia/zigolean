@@ -168,4 +168,121 @@ def subsliceLenParsed? : Option Module := okModule? subsliceLenSource
 
 #guard subsliceLenParsed? == some expectedSubsliceLenModule
 
+/-! ## A reserved-word spelling is rejected at every identifier position -/
+
+/-- A reserved type-name spelling in a binding name position. -/
+def reservedBindingSource : String :=
+  "fn f() u8 { const u64: u8 = 0; return 0; }"
+
+/-- A reserved `f`-digit shape in a binding name position. -/
+def reservedShapeBindingSource : String :=
+  "fn f() u8 { const f99: u8 = 0; return 0; }"
+
+/-- A reserved type-name spelling in a parameter name position. -/
+def reservedParamSource : String := "fn f(u64: u8) u8 { return 0; }"
+
+/-- A reserved type-name spelling in a function name position. -/
+def reservedFuncNameSource : String := "fn u64() u8 { return 0; }"
+
+/-- A reserved type-name spelling at an expression start. -/
+def reservedExprSource : String := "fn f() u8 { return u64; }"
+
+/-- The expected rejection of a reserved spelling at the first occurrence of
+`word` in `src`, its span derived from the source's own bytes. -/
+def expectedReservedError? (src word : String) : Option ParseError :=
+  (findToken? src word).map fun o =>
+    { span := Span.of o (o + word.length),
+      kind := ParseErrorKind.unsupportedKeyword word }
+
+/-- The expected rejection of a reserved binding name. -/
+def expectedReservedBindingError? : Option ParseError :=
+  expectedReservedError? reservedBindingSource "u64"
+
+/-- The observed rejection of a reserved binding name. -/
+def reservedBindingRejected? : Option ParseError := errOf? reservedBindingSource
+
+#guard reservedBindingRejected? == expectedReservedBindingError?
+
+/-- The expected rejection of a reserved `f`-digit shape as a binding name. -/
+def expectedReservedShapeBindingError? : Option ParseError :=
+  expectedReservedError? reservedShapeBindingSource "f99"
+
+/-- The observed rejection of a reserved `f`-digit shape as a binding name. -/
+def reservedShapeBindingRejected? : Option ParseError :=
+  errOf? reservedShapeBindingSource
+
+#guard reservedShapeBindingRejected? == expectedReservedShapeBindingError?
+
+/-- The expected rejection of a reserved parameter name. -/
+def expectedReservedParamError? : Option ParseError :=
+  expectedReservedError? reservedParamSource "u64"
+
+/-- The observed rejection of a reserved parameter name. -/
+def reservedParamRejected? : Option ParseError := errOf? reservedParamSource
+
+#guard reservedParamRejected? == expectedReservedParamError?
+
+/-- The expected rejection of a reserved function name. -/
+def expectedReservedFuncNameError? : Option ParseError :=
+  expectedReservedError? reservedFuncNameSource "u64"
+
+/-- The observed rejection of a reserved function name. -/
+def reservedFuncNameRejected? : Option ParseError := errOf? reservedFuncNameSource
+
+#guard reservedFuncNameRejected? == expectedReservedFuncNameError?
+
+/-- The expected rejection of a reserved spelling at an expression start. -/
+def expectedReservedExprError? : Option ParseError :=
+  expectedReservedError? reservedExprSource "u64"
+
+/-- The observed rejection of a reserved spelling at an expression start. -/
+def reservedExprRejected? : Option ParseError := errOf? reservedExprSource
+
+#guard reservedExprRejected? == expectedReservedExprError?
+
+/-- A reserved type-name spelling at a top-level declaration position. -/
+def reservedTopLevelSource : String := "u64 x;"
+
+/-- The expected rejection of a reserved spelling at a top-level declaration
+position. -/
+def expectedReservedTopLevelError? : Option ParseError :=
+  expectedReservedError? reservedTopLevelSource "u64"
+
+/-- The observed rejection of a reserved spelling at a top-level declaration
+position. -/
+def reservedTopLevelRejected? : Option ParseError := errOf? reservedTopLevelSource
+
+#guard reservedTopLevelRejected? == expectedReservedTopLevelError?
+
+/-- A reserved type-name spelling in an assignment-target position. -/
+def reservedAssignTargetSource : String := "fn f() u8 { u64 = 1; return 0; }"
+
+/-- The expected rejection of a reserved spelling in an assignment-target
+position. -/
+def expectedReservedAssignTargetError? : Option ParseError :=
+  expectedReservedError? reservedAssignTargetSource "u64"
+
+/-- The observed rejection of a reserved spelling in an assignment-target
+position. -/
+def reservedAssignTargetRejected? : Option ParseError := errOf? reservedAssignTargetSource
+
+#guard reservedAssignTargetRejected? == expectedReservedAssignTargetError?
+
+/-! ## Names that only resemble a reserved word still parse -/
+
+/-- An admitted function name whose spelling begins with `for`. -/
+def admittedFormSource : String := "fn form() u8 { return 0; }"
+
+/-- An admitted binding name whose spelling begins with `for`. -/
+def admittedForkSource : String := "fn f() u8 { var fork = 1; return 0; }"
+
+/-- An admitted binding name that is not a reserved spelling. -/
+def admittedConstSource : String := "fn f() u8 { const x: u8 = 0; return x; }"
+
+#guard (okModule? admittedFormSource).isSome
+
+#guard (okModule? admittedForkSource).isSome
+
+#guard (okModule? admittedConstSource).isSome
+
 end Zigolean.Surface

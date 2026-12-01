@@ -70,28 +70,6 @@ def lookupName (env : List (String × Core.LocalDecl)) (n : String) :
   | [] => none
   | (m, d) :: rest => if m == n then some d else lookupName rest n
 
-/-- A word of the shape `i<digits>`, `u<digits>` or `f<digits>`. -/
-def isTypeShapeName (n : String) : Bool :=
-  match n.toList with
-  | c :: rest =>
-      (c == 'i' || c == 'u' || c == 'f') && !rest.isEmpty &&
-      rest.all (fun d => d.isDigit)
-  | [] => false
-
-/-- The reserved spellings of the surface grammar. -/
-def reservedNames : List String :=
-  ["bool", "u8", "u32", "u64", "usize",
-   "type", "void", "noreturn", "anyopaque", "anyerror",
-   "comptime_int", "comptime_float", "isize",
-   "c_char", "c_short", "c_ushort", "c_int", "c_uint",
-   "c_long", "c_ulong", "c_longlong", "c_ulonglong", "c_longdouble",
-   "anyframe",
-   "addrspace", "anytype", "errdefer", "noalias", "resume", "volatile"]
-
-/-- Whether a name may not be used as a binding. -/
-def isReservedName (n : String) : Bool :=
-  reservedNames.contains n || isTypeShapeName n
-
 /-- Allocate a fresh identifier for a binding and record it in the
 environment, returning the declaration. -/
 def fresh (name : String) (ty : Core.Ty) (m : Core.Mutability) :
@@ -176,11 +154,13 @@ inductive LvPlan where
   | local (id : Core.LocalId) (ty : Core.Ty)
   | store (base idx : Core.Expr)
 
-/-- Check a binding name against the reserved set and the current
-environment, outermost rejection first. -/
+/-- Check a binding name against the surface's closed reserved set
+(`Surface.isReservedName`, shared with the parser) and the current environment,
+outermost rejection first. The parser already refuses these spellings, so this
+guard covers a caller that hands `elaborate` a directly constructed `Module`. -/
 def checkBinding (sp : Surface.Span) (name : String)
     (env : List (String × Core.LocalDecl)) : Option ElabError :=
-  if isReservedName name then
+  if Surface.isReservedName name then
     some ⟨toCoreSpan sp, .reservedBinding name⟩
   else if env.any (fun entry => entry.1 == name) then
     some ⟨toCoreSpan sp, .duplicateBinding name⟩
@@ -194,7 +174,7 @@ def elabParams (i : Nat) (seen : List (String × Core.LocalDecl))
   match ps with
   | [] => .ok ([], seen)
   | p :: rest =>
-      if isReservedName p.name then
+      if Surface.isReservedName p.name then
         .error ⟨toCoreSpan p.span, .reservedBinding p.name⟩
       else if seen.any (fun entry => entry.1 == p.name) then
         .error ⟨toCoreSpan p.span, .duplicateBinding p.name⟩
