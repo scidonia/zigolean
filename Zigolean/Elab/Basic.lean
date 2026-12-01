@@ -62,6 +62,12 @@ def elabTy : Surface.Ty → Core.Ty
   | .slice _ isConst _ => match isConst with
       | true => .sliceConstU8
       | false => .sliceU8
+  -- A directly constructed module may place these types in `funcs`, outside
+  -- the scalar elaborator's domain; `parse` never does, because a record unit
+  -- lives in `Module.nodeUnit` with an empty `funcs`. The pointer-width image
+  -- exists only to keep `elaborate` total, not as an admission.
+  | .nodePtr _ => .usize
+  | .nodeOptPtr _ => .usize
 
 /-- Look up a binding by name in an innermost-first environment. -/
 def lookupName (env : List (String × Core.LocalDecl)) (n : String) :
@@ -328,6 +334,15 @@ mutual
             | none => do
                 let x' ← elabExpr none none x
                 liftExcept (coerceTo (toCoreSpan sp) T x')
+    -- Record-unit expressions are outside the scalar elaborator's domain: the
+    -- parser never places them in `Module.funcs`, so these arms are reachable
+    -- only by direct construction of a record-free module.
+    | .nullLit sp =>
+        throw (⟨toCoreSpan sp, .operandNotAdmitted .any .usize⟩ : ElabError)
+    | .field sp _ _ =>
+        throw (⟨toCoreSpan sp, .operandNotAdmitted .any .usize⟩ : ElabError)
+    | .unwrap sp _ =>
+        throw (⟨toCoreSpan sp, .operandNotAdmitted .any .usize⟩ : ElabError)
   termination_by sizeOf e
   decreasing_by all_goals (simp_wf; omega)
 
@@ -358,6 +373,8 @@ mutual
                 else
                   throw (⟨toCoreSpan sp, .nonStoreTarget⟩ : ElabError)
         | _ => throw (⟨toCoreSpan sp, .nonStoreTarget⟩ : ElabError)
+    | .fieldStore sp _ _ =>
+        throw (⟨toCoreSpan sp, .nonStoreTarget⟩ : ElabError)
 
   /-- Elaborate a statement list as a sequence: declarations wrap their tail,
   other statements sequence onto it, and an empty list is `skip` at the block

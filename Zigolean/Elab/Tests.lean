@@ -33,6 +33,10 @@ def cty : Zigolean.Surface.Ty → Zigolean.Core.Ty
   | .u64 _ => .u64
   | .usize _ => .usize
   | .slice _ isConst _ => if isConst then .sliceConstU8 else .sliceU8
+  -- Record-node types never occur in the scalar scenarios; they map to the
+  -- pointer-width image so this helper remains total over the surface type.
+  | .nodePtr _ => .usize
+  | .nodeOptPtr _ => .usize
 
 /-! ## Structural equality over core expressions, statements, and functions -/
 
@@ -109,7 +113,7 @@ def parses (src : String) : Bool :=
 def parsed (src : String) : Zigolean.Surface.Module :=
   match Zigolean.Surface.parse src with
   | .ok m => m
-  | .error _ => ⟨#[], ⟨0, 0⟩⟩
+  | .error _ => { funcs := #[], span := ⟨0, 0⟩ }
 
 /-- The first parsed function. -/
 def f0 (m : Zigolean.Surface.Module) : Zigolean.Surface.Func :=
