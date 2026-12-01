@@ -1,0 +1,864 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="1536"
+   height="1024"
+   viewBox="0 0 1536 1024"
+   version="1.1"
+   id="svg96"
+   sodipodi:docname="zigolean.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview96"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1" />
+  <title
+     id="title1">Zigolean — spot-colour print poster</title>
+  <desc
+     id="desc1">Hand-drawn vector reconstruction: orange, blue and dark inks masked over grainy paper.</desc>
+  <defs
+     id="defs10">
+    <filter
+       id="paperTooth"
+       x="0"
+       y="0"
+       width="1"
+       height="1">
+      <feTurbulence
+         type="fractalNoise"
+         baseFrequency="0.9"
+         numOctaves="4"
+         seed="17"
+         result="n"
+         id="feTurbulence1" />
+      <feColorMatrix
+         in="n"
+         type="saturate"
+         values="0"
+         result="g"
+         id="feColorMatrix1" />
+      <feComponentTransfer
+         in="g"
+         id="feComponentTransfer1">
+        <feFuncA
+           type="linear"
+           slope="0.32"
+           id="feFuncA1" />
+      </feComponentTransfer>
+    </filter>
+    <filter
+       id="paperFibre"
+       x="0"
+       y="0"
+       width="1"
+       height="1">
+      <feTurbulence
+         type="fractalNoise"
+         baseFrequency="0.02 0.22"
+         numOctaves="3"
+         seed="5"
+         result="n"
+         id="feTurbulence2" />
+      <feColorMatrix
+         in="n"
+         type="saturate"
+         values="0"
+         result="g"
+         id="feColorMatrix2" />
+      <feComponentTransfer
+         in="g"
+         id="feComponentTransfer2">
+        <feFuncA
+           type="linear"
+           slope="0.18"
+           id="feFuncA2" />
+      </feComponentTransfer>
+    </filter>
+    <filter
+       id="inkRough"
+       x="-0.0089934409"
+       y="-0.01564746"
+       width="1.019534"
+       height="1.0278757">
+      <feTurbulence
+         type="fractalNoise"
+         baseFrequency="0.035"
+         numOctaves="2"
+         seed="9"
+         result="n"
+         id="feTurbulence3" />
+      <feDisplacementMap
+         in="SourceGraphic"
+         in2="n"
+         scale="1.8"
+         xChannelSelector="R"
+         yChannelSelector="G"
+         id="feDisplacementMap3" />
+    </filter>
+    <radialGradient
+       id="stain">
+      <stop
+         offset="0"
+         stop-color="#D5B98B"
+         stop-opacity=".55"
+         id="stop3" />
+      <stop
+         offset="1"
+         stop-color="#D5B98B"
+         stop-opacity="0"
+         id="stop4" />
+    </radialGradient>
+    <pattern
+       id="dots"
+       width="9"
+       height="9"
+       patternUnits="userSpaceOnUse"
+       patternTransform="rotate(18)">
+      <circle
+         cx="2.6"
+         cy="2.6"
+         r="2.0"
+         fill="#16233D"
+         id="circle4" />
+    </pattern>
+    <pattern
+       id="dotsOrange"
+       width="9"
+       height="9"
+       patternUnits="userSpaceOnUse"
+       patternTransform="rotate(-12)">
+      <circle
+         cx="2.6"
+         cy="2.6"
+         r="2.0"
+         fill="#C04314"
+         id="circle5" />
+    </pattern>
+    <mask
+       id="cutZig"
+       maskUnits="userSpaceOnUse"
+       x="0"
+       y="0"
+       width="1536"
+       height="1024">
+      <rect
+         width="1536"
+         height="1024"
+         fill="#fff"
+         id="rect5" />
+      <g
+         transform="rotate(-14 1150 400)"
+         id="g6">
+        <rect
+           x="1052"
+           y="344"
+           width="198"
+           height="116"
+           fill="#000"
+           id="rect6" />
+      </g>
+    </mask>
+    <mask
+       id="cutLean"
+       maskUnits="userSpaceOnUse"
+       x="0"
+       y="0"
+       width="1536"
+       height="1024">
+      <rect
+         width="1536"
+         height="1024"
+         fill="#fff"
+         id="rect7" />
+      <g
+         transform="rotate(-2 880 905)"
+         id="g8">
+        <rect
+           x="746"
+           y="846"
+           width="268"
+           height="120"
+           fill="#000"
+           id="rect8" />
+      </g>
+    </mask>
+    <clipPath
+       id="coatClip">
+      <path
+         d="M246 700 C186 744 146 826 122 980 L720 980 C702 862 682 764 620 694 C560 644 480 664 420 686 Z"
+         id="path8" />
+    </clipPath>
+    <clipPath
+       id="beakerClip">
+      <path
+         d="M690 650 L1080 650 L1056 974 L714 974 Z"
+         id="path9" />
+    </clipPath>
+    <clipPath
+       id="flaskClip">
+      <path
+         d="M1140 292 C1254 292 1342 356 1342 452 C1342 556 1254 602 1140 602 C1026 602 942 556 942 452 C942 356 1026 292 1140 292 Z"
+         id="path10" />
+    </clipPath>
+  </defs>
+  <!-- ── Paper ─────────────────────────────────────────────────────────── -->
+  <rect
+     width="1536"
+     height="1024"
+     fill="#E9D8B2"
+     id="rect10" />
+  <g
+     style="mix-blend-mode:multiply"
+     id="g12">
+    <ellipse
+       cx="240"
+       cy="900"
+       rx="330"
+       ry="200"
+       fill="url(#stain)"
+       opacity=".8"
+       id="ellipse10" />
+    <ellipse
+       cx="1400"
+       cy="120"
+       rx="300"
+       ry="180"
+       fill="url(#stain)"
+       opacity=".7"
+       id="ellipse11" />
+    <ellipse
+       cx="1180"
+       cy="980"
+       rx="270"
+       ry="130"
+       fill="url(#stain)"
+       opacity=".7"
+       id="ellipse12" />
+  </g>
+  <rect
+     width="1536"
+     height="1024"
+     filter="url(#paperFibre)"
+     style="mix-blend-mode:multiply"
+     opacity=".65"
+     id="rect12" />
+  <rect
+     width="1536"
+     height="1024"
+     filter="url(#paperTooth)"
+     style="mix-blend-mode:multiply"
+     opacity=".75"
+     id="rect13" />
+  <!-- ── Faint laboratory glass ────────────────────────────────────────── -->
+  <g
+     fill="none"
+     stroke="#8FA6B5"
+     stroke-width="9"
+     opacity=".3"
+     filter="url(#inkRough)"
+     id="g22">
+    <path
+       d="M28 760 L172 760 M42 588 L42 752 M96 578 L96 752 M150 588 L150 752"
+       id="path13" />
+    <path
+       d="M34 596 Q42 570 50 596 L50 742 Q42 758 34 742 Z"
+       id="path14" />
+    <path
+       d="M88 584 Q96 558 104 584 L104 742 Q96 758 88 742 Z"
+       id="path15" />
+    <path
+       d="M142 596 Q150 570 158 596 L158 742 Q150 758 142 742 Z"
+       id="path16" />
+    <path
+       d="M1298 654 L1374 654 L1444 862 L1234 862 Z"
+       id="path17" />
+    <path
+       d="M1310 862 Q1339 890 1368 862"
+       id="path18" />
+    <path
+       d="M1306 690 L1370 690"
+       id="path19" />
+    <circle
+       cx="1432"
+       cy="630"
+       r="74"
+       id="circle19" />
+    <path
+       d="M1412 556 L1412 508 L1454 508 L1454 556"
+       id="path20" />
+    <path
+       d="M1372 660 Q1432 690 1492 660"
+       id="path21" />
+    <path
+       d="M1200 866 L1520 866"
+       stroke-width="10"
+       id="path22" />
+  </g>
+  <!-- ── Ink base under the cream: the hair silhouette ─────────────────── -->
+  <g
+     fill="#16233D"
+     filter="url(#inkRough)"
+     id="g23">
+    <path
+       d="M150 520 C120 470 150 430 190 414 C160 372 210 344 250 356 C240 306 300 284 336 314 C350 258 416 252 450 300 C498 246 566 274 576 334 C636 322 668 382 648 430 C696 462 684 526 644 548 C664 590 622 618 586 596 L560 636 L522 580 L488 620 L452 566 L418 626 L384 576 L350 628 L318 580 L284 616 L262 566 L224 600 L200 552 Z"
+       id="path23" />
+  </g>
+  <!-- ── Cream base: face, coat, sleeves, glass bodies ─────────────────── -->
+  <g
+     filter="url(#inkRough)"
+     id="g29">
+    <path
+       d="M310 470 C310 380 360 330 430 326 C505 322 552 378 556 466 C560 552 528 624 456 646 C380 668 316 584 310 470 Z"
+       fill="#F2E2C2"
+       id="path24" />
+    <ellipse
+       cx="300"
+       cy="524"
+       rx="30"
+       ry="38"
+       fill="#F2E2C2"
+       id="ellipse24" />
+    <path
+       d="M246 700 C186 744 146 826 122 980 L720 980 C702 862 682 764 620 694 C560 644 480 664 420 686 Z"
+       fill="#F2E4C6"
+       id="path25" />
+    <path
+       d="M600 700 C646 636 706 576 772 528 C814 498 858 470 894 450 L932 518 C896 538 856 562 820 592 C770 636 724 700 684 782 Z"
+       fill="#F2E4C6"
+       id="path26" />
+    <path
+       d="M1006 316 L928 422 L964 448 L1038 352 Z"
+       fill="#F7EBD1"
+       stroke="#16233D"
+       stroke-width="10"
+       id="path27" />
+    <path
+       d="M1140 292 C1254 292 1342 356 1342 452 C1342 556 1254 602 1140 602 C1026 602 942 556 942 452 C942 356 1026 292 1140 292 Z"
+       fill="#F7EBD1"
+       opacity=".55"
+       id="path28" />
+    <path
+       d="M690 650 L1080 650 L1056 974 L714 974 Z"
+       fill="#F7EBD1"
+       opacity=".55"
+       id="path29" />
+  </g>
+  <!-- ── Blue plate ────────────────────────────────────────────────────── -->
+  <g
+     filter="url(#inkRough)"
+     style="mix-blend-mode:multiply"
+     id="g43">
+    <!-- coat shadows through the dot screen -->
+    <g
+       clip-path="url(#coatClip)"
+       id="g32">
+      <rect
+         x="100"
+         y="640"
+         width="640"
+         height="360"
+         fill="url(#dots)"
+         opacity=".38"
+         id="rect29" />
+      <path
+         d="M122 980 C150 858 208 780 298 744 L356 980 Z"
+         fill="#1F4E9B"
+         opacity=".35"
+         id="path30" />
+      <path
+         d="M700 980 C676 858 650 782 600 728 L640 980 Z"
+         fill="#1F4E9B"
+         opacity=".3"
+         id="path31" />
+      <path
+         d="M420 686 L470 764 L404 836 L352 730 Z"
+         fill="#1F4E9B"
+         opacity=".35"
+         id="path32" />
+    </g>
+    <!-- goggle lenses -->
+    <circle
+       cx="374"
+       cy="462"
+       r="48"
+       fill="#A9C6D2"
+       id="circle32" />
+    <circle
+       cx="500"
+       cy="458"
+       r="46"
+       fill="#A9C6D2"
+       id="circle33" />
+    <circle
+       cx="374"
+       cy="462"
+       r="24"
+       fill="#7FA6B8"
+       id="circle34" />
+    <circle
+       cx="500"
+       cy="458"
+       r="23"
+       fill="#7FA6B8"
+       id="circle35" />
+    <path
+       d="M344 438 A38 38 0 0 1 400 430 M470 434 A36 36 0 0 1 524 426"
+       stroke="#F4E6C8"
+       stroke-width="7"
+       fill="none"
+       opacity=".85"
+       id="path35" />
+    <!-- right glove around the flask neck -->
+    <path
+       d="M924 340 C940 308 976 298 998 318 C1020 338 1014 378 986 398 C958 418 924 410 912 384 C902 362 910 352 924 340 Z"
+       fill="#2F5E93"
+       id="path36" />
+    <!-- left glove on the table -->
+    <path
+       d="M220 892 C250 858 312 850 366 870 C408 886 428 922 406 958 C382 992 296 994 250 970 C214 952 200 922 220 892 Z"
+       fill="#2F5E93"
+       id="path37" />
+    <!-- flask and beaker glass tints -->
+    <path
+       d="M1140 292 C1254 292 1342 356 1342 452 C1342 556 1254 602 1140 602 C1026 602 942 556 942 452 C942 356 1026 292 1140 292 Z"
+       fill="#DCE7E6"
+       opacity=".35"
+       id="path38" />
+    <path
+       d="M690 650 L1080 650 L1056 974 L714 974 Z"
+       fill="#DCE7E6"
+       opacity=".25"
+       id="path39" />
+    <!-- beaker liquid, knocked out around the LEAN label -->
+    <g
+       clip-path="url(#beakerClip)"
+       mask="url(#cutLean)"
+       id="g42">
+      <path
+         d="M696 752 C758 726 820 758 880 744 C940 730 1002 752 1060 738 L1060 980 L696 980 Z"
+         fill="#1F4E9B"
+         id="path40" />
+      <path
+         d="M696 752 C758 726 820 758 880 744 C940 730 1002 752 1060 738"
+         stroke="#173C78"
+         stroke-width="10"
+         fill="none"
+         id="path41" />
+      <path
+         d="M716 904 C778 882 840 910 900 896"
+         stroke="#7FA6B8"
+         stroke-width="6"
+         fill="none"
+         opacity=".65"
+         id="path42" />
+    </g>
+  </g>
+  <!-- ── Orange plate ──────────────────────────────────────────────────── -->
+  <g
+     filter="url(#inkRough)"
+     style="mix-blend-mode:multiply"
+     id="g49">
+    <g
+       clip-path="url(#flaskClip)"
+       mask="url(#cutZig)"
+       id="g46">
+      <path
+         d="M948 440 C990 416 1046 442 1096 426 C1160 406 1236 434 1300 418 L1350 610 L930 610 Z"
+         fill="#E2551F"
+         id="path43" />
+      <path
+         d="M948 440 C990 416 1046 442 1096 426 C1160 406 1236 434 1300 418"
+         stroke="#C04314"
+         stroke-width="10"
+         fill="none"
+         id="path44" />
+      <circle
+         cx="1030"
+         cy="500"
+         r="9"
+         fill="#F4E6C8"
+         id="circle44" />
+      <circle
+         cx="1220"
+         cy="532"
+         r="7"
+         fill="#F4E6C8"
+         id="circle45" />
+      <circle
+         cx="1130"
+         cy="568"
+         r="5"
+         fill="#F4E6C8"
+         id="circle46" />
+    </g>
+    <!-- pouring stream from lip to beaker -->
+    <path
+       d="M928 448 C892 532 858 612 826 716 L862 728 C898 626 936 548 972 470 Z"
+       fill="#E2551F"
+       id="path46" />
+    <path
+       d="M944 462 C910 544 880 610 852 704"
+       stroke="#C04314"
+       stroke-width="6"
+       fill="none"
+       opacity=".7"
+       id="path47" />
+    <!-- bolts -->
+    <path
+       d="M736 534 L788 582 L758 588 L810 656 L804 590 L836 584 Z"
+       fill="#E2551F"
+       id="path48" />
+    <path
+       d="M956 538 L1008 586 L978 592 L1030 660 L1024 594 L1056 588 Z"
+       fill="#E2551F"
+       id="path49" />
+  </g>
+  <!-- Orange bloom sits over the wet blue, not under it. -->
+  <g
+     clip-path="url(#beakerClip)"
+     id="g53">
+    <path
+       d="M818 772 C846 734 888 754 906 792 C924 830 902 870 862 882 C828 892 798 868 798 832 C798 808 806 788 818 772 Z"
+       fill="#E2551F"
+       opacity=".95"
+       id="path50" />
+    <path
+       d="M936 800 C966 778 1006 794 1012 828 C1018 860 988 884 958 872"
+       fill="#E2551F"
+       opacity=".85"
+       id="path51" />
+    <path
+       d="M824 944 C864 914 922 930 940 964 C900 990 842 986 824 944 Z"
+       fill="#E2551F"
+       opacity=".7"
+       id="path52" />
+    <circle
+       cx="846"
+       cy="906"
+       r="8"
+       fill="#F4E6C8"
+       id="circle52" />
+    <circle
+       cx="934"
+       cy="866"
+       r="6"
+       fill="#F4E6C8"
+       id="circle53" />
+  </g>
+  <!-- ── Dark ink plate: outlines, hair fringe, features ───────────────── -->
+  <g
+     fill="none"
+     stroke="#16233D"
+     stroke-linecap="round"
+     stroke-linejoin="round"
+     filter="url(#inkRough)"
+     id="g91">
+    <!-- fringe over the brow -->
+    <path
+       d="M312 430 C338 366 386 342 444 348 C502 356 546 394 556 434 C518 402 472 392 432 398 C386 404 344 416 312 430 Z"
+       fill="#16233D"
+       stroke="none"
+       id="path53" />
+    <!-- face, ear, jaw -->
+    <path
+       d="M310 470 C310 380 360 330 430 326 C505 322 552 378 556 466 C560 552 528 624 456 646 C380 668 316 584 310 470 Z"
+       stroke-width="9"
+       id="path54" />
+    <ellipse
+       cx="300"
+       cy="524"
+       rx="30"
+       ry="38"
+       stroke-width="8"
+       id="ellipse54" />
+    <path
+       d="M356 630 C392 656 460 660 496 636"
+       stroke-width="5"
+       opacity=".55"
+       id="path55" />
+    <path
+       d="M340 492 C332 518 334 544 346 562"
+       stroke-width="4"
+       opacity=".4"
+       id="path56" />
+    <!-- brows -->
+    <path
+       d="M318 396 C346 372 392 370 414 388 M452 386 C478 366 522 370 544 394"
+       stroke-width="20"
+       id="path57" />
+    <!-- goggles -->
+    <circle
+       cx="374"
+       cy="462"
+       r="60"
+       stroke-width="14"
+       id="circle57" />
+    <circle
+       cx="500"
+       cy="458"
+       r="58"
+       stroke-width="14"
+       id="circle58" />
+    <circle
+       cx="374"
+       cy="462"
+       r="34"
+       stroke-width="6"
+       id="circle59" />
+    <circle
+       cx="500"
+       cy="458"
+       r="33"
+       stroke-width="6"
+       id="circle60" />
+    <path
+       d="M430 456 L444 456"
+       stroke-width="10"
+       id="path60" />
+    <path
+       d="M312 448 L282 438 M558 444 L584 434"
+       stroke-width="9"
+       id="path61" />
+    <!-- nose -->
+    <path
+       d="M432 472 C422 514 440 540 466 528"
+       stroke-width="9"
+       id="path62" />
+    <path
+       d="M440 522 C448 532 458 532 466 526"
+       stroke-width="6"
+       id="path63" />
+    <!-- grin -->
+    <path
+       d="M350 566 C400 606 496 606 546 566 C516 660 382 660 350 566 Z"
+       fill="#3A1B1B"
+       stroke="none"
+       id="path64" />
+    <path
+       d="M370 580 C408 602 486 602 522 578 L516 596 C482 618 410 616 378 594 Z"
+       fill="#F4E6C8"
+       stroke="none"
+       id="path65" />
+    <path
+       d="M432 592 L432 620 M472 592 L472 618"
+       stroke-width="4"
+       stroke="#3A1B1B"
+       id="path66" />
+    <!-- coat -->
+    <path
+       d="M246 700 C186 744 146 826 122 980 L720 980 C702 862 682 764 620 694 C560 644 480 664 420 686 Z"
+       stroke-width="10"
+       id="path67" />
+    <path
+       d="M420 686 L470 764 L404 836 L352 730 Z"
+       stroke-width="8"
+       id="path68" />
+    <path
+       d="M548 696 L500 770 L560 838 L606 744 Z"
+       stroke-width="8"
+       id="path69" />
+    <path
+       d="M360 706 L330 740 L402 764 L418 720 Z"
+       fill="#F2E4C6"
+       stroke-width="7"
+       id="path70" />
+    <path
+       d="M598 716 L624 750 L560 776 L546 734 Z"
+       fill="#F2E4C6"
+       stroke-width="7"
+       id="path71" />
+    <path
+       d="M300 786 C282 850 272 916 276 980 M620 794 C644 860 660 922 664 980"
+       stroke-width="6"
+       opacity=".5"
+       id="path72" />
+    <path
+       d="M310 826 L436 826 L430 930 L316 930 Z"
+       stroke-width="8"
+       id="path73" />
+    <path
+       d="M352 830 L352 790 M384 830 L388 784"
+       stroke-width="9"
+       id="path74" />
+    <!-- right sleeve, cuff, glove -->
+    <path
+       d="M600 700 C646 636 706 576 772 528 C814 498 858 470 894 450 L932 518 C896 538 856 562 820 592 C770 636 724 700 684 782 Z"
+       stroke-width="10"
+       id="path75" />
+    <path
+       d="M878 470 L932 516 L910 540 L858 492 Z"
+       fill="#1F4E9B"
+       id="path76" />
+    <path
+       d="M924 340 C940 308 976 298 998 318 C1020 338 1014 378 986 398 C958 418 924 410 912 384 C902 362 910 352 924 340 Z"
+       stroke-width="8"
+       id="path77" />
+    <path
+       d="M928 346 C946 326 974 322 990 338 M920 368 C942 348 972 346 992 362 M918 390 C940 374 970 374 988 390"
+       stroke-width="6"
+       id="path78" />
+    <!-- left glove outline -->
+    <path
+       d="M220 892 C250 858 312 850 366 870 C408 886 428 922 406 958 C382 992 296 994 250 970 C214 952 200 922 220 892 Z"
+       stroke-width="8"
+       id="path79" />
+    <path
+       d="M262 908 C296 888 344 890 374 910 M250 940 C288 920 342 922 382 944"
+       stroke-width="6"
+       id="path80" />
+    <!-- flask -->
+    <path
+       d="M1140 292 C1254 292 1342 356 1342 452 C1342 556 1254 602 1140 602 C1026 602 942 556 942 452 C942 356 1026 292 1140 292 Z"
+       stroke-width="12"
+       id="path81" />
+    <path
+       d="M1008 330 L936 402 C922 416 930 438 948 430 L1024 360"
+       fill="#F7EBD1"
+       stroke-width="11"
+       id="path82" />
+    <path
+       d="M1296 398 C1314 442 1314 490 1292 532"
+       stroke="#F4E6C8"
+       stroke-width="8"
+       opacity=".75"
+       id="path83" />
+    <!-- beaker -->
+    <path
+       d="M690 650 L1080 650 L1056 974 L714 974 Z"
+       stroke-width="12"
+       id="path84" />
+    <ellipse
+       cx="885"
+       cy="650"
+       rx="195"
+       ry="25"
+       stroke-width="10"
+       id="ellipse84" />
+    <path
+       d="M696 706 L696 958 M1072 706 L1050 958"
+       stroke="#F4E6C8"
+       stroke-width="7"
+       opacity=".6"
+       id="path85" />
+    <g
+       stroke="#F4E6C8"
+       stroke-width="5"
+       opacity=".85"
+       id="g90">
+      <circle
+         cx="802"
+         cy="806"
+         r="10"
+         id="circle85" />
+      <circle
+         cx="974"
+         cy="786"
+         r="7"
+         id="circle86" />
+      <circle
+         cx="942"
+         cy="934"
+         r="6"
+         id="circle87" />
+      <circle
+         cx="772"
+         cy="906"
+         r="5"
+         id="circle88" />
+      <circle
+         cx="1008"
+         cy="906"
+         r="5"
+         id="circle89" />
+      <circle
+         cx="868"
+         cy="744"
+         r="6"
+         id="circle90" />
+    </g>
+    <!-- table edge -->
+    <path
+       d="M0 984 L1536 984"
+       stroke-width="18"
+       id="path90" />
+  </g>
+  <!-- ── Labels and wordmark ───────────────────────────────────────────── -->
+  <g
+     filter="url(#inkRough)"
+     id="g94">
+    <g
+       transform="rotate(-14 1150 400)"
+       id="g92">
+      <rect
+         x="1052"
+         y="344"
+         width="198"
+         height="116"
+         fill="#F4E6C8"
+         stroke="#16233D"
+         stroke-width="9"
+         id="rect91" />
+      <path
+         d="m 1133.7285,371.50098 v 11.70703 l -11.3457,35.08496 h 11.3457 V 430 h -28.039 v -8.49121 l 11.707,-38.30078 h -10.334 v -11.70703 z m 19.1504,0 V 430 h -15.2119 v -58.49902 z m 41.0107,21.53515 h -15.2119 v -5.31152 q 0,-5.02246 -0.4336,-6.28711 -0.4336,-1.26465 -2.0595,-1.26465 -1.4092,0 -1.9151,1.08399 -0.5058,1.08398 -0.5058,5.56445 v 28.07519 q 0,3.93848 0.5058,5.20313 0.5059,1.22851 2.0235,1.22851 1.6621,0 2.2402,-1.40917 0.6143,-1.40918 0.6143,-5.49219 v -6.9375 h -3.0713 v -8.88867 h 17.8134 V 430 h -9.5751 l -1.4092,-4.19141 q -1.5537,2.70996 -3.9385,4.08301 -2.3486,1.33692 -5.5645,1.33692 -3.83,0 -7.1904,-1.84278 -3.3242,-1.8789 -5.0586,-4.625 -1.7344,-2.74609 -2.1679,-5.74512 -0.4336,-3.03515 -0.4336,-9.06933 v -17.37988 q 0,-8.38282 0.9033,-12.17676 0.9033,-3.79395 5.167,-6.9375 4.2998,-3.17969 11.0927,-3.17969 6.6846,0 11.0928,2.74609 4.4082,2.7461 5.7451,6.54004 1.3369,3.75782 1.3369,10.94825 z"
+         id="text91"
+         style="font-weight:900;font-size:74px;font-family:Impact, 'Arial Black', 'DejaVu Sans', sans-serif;text-anchor:middle;fill:#16233d;filter:url(#inkRough)"
+         aria-label="ZIG" />
+    </g>
+    <g
+       transform="rotate(-2 880 905)"
+       id="g93">
+      <rect
+         x="746"
+         y="846"
+         width="268"
+         height="120"
+         fill="#F4E6C8"
+         stroke="#16233D"
+         stroke-width="9"
+         id="rect92" />
+      <path
+         d="m 831.32617,879.08203 v 45.52734 h 9 V 936 h -23.80078 v -56.91797 z m 12.58594,0 h 24.67969 v 11.39063 h -9.87891 v 10.79296 h 9.24609 v 10.82813 h -9.24609 v 12.51562 h 10.86328 V 936 h -25.66406 z m 55.47656,0 L 907.86133,936 h -15.15235 l -0.73828,-10.23047 h -5.30859 L 885.7832,936 h -15.32812 l 7.52344,-56.91797 z m -7.83984,36.59766 q -1.125,-9.66797 -2.25,-23.8711 -2.25,16.3125 -2.8125,23.8711 z m 51.89062,-36.59766 V 936 H 930.4668 l -7.69922,-25.875 V 936 h -12.375 v -56.91797 h 12.375 l 8.29687,25.62891 v -25.62891 z"
+         id="text92"
+         style="font-weight:900;font-size:72px;font-family:Impact, 'Arial Black', 'DejaVu Sans', sans-serif;text-anchor:middle;fill:#16233d;filter:url(#inkRough)"
+         aria-label="LEAN" />
+    </g>
+  </g>
+  <g
+     style="mix-blend-mode:multiply"
+     id="g95">
+    <path
+       d="M 111.79395,43.044922 H 268.28809 V 78.811523 L 167.94629,183.54785 H 271.9502 V 222 H 102.15039 V 184.89062 L 201.39355,81.25293 h -89.5996 z m 181.59375,0 h 49.68261 V 76.858398 H 293.3877 Z m 0,49.316406 h 49.68261 V 222 H 293.3877 Z m 169.63085,0 h 46.50879 V 214.79785 l 0.12207,5.73731 q 0,12.20703 -5.24902,23.19336 -5.12695,11.10839 -13.79394,17.94433 -8.54493,6.83594 -21.85059,9.8877 -13.18359,3.05175 -30.27344,3.05175 -39.0625,0 -53.71094,-11.71875 -14.52636,-11.71875 -14.52636,-31.37207 0,-2.4414 0.24414,-6.59179 l 48.21777,5.49316 q 1.83106,6.71387 5.61524,9.27735 5.49316,3.78417 13.79394,3.78417 10.74219,0 15.99121,-5.7373 5.3711,-5.7373 5.3711,-20.01953 v -19.65332 q -7.32422,8.66699 -14.64844,12.57324 -11.47461,6.10352 -24.78028,6.10352 -26.00097,0 -41.99218,-22.70508 -11.35254,-16.11328 -11.35254,-42.60254 0,-30.27344 14.64844,-46.14258 14.64843,-15.869139 38.33007,-15.869139 15.13672,0 24.90235,5.126953 9.88769,5.126953 18.43261,16.967776 z m -46.75293,62.866212 q 0,14.03808 5.98145,20.87402 5.98145,6.71387 15.74707,6.71387 9.27734,0 15.50293,-6.95801 6.34766,-7.08008 6.34766,-21.24023 0,-14.16016 -6.5918,-21.60645 -6.5918,-7.56836 -16.11328,-7.56836 -9.52149,0 -15.25879,6.95801 -5.61524,6.83594 -5.61524,22.82715 z m 115.1875,2.31933 q 0,-29.66308 20.01954,-48.82812 20.01953,-19.287109 54.07714,-19.287109 38.94043,0 58.8379,22.583009 15.99121,18.18847 15.99121,44.7998 0,29.90723 -19.89746,49.07227 -19.7754,19.04297 -54.80958,19.04297 -31.25,0 -50.5371,-15.86914 -23.68165,-19.65332 -23.68165,-51.51368 z m 49.80469,-0.12207 q 0,17.33399 6.95801,25.63477 7.08008,8.30078 17.7002,8.30078 10.74218,0 17.57812,-8.17871 6.95801,-8.17871 6.95801,-26.24512 0,-16.8457 -6.95801,-25.02441 -6.95801,-8.30078 -17.21191,-8.30078 -10.86426,0 -17.94434,8.42285 -7.08008,8.30078 -7.08008,25.39062 z"
+       id="text94"
+       style="font-weight:900;font-size:250px;font-family:'Arial Black', Impact, 'DejaVu Sans', sans-serif;letter-spacing:-2;fill:#e2551f"
+       transform="rotate(-1,700,150)"
+       aria-label="Zigo" />
+    <path
+       d="m 710.72363,43.044922 h 49.80469 V 222 H 710.72363 Z M 934.1875,169.50977 h -99.60938 q 1.34278,11.96289 6.46973,17.82226 7.20215,8.42285 18.79883,8.42285 7.32422,0 13.91602,-3.66211 4.02832,-2.31933 8.66699,-8.17871 l 48.95019,4.5166 q -11.23047,19.53125 -27.09961,28.07618 -15.86914,8.42285 -45.53222,8.42285 -25.75684,0 -40.52735,-7.20215 -14.7705,-7.32422 -24.53613,-23.07129 -9.64355,-15.86914 -9.64355,-37.23145 0,-30.3955 19.40918,-49.19433 19.53125,-18.798829 53.833,-18.798829 27.83203,0 43.94532,8.422851 16.11328,8.422848 24.53613,24.414058 8.42285,15.99122 8.42285,41.62598 z m -50.53711,-23.80372 q -1.46484,-14.40429 -7.8125,-20.62988 -6.22559,-6.22558 -16.47949,-6.22558 -11.84082,0 -18.9209,9.39941 -4.5166,5.85937 -5.7373,17.45605 z m 116.65231,-11.35253 -47.48532,-5.00489 q 2.68555,-12.45117 7.69043,-19.53125 5.12696,-7.20215 14.64844,-12.451169 6.83594,-3.78418 18.79883,-5.859375 11.96292,-2.075195 25.87892,-2.075195 22.3389,0 35.8887,2.563476 13.5498,2.441406 22.583,10.375973 6.3476,5.49317 10.0097,15.625 3.6621,10.00977 3.6621,19.16504 v 57.25098 q 0,9.15527 1.0987,14.4043 1.2207,5.12695 5.1269,13.18359 h -46.6308 q -2.8077,-5.00488 -3.6621,-7.56836 -0.8545,-2.68555 -1.709,-8.30078 -9.7657,9.39941 -19.4092,13.42773 -13.1836,5.3711 -30.63966,5.3711 -23.19336,0 -35.27832,-10.74219 -11.96289,-10.74219 -11.96289,-26.48926 0,-14.77051 8.66699,-24.29199 8.667,-9.52148 31.98243,-14.16016 27.95405,-5.61523 36.25485,-7.8125 8.3008,-2.31933 17.5782,-5.98144 0,-9.15527 -3.7842,-12.81738 -3.7842,-3.66211 -13.3057,-3.66211 -12.207,0 -18.3105,3.90625 -4.7608,3.05175 -7.6905,11.47461 z m 43.0909,26.12304 q -10.254,3.66211 -21.3624,6.46973 -15.1367,4.02832 -19.165,7.93457 -4.15038,4.02832 -4.15038,9.15527 0,5.85938 4.02828,9.64356 4.1504,3.66211 12.085,3.66211 8.3008,0 15.3809,-4.02832 7.2021,-4.02832 10.1318,-9.76563 3.0518,-5.85937 3.0518,-15.13672 z m 76.3691,-68.115232 h 46.2646 v 21.118162 q 10.376,-12.93945 20.9961,-18.432615 10.6202,-5.615234 25.8789,-5.615234 20.6299,0 32.2266,12.329099 11.7188,12.20703 11.7188,37.8418 V 222 h -49.9268 v -71.28906 q 0,-12.20703 -4.5166,-17.21192 -4.5166,-5.12695 -12.6953,-5.12695 -9.0332,0 -14.6485,6.83594 -5.6152,6.83594 -5.6152,24.53613 V 222 h -49.6826 z"
+       id="text95"
+       style="font-weight:900;font-size:250px;font-family:'Arial Black', Impact, 'DejaVu Sans', sans-serif;letter-spacing:-2;fill:#1f4e9b"
+       transform="rotate(-1,700,150)"
+       aria-label="lean" />
+  </g>
+  <!-- ── Final paper tooth ─────────────────────────────────────────────── -->
+  <rect
+     width="1536"
+     height="1024"
+     filter="url(#paperTooth)"
+     style="mix-blend-mode:multiply"
+     opacity=".4"
+     id="rect95" />
+  <rect
+     width="1536"
+     height="1024"
+     filter="url(#paperFibre)"
+     style="mix-blend-mode:multiply"
+     opacity=".3"
+     id="rect96" />
+</svg>
