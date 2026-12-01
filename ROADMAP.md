@@ -104,6 +104,7 @@ Each edge below is a declaration surface the dependent item consumes.
 | Z12 | Lifted contract and property transport | Z11 | `Zigolean/Lowering/Lift/` |
 | Z13 | Region composition | Z8, Z12 | `Zigolean/Lowering/Compose/`, `examples/llvm/` |
 | Z14 | Native artifact and maintenance check | Z7, Z13 | `Zigolean/Artifact/`, `bench/`, `tests/native/` |
+| Z16 | Surface and elaborator reconciliation | Z0, Z3, Z4 | `docs/spec/`, `Zigolean/Surface/`, `Zigolean/Elab/` |
 
 ## Parallelism
 
@@ -416,6 +417,23 @@ them.
         "native baseline benchmark with the same ABI and observable outputs"
       ],
       "commit": "artifact: compile the emitted IR and measure the linked entry"
+    },
+    {
+      "id": "Z16",
+      "title": "Surface and elaborator reconciliation",
+      "outcome": "The published specification, the parser, and the elaborator agree on every admitted form, with one recorded decision per divergence: @intCast, chained postfix, and reserved binding names. The specification's verification section cites the executing consumers that enforce each row.",
+      "dependsOn": ["Z0", "Z3", "Z4"],
+      "ownedPaths": ["docs/spec/", "Zigolean/Surface/", "Zigolean/Elab/"],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "evidence": [
+        "one recorded decision for @intCast, chained postfix, and reserved binding names",
+        "spec rows and rejection rules match the parser and elaborator behaviour on the decided forms",
+        "fixtures exercise each decided form",
+        "build and the existing checks pass",
+        "the spec's limits section names which rows are enforced by an executing consumer"
+      ],
+      "commit": "frontend: reconcile the specification with parser and elaborator"
     }
   ]
 }
