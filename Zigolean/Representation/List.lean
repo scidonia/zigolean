@@ -541,8 +541,8 @@ private def wCodec : PointerCodec where
   width := 8
   decode := fun bs =>
     match bs with
-    | [0, 0, 0, 0, 0, 0, 0, 0] => none
-    | [64, 0, 0, 0, 0, 0, 0, 0] => some ⟨0, 64⟩
+    | [0, 0, 0, 0, 0, 0, 0, 0] => some none
+    | [64, 0, 0, 0, 0, 0, 0, 0] => some (some ⟨0, 64⟩)
     | _ => none
 
 private theorem readByte_map_range (l : List Nat) (base j : Nat) (f : Nat → UInt8)
@@ -653,7 +653,7 @@ private theorem wZigNode0 :
     have hcases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
     rcases hcases with rfl | rfl | rfl | rfl <;>
       simp [sourceMemOf, sourceByte?, hlk, wAlloc, payloadOffset]
-  · show (sourceReadBytes wHeap 0 8 wCodec.width).bind wCodec.decode = some ⟨0, 64⟩
+  · show (sourceReadBytes wHeap 0 8 wCodec.width).bind wCodec.decode = some (some ⟨0, 64⟩)
     rw [show wCodec.width = 8 from rfl]
     decide
 
@@ -670,7 +670,7 @@ private theorem wZigNode64 :
     have hcases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
     rcases hcases with rfl | rfl | rfl | rfl <;>
       simp [sourceMemOf, sourceByte?, hlk, wAlloc, payloadOffset]
-  · show (sourceReadBytes wHeap 0 72 wCodec.width).bind wCodec.decode = none
+  · show (sourceReadBytes wHeap 0 72 wCodec.width).bind wCodec.decode = some none
     rw [show wCodec.width = 8 from rfl]
     decide
 
@@ -709,7 +709,7 @@ example : (nodeClaim wCodec wPlacement ⟨0, 0⟩ 7 (some ⟨0, 64⟩)).holds wM
   · show readBytes wMem (1000 + 0 + 0) (u32Bytes 7).length = some (u32Bytes 7)
     rw [u32Bytes_length]
     decide
-  · show (readBytes wMem (1000 + 0 + 8) wCodec.width).bind wCodec.decode = some ⟨0, 64⟩
+  · show (readBytes wMem (1000 + 0 + 8) wCodec.width).bind wCodec.decode = some (some ⟨0, 64⟩)
     decide
 
 example : (presentBytes (1000 + 0 + 0) payloadSize).holds wMem := by
@@ -718,7 +718,7 @@ example : (presentBytes (1000 + 0 + 0) payloadSize).holds wMem := by
     · show readBytes wMem (1000 + 0 + 0) (u32Bytes 7).length = some (u32Bytes 7)
       rw [u32Bytes_length]
       decide
-    · show (readBytes wMem (1000 + 0 + 8) wCodec.width).bind wCodec.decode = some ⟨0, 64⟩
+    · show (readBytes wMem (1000 + 0 + 8) wCodec.width).bind wCodec.decode = some (some ⟨0, 64⟩)
       decide
   have h := nodeFields_payload_present (codec := wCodec) (p := wPlacement) (n := ⟨0, 0⟩)
     (x := 7) (next := some ⟨0, 64⟩) (mem := wMem) hc
@@ -742,7 +742,7 @@ example : (nodeClaim wCodec wPlacement ⟨0, 0⟩ 7 (some ⟨0, 64⟩)).holds wM
     have hc : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 := by omega
     rcases hc with rfl | rfl | rfl | rfl <;>
       simp [sourceMemOfMem, wPlacement, payloadOffset] <;> decide
-  · show (readBytes wMem (1000 + 8) wCodec.width).bind wCodec.decode = some ⟨0, 64⟩
+  · show (readBytes wMem (1000 + 8) wCodec.width).bind wCodec.decode = some (some ⟨0, 64⟩)
     decide
 
 #print axioms u32Bytes
