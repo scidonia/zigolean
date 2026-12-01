@@ -10,6 +10,53 @@ import Zigolean.Surface.Span
 
 namespace Zigolean.Surface
 
+/-- A word of the shape `i<digits>`, `u<digits>` or `f<digits>`. -/
+def isTypeShapeName (n : String) : Bool :=
+  match n.toList with
+  | c :: rest =>
+      (c == 'i' || c == 'u' || c == 'f') && !rest.isEmpty &&
+      rest.all (fun d => d.isDigit)
+  | [] => false
+
+/-- The closed reserved-word set of the surface grammar, transcribed group by
+group from the specification's section 3. It is one shared definition: the
+parser rejects these spellings at every identifier position — a binding, a
+parameter, a function name, an assignment target, an expression start, and a
+top-level name — and the elaborator keeps the same check as a redundant guard
+for a directly constructed `Module`.
+
+The keyword spellings the lexer already emits as their own token kind (`fn`,
+`const`, `if`, …) are included: they can never reach an identifier position,
+and this is the specification's closed list rather than a lexer-dependent
+subset. -/
+def reservedWords : List String :=
+  -- Zig keyword spellings.
+  ["addrspace", "align", "allowzero", "and", "anyframe", "anytype", "asm",
+   "break", "callconv", "catch", "comptime", "const", "continue", "defer",
+   "else", "enum", "errdefer", "error", "export", "extern", "fn", "for", "if",
+   "inline", "linksection", "noalias", "noinline", "nosuspend", "opaque", "or",
+   "orelse", "packed", "pub", "resume", "return", "struct", "suspend",
+   "switch", "test", "threadlocal", "try", "union", "unreachable", "var",
+   "volatile", "while"] ++
+  -- Former keyword spellings reserved for compatibility.
+  ["async", "await", "usingnamespace"] ++
+  -- Literal words.
+  ["true", "false", "null", "undefined"] ++
+  -- The admitted type names that are word spellings.
+  ["bool", "u8", "u32", "u64", "usize"] ++
+  -- Other primitive-type spellings and width-suffixed compatibility spellings.
+  ["type", "void", "noreturn", "anyopaque", "anyerror", "comptime_int",
+   "comptime_float", "isize", "c_char", "c_short", "c_ushort", "c_int",
+   "c_uint", "c_long", "c_ulong", "c_longlong", "c_ulonglong",
+   "c_longdouble"] ++
+  -- The single underscore.
+  ["_"]
+
+/-- Whether a name is reserved and may not be used as an identifier: a word of
+the closed set, or one of the `i<digits>`/`u<digits>`/`f<digits>` shapes. -/
+def isReservedName (n : String) : Bool :=
+  reservedWords.contains n || isTypeShapeName n
+
 /-- An admitted type. -/
 inductive Ty where
   | bool (span : Span)

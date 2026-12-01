@@ -19,7 +19,9 @@ inductive ParseErrorKind where
   /-- An operator outside the admitted set (`*`, `/`, `%`, `&`, `|`, `^`, `~`,
   `!`, `<<`, `>>`, unary `-`, `and`, `or`). -/
   | unsupportedOperator (op : String)
-  /-- A reserved-but-unadmitted keyword (`for`, `pub`, `extern`, `comptime`, …). -/
+  /-- A reserved word used where an identifier is expected (`for`, `u64`,
+  `isize`, …): a spelling of the section 3 set or an `i`/`u`/`f`-digit shape,
+  rejected at that token's span. -/
   | unsupportedKeyword (keyword : String)
   /-- A lexical class or literal form outside the admitted set (`string`,
   `char`, `float`, `non-decimal integer`, `numeric separator`, `unknown
