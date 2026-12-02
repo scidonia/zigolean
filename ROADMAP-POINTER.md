@@ -43,7 +43,7 @@ only where one item consumes a declaration, module, or decision another produces
 | P1 | Footprint model and source assertions | — | `Zigolean/Memory/Basic.lean`, `Zigolean/Memory/Assertion.lean` |
 | P2 | Placement interpretation of claims | P1 | `Zigolean/Memory/Interpret.lean` |
 | P3 | Front end record and nullable pointer | — | `Zigolean/Surface/`, `Zigolean/Elab/`, `docs/spec/` |
-| P4 | `packNonzero` loop path and emitted contract | P2 | `Zigolean/Lowering/Pack/Loop.lean` |
+| P4 | `packNonzero` loop path and emitted contract | P2 | `Zigolean/Lowering/Pack/Loop.lean`, `Zigolean/Lowering/Pack/Equality.lean` |
 | P5 | Producer and hand-authored consumer composition | P4 | `Zigolean/Lowering/Pack/Compose.lean` |
 | P6 | `ListRep` and node field predicates | P2, P3 | `Zigolean/Representation/List.lean` |
 | P7 | In-place reversal lowering and contract | P3, P6, P11 | `Zigolean/Representation/Reverse.lean`, `Zigolean/Lowering/Reverse/` |
@@ -140,7 +140,7 @@ resource algebra than lowercase `star` over footprints. The hand-authored LLVM
       "title": "packNonzero loop path and emitted contract",
       "outcome": "A theorem relates each live source local of packNonzero to its emitted operand or operand pair at every program point, including the loop-header phi map; the preheader establishes the related head state, each iteration matches a finite target path to the next head, and the false guard returns. Satisfies noCalls emittedPack liftedPackContract holds under the existing source and placement premises.",
       "dependsOn": ["P2"],
-      "ownedPaths": ["Zigolean/Lowering/Pack/Loop.lean"],
+      "ownedPaths": ["Zigolean/Lowering/Pack/Loop.lean", "Zigolean/Lowering/Pack/Equality.lean"],
       "profile": "Assurance",
       "workflow": "lean-proof",
       "evidence": [
