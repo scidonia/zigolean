@@ -43,14 +43,17 @@ only where one item consumes a declaration, module, or decision another produces
 | P1 | Footprint model and source assertions | — | `Zigolean/Memory/Basic.lean`, `Zigolean/Memory/Assertion.lean` |
 | P2 | Placement interpretation of claims | P1 | `Zigolean/Memory/Interpret.lean` |
 | P3 | Front end record and nullable pointer | — | `Zigolean/Surface/`, `Zigolean/Elab/`, `docs/spec/` |
-| P4 | `packNonzero` loop path and emitted contract | P2 | `Zigolean/Lowering/Pack/Loop.lean`, `Zigolean/Lowering/Pack/Equality.lean` |
-| P5 | Producer and hand-authored consumer composition | P4 | `Zigolean/Lowering/Pack/Compose.lean` |
+| P5 | Producer and hand-authored consumer composition | P13 | `Zigolean/Lowering/Pack/Compose.lean` |
+| P12 | Per-constructor evaluation decomposition | P2 | `Zigolean/Lowering/Pack/Step.lean`, `Zigolean/Lowering/Pack/Eval.lean` |
+| P13 | `packNonzero` contract via the decomposition | P12 | `Zigolean/Lowering/Pack/Loop.lean`, `Zigolean/Lowering/Pack/Equality.lean` |
 | P6 | `ListRep` and node field predicates | P2, P3 | `Zigolean/Representation/List.lean` |
 | P7 | In-place reversal lowering and contract | P3, P6, P11 | `Zigolean/Representation/Reverse.lean`, `Zigolean/Lowering/Reverse/` |
 | P8 | Reversal consumer and case fixtures | P7 | `Zigolean/Representation/Consumer.lean`, `tests/fixtures/list/` |
 | P9 | Native artifact and ABI evidence | P7, P8 | `Zigolean/Artifact/Pointer/`, `docs/abi/`, `tools/checks/`, `tests/native/` |
 | P10 | Nullable pointer assertion repair | P2, P6 | `Zigolean/Memory/Interpret.lean`, `Zigolean/Memory/Assertion.lean`, `tests/fixtures/pointer/` |
 | P11 | Emitted next load | P10 | `Zigolean/Lowering/Load/` |
+
+P4 (byte loop) is **blocked and superseded**: its definitional lowering equality was measured at 58.7 GiB with `maxSteps`, 9.9 GiB without but over simp's step cap, and 32 GiB oom for the compositional rewrite; it is replaced by P12 (per-constructor evaluation decomposition) and P13 (contract via the decomposition). No P4 bytes land.
 
 ## Parallelism
 
@@ -135,28 +138,11 @@ resource algebra than lowercase `star` over footprints. The hand-authored LLVM
       ],
       "commit": "surface: admit the nullable node record"
     },
-    {
-      "id": "P4",
-      "title": "packNonzero loop path and emitted contract",
-      "outcome": "A theorem relates each live source local of packNonzero to its emitted operand or operand pair at every program point, including the loop-header phi map; the preheader establishes the related head state, each iteration matches a finite target path to the next head, and the false guard returns. Satisfies noCalls emittedPack liftedPackContract holds under the existing source and placement premises.",
-      "dependsOn": ["P2"],
-      "ownedPaths": ["Zigolean/Lowering/Pack/Loop.lean", "Zigolean/Lowering/Pack/Equality.lean"],
-      "profile": "Assurance",
-      "workflow": "lean-proof",
-      "evidence": [
-        "operand-map relation for every live local, with the exact phi operands from the emitted loop header",
-        "preheader, per-iteration and exit path theorems composed into one simulation",
-        "target budget derived from the source variant srcLen - i and the entry ABI",
-        "Satisfies noCalls emittedPack liftedPackContract with defined completion, compacted prefix, initialization and frame preservation",
-        "kernel check with #print axioms and no sorry"
-      ],
-      "commit": "lowering: prove the packNonzero loop against the emitted body"
-    },
-    {
+        {
       "id": "P5",
       "title": "Producer and hand-authored consumer composition",
       "outcome": "The packNonzero producer composes with the hand-authored LLVM sumBytes consumer through the returned length and address; a reader requiring k+1 bytes is unprovable from the producer's guarantee alone, and the failing case is recorded.",
-      "dependsOn": ["P4"],
+      "dependsOn": ["P13"],
       "ownedPaths": ["Zigolean/Lowering/Pack/Compose.lean"],
       "profile": "Assurance",
       "workflow": "lean-proof",
@@ -271,6 +257,53 @@ resource algebra than lowercase `star` over footprints. The hand-authored LLVM
         "kernel check with #print axioms and no sorry"
       ],
       "commit": "lowering: prove the emitted next load"
+    },
+    {
+      "id": "P12",
+      "title": "Per-constructor evaluation decomposition",
+      "outcome": "Every admitted core expression and statement gets a computable evaluation equation relating its execution to its emitted LLVM step, proved per constructor with explicit intermediate states and bounded elaboration; a composed loop-simulation lemma walks the emitted body one step at a time, with no definitional rfl over the whole lowering state.",
+      "dependsOn": ["P2"],
+      "ownedPaths": ["Zigolean/Lowering/Pack/Step.lean", "Zigolean/Lowering/Pack/Eval.lean"],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "an evaluation lemma per admitted expression and statement constructor, each with explicit intermediate state and emitted step",
+        "loop-simulation lemma composed from those equations, with a stated fuel/budget",
+        "each build records peak RSS and stays under 32 GiB; no maxHeartbeats 0",
+        "no proof uses rfl/simp over the whole lowered StateT/Except term",
+        "kernel check with #print axioms and no sorry"
+      ],
+      "commit": "lowering: decompose the evaluation of the admitted core"
+    },
+    {
+      "id": "P13",
+      "title": "packNonzero contract via the decomposition",
+      "outcome": "The frozen packNonzero statements are proved from P12's evaluation equations: the operand map, preheader, iteration and exit path compose into Satisfies noCalls emittedPack liftedPackContract under defined completion, compacted prefix, initialization and frame preservation, with the recorded fuel bound.",
+      "dependsOn": ["P12"],
+      "ownedPaths": ["Zigolean/Lowering/Pack/Loop.lean", "Zigolean/Lowering/Pack/Equality.lean"],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "statements byte-identical to the frozen P4 plan",
+        "preheader, iteration and exit composed from P12's per-constructor equations",
+        "Satisfies noCalls emittedPack liftedPackContract with defined completion, compacted prefix, initialization and frame preservation",
+        "peak RSS recorded under 32 GiB for every build",
+        "kernel check with #print axioms and no sorry"
+      ],
+      "commit": "lowering: prove the packNonzero contract from the evaluation decomposition"
+    },
+    {
+      "id": "P14",
+      "title": "Supersession record",
+      "outcome": "The blocked P4 attempt is recorded as superseded: its measured shapes (58.7 GiB rfl failure, 9.9 GiB simp step cap, 32 GiB compositional oom) and the design reason are stated where the next reader meets the roadmap, and no blocked bytes land.",
+      "dependsOn": [],
+      "ownedPaths": ["docs/pointer-refinement-supersession.md"],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "evidence": [
+        "a dated note in docs/ recording the three measured shapes and the per-constructor decomposition decision"
+      ],
+      "commit": "docs: record why the definitional lowering equality was abandoned"
     }
   ]
 }
