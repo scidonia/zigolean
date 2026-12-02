@@ -43,9 +43,9 @@ only where one item consumes a declaration, module, or decision another produces
 | P1 | Footprint model and source assertions | — | `Zigolean/Memory/Basic.lean`, `Zigolean/Memory/Assertion.lean` |
 | P2 | Placement interpretation of claims | P1 | `Zigolean/Memory/Interpret.lean` |
 | P3 | Front end record and nullable pointer | — | `Zigolean/Surface/`, `Zigolean/Elab/`, `docs/spec/` |
-| P5 | Producer and hand-authored consumer composition | P13 | `Zigolean/Lowering/Pack/Compose.lean` |
+| P5 | Producer and hand-authored consumer composition | P15 | `Zigolean/Lowering/Pack/Compose.lean` |
 | P12 | Per-constructor evaluation decomposition | P2 | `Zigolean/Lowering/Pack/Step.lean`, `Zigolean/Lowering/Pack/Eval.lean` |
-| P13 | `packNonzero` contract via the decomposition | P12 | `Zigolean/Lowering/Pack/Loop.lean`, `Zigolean/Lowering/Pack/Equality.lean` |
+| P15 | Per-state split of the packNonzero proof | P12 | `Zigolean/Lowering/Pack/Loop.lean`, `Zigolean/Lowering/Pack/Equality.lean` |
 | P6 | `ListRep` and node field predicates | P2, P3 | `Zigolean/Representation/List.lean` |
 | P7 | In-place reversal lowering and contract | P3, P6, P11 | `Zigolean/Representation/Reverse.lean`, `Zigolean/Lowering/Reverse/` |
 | P8 | Reversal consumer and case fixtures | P7 | `Zigolean/Representation/Consumer.lean`, `tests/fixtures/list/` |
@@ -54,6 +54,8 @@ only where one item consumes a declaration, module, or decision another produces
 | P11 | Emitted next load | P10 | `Zigolean/Lowering/Load/` |
 
 P4 (byte loop) is **blocked and superseded**: its definitional lowering equality was measured at 58.7 GiB with `maxSteps`, 9.9 GiB without but over simp's step cap, and 32 GiB oom for the compositional rewrite; it is replaced by P12 (per-constructor evaluation decomposition) and P13 (contract via the decomposition). No P4 bytes land.
+
+P13 (contract via the first decomposition attempt) is **blocked**: its `pack_body` while-equation rewrites re-expanded record states and peaked 38.75 GiB against the 32 GiB cap. It is replaced by P15, the per-state split recorded in P13.plan.md Rev 2. No P13 bytes land.
 
 ## Parallelism
 
@@ -142,7 +144,7 @@ resource algebra than lowercase `star` over footprints. The hand-authored LLVM
       "id": "P5",
       "title": "Producer and hand-authored consumer composition",
       "outcome": "The packNonzero producer composes with the hand-authored LLVM sumBytes consumer through the returned length and address; a reader requiring k+1 bytes is unprovable from the producer's guarantee alone, and the failing case is recorded.",
-      "dependsOn": ["P13"],
+      "dependsOn": ["P15"],
       "ownedPaths": ["Zigolean/Lowering/Pack/Compose.lean"],
       "profile": "Assurance",
       "workflow": "lean-proof",
@@ -276,9 +278,9 @@ resource algebra than lowercase `star` over footprints. The hand-authored LLVM
       "commit": "lowering: decompose the evaluation of the admitted core"
     },
     {
-      "id": "P13",
-      "title": "packNonzero contract via the decomposition",
-      "outcome": "The frozen packNonzero statements are proved from P12's evaluation equations: the operand map, preheader, iteration and exit path compose into Satisfies noCalls emittedPack liftedPackContract under defined completion, compacted prefix, initialization and frame preservation, with the recorded fuel bound.",
+      "id": "P15",
+      "title": "Per-state split of the packNonzero proof",
+      "outcome": "Equality.lean's pack_body is proved with each intermediate state a closed private definition, so every P12 equation instantiates at constant states and no record-update term is duplicated; the frozen packNonzero statements then compose into Satisfies noCalls emittedPack liftedPackContract, with every build peak RSS recorded under 32 GiB.",
       "dependsOn": ["P12"],
       "ownedPaths": ["Zigolean/Lowering/Pack/Loop.lean", "Zigolean/Lowering/Pack/Equality.lean"],
       "profile": "Assurance",
@@ -290,7 +292,7 @@ resource algebra than lowercase `star` over footprints. The hand-authored LLVM
         "peak RSS recorded under 32 GiB for every build",
         "kernel check with #print axioms and no sorry"
       ],
-      "commit": "lowering: prove the packNonzero contract from the evaluation decomposition"
+      "commit": "lowering: prove the packNonzero contract by per-state composition"
     },
     {
       "id": "P14",
