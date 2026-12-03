@@ -616,9 +616,9 @@ them.
       "evidence": [
         "each pointer form and executable call has an SStep/core Step simulation case",
         "a kernel-shaped fixture with [*]const u8 parameters and an internal call denotes and simulates",
-        "the L3 limits text is updated to remove the non-coverage statement",
         "build and pinned checks pass",
-        "the L3/L5 limits text states pointer parameters, local-id store bases and scalar returns; pointer returns are rejected"
+        "the L3/L5 limits text states pointer parameters, local-id store bases and scalar returns; pointer returns are rejected",
+        "the new DenoteExt limits note states pointer parameters, local-id store bases, scalar returns, entry-only EFunc.wf, and externs recorded but not type-resolved"
       ],
       "commit": "surface: denote pointers and executable calls"
     }
