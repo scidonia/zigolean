@@ -737,6 +737,15 @@ private theorem lowerExpr_env (e : Core.Expr) (st : Build) (v : Val) (st' : Buil
                   simp only [Except.ok.injEq, Prod.mk.injEq] at h
                   obtain ⟨_, rfl⟩ := h
                   rw [e3, eb, ea]
+  | andE s a b iha ihb =>
+      simp only [lowerExpr] at h
+      cases h
+  | orE s a b iha ihb =>
+      simp only [lowerExpr] at h
+      cases h
+  | notE s e ih =>
+      simp only [lowerExpr] at h
+      cases h
   | loadByte s sl i ihs ihi =>
       rw [lowerExpr_loadByte_run] at h
       cases h1 : (lowerExpr sl).run st with

@@ -127,6 +127,9 @@ def lowerExpr : Core.Expr → LowerM Val
       let va ← lowerExpr a
       let vb ← lowerExpr b
       binary s .sub va vb
+  | .andE s _ _ => throw { span := s, kind := .unsupportedExpr "short-circuit and" }
+  | .orE s _ _ => throw { span := s, kind := .unsupportedExpr "short-circuit or" }
+  | .notE s _ => throw { span := s, kind := .unsupportedExpr "boolean not" }
   | .loadByte s sl i => do
       let vs ← lowerExpr sl
       let (p, _) ← fromExcept (expectSlice s vs)

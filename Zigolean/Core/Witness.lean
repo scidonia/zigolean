@@ -65,6 +65,9 @@ def exprWitnesses : List Expr :=
     .addWrap s0 (.local s0 0 .u8) (.local s0 3 .u8),
     .add s0 (.local s0 0 .u8) (.local s0 3 .u8),
     .sub s0 (.local s0 0 .u8) (.local s0 3 .u8),
+    .andE s0 (.boolLit s0 true) (.boolLit s0 false),
+    .orE s0 (.boolLit s0 true) (.boolLit s0 false),
+    .notE s0 (.boolLit s0 true),
     .loadByte s0 (.local s0 1 .sliceConstU8) (.usizeLit s0 0),
     .len s0 (.local s0 1 .sliceConstU8)
   ] ++ coercionWitnesses ++ [
@@ -105,6 +108,10 @@ def exprReject : Expr :=
 /-- An expression rejected by `Expr.wf`: a literal with a malformed span. -/
 def exprRejectSpan : Expr := .u8Lit sBad 0
 
+/-- An expression rejected by `Expr.wf`: a conjunction with a non-boolean
+operand. -/
+def exprRejectBool : Expr := .andE s0 (.u8Lit s0 0) (.boolLit s0 true)
+
 /-- A statement rejected by `Stmt.wf`: assignment to a `const` local. -/
 def stmtReject : Stmt := .assign s0 0 (.u8Lit s0 0)
 
@@ -142,6 +149,7 @@ theorem witness_contract :
     ∧ sdBad.wf = false
     ∧ Expr.wf Γ exprReject = false
     ∧ Expr.wf Γ exprRejectSpan = false
+    ∧ Expr.wf Γ exprRejectBool = false
     ∧ Stmt.wf .u8 Γ stmtReject = false
     ∧ Stmt.wf .u8 Γ stmtRejectSlice = false
     := by decide

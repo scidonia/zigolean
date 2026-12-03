@@ -77,6 +77,64 @@ def bodyCoverStore : Stmt :=
     (.coerce s0 .u32ToUsize (.u32Lit s0 0))
     (.u8Lit s0 42)
 
+/-- A conjunction, disjunction, and negation over boolean literals. -/
+def bodyBoolOps : Stmt :=
+  .ret s0 (.andE s0 (.boolLit s0 true)
+    (.orE s0 (.boolLit s0 false) (.notE s0 (.boolLit s0 true))))
+
+/-- The faulting right operand: a load of the uninitialised second byte of the
+read-only view of `buf`. -/
+def faultRight : Expr :=
+  .loadByte s0 (.local s0 0 .sliceConstU8) (.usizeLit s0 1)
+
+/-- `false and <faulting>`: the right operand is not reached. -/
+def bodyAndFalse : Stmt := .ret s0 (.andE s0 (.boolLit s0 false) faultRight)
+
+/-- `true or <faulting>`: the right operand is not reached. -/
+def bodyOrTrue : Stmt := .ret s0 (.orE s0 (.boolLit s0 true) faultRight)
+
+/-- `true and <faulting>`: the right operand is reached and faults. -/
+def bodyAndTrue : Stmt := .ret s0 (.andE s0 (.boolLit s0 true) faultRight)
+
+/-- `false or <faulting>`: the right operand is reached and faults. -/
+def bodyOrFalse : Stmt := .ret s0 (.orE s0 (.boolLit s0 false) faultRight)
+
+/-- `not true`. -/
+def bodyNotTrue : Stmt := .ret s0 (.notE s0 (.boolLit s0 true))
+
+/-- `not false`. -/
+def bodyNotFalse : Stmt := .ret s0 (.notE s0 (.boolLit s0 false))
+
+/-- `not <faulting>`: the fault propagates. -/
+def bodyNotFault : Stmt := .ret s0 (.notE s0 faultRight)
+
+/-- The read-only view of `buf`, whose second byte is uninitialised. -/
+def envUninit : Env := [⟨0, .slice sdR, .const⟩]
+
+/-- The three connectives over literals on the empty environment. -/
+def cBoolOps : Config := ⟨[], Heap.empty, .run bodyBoolOps, []⟩
+
+/-- The short-circuiting conjunction. -/
+def cAndFalse : Config := ⟨envUninit, buf, .run bodyAndFalse, []⟩
+
+/-- The short-circuiting disjunction. -/
+def cOrTrue : Config := ⟨envUninit, buf, .run bodyOrTrue, []⟩
+
+/-- The evaluated conjunction reaching the fault. -/
+def cAndTrue : Config := ⟨envUninit, buf, .run bodyAndTrue, []⟩
+
+/-- The evaluated disjunction reaching the fault. -/
+def cOrFalse : Config := ⟨envUninit, buf, .run bodyOrFalse, []⟩
+
+/-- Negation of `true`. -/
+def cNotTrue : Config := ⟨[], Heap.empty, .run bodyNotTrue, []⟩
+
+/-- Negation of `false`. -/
+def cNotFalse : Config := ⟨[], Heap.empty, .run bodyNotFalse, []⟩
+
+/-- Negation of the faulting operand. -/
+def cNotFault : Config := ⟨envUninit, buf, .run bodyNotFault, []⟩
+
 /-- The overflowing program on the empty environment. -/
 def cOverflow : Config := ⟨[], Heap.empty, .run bodyOverflow, []⟩
 
@@ -114,7 +172,7 @@ def cCoverStore : Config := ⟨[⟨0, .slice sdW, .const⟩], buf, .run bodyCove
 /-- The programs whose forms the coverage checks inspect. -/
 def witnessBodies : List Stmt :=
   [bodyOverflow, bodyUnderflow, bodyBounds, bodyUninit, bodyWhile, bodyExhaust,
-   bodyStoreLoad, bodyIte, bodyWrap, bodyU64, bodyCoverStore]
+   bodyStoreLoad, bodyIte, bodyWrap, bodyU64, bodyCoverStore, bodyBoolOps]
 
 /-- One tag per admitted statement form. -/
 inductive StmtTag where
@@ -124,7 +182,7 @@ deriving Repr, BEq, DecidableEq
 /-- One tag per admitted expression form. -/
 inductive ExprTag where
   | boolLit | u8Lit | u32Lit | u64Lit | usizeLit | local | cmp | addWrap | add
-  | sub | loadByte | len | coerce | subslice
+  | sub | andE | orE | notE | loadByte | len | coerce | subslice
 deriving Repr, BEq, DecidableEq
 
 /-- The tags of an expression and its subexpressions. -/
@@ -139,6 +197,9 @@ def exprTags : Expr → List ExprTag
   | .addWrap _ a b => .addWrap :: (exprTags a ++ exprTags b)
   | .add _ a b => .add :: (exprTags a ++ exprTags b)
   | .sub _ a b => .sub :: (exprTags a ++ exprTags b)
+  | .andE _ a b => .andE :: (exprTags a ++ exprTags b)
+  | .orE _ a b => .orE :: (exprTags a ++ exprTags b)
+  | .notE _ e => .notE :: exprTags e
   | .loadByte _ s i => .loadByte :: (exprTags s ++ exprTags i)
   | .len _ s => .len :: exprTags s
   | .coerce _ _ e => .coerce :: exprTags e
@@ -175,7 +236,7 @@ def stmtTagAll : List StmtTag :=
 /-- All admitted expression-form tags. -/
 def exprTagAll : List ExprTag :=
   [.boolLit, .u8Lit, .u32Lit, .u64Lit, .usizeLit, .local, .cmp, .addWrap,
-   .add, .sub, .loadByte, .len, .coerce, .subslice]
+   .add, .sub, .andE, .orE, .notE, .loadByte, .len, .coerce, .subslice]
 
 /-- Whether the witness programs cover every admitted statement form. -/
 def stmtCoverage : Bool :=
@@ -204,6 +265,21 @@ theorem exec_contract :
     ∧ exprCoverage = true
     := by decide
 
+/-- The short-circuit witness: a conjunction of `false` and a disjunction of
+`true` return their decided boolean without reaching the faulting right
+operand, while the opposite connectives do reach it and fault; negation maps
+both booleans and propagates the fault. -/
+theorem short_circuit_contract :
+    (interp 1 cBoolOps).outcome = .returned (.scalar (.bool false))
+    ∧ (interp 1 cAndFalse).outcome = .returned (.scalar (.bool false))
+    ∧ (interp 1 cOrTrue).outcome = .returned (.scalar (.bool true))
+    ∧ (interp 1 cAndTrue).outcome = .faulted (.mem .uninitializedRead)
+    ∧ (interp 1 cOrFalse).outcome = .faulted (.mem .uninitializedRead)
+    ∧ (interp 1 cNotTrue).outcome = .returned (.scalar (.bool false))
+    ∧ (interp 1 cNotFalse).outcome = .returned (.scalar (.bool true))
+    ∧ (interp 1 cNotFault).outcome = .faulted (.mem .uninitializedRead)
+    := by decide
+
 /-- The agreement theorem applied to the concrete overflowing run. -/
 theorem agree_overflow : interp 1 cOverflow = Result.faulted .overflow :=
   interp_agrees (n := 1) (fuel := 1) (c := cOverflow)
@@ -214,4 +290,5 @@ theorem agree_overflow : interp 1 cOverflow = Result.faulted .overflow :=
     rfl
 
 #print axioms Zigolean.Semantics.Exec.Witness.exec_contract
+#print axioms Zigolean.Semantics.Exec.Witness.short_circuit_contract
 #print axioms Zigolean.Semantics.Exec.Witness.agree_overflow
