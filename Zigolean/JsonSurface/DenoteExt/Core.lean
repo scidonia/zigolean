@@ -134,6 +134,8 @@ inductive EExpr where
   | addWrap  (span : Span) (a b : EExpr)
   | add      (span : Span) (a b : EExpr)
   | sub      (span : Span) (a b : EExpr)
+  | bitOr    (span : Span) (a b : EExpr)
+  | shl      (span : Span) (a b : EExpr)
   | andE     (span : Span) (a b : EExpr)
   | orE      (span : Span) (a b : EExpr)
   | notE     (span : Span) (e : EExpr)
@@ -161,6 +163,8 @@ def span : EExpr → Span
   | .addWrap s _ _ => s
   | .add s _ _ => s
   | .sub s _ _ => s
+  | .bitOr s _ _ => s
+  | .shl s _ _ => s
   | .andE s _ _ => s
   | .orE s _ _ => s
   | .notE s _ => s
@@ -185,6 +189,8 @@ def ty : EExpr → Ty
   | .addWrap _ a _ => a.ty
   | .add _ a _ => a.ty
   | .sub _ a _ => a.ty
+  | .bitOr _ a _ => a.ty
+  | .shl _ a _ => a.ty
   | .andE _ _ _ => .bool
   | .orE _ _ _ => .bool
   | .notE _ _ => .bool
@@ -219,6 +225,10 @@ def wf (Γ : LocalCtx) : EExpr → Bool
   | .add s a b =>
       s.wf && a.wf Γ && b.wf Γ && a.ty == b.ty && Ty.wf .unsigned a.ty
   | .sub s a b =>
+      s.wf && a.wf Γ && b.wf Γ && a.ty == b.ty && Ty.wf .unsigned a.ty
+  | .bitOr s a b =>
+      s.wf && a.wf Γ && b.wf Γ && a.ty == b.ty && Ty.wf .unsigned a.ty
+  | .shl s a b =>
       s.wf && a.wf Γ && b.wf Γ && a.ty == b.ty && Ty.wf .unsigned a.ty
   | .andE s a b =>
       s.wf && a.wf Γ && b.wf Γ && a.ty == .bool && b.ty == .bool
@@ -268,12 +278,13 @@ inductive EStmt where
   | call (span : Span) (callee : EFunc) (args : List EExpr)
          (m : Mutability) (x : LocalId) (body : EStmt)
 
-/-- An extended core function. -/
+/-- An extended core function. `ret = none` is the void result: the function
+produces no value, and a call to it resumes its caller without binding one. -/
 structure EFunc where
   span   : Span
   name   : String
   params : List Param
-  ret    : Ty
+  ret    : Option Ty
   body   : EStmt
 deriving Repr
 end
@@ -297,8 +308,10 @@ def span : EStmt → Span
   | .derefStore s _ _ => s
   | .call s _ _ _ _ _ => s
 
-/-- Decidable well-formedness of an extended statement. -/
-def wf (ret : Ty) (Γ : LocalCtx) : EStmt → Bool
+/-- Decidable well-formedness of an extended statement. `ret` is the enclosing
+function's result type; `none` is the void result, which no `ret` statement may
+produce. -/
+def wf (ret : Option Ty) (Γ : LocalCtx) : EStmt → Bool
   | .skip s => s.wf
   | .seq s a b => s.wf && a.wf ret Γ && b.wf ret Γ
   | .decl s m x ty init body =>
@@ -319,7 +332,10 @@ def wf (ret : Ty) (Γ : LocalCtx) : EStmt → Bool
   | .while s c b =>
       s.wf && c.wf Γ && c.ty == .bool && b.wf ret Γ
   | .ret s e =>
-      s.wf && e.wf Γ && e.ty == ret && Ty.wf .scalar ret
+      s.wf && e.wf Γ &&
+      (match ret with
+       | some t => e.ty == t && Ty.wf .scalar t
+       | none => false)
   | .ptrStore s p i v =>
       s.wf && p.wf Γ && i.wf Γ && v.wf Γ &&
       p.ty.isManyPtr && p.ty.ptrConst? == some false && i.ty == .usize &&
@@ -338,14 +354,20 @@ def wf (ret : Ty) (Γ : LocalCtx) : EStmt → Bool
       s.wf && args.all (fun a => a.wf Γ) &&
       args.length == callee.params.length &&
       (args.zip callee.params).all (fun ap => ap.1.ty == ap.2.ty) &&
-      body.wf ret ((⟨x, callee.ret, m⟩ : LocalDecl) :: Γ)
+      (match callee.ret with
+       | some t => body.wf ret ((⟨x, t, m⟩ : LocalDecl) :: Γ)
+       | none => body.wf ret Γ)
 
 end EStmt
 
-/-- Decidable well-formedness of an extended function. -/
+/-- Decidable well-formedness of an extended function. A void result has no
+scalar type to check; a value result must be a scalar, and the body is checked
+against it. -/
 def EFunc.wf (f : EFunc) : Bool :=
   f.span.wf &&
-  Ty.wf .scalar f.ret &&
+  (match f.ret with
+   | none => true
+   | some t => Ty.wf .scalar t) &&
   LocalCtx.wf (LocalCtx.ofParams f.params) &&
   f.params.all (fun p => p.span.wf) &&
   f.body.wf f.ret (LocalCtx.ofParams f.params)
@@ -353,13 +375,15 @@ def EFunc.wf (f : EFunc) : Bool :=
 /-! ## Configurations -/
 
 /-- A continuation frame. `callDone` saves the caller environment, the result
-local and its mutability, and the continuation statement. -/
+local and its mutability, and the continuation statement. `callDoneVoid` saves
+the caller environment and continuation for a call that produces no value. -/
 inductive EFrame where
   | seq (b : EStmt)
   | decl (x : LocalId)
   | block
   | while (cond : EExpr) (body : EStmt)
   | callDone (caller : EEnv) (x : LocalId) (m : Mutability) (body : EStmt)
+  | callDoneVoid (caller : EEnv) (body : EStmt)
 deriving Repr
 
 /-- The extended machine's control. -/
@@ -440,6 +464,32 @@ def addWrap? (a b : EValue) : Except Fault EValue :=
         match EValue.ofNatAt t (m + n) with
         | some v => .ok v
         | none => .error .typeMismatch
+      else .error .typeMismatch
+  | _, _, _ => .error .typeMismatch
+
+/-- Bitwise or of two values of the same unsigned type. -/
+def bitOr? (a b : EValue) : Except Fault EValue :=
+  match arithTy a b, a.toNat?, b.toNat? with
+  | some t, some m, some n =>
+      if t.isUnsigned then
+        match EValue.ofNatAt t (Nat.lor m n) with
+        | some v => .ok v
+        | none => .error .typeMismatch
+      else .error .typeMismatch
+  | _, _, _ => .error .typeMismatch
+
+/-- Left shift of a value by a shift count of the same unsigned type. A count
+at or above the value's bit width faults; a smaller count shifts and truncates
+to the type's width. -/
+def shl? (a b : EValue) : Except Fault EValue :=
+  match arithTy a b, a.toNat?, b.toNat? with
+  | some t, some m, some n =>
+      if t.isUnsigned then
+        if n < t.bits then
+          match EValue.ofNatAt t (Nat.shiftLeft m n) with
+          | some v => .ok v
+          | none => .error .typeMismatch
+        else .error .overflow
       else .error .typeMismatch
   | _, _, _ => .error .typeMismatch
 
@@ -534,6 +584,8 @@ def evalE (l : EEnv) (h : Heap) : EExpr → Except Fault EValue
   | .addWrap _ a b => lift2 addWrap? (evalE l h a) (evalE l h b)
   | .add _ a b => lift2 add? (evalE l h a) (evalE l h b)
   | .sub _ a b => lift2 sub? (evalE l h a) (evalE l h b)
+  | .bitOr _ a b => lift2 bitOr? (evalE l h a) (evalE l h b)
+  | .shl _ a b => lift2 shl? (evalE l h a) (evalE l h b)
   | .andE _ a b =>
       match evalE l h a with
       | .ok (.scalar (.bool false)) => .ok (.scalar (.bool false))
@@ -659,6 +711,9 @@ def finishE (locals : EEnv) (heap : Heap) : List EFrame → EConfig
   /- A callee that falls off the end has no return value to bind, so the call
   faults rather than resuming the caller with a missing result. -/
   | .callDone _ _ _ _ :: fs => ⟨locals, heap, .faulted .typeMismatch, fs⟩
+  /- A void callee that falls off the end produces no value, so the caller
+  resumes its continuation from the saved environment. -/
+  | .callDoneVoid caller body :: fs => ⟨caller, heap, .run body, fs⟩
 
 /-- Evaluate an argument list left to right. -/
 def evalArgsE (locals : EEnv) (heap : Heap) : List EExpr → Except Fault (List EValue)
@@ -682,7 +737,8 @@ def bindParamsE : List Param → List EValue → Except Fault EEnv
       else .error .typeMismatch
   | _, _ => .error .typeMismatch
 
-/-- The nearest enclosing call frame and the frames below it. -/
+/-- The nearest enclosing call frame and the frames below it. A void call frame
+binds no result, so it is not the frame a `ret` consumes. -/
 def dropToCall : List EFrame → Option (EEnv × LocalId × Mutability × EStmt × List EFrame)
   | [] => none
   | .callDone caller x m body :: fs => some (caller, x, m, body, fs)
@@ -729,7 +785,9 @@ def stepDerefStoreE (locals : EEnv) (heap : Heap) (fs : List EFrame) (sp : Span)
 
 /-- The transition of a `call` statement: evaluate arguments left to right,
 check each against the callee's parameter type, bind the parameters in a fresh
-callee environment, push the caller's frame, and run the callee body. -/
+callee environment, push the caller's frame, and run the callee body. A void
+callee pushes `callDoneVoid`, which resumes the caller without a result local;
+a value callee pushes `callDone` with the result local and its mutability. -/
 def stepCallE (locals : EEnv) (heap : Heap) (fs : List EFrame) (sp : Span)
     (callee : EFunc) (args : List EExpr) (m : Mutability) (x : LocalId)
     (body : EStmt) : EConfig :=
@@ -737,7 +795,9 @@ def stepCallE (locals : EEnv) (heap : Heap) (fs : List EFrame) (sp : Span)
   | .ok vs =>
       match bindParamsE callee.params vs with
       | .ok env =>
-          ⟨env, heap, .run callee.body, .callDone locals x m body :: fs⟩
+          match callee.ret with
+          | none => ⟨env, heap, .run callee.body, .callDoneVoid locals body :: fs⟩
+          | some _ => ⟨env, heap, .run callee.body, .callDone locals x m body :: fs⟩
       | .error f => ⟨locals, heap, .faulted f, fs⟩
   | .error f => ⟨locals, heap, .faulted f, fs⟩
 

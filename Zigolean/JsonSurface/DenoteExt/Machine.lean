@@ -30,6 +30,7 @@ inductive SFrame where
   | block
   | while (cond : SExpr) (body : SStmt)
   | callDone (caller : EEnv) (x : LocalId) (m : Mutability) (body : SStmt)
+  | callDoneVoid (caller : EEnv) (body : SStmt)
 deriving Repr
 
 /-- The surface machine's control. -/
@@ -74,6 +75,8 @@ def evalS (l : EEnv) (h : Heap) : SExpr → Except Fault EValue
   | .addWrap _ a b => lift2 addWrap? (evalS l h a) (evalS l h b)
   | .add _ a b => lift2 add? (evalS l h a) (evalS l h b)
   | .sub _ a b => lift2 sub? (evalS l h a) (evalS l h b)
+  | .bitOr _ a b => lift2 bitOr? (evalS l h a) (evalS l h b)
+  | .shl _ a b => lift2 shl? (evalS l h a) (evalS l h b)
   | .andE _ a b =>
       match evalS l h a with
       | .ok (.scalar (.bool false)) => .ok (.scalar (.bool false))
@@ -171,6 +174,7 @@ def finishS (locals : EEnv) (heap : Heap) : List SFrame → SConfig
       | .ok _ => ⟨locals, heap, .faulted .typeMismatch, fs⟩
       | .error f => ⟨locals, heap, .faulted f, fs⟩
   | .callDone _ _ _ _ :: fs => ⟨locals, heap, .faulted .typeMismatch, fs⟩
+  | .callDoneVoid caller body :: fs => ⟨caller, heap, .run body, fs⟩
 
 /-- Evaluate an argument list left to right. -/
 def evalArgsS (locals : EEnv) (heap : Heap) : List SExpr → Except Fault (List EValue)
@@ -241,7 +245,8 @@ def stepDerefStoreS (locals : EEnv) (heap : Heap) (fs : List SFrame) (sp : Zigol
   | _, .error e => ⟨locals, heap, .faulted e, fs⟩
   | _, _ => ⟨locals, heap, .faulted .typeMismatch, fs⟩
 
-/-- The transition of a `call` statement. -/
+/-- The transition of a `call` statement. A void callee pushes
+`callDoneVoid`; a value callee pushes `callDone` with the result local. -/
 def stepCallS (locals : EEnv) (heap : Heap) (fs : List SFrame) (sp : Zigolean.Surface.Span)
     (callee : SFunc) (args : List SExpr) (m : Mutability) (x : LocalId)
     (body : SStmt) : SConfig :=
@@ -249,7 +254,9 @@ def stepCallS (locals : EEnv) (heap : Heap) (fs : List SFrame) (sp : Zigolean.Su
   | .ok vs =>
       match bindParamsS callee.params vs with
       | .ok env =>
-          ⟨env, heap, .run callee.body, .callDone locals x m body :: fs⟩
+          match callee.ret with
+          | none => ⟨env, heap, .run callee.body, .callDoneVoid locals body :: fs⟩
+          | some _ => ⟨env, heap, .run callee.body, .callDone locals x m body :: fs⟩
       | .error f => ⟨locals, heap, .faulted f, fs⟩
   | .error f => ⟨locals, heap, .faulted f, fs⟩
 
@@ -369,6 +376,7 @@ def toEFrame : SFrame → EFrame
   | .block => .block
   | .while cond body => .while (toEExpr cond) (toEStmt body)
   | .callDone caller x m body => .callDone caller x m (toEStmt body)
+  | .callDoneVoid caller body => .callDoneVoid caller (toEStmt body)
 
 /-- Map surface control to extended core control. -/
 def toECtrl : SCtrl → ECtrl
@@ -416,14 +424,18 @@ def dynamicFault : Fault → Bool
   | .constAssign _ => false
   | .typeMismatch => false
 
-/-- Whether an outcome is permitted at a result type. -/
-def permits (ret : Ty) : EOutcome → Bool
-  | .returned v => decide (v.ty? = some ret)
+/-- Whether an outcome is permitted at a result type. `none` is the void
+result: no value may be returned, while a halt is the admitted completion. -/
+def permits (ret : Option Ty) : EOutcome → Bool
+  | .returned v =>
+      match ret with
+      | some t => decide (v.ty? = some t)
+      | none => false
   | .halted => true
   | .faulted f => dynamicFault f
   | .exhausted => true
 
 /-- Propositional form of `permits`. -/
-def Permits (ret : Ty) (o : EOutcome) : Prop := permits ret o = true
+def Permits (ret : Option Ty) (o : EOutcome) : Prop := permits ret o = true
 
 end Zigolean.JsonSurface.DenoteExt

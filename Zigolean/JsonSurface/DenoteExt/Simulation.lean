@@ -51,6 +51,10 @@ theorem evalS_eq (l : EEnv) (h : Heap) (e : SExpr) :
       simp only [evalS, toEExpr, evalE]; rw [iha, ihb]; try rfl
   | sub sp a b iha ihb =>
       simp only [evalS, toEExpr, evalE]; rw [iha, ihb]; try rfl
+  | bitOr sp a b iha ihb =>
+      simp only [evalS, toEExpr, evalE]; rw [iha, ihb]; try rfl
+  | shl sp a b iha ihb =>
+      simp only [evalS, toEExpr, evalE]; rw [iha, ihb]; try rfl
   | loadByte sp s i ihs ihi =>
       simp only [evalS, toEExpr, evalE]; rw [ihs, ihi]; try rfl
   | len sp s ihs =>
@@ -67,6 +71,22 @@ theorem evalS_eq (l : EEnv) (h : Heap) (e : SExpr) :
       simp only [evalS, toEExpr, evalE]; rw [ihp, ihi]; try rfl
   | derefPtr sp p ihp =>
       simp only [evalS, toEExpr, evalE]; rw [ihp]; try rfl
+
+/-- The surface bitwise-or expression is the extended one at the translated
+operands. -/
+theorem evalS_bitOr (l : EEnv) (h : Heap) (sp : Zigolean.Surface.Span)
+    (a b : SExpr) :
+    evalS l h (.bitOr sp a b) =
+      evalE l h (.bitOr (toCoreSpan sp) (toEExpr a) (toEExpr b)) := by
+  simpa [toEExpr] using evalS_eq l h (.bitOr sp a b)
+
+/-- The surface left-shift expression is the extended one at the translated
+operands. -/
+theorem evalS_shl (l : EEnv) (h : Heap) (sp : Zigolean.Surface.Span)
+    (a b : SExpr) :
+    evalS l h (.shl sp a b) =
+      evalE l h (.shl (toCoreSpan sp) (toEExpr a) (toEExpr b)) := by
+  simpa [toEExpr] using evalS_eq l h (.shl sp a b)
 
 /-- The surface argument evaluator agrees with the extended one. -/
 theorem evalArgsS_eq (l : EEnv) (h : Heap) : ∀ es : List SExpr,
@@ -124,6 +144,16 @@ theorem finishS_eq : ∀ (locals : EEnv) (heap : Heap) (fs : List SFrame),
           | slice d => rfl
           | ptr p => rfl
   | _, _, .callDone _ _ _ _ :: fs => rfl
+  | _, _, .callDoneVoid _ _ :: fs => rfl
+
+/-- A void call frame resumes the caller without a result binding on the
+surface side and on the extended side alike. -/
+theorem finishS_callDoneVoid (caller : EEnv) (heap : Heap) (body : SStmt)
+    (fs : List SFrame) :
+    toEConfig (finishS caller heap (.callDoneVoid caller body :: fs)) =
+      finishE caller heap
+        (.callDoneVoid caller (toEStmt body) :: fs.map toEFrame) :=
+  rfl
 
 /-- Terminal and faulted outcomes agree across the translation. -/
 theorem outcomeS_eq (sc : SConfig) : outcomeS sc = outcomeOf (toEConfig sc) := by
@@ -257,6 +287,7 @@ theorem dropToCall_map : ∀ fs : List SFrame,
   | .block :: fs => dropToCall_map fs
   | .while cond body :: fs => dropToCall_map fs
   | .callDone caller x m body :: fs => rfl
+  | .callDoneVoid caller body :: fs => dropToCall_map fs
 
 /-- The surface `ret` transition translates to the extended one. -/
 theorem toEConfig_stepRetS (locals : EEnv) (heap : Heap) (fs : List SFrame)
@@ -309,11 +340,18 @@ theorem toEConfig_stepCallS (locals : EEnv) (heap : Heap) (fs : List SFrame)
   cases ha : evalArgsE locals heap (args.map toEExpr) with
   | error f => simp [stepCallS, stepCallE, evalArgsS_eq, ha, toEConfig, toECtrl]
   | ok vs =>
-      simp only [stepCallS, stepCallE, evalArgsS_eq, bindParamsS_eq, ha]
       cases hb : bindParamsE callee.params vs with
-      | error f => simp [hb, SFunc.toE_params, toEConfig, toECtrl]
+      | error f =>
+          simp [stepCallS, stepCallE, evalArgsS_eq, bindParamsS_eq, ha, hb,
+            SFunc.toE_params, toEConfig, toECtrl]
       | ok env =>
-          simp only [hb, toEConfig, toECtrl, toEFrame, toEStmt, SFunc.toE_body, SFunc.toE_params, List.map]
+          cases hr : callee.ret with
+          | none =>
+              simp [stepCallS, stepCallE, evalArgsS_eq, bindParamsS_eq, ha, hb,
+                hr, SFunc.toE, toEConfig, toECtrl, toEFrame, toEStmt, List.map]
+          | some rt =>
+              simp [stepCallS, stepCallE, evalArgsS_eq, bindParamsS_eq, ha, hb,
+                hr, SFunc.toE, toEConfig, toECtrl, toEFrame, toEStmt, List.map]
 
 /-- One surface step is the translated extended core step. -/
 theorem toEConfig_stepS (sc : SConfig) :
@@ -458,7 +496,7 @@ theorem ssteps_simulates {n : Nat} {sc sc' : SConfig} (h : SSteps n sc sc') :
   | succ h hs ih => exact ESteps.succ (stepS_simulates h) ih
 
 /-- `Permits` agrees across the translation. -/
-theorem outcomeS_permits_iff (ret : Ty) (sc : SConfig) :
+theorem outcomeS_permits_iff (ret : Option Ty) (sc : SConfig) :
     Permits ret (outcomeS sc) ↔ Permits ret (outcomeOf (toEConfig sc)) := by
   unfold Permits
   rw [outcomeS_eq]

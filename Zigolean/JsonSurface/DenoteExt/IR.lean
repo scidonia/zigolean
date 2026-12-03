@@ -33,6 +33,8 @@ inductive SExpr where
   | addWrap  (span : Span) (a b : SExpr)
   | add      (span : Span) (a b : SExpr)
   | sub      (span : Span) (a b : SExpr)
+  | bitOr    (span : Span) (a b : SExpr)
+  | shl      (span : Span) (a b : SExpr)
   | andE     (span : Span) (a b : SExpr)
   | orE      (span : Span) (a b : SExpr)
   | notE     (span : Span) (e : SExpr)
@@ -60,6 +62,8 @@ def span : SExpr → Span
   | .addWrap s _ _ => s
   | .add s _ _ => s
   | .sub s _ _ => s
+  | .bitOr s _ _ => s
+  | .shl s _ _ => s
   | .andE s _ _ => s
   | .orE s _ _ => s
   | .notE s _ => s
@@ -87,6 +91,8 @@ def ty : SExpr → Ty
   | .addWrap _ a _ => a.ty
   | .add _ a _ => a.ty
   | .sub _ a _ => a.ty
+  | .bitOr _ a _ => a.ty
+  | .shl _ a _ => a.ty
   | .loadByte _ _ _ => .u8
   | .len _ _ => .usize
   | .coerce _ c _ => c.to
@@ -98,8 +104,9 @@ def ty : SExpr → Ty
 
 end SExpr
 
-/- A resolved surface statement; a `call` scopes the result local over its
-continuation. -/
+/- A resolved surface statement. A `call` to a value-returning function scopes
+its result local over the continuation; a `call` to a void function resumes the
+continuation without binding one. -/
 mutual
 inductive SStmt where
   | skip   (span : Span)
@@ -117,12 +124,12 @@ inductive SStmt where
   | call (span : Span) (callee : SFunc) (args : List SExpr)
          (m : Mutability) (x : LocalId) (body : SStmt)
 
-/-- A resolved surface function. -/
+/-- A resolved surface function. `ret = none` is the void result. -/
 structure SFunc where
   name   : String
   span   : Span
   params : List Param
-  ret    : Ty
+  ret    : Option Ty
   body   : SStmt
 deriving Repr
 end
@@ -168,6 +175,8 @@ def toEExpr (e : SExpr) : EExpr :=
   | .addWrap s a b => .addWrap (toCoreSpan s) (toEExpr a) (toEExpr b)
   | .add s a b => .add (toCoreSpan s) (toEExpr a) (toEExpr b)
   | .sub s a b => .sub (toCoreSpan s) (toEExpr a) (toEExpr b)
+  | .bitOr s a b => .bitOr (toCoreSpan s) (toEExpr a) (toEExpr b)
+  | .shl s a b => .shl (toCoreSpan s) (toEExpr a) (toEExpr b)
   | .loadByte s sl i => .loadByte (toCoreSpan s) (toEExpr sl) (toEExpr i)
   | .len s sl => .len (toCoreSpan s) (toEExpr sl)
   | .coerce s c e => .coerce (toCoreSpan s) c (toEExpr e)
