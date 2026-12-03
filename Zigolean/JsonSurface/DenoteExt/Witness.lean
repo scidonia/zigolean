@@ -81,9 +81,10 @@ def checkModule (locals : EEnv) (heap : Heap) (fuel : Nat)
 def functionCount (m : Syntax.Module) : Option Nat :=
   (denotationOf? m).map (·.functions.length)
 
-/-- The entry's result type. -/
+/-- The entry's result type; `none` when the entry is void or the module does
+not denote. -/
 def entryRet? (m : Syntax.Module) : Option Zigolean.Core.Ty :=
-  (denotationOf? m).bind fun d => d.entry.map (fun f => f.ret)
+  (denotationOf? m).bind fun d => d.entry.bind fun f => f.ret
 
 /-! ## Fixture sources -/
 

@@ -7,7 +7,8 @@ literals are checked with the elaborator's pure helpers, and unsupported forms
 are rejected at the span of the failing construct. Pointer types, pointer
 arithmetic, pointer loads and pointer stores are admitted; statement-root calls
 to earlier body-carrying functions resolve to the extended machine's call
-statement, whose frame model binds the result and runs the continuation.
+statement, whose frame model binds a value call's result and runs the
+continuation; a void call's frame resumes the continuation without a result.
 Nested calls, self-calls, forward calls, and calls to externs are rejected at
 the call expression's span.
 -/
@@ -85,6 +86,16 @@ def resolveTyE : Syntax.Ty → Except DenoteError Ty
           | .error e => .error e
   | t => Zigolean.JsonSurface.Denote.resolveTy t
 
+/-- Resolve a return type. `void` names the absence of a value, so it is only
+admitted in return position; every other type resolves as an ordinary type at
+its span. -/
+def resolveRetTyE : Syntax.Ty → Except DenoteError (Option Ty)
+  | .prim _ "void" => .ok none
+  | t =>
+      match resolveTyE t with
+      | .ok ty => .ok (some ty)
+      | .error e => .error e
+
 /-! ## Resolution state -/
 
 /-- Resolution state: the name environment, the fresh identifier counter, and
@@ -114,6 +125,13 @@ def freshSE (name : String) (ty : Ty) (m : Mutability) : RM LocalDecl := do
   let d : LocalDecl := ⟨s.next, ty, m⟩
   set { s with env := (name, d) :: s.env, next := s.next + 1 }
   pure d
+
+/-- Allocate a fresh identifier without binding it in the environment. A void
+call statement carries no result local to name. -/
+def freshIdE : RM LocalId := do
+  let s ← get
+  set { s with next := s.next + 1 }
+  pure s.next
 
 /-! ## Literals and coercions -/
 
@@ -298,9 +316,9 @@ mutual
               match expected with
               | none => pure node
               | some T => liftExceptD (coerceSE (siteSpanS sp site) T node)
-        | .bitOr => throw ⟨sp, .unsupportedOperator "|"⟩
+        | .bitOr => bitBin sp site .bitOr expected a b
         | .bitAnd => throw ⟨sp, .unsupportedOperator "&"⟩
-        | .shl => throw ⟨sp, .unsupportedOperator "<<"⟩
+        | .shl => bitBin sp site .shl expected a b
         | .shr => throw ⟨sp, .unsupportedOperator ">>"⟩
         | .mul => throw ⟨sp, .unsupportedOperator "*"⟩
         | .add | .sub =>
@@ -425,6 +443,59 @@ mutual
     | none => pure node
     | some T => liftExceptD (coerceSE (siteSpanS sp site) T node)
 
+  /-- Resolve a bitwise-or or left-shift expression. Both operands are the same
+  unsigned type; a literal operand is elaborated at the other operand's type
+  rather than guessing a width. No arithmetic coercion is applied: the two
+  operands must agree exactly. -/
+  def bitBin (sp : Span) (site : Option Span) (op : Syntax.BinOp)
+      (expected : Option Ty) (a b : Syntax.Expr) : RM SExpr := do
+    let litA := isIntLitS a
+    let litB := isIntLitS b
+    let (x, y) ←
+      if litA && litB then
+        match expected with
+        | none => throw (elabError (Syntax.Expr.span a) .literalNeedsType)
+        | some T =>
+            if !(T.isUnsigned) then
+              throw (elabError (Syntax.Expr.span a) (.literalAtNonInteger T))
+            else do
+              let x ← resolveExpr (some T) none a
+              let y ← resolveExpr (some T) none b
+              pure (x, y)
+      else if litA then do
+        let y ← resolveExpr none none b
+        if !(Ty.wf .unsigned y.ty) then
+          throw (elabError (Syntax.Expr.span b) (.operandNotAdmitted .unsigned y.ty))
+        else do
+          let x ← resolveExpr (some y.ty) none a
+          pure (x, y)
+      else if litB then do
+        let x ← resolveExpr none none a
+        if !(Ty.wf .unsigned x.ty) then
+          throw (elabError (Syntax.Expr.span a) (.operandNotAdmitted .unsigned x.ty))
+        else do
+          let y ← resolveExpr (some x.ty) none b
+          pure (x, y)
+      else do
+        let x ← resolveExpr none none a
+        let y ← resolveExpr none none b
+        if !(Ty.wf .unsigned x.ty) then
+          throw (elabError (Syntax.Expr.span a) (.operandNotAdmitted .unsigned x.ty))
+        else if !(Ty.wf .unsigned y.ty) then
+          throw (elabError (Syntax.Expr.span b) (.operandNotAdmitted .unsigned y.ty))
+        else pure (x, y)
+    if !(x.ty == y.ty) then
+      throw (elabError sp (.typeMismatch x.ty y.ty))
+    else
+      let node : SExpr :=
+        match op with
+        | .bitOr => .bitOr sp x y
+        | _ => .shl sp x y
+      match expected with
+      | none => pure node
+      | some T => liftExceptD (coerceSE (siteSpanS sp site) T node)
+  termination_by 1 + sizeOf a + sizeOf b
+  decreasing_by all_goals (simp_wf; (try rw [sizeOf_toList]); try omega)
 
   /-- Resolve an assignment target. -/
   def resolveLValue (l : Syntax.LValue) : RM LvPlanE :=
@@ -505,8 +576,9 @@ mutual
   termination_by sizeOf args.toList
   decreasing_by all_goals (simp_wf; (try rw [sizeOf_toList]); try omega)
 
-  /-- Resolve a statement list as a sequence. -/
-  def resolveStmts (retTy : Ty) (ss : List Syntax.Stmt)
+  /-- Resolve a statement list as a sequence, checking each `ret` against the
+  function's result type (`none` is void). -/
+  def resolveStmts (retTy : Option Ty) (ss : List Syntax.Stmt)
       (blockSpan : Span) : RM SStmt :=
     match ss with
     | [] => pure (.skip blockSpan)
@@ -521,16 +593,20 @@ mutual
                 | .call csp callee args => do
                     let (sf, args') ← resolveCall csp callee args
                     let ef := sf.toE
-                    let ty ← match tyOpt with
-                      | some sty => do
-                          let t ← liftExceptD (resolveTyE sty)
-                          if t == ef.ret then pure t
-                          else throw (elabError (Syntax.Ty.span sty)
-                            (.typeMismatch t ef.ret))
-                      | none => pure ef.ret
-                    let d ← freshSE name ty .const
-                    let body ← resolveStmts retTy rest blockSpan
-                    pure (.call csp sf args' .const d.id body)
+                    match ef.ret with
+                    | none =>
+                        throw (⟨csp, .unsupportedExpr "void value"⟩ : DenoteError)
+                    | some rt =>
+                        let ty ← match tyOpt with
+                          | some sty => do
+                              let t ← liftExceptD (resolveTyE sty)
+                              if t == rt then pure t
+                              else throw (elabError (Syntax.Ty.span sty)
+                                (.typeMismatch t rt))
+                          | none => pure rt
+                        let d ← freshSE name ty .const
+                        let body ← resolveStmts retTy rest blockSpan
+                        pure (.call csp sf args' .const d.id body)
                 | _ =>
                     match tyOpt with
                     | some sty => do
@@ -553,16 +629,20 @@ mutual
                 | .call csp callee args => do
                     let (sf, args') ← resolveCall csp callee args
                     let ef := sf.toE
-                    let ty ← match tyOpt with
-                      | some sty => do
-                          let t ← liftExceptD (resolveTyE sty)
-                          if t == ef.ret then pure t
-                          else throw (elabError (Syntax.Ty.span sty)
-                            (.typeMismatch t ef.ret))
-                      | none => pure ef.ret
-                    let d ← freshSE name ty .var
-                    let body ← resolveStmts retTy rest blockSpan
-                    pure (.call csp sf args' .var d.id body)
+                    match ef.ret with
+                    | none =>
+                        throw (⟨csp, .unsupportedExpr "void value"⟩ : DenoteError)
+                    | some rt =>
+                        let ty ← match tyOpt with
+                          | some sty => do
+                              let t ← liftExceptD (resolveTyE sty)
+                              if t == rt then pure t
+                              else throw (elabError (Syntax.Ty.span sty)
+                                (.typeMismatch t rt))
+                          | none => pure rt
+                        let d ← freshSE name ty .var
+                        let body ← resolveStmts retTy rest blockSpan
+                        pure (.call csp sf args' .var d.id body)
                 | _ =>
                     match tyOpt with
                     | some sty => do
@@ -578,7 +658,20 @@ mutual
                         pure (.decl sp .var d.id d.ty init' body)
         | .assign sp lhs op value =>
           match op with
-          | .addEq => throw (⟨sp, .unsupportedOperator "+="⟩ : DenoteError)
+          /- `count.* += 1` is a read-add-write through a writable single-item
+          pointer. It desugars to a checked add of the dereference and the right
+          operand, stored back through the same pointer; every other target and
+          operator stays outside the fragment. -/
+          | .addEq => do
+            match ← resolveLValue lhs with
+            | .derefStore base => do
+                let elemTy := (base.ty.ptrElem?).getD .u8
+                let rhs ← resolveExpr (some elemTy) none value
+                let body ← resolveStmts retTy rest blockSpan
+                pure (.seq (Span.join sp (SStmt.span body))
+                  (.derefStore sp base
+                    (.add sp (.derefPtr sp base) rhs)) body)
+            | _ => throw (⟨sp, .unsupportedOperator "+="⟩ : DenoteError)
           | .eq => do
             match ← resolveLValue lhs with
             | .local id ty => do
@@ -603,9 +696,15 @@ mutual
         | .exprStmt sp (.call csp callee args) => do
             let (sf, args') ← resolveCall csp callee args
             let ef := sf.toE
-            let d ← freshSE "$discard" ef.ret .const
-            let body ← resolveStmts retTy rest blockSpan
-            pure (.call csp sf args' .const d.id body)
+            match ef.ret with
+            | none => do
+                let x ← freshIdE
+                let body ← resolveStmts retTy rest blockSpan
+                pure (.call csp sf args' .const x body)
+            | some rt => do
+                let d ← freshSE "$discard" rt .const
+                let body ← resolveStmts retTy rest blockSpan
+                pure (.call csp sf args' .const d.id body)
         | .exprStmt sp _ => throw ⟨sp, .unsupportedStmt "expression statement"⟩
         | .ifThen sp cond thenB elseB => do
             let c' ← resolveExpr none none cond
@@ -648,19 +747,33 @@ mutual
                   let body ← resolveStmts retTy rest blockSpan
                   pure (.seq (Span.join sp (SStmt.span body))
                     (.while sp c' b') body)
-        | .ret sp (some (.call csp callee args)) => do
-            let (sf, args') ← resolveCall csp callee args
-            let ef := sf.toE
-            if ef.ret != retTy then
-              throw (elabError sp (.typeMismatch retTy ef.ret))
-            else do
-              let d ← freshSE "$ret" ef.ret .const
-              pure (.call csp sf args' .const d.id
-                (.ret sp (.local sp d.id ef.ret)))
-        | .ret sp (some e) => do
-            let v' ← resolveExpr (some retTy) none e
-            let body ← resolveStmts retTy rest blockSpan
-            pure (.seq (Span.join sp (SStmt.span body)) (.ret sp v') body)
+        | .ret sp (some (.call csp callee args)) =>
+          match retTy with
+          | none =>
+              throw (⟨sp, .unsupportedStmt "return value in a void function"⟩ :
+                DenoteError)
+          | some rt => do
+              let (sf, args') ← resolveCall csp callee args
+              let ef := sf.toE
+              match ef.ret with
+              | none =>
+                  throw (⟨csp, .unsupportedExpr "void value"⟩ : DenoteError)
+              | some rt' =>
+                  if rt' != rt then
+                    throw (elabError sp (.typeMismatch rt rt'))
+                  else do
+                    let d ← freshSE "$ret" rt' .const
+                    pure (.call csp sf args' .const d.id
+                      (.ret sp (.local sp d.id rt')))
+        | .ret sp (some e) =>
+          match retTy with
+          | none =>
+              throw (⟨sp, .unsupportedStmt "return value in a void function"⟩ :
+                DenoteError)
+          | some rt => do
+              let v' ← resolveExpr (some rt) none e
+              let body ← resolveStmts retTy rest blockSpan
+              pure (.seq (Span.join sp (SStmt.span body)) (.ret sp v') body)
         | .ret sp none => throw ⟨sp, .unsupportedStmt "return without a value"⟩
         | .nestedBlock b => do
             let head ← resolveBlock retTy b
@@ -670,7 +783,7 @@ mutual
   decreasing_by all_goals (simp_wf; (try rw [sizeOf_toList]); try omega)
 
   /-- Resolve a block. -/
-  def resolveBlock (retTy : Ty) (b : Syntax.Block) : RM SStmt := do
+  def resolveBlock (retTy : Option Ty) (b : Syntax.Block) : RM SStmt := do
     let saved := (← get).env
     let inner ← resolveStmts retTy b.stmts.toList (Syntax.Block.span b)
     modify fun s => { s with env := saved }
@@ -723,7 +836,7 @@ def resolveFunctionE (funcs : List SFunc) (f : Syntax.FnDecl) :
               match resolveParamsE 0 [] params.toList with
               | .error e => .error e
               | .ok (cps, env) =>
-                  match resolveTyE retTy with
+                  match resolveRetTyE retTy with
                   | .error e => .error e
                   | .ok ret =>
                       match (resolveBlock ret b).run
