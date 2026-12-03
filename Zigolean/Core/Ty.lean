@@ -5,8 +5,11 @@ width and byte-size facts consumed downstream.
 
 namespace Zigolean.Core
 
-/-- The seven admitted core types. `usize` is its own constructor, not
-definitionally `u64`; both are 64 bits on the pinned x86-64 target. -/
+/-- The admitted core types: the scalar and slice types, and the two pointer
+forms. `usize` is its own constructor, not definitionally `u64`; both are 64
+bits on the pinned x86-64 target. A pointer is one machine word and carries
+its element type and constness; whether an element type is admitted is decided
+by `Ty.wf`, not by the constructor. -/
 inductive Ty where
   | bool
   | u8
@@ -15,6 +18,10 @@ inductive Ty where
   | usize
   | sliceConstU8
   | sliceU8
+  /-- A many-item pointer `[*]T` (`isConst = false`) or `[*]const T`. -/
+  | manyPtr (isConst : Bool) (elem : Ty)
+  /-- A single-item pointer `*T` (`isConst = false`) or `*const T`. -/
+  | ptr (isConst : Bool) (elem : Ty)
 deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- A position-relative type requirement: what an expression or declaration
@@ -38,11 +45,14 @@ def Ty.bits : Ty → Nat
   | .usize => 64
   | .sliceConstU8 => 128
   | .sliceU8 => 128
+  | .manyPtr _ _ => 64
+  | .ptr _ _ => 64
 
 /-- Memory byte size of a type, rounded up from its bit width. -/
 def Ty.bytes (t : Ty) : Nat := (t.bits + 7) / 8
 
-/-- Largest value representable in a type. Slices carry no scalar value. -/
+/-- Largest value representable in a type. Slices and pointers carry no scalar
+value. -/
 def Ty.maxValue : Ty → Nat
   | .bool => 1
   | .u8 => 255
@@ -51,19 +61,52 @@ def Ty.maxValue : Ty → Nat
   | .usize => 2 ^ 64 - 1
   | .sliceConstU8 => 0
   | .sliceU8 => 0
+  | .manyPtr _ _ => 0
+  | .ptr _ _ => 0
 
 /-- Whether a type is a scalar type. -/
 def Ty.isScalar : Ty → Bool
   | .bool | .u8 | .u32 | .u64 | .usize => true
   | .sliceConstU8 | .sliceU8 => false
+  | .manyPtr _ _ | .ptr _ _ => false
 
-/-- Whether a type is a slice type. -/
-def Ty.isSlice (t : Ty) : Bool := !t.isScalar
+/-- Whether a type is a slice type. Pointers are not slices. -/
+def Ty.isSlice : Ty → Bool
+  | .sliceConstU8 | .sliceU8 => true
+  | _ => false
 
 /-- Whether a type is one of the unsigned integer types. -/
 def Ty.isUnsigned : Ty → Bool
   | .u8 | .u32 | .u64 | .usize => true
   | .bool | .sliceConstU8 | .sliceU8 => false
+  | .manyPtr _ _ | .ptr _ _ => false
+
+/-- Whether a type is a pointer type, many-item or single-item. -/
+def Ty.isPointer : Ty → Bool
+  | .manyPtr _ _ | .ptr _ _ => true
+  | _ => false
+
+/-- Whether a type is a many-item pointer. -/
+def Ty.isManyPtr : Ty → Bool
+  | .manyPtr _ _ => true
+  | _ => false
+
+/-- The element type of a pointer, if the type is a pointer. -/
+def Ty.ptrElem? : Ty → Option Ty
+  | .manyPtr _ e => some e
+  | .ptr _ e => some e
+  | _ => none
+
+/-- The constness of a pointer, if the type is a pointer. -/
+def Ty.ptrConst? : Ty → Option Bool
+  | .manyPtr c _ => some c
+  | .ptr c _ => some c
+  | _ => none
+
+/-- Whether a type is a single-item pointer. -/
+def Ty.isSinglePtr : Ty → Bool
+  | .ptr _ _ => true
+  | _ => false
 
 /-- Whether a type is a readable `[]const u8` or `[]u8`. -/
 def Ty.isReadableSlice : Ty → Bool
@@ -80,7 +123,7 @@ is the closed inductive of the admitted types, admission is relative to the
 position the type occupies. -/
 def Ty.wf (r : TyReq) (t : Ty) : Bool :=
   match r, t with
-  | .any, t => t.isScalar || t.isSlice
+  | .any, t => t.isScalar || t.isSlice || t.isPointer
   | .scalar, t => t.isScalar
   | .unsigned, t => t.isUnsigned
   | .slice, t => t.isSlice

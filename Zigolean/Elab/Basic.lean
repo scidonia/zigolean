@@ -141,6 +141,8 @@ def elabLit (sp : Surface.Span) (expected : Option Core.Ty) (v : Nat) :
         | .usize => .ok (.usizeLit (toCoreSpan sp) (UInt64.ofNat v))
         | .bool | .sliceConstU8 | .sliceU8 =>
             .error ⟨toCoreSpan sp, .literalAtNonInteger T⟩
+        | .manyPtr _ _ | .ptr _ _ =>
+            .error ⟨toCoreSpan sp, .literalAtNonInteger T⟩
 
 /-- Whether an expression is an integer literal. -/
 def isIntLit : Surface.Expr → Bool

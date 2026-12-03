@@ -43,6 +43,10 @@ def tyName : Core.Ty → String
   | .usize => "usize"
   | .sliceConstU8 => "[]const u8"
   | .sliceU8 => "[]u8"
+  | .manyPtr isConst elem =>
+      (if isConst then "[*]const " else "[*]") ++ tyName elem
+  | .ptr isConst elem =>
+      (if isConst then "*const " else "*") ++ tyName elem
 
 /-- A position requirement rendered for a tag payload. -/
 def tyReqName : Core.TyReq → String
