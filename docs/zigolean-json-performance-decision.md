@@ -1,0 +1,59 @@
+# JSON port experiment — decision: keep the C producer
+
+**3 December 2026 · plan: [performance-first port](zigolean-json-performance-first-plan.md) · lean-llvm branch `dag/json-perf`**
+
+The performance gate in the plan is **not met**, and the negative conclusion is
+recorded here so the compiler work is not expanded on an uncompetitive port.
+
+## What was built
+
+- `cbcf3df` — C baseline and differential harness: pinned corpus, ordered record
+  words, public error offsets, frozen goldens and provenance.
+- `6aa8d87` — mechanical Zig port of the stage-2 walk behind the existing Lean
+  adapter (`TAPE_ABI_ZIG`, default 0), sharing the C stage-1 kernels; 188-document
+  differential, 0 divergences in both arms.
+- `3c59664` — one justified optimization: inline the walk body (median walk ratio
+  1.8808 → 1.7419).
+
+All are on `dag/json-perf` in lean-llvm, pushed; no lean-llvm `main` change.
+
+## Measurement
+
+Same-host, pinned CPU 0, 5 rounds × 21 repetitions, producer-only walk ratio
+Zig/C over ten valid documents:
+
+| Arm | Before | After |
+| --- | --- | --- |
+| ReleaseFast median | 1.749350 | 1.762158 |
+| ReleaseFast worst | 2.102889 | 2.162924 |
+| ReleaseSafe median | 1.886754 | 1.899761 |
+| ReleaseSafe worst | 2.063079 | 2.085992 |
+
+The before/after objects were identical; the 0.7–0.8% movement is same-bytes
+session noise. The final profile attributed the remaining walk time to push
+17.0%, dispatch 34.9%, escape body 63.4% on its hot document, number 54.2% on
+its hot document, with the tail and depth small. Two candidate changes
+(dispatch, push) were each ≤1.4% and were reverted under the plan's ≥1%
+five-document gate.
+
+## Decision
+
+`M_fast = 1.762158` against a **1.05** threshold: the walk is 66–68% slower, not
+5%. Per the plan's failed-gate rule, the port returns to profiling rather than
+expanding the compiler; a bounded second profiling slice found no candidate able
+to close that gap. **Keep the C producer.** Zigolean feature work is not driven
+by this port, and no parser proof programme starts from it.
+
+The measured C code remains the reference for any future Zigolean feature
+decisions. Reopening the port requires a new plan with a different algorithmic
+approach, not more tuning of this transcription.
+
+## Evidence limits
+
+Timings are matched on one host and corpus, with the unchanged C arm showing
+session drift on some documents; the before/after pair was rerun on one host
+after a worker replacement. Sampling ran at ~1 kHz (10 µs timer delivered at
+~1 ms) and was cross-checked by PC sampling with 100% classified coverage.
+The 188-document differential is corpus plus generated boundaries, not
+exhaustive. No timing claim is made about the Zig end-to-end entry beyond the
+producer-only walk; native-entry rows were kept separate.
