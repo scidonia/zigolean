@@ -533,7 +533,7 @@ them.
       "profile": "Standard",
       "workflow": "build-first",
       "evidence": [
-        "tools/zig-surface-scan.sh run against kernel/json/zig/ records the file set and one count/first-anchor row per construct",
+        "json-surface/scan.sh run against kernel/json/zig/ records the file set and one count/first-anchor row per construct",
         "json-surface/spec/zig-surface-json.md lists the included constructs, the ones absent from the kernel and therefore out of scope, and the denotation rule for each included form",
         "the scan command and its output are reproducible from the pinned tree"
       ],
