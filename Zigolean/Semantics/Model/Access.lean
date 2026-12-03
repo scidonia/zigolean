@@ -71,4 +71,72 @@ def subslice? (s : Slice) (lo hi : Nat) : Except MemFault Slice :=
   else .error .outOfBounds
 end Slice
 
+/-! Checked pointer reads over a heap. A pointer descriptor's byte offset and
+element type determine the byte range of element `i`; the range must be within
+the allocation extent and every byte must be initialized. Reads are
+little-endian and produce the element's natural number, which execution reads
+at the element type. -/
+namespace Ptr
+
+/-- Whether every byte of the element at `i` is initialized. -/
+private def uninit? (a : Alloc) (base : Nat) : Nat → Option MemFault
+  | 0 => none
+  | k + 1 =>
+      if a.readable (base + k) then uninit? a base k else some .uninitializedRead
+
+/-- Fault order: dead allocation, then the element range against the extent,
+then initialisation of each byte. -/
+def readFault? (p : PtrDesc) (h : Heap) (i : Nat) : Option MemFault :=
+  match h.lookup p.alloc with
+  | none => some .deadAllocation
+  | some a =>
+      let base := p.offset + i * p.elem.bytes
+      if decide (base + p.elem.bytes ≤ a.extent) then uninit? a base p.elem.bytes
+      else some .outOfBounds
+
+/-- The little-endian value of `n` bytes at `base`. -/
+private def bytesNat (a : Alloc) (base : Nat) : Nat → Nat
+  | 0 => 0
+  | k + 1 => Nat.shiftLeft (a.bytes (base + k)).toNat (8 * k) + bytesNat a base k
+
+/-- Read element `i` of a pointer as its little-endian natural number. The byte
+assembly is reached only after `readFault?` reports no fault. Execution maps
+the number to a value at the pointer's element type. -/
+def read? (p : PtrDesc) (h : Heap) (i : Nat) : Except MemFault Nat :=
+  match readFault? p h i with
+  | some f => .error f
+  | none =>
+      match h.lookup p.alloc with
+      | some a => .ok (bytesNat a (p.offset + i * p.elem.bytes) p.elem.bytes)
+      | none => .error .deadAllocation
+
+/-- Fault order for a pointer write: constness, dead allocation, then the
+element range against the extent. -/
+def writeFault? (p : PtrDesc) (h : Heap) (i : Nat) : Option MemFault :=
+  if p.isConst then some .readOnlyWrite
+  else
+    match h.lookup p.alloc with
+    | none => some .deadAllocation
+    | some a =>
+        let base := p.offset + i * p.elem.bytes
+        if decide (base + p.elem.bytes ≤ a.extent) then none else some .outOfBounds
+
+/-- Write the low `n` bytes of `v` at `base`, initialising each byte. -/
+private def storeLoop (h : Heap) (alloc : AllocId) (base v n k : Nat) : Heap :=
+  if k < n then
+    storeLoop (h.setByte alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))))
+      alloc base v n (k + 1)
+  else h
+termination_by n - k
+
+/-- Write element `i` of a pointer from a natural number. The write reaches the
+heap only after `writeFault?` reports no fault, so the allocation exists and
+the element range is storage. -/
+def write? (p : PtrDesc) (h : Heap) (i : Nat) (v : Nat) : Except MemFault Heap :=
+  match writeFault? p h i with
+  | some f => .error f
+  | none => .ok (storeLoop h p.alloc (p.offset + i * p.elem.bytes) v p.elem.bytes 0)
+
+end Ptr
+
 end Zigolean.Semantics.Model

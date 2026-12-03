@@ -57,6 +57,8 @@ def ofNatAt (t : Ty) (n : Nat) : Option Value :=
   | .usize => some (.scalar (.usize (UInt64.ofNat n)))
   | .sliceConstU8 => none
   | .sliceU8 => none
+  | .manyPtr _ _ => none
+  | .ptr _ _ => none
 
 end Value
 

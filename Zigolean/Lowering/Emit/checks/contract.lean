@@ -453,7 +453,8 @@ def abiParams : List Core.Param → List (String × Ty)
        | .u64 => [(r, .int 64)]
        | .usize => [(r, .int 64)]
        | .sliceConstU8 => [(r, .ptr), (l, .int 64)]
-       | .sliceU8 => [(r, .ptr), (l, .int 64)]) ++ abiParams rest
+       | .sliceU8 => [(r, .ptr), (l, .int 64)]
+       | .manyPtr _ _ | .ptr _ _ => [(r, .ptr)]) ++ abiParams rest
 
 /-- Every `ret` is at the lowered function's return type. -/
 def retOk (f : Function) : Bool :=

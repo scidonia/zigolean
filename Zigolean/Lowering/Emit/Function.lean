@@ -34,6 +34,8 @@ def lowerParam (p : Core.Param) :
       .ok ([(r, .ptr), (l, .int 64)], [(p.id, .slice (.reg r) (.reg l))])
   | .sliceU8 =>
       .ok ([(r, .ptr), (l, .int 64)], [(p.id, .slice (.reg r) (.reg l))])
+  | .manyPtr _ _ | .ptr _ _ =>
+      .error { span := p.span, kind := .unsupportedParam p.ty }
 
 /-- The parameter list and the values bound in the entry block, refusing a
 repeated parameter identifier. -/

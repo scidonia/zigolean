@@ -33,6 +33,8 @@ inductive LowerErrorKind where
   | unsupportedReturn (t : Core.Ty)
   /-- Two parameters carried the same identifier. -/
   | duplicateParam (x : Core.LocalId)
+  /-- A parameter of a type the private ABI does not pass yet. -/
+  | unsupportedParam (t : Core.Ty)
   /-- An expression form the lowering does not emit. -/
   | unsupportedExpr (what : String)
 deriving Repr, DecidableEq
@@ -89,6 +91,8 @@ def llvmTy? : Core.Ty → Option Ty
   | .usize => some (.int 64)
   | .sliceConstU8 => none
   | .sliceU8 => none
+  | .manyPtr _ _ => none
+  | .ptr _ _ => none
 
 /-- The LLVM type of a scalar core type, refusing a slice with the span of the
 position that required a single result type. -/

@@ -41,4 +41,20 @@ def SliceDesc.wf (s : SliceDesc) : Bool :=
           s.length ≤ SliceDesc.maxUsize ∧
           s.offset + s.length ≤ 2 ^ 64)
 
+/-- A pointer descriptor: an allocation identity, a byte offset, the element
+type its arithmetic is scaled by, its constness, and whether it is a
+many-item pointer. The offset is a byte offset, so `p[i]` addresses
+`offset + i * elem.bytes`. -/
+structure PtrDesc where
+  alloc   : AllocId
+  offset  : Nat
+  elem    : Ty
+  isConst : Bool
+  many    : Bool
+deriving Repr, DecidableEq
+
+/-- The pointer type a descriptor presents. -/
+def PtrDesc.ty (p : PtrDesc) : Ty :=
+  if p.many then .manyPtr p.isConst p.elem else .ptr p.isConst p.elem
+
 end Zigolean.Core
