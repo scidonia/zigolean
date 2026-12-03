@@ -117,6 +117,31 @@ def eval (l : Env) (h : Heap) : Expr → Except Fault Value
   | .addWrap _ a b => lift2 addWrap? (eval l h a) (eval l h b)
   | .add _ a b => lift2 add? (eval l h a) (eval l h b)
   | .sub _ a b => lift2 sub? (eval l h a) (eval l h b)
+  | .andE _ a b =>
+      match eval l h a with
+      | .ok (.scalar (.bool false)) => .ok (.scalar (.bool false))
+      | .ok (.scalar (.bool true)) =>
+          match eval l h b with
+          | .ok (.scalar (.bool v)) => .ok (.scalar (.bool v))
+          | .ok _ => .error .typeMismatch
+          | .error f => .error f
+      | .ok _ => .error .typeMismatch
+      | .error f => .error f
+  | .orE _ a b =>
+      match eval l h a with
+      | .ok (.scalar (.bool true)) => .ok (.scalar (.bool true))
+      | .ok (.scalar (.bool false)) =>
+          match eval l h b with
+          | .ok (.scalar (.bool v)) => .ok (.scalar (.bool v))
+          | .ok _ => .error .typeMismatch
+          | .error f => .error f
+      | .ok _ => .error .typeMismatch
+      | .error f => .error f
+  | .notE _ e =>
+      match eval l h e with
+      | .ok (.scalar (.bool v)) => .ok (.scalar (.bool (!v)))
+      | .ok _ => .error .typeMismatch
+      | .error f => .error f
   | .loadByte _ sl i =>
       match eval l h sl, eval l h i with
       | .ok (.slice sd), .ok iv =>

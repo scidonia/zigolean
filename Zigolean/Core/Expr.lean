@@ -63,6 +63,9 @@ inductive Expr where
   | addWrap  (span : Span) (a b : Expr)
   | add      (span : Span) (a b : Expr)
   | sub      (span : Span) (a b : Expr)
+  | andE     (span : Span) (a b : Expr)
+  | orE      (span : Span) (a b : Expr)
+  | notE     (span : Span) (e : Expr)
   | loadByte (span : Span) (s i : Expr)
   | len      (span : Span) (s : Expr)
   | coerce   (span : Span) (c : Coercion) (e : Expr)
@@ -81,6 +84,9 @@ def Expr.span : Expr → Span
   | .addWrap s _ _ => s
   | .add s _ _ => s
   | .sub s _ _ => s
+  | .andE s _ _ => s
+  | .orE s _ _ => s
+  | .notE s _ => s
   | .loadByte s _ _ => s
   | .len s _ => s
   | .coerce s _ _ => s
@@ -98,6 +104,9 @@ def Expr.ty : Expr → Ty
   | .addWrap _ a _ => a.ty
   | .add _ a _ => a.ty
   | .sub _ a _ => a.ty
+  | .andE _ _ _ => .bool
+  | .orE _ _ _ => .bool
+  | .notE _ _ => .bool
   | .loadByte _ _ _ => .u8
   | .len _ _ => .usize
   | .coerce _ c _ => c.to
@@ -128,6 +137,12 @@ def Expr.wf (Γ : LocalCtx) : Expr → Bool
       s.wf && a.wf Γ && b.wf Γ && a.ty == b.ty && Ty.wf .unsigned a.ty
   | .sub s a b =>
       s.wf && a.wf Γ && b.wf Γ && a.ty == b.ty && Ty.wf .unsigned a.ty
+  | .andE s a b =>
+      s.wf && a.wf Γ && b.wf Γ && a.ty == .bool && b.ty == .bool
+  | .orE s a b =>
+      s.wf && a.wf Γ && b.wf Γ && a.ty == .bool && b.ty == .bool
+  | .notE s e =>
+      s.wf && e.wf Γ && e.ty == .bool
   | .loadByte s sl i =>
       s.wf && sl.wf Γ && i.wf Γ &&
       Ty.wf .readableSlice sl.ty && i.ty == .usize

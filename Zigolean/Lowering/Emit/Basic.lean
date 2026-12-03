@@ -33,6 +33,8 @@ inductive LowerErrorKind where
   | unsupportedReturn (t : Core.Ty)
   /-- Two parameters carried the same identifier. -/
   | duplicateParam (x : Core.LocalId)
+  /-- An expression form the lowering does not emit. -/
+  | unsupportedExpr (what : String)
 deriving Repr, DecidableEq
 
 /-- A lowering error, located at the span of the node that raised it. -/
