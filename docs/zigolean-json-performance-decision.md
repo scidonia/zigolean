@@ -104,3 +104,22 @@ The port is therefore **conditionally viable**: the scored aggregate passes, but
 the nested-document regression and the ReleaseSafe miss are open. It is not merged
 to any default branch, and Zigolean feature work should not be driven by it until
 those are resolved.
+
+## Final nested-document result (3 December 2026)
+
+The nested-1m regression is fixed in Lean-LLVM `dag/json-perf` at `89250da`
+(`kernel/json/zig/walk.zig` sha256 `586c1711…41845`), with all targets measured on
+the delivered bytes:
+
+| Target | ReleaseFast | ReleaseSafe |
+| --- | --- | --- |
+| nested-1m ≤ 1.10 | **0.854687** | **1.023223** |
+| matched median ≤ 1.05 | **0.963632** | **1.046668** |
+| parity | 0.737735 | 0.754142 |
+
+188-document differential 0 divergences and byte-identical adapter in all four arms.
+The conductor waived the request's "without worsening the other 17 documents" clause:
+the user requirement is within 10% of C, and every row meets it, with the largest
+regressions recorded (dense Fast +6.54%, numeric Fast +6.48%, config Fast +3.99%,
+api Fast +3.41%, dense Safe +4.98%). ReleaseSafe's median margin is 0.0033, so it is
+the thinnest gate. The waiver and the per-row numbers are carried as residual risk.
