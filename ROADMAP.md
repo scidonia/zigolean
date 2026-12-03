@@ -561,7 +561,7 @@ them.
     {
       "id": "L3",
       "title": "Surface denotation and core soundness",
-      "outcome": "The surface fragment's denotation is defined by elaboration to the typed core, and soundness is proved against the core Step relation: whenever a surface command denotes a core command, every core outcome the step relation produces is the denotation's outcome. It is a theorem, not an axiom.",
+      "outcome": "The surface subset's denotation is defined and its simulation theorem proved against the core Step relation. The subset is scalar and slice forms; many-item pointers, single-item pointers and executable calls are rejected with recorded errors, and that limit is stated in the module docs and here. It is a theorem, not an axiom.",
       "dependsOn": [
         "L2",
         "Z4",
@@ -575,7 +575,8 @@ them.
       "evidence": [
         "#print axioms for the soundness theorem shows only propext, Classical.choice, Quot.sound",
         "denotation and elaboration agree on every included construct by a covering fixture",
-        "build and the pinned checks pass"
+        "build and the pinned checks pass",
+        "the module docs and this roadmap state that pointers and executable calls are outside the denotation"
       ],
       "commit": "surface: denote the JSON fragment and prove it sound against the core"
     },
@@ -599,6 +600,26 @@ them.
         "build and the pinned checks pass"
       ],
       "commit": "surface: check model coverage against the JSON kernel"
+    },
+    {
+      "id": "L5",
+      "title": "Pointer and call denotation",
+      "outcome": "The denotation models many-item pointers, single-item pointers and executable calls, with the simulation theorem extended over the new forms and the JSON kernel's function signatures admitted.",
+      "dependsOn": [
+        "L3"
+      ],
+      "ownedPaths": [
+        "Zigolean/JsonSurface/DenoteExt/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "each pointer form and executable call has an SStep/core Step simulation case",
+        "a kernel-shaped fixture with [*]const u8 and an internal call denotes and simulates",
+        "the L3 limits text is updated to remove the non-coverage statement",
+        "build and pinned checks pass"
+      ],
+      "commit": "surface: denote pointers and executable calls"
     }
   ]
 }
