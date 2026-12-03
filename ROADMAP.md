@@ -604,7 +604,7 @@ them.
     {
       "id": "L5",
       "title": "Pointer and call denotation",
-      "outcome": "The denotation models many-item pointers, single-item pointers and executable calls, with the simulation theorem extended over the new forms and the JSON kernel's function signatures admitted.",
+      "outcome": "The denotation models many-item pointers, single-item pointers and executable calls for the admitted element types, with the simulation theorem extended over the new forms. Pointer and slice returns, recursion, forward/extern calls and pointer casts remain rejected with recorded errors; the roadmap does not claim the kernel's full signatures.",
       "dependsOn": [
         "L3"
       ],
@@ -615,9 +615,10 @@ them.
       "workflow": "build-first",
       "evidence": [
         "each pointer form and executable call has an SStep/core Step simulation case",
-        "a kernel-shaped fixture with [*]const u8 and an internal call denotes and simulates",
+        "a kernel-shaped fixture with [*]const u8 parameters and an internal call denotes and simulates",
         "the L3 limits text is updated to remove the non-coverage statement",
-        "build and pinned checks pass"
+        "build and pinned checks pass",
+        "the L3/L5 limits text states pointer parameters, local-id store bases and scalar returns; pointer returns are rejected"
       ],
       "commit": "surface: denote pointers and executable calls"
     }
