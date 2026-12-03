@@ -625,7 +625,7 @@ them.
     {
       "id": "L6",
       "title": "Kernel-signature and extern-call denotation",
-      "outcome": "The denotation admits the JSON kernel's signature forms that L5 excludes: C ABI scalars (c_int/c_uint), comptime parameters as elaboration-time inputs, struct-pointer parameters through an opaque layout descriptor, and extern calls as opaque boundary calls with a typed result and no modelled body. The simulation theorem extends over these forms and the roadmap can then claim the kernel fragment is covered.",
+      "outcome": "PAUSED by the stock-Zig pivot: the denotation admits the JSON kernel's signature forms L5 excludes, but this is not on the active path until pushRec or its callers require them.",
       "dependsOn": [
         "L5"
       ],
@@ -660,6 +660,82 @@ them.
         "build and pinned checks pass on a remote host"
       ],
       "commit": "surface: denote the signed c_int range"
+    },
+    {
+      "id": "S1",
+      "title": "Pin the verified source and harness",
+      "outcome": "The exact Zig source, callers, linked helpers, compiler version, target, build mode and flags are pinned for the pushRec milestone, and a harness that includes the same pushRec body from the pinned file is recorded.",
+      "dependsOn": [],
+      "ownedPaths": [
+        "source-verification/"
+      ],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "evidence": [
+        "source, harness and build configuration hashes recorded at Lean-LLVM 89250da",
+        "harness includes the pinned pushRec body, not a copy",
+        "the differential suite can be rebuilt from the record"
+      ],
+      "commit": "source: pin the writer milestone"
+    },
+    {
+      "id": "S2",
+      "title": "Fragment support for the writer",
+      "outcome": "The admitted surface fragment covers the forms pushRec and its callers use: the void call and its return, indexed word store, mutable count dereference, and the specific casts, shifts and bitwise operations, with the simulation extended.",
+      "dependsOn": [
+        "L5"
+      ],
+      "ownedPaths": [
+        "Zigolean/JsonSurface/Writer/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "each required form has a simulation case and a rejection for what stays outside",
+        "a writer-shaped fixture denotes and simulates",
+        "build and pinned checks pass on a remote host"
+      ],
+      "commit": "surface: support the writer fragment"
+    },
+    {
+      "id": "S3",
+      "title": "pushRec contract and proof",
+      "outcome": "A generic Lean contract states the pre- and postcondition from the handoff for the actual pushRec source, and total correctness (termination, normal return, specified effects) is proved for every state satisfying the precondition.",
+      "dependsOn": [
+        "S1",
+        "S2"
+      ],
+      "ownedPaths": [
+        "Zigolean/Writer/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "the theorem names the function obtained from the pinned source",
+        "the postcondition covers count increment, tape prefix, packed word and untouched regions",
+        "axioms only propext, Classical.choice, Quot.sound"
+      ],
+      "commit": "writer: prove the pushRec contract"
+    },
+    {
+      "id": "S4",
+      "title": "Caller proofs and differential suite",
+      "outcome": "The two caller obligations are proved using the writer contract without unfolding it, and a differential suite compares Zigolean with pinned stock Zig on defined inputs, including canaries and a deliberate mismatch control.",
+      "dependsOn": [
+        "S3"
+      ],
+      "ownedPaths": [
+        "Zigolean/Writer/Callers/",
+        "differential/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "valueAtToken and objectLoop establish room and bounds and consume the writer postcondition",
+        "differential run compares outcome, count cell, tape words and untouched regions with recorded hashes",
+        "a changed expected word or frame byte is caught"
+      ],
+      "commit": "writer: prove the callers and run the differential suite"
     }
   ]
 }
