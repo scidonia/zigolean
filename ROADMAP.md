@@ -542,7 +542,7 @@ them.
     {
       "id": "L2",
       "title": "Surface AST and parser for the JSON fragment",
-      "outcome": "A span-carrying surface syntax for exactly the extracted fragment parses the JSON kernel's Zig constructs: integer and vector literals, casts, @sizeOf/@offsetOf, extern declarations with callconv, structs/enums, slices and pointers, if/else, while, for, and try. Unsupported forms are rejected with a span.",
+      "outcome": "A span-carrying surface syntax for exactly the extracted fragment (the 31 nonzero forms in json-surface/spec/zig-surface-json.md) parses the JSON kernel's Zig constructs: integer and vector literals, casts, @sizeOf/@offsetOf, extern struct layouts and extern fn declarations with callconv, structs, slices and pointers, if/else, while, return, and calls. The 16 zero forms, including enum, for and try, are rejected with a span and stable codes.",
       "dependsOn": [
         "L1"
       ],
@@ -553,7 +553,7 @@ them.
       "workflow": "build-first",
       "evidence": [
         "parser admits every construct L1 lists and rejects forms outside the fragment with a span",
-        "round-trip or structural parse fixtures for each included construct",
+        "parser admits exactly the 31 nonzero forms and rejects each of the 16 zero forms with a span and a stable code",
         "build and the pinned checks pass"
       ],
       "commit": "surface: parse the JSON kernel's Zig fragment"
