@@ -1,0 +1,13 @@
+# name
+name	tag	start	stop	count0	capacity	prefix	kind	reason
+open-object	2	10	11	2	8	0x0123456789abcdef,0x0123456789abcdf0	defined	-
+close-object-empty	3	40	41	2	8	0x0123456789abcdef,0x0123456789abcdf0	defined	-
+colon	5	60	61	2	8	0x0123456789abcdef,0x0123456789abcdf0	defined	-
+close-object-after-value	3	70	71	2	8	0x0123456789abcdef,0x0123456789abcdf0	defined	-
+comma	4	55	56	2	8	0x0123456789abcdef,0x0123456789abcdf0	defined	-
+empty-prefix	2	0	1	0	8	-	defined	-
+nonzero-start	4	30	31	1	8	0x0123456789abcdef	defined	-
+last-writable-slot	5	100	101	7	8	0x0123456789abcdef,0x0123456789abcdf0,0x0123456789abcdf1,0x0123456789abcdf2,0x0123456789abcdf3,0x0123456789abcdf4,0x0123456789abcdf5	defined	-
+field-boundary-max	3	1073741822	1073741823	1	8	0x0123456789abcdef	defined	-
+excluded-out-of-room	2	10	11	8	8	-	excluded	room
+excluded-field-bound	3	1073741824	1073741825	1	8	0x0123456789abcdef	excluded	field-bound

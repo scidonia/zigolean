@@ -1,0 +1,19 @@
+source.commit 89250da2e85080b0c4aaa4a8da87fc96863eea6c
+source.walk.sha256 586c1711907b14525dffd7f5f7637f7f7df5a67ad7446ecab9907ea0a9416845
+source.pushrec.sha256 314555796ce2a3d5cc076d91bd88e3c12be93687cbf16be6be52e8255b079055
+zig.version 0.17.1
+zig.target x86_64-linux-gnu
+zig.cpu x86_64_v3+pclmul
+zig.mode ReleaseFast
+zig.flags -fPIC -fcompiler-rt
+lean.version Lean (version 4.35.0, Release)
+cases.defined 9
+cases.excluded 2
+ee6620488de68a021cded3dbf860e6fb5ff24027ac5e6473dde5ba9fcca0119d  differential/cases.tsv
+f7fcd669e3b1b16edef563be57d7ff122c1b852e894482e50417e7ec6b90f555  differential/lean/DiffMain.lean
+79db237125823496d3071b830654be1493d0242046642b76c35086c079c7d7c6  differential/lean/Compare.lean
+925a82569b674d895b22fdafe22d3910bf7b3d0d2774ae7c66ee88161f09a69b  differential/zig/harness.zig
+b0bd72b88d51da990b8eb1d76df5bc2a80a2e851d5554ef1ec1b78f5b36649de  differential/zig/build.sh
+27b7df0b97b612be6e6a4607ed1e10bff20eaf478b0e37a8cbbb959de20aaf09  differential/run.sh
+8655a2c125b4abd949b85305024fc5b39db8bf3cd1182ed2c63b32075d7c1fc0  differential/compare.sh
+7000b43fc4e1bc0a4701f4d4a00b034dfa06127060d11e809b7cc96ca097387c  differential/verify.sh
