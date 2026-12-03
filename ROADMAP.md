@@ -574,7 +574,7 @@ them.
       "workflow": "build-first",
       "evidence": [
         "#print axioms for the soundness theorem shows only propext, Classical.choice, Quot.sound",
-        "denotation and elaboration agree on every included construct by a covering fixture",
+        "the denotation matches the resolved core by construction and a covering fixture exercises each included construct",
         "build and the pinned checks pass",
         "the module docs and this roadmap state that pointers and executable calls are outside the denotation"
       ],
