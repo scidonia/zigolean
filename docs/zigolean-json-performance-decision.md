@@ -57,3 +57,30 @@ after a worker replacement. Sampling ran at ~1 kHz (10 µs timer delivered at
 The 188-document differential is corpus plus generated boundaries, not
 exhaustive. No timing claim is made about the Zig end-to-end entry beyond the
 producer-only walk; native-entry rows were kept separate.
+
+## Correction (3 December 2026) — the comparison was not matched
+
+The gate comparison above was **not apples-to-apples**, so its negative conclusion
+is withdrawn. The C `walk-flat` lane in J1/J4 is built with
+`FLAT_VALIDATE_ONLY=1 FLAT_EMPTY_WALK=1 FLAT_INLINE_S1=1 FLAT_ESCLIST_GATE=1
+FLAT_ASCII_UTF8_SKIP=1`, and for `api-64k` / `numeric-1m` it dispatches to
+`leanllvm_json_walk_flat_empty` (no escape list, no body materialisation) and to
+the validate-only walk for `escaped-1m`. The Zig entry was compiled with none of
+those flags and transcribes the general `FLAT_VALIDATE_ONLY=0` walk, so the ratio
+compared two different configurations.
+
+Under **identical configuration** (`FLAT_VALIDATE_ONLY=0` on both sides), the Zig
+walk is faster on all three probe documents: TSC/call ratios Zig/C
+0.849 (api-64k), 0.958 (escaped-1m), 0.920 (numeric-1m), with 37–44% fewer walk
+instructions. The remaining deficit is the missing specializations plus indirect
+dispatch: Zig lowers the state machine to a jump table (21 static indirect
+jumps; 27k/147k/351k dynamic per call) where this C lane has none, and on
+numeric-1m Zig executes 23% fewer instructions yet runs 1.34x slower (IPC).
+
+The experiment is therefore **reopened**, not concluded: the next step is to port
+the empty-walk and validate-only body paths into the Zig arm, reduce the indirect
+dispatch, and re-run the scored C11 capture with matched configurations. The
+`noesc` prototype already recovered 5.3% on api-64k (median 1.7021 → 1.6849).
+
+Earlier J1/J3/J4 measurements remain valid for the configurations they measured;
+they do not support a verdict about Zig versus C on equal work.
