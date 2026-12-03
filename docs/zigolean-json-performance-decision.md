@@ -84,3 +84,23 @@ dispatch, and re-run the scored C11 capture with matched configurations. The
 
 Earlier J1/J3/J4 measurements remain valid for the configurations they measured;
 they do not support a verdict about Zig versus C on equal work.
+
+## Update (3 December 2026) — matched gate result
+
+With the mismatched comparison corrected, J6 ported the scored lane's specializations
+(empty-escape-list and validate-only paths) plus direct dispatch into the Zig walk.
+
+- Scored **ReleaseFast matched median: 0.964474** (≤ 1.05) — **gate met** on the
+  aggregate for the scored configuration.
+- **ReleaseSafe matched median: 1.068547** — gate missed if ReleaseSafe is treated
+  as a release configuration.
+- Per-shape regression: **nested-1m 3.105 Fast / 2.825 Safe**, attributed to the
+  recursive direct-flow shape; it is a material per-shape regression and must be
+  fixed before the port is considered release-grade.
+- Parity configuration (both sides general) remains faster than C
+  (Fast median 0.721323), confirming the earlier finding.
+
+The port is therefore **conditionally viable**: the scored aggregate passes, but
+the nested-document regression and the ReleaseSafe miss are open. It is not merged
+to any default branch, and Zigolean feature work should not be driven by it until
+those are resolved.
