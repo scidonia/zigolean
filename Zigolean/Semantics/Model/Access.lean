@@ -78,8 +78,9 @@ little-endian and produce the element's natural number, which execution reads
 at the element type. -/
 namespace Ptr
 
-/-- Whether every byte of the element at `i` is initialized. -/
-private def uninit? (a : Alloc) (base : Nat) : Nat → Option MemFault
+/-- Whether every byte of the element at `i` is initialized. `Ptr.readFault?`
+consults this check; a readable byte is in bounds and initialized. -/
+def uninit? (a : Alloc) (base : Nat) : Nat → Option MemFault
   | 0 => none
   | k + 1 =>
       if a.readable (base + k) then uninit? a base k else some .uninitializedRead
@@ -94,8 +95,10 @@ def readFault? (p : PtrDesc) (h : Heap) (i : Nat) : Option MemFault :=
       if decide (base + p.elem.bytes ≤ a.extent) then uninit? a base p.elem.bytes
       else some .outOfBounds
 
-/-- The little-endian value of `n` bytes at `base`. -/
-private def bytesNat (a : Alloc) (base : Nat) : Nat → Nat
+/-- The little-endian value of `n` bytes at `base`: byte `k` of the range is
+shifted by `8 * k`, so the low byte is the one at `base`. This is the byte
+assembly behind `Ptr.read?`. -/
+def bytesNat (a : Alloc) (base : Nat) : Nat → Nat
   | 0 => 0
   | k + 1 => Nat.shiftLeft (a.bytes (base + k)).toNat (8 * k) + bytesNat a base k
 
@@ -121,8 +124,10 @@ def writeFault? (p : PtrDesc) (h : Heap) (i : Nat) : Option MemFault :=
         let base := p.offset + i * p.elem.bytes
         if decide (base + p.elem.bytes ≤ a.extent) then none else some .outOfBounds
 
-/-- Write the low `n` bytes of `v` at `base`, initialising each byte. -/
-private def storeLoop (h : Heap) (alloc : AllocId) (base v n k : Nat) : Heap :=
+/-- Write the low `n` bytes of `v` at `base`, little-endian and initialising
+each byte: byte `k` of the range receives `wordByte v k`. `Ptr.write?` starts
+this loop at `k = 0`. This is the store behind `Ptr.write?`. -/
+def storeLoop (h : Heap) (alloc : AllocId) (base v n k : Nat) : Heap :=
   if k < n then
     storeLoop (h.setByte alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))))
       alloc base v n (k + 1)
