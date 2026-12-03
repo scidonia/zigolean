@@ -1,0 +1,53 @@
+## files
+kernel/json/zig/walk.zig
+kernel/json/zig/walk_matched.zig
+kernel/json/zig/walk_parity.zig
+
+## constructs
+fn                23  kernel/json/zig/walk.zig:108
+pub                4  kernel/json/zig/walk.zig:177
+const            138  kernel/json/zig/walk.zig:43
+var               45  kernel/json/zig/walk.zig:208
+struct             6  kernel/json/zig/walk.zig:88
+enum               0  -
+union              0  -
+extern             7  kernel/json/zig/walk.zig:88
+export             0  -
+callconv           2  kernel/json/zig/walk.zig:792
+comptime          25  kernel/json/zig/walk.zig:101
+inline             7  kernel/json/zig/walk.zig:207
+noalias            0  -
+if                90  kernel/json/zig/walk.zig:102
+else              16  kernel/json/zig/walk.zig:218
+while             10  kernel/json/zig/walk.zig:231
+for                0  -
+break              0  -
+continue           0  -
+return            66  kernel/json/zig/walk.zig:186
+try                0  -
+switch             0  -
+catch              0  -
+orelse             0  -
+defer              0  -
+errdefer           0  -
+and               27  kernel/json/zig/walk.zig:210
+or                11  kernel/json/zig/walk.zig:105
+@export            5  kernel/json/zig/walk_matched.zig:26
+@import            2  kernel/json/zig/walk_matched.zig:8
+@intCast          58  kernel/json/zig/walk.zig:152
+@truncate          1  kernel/json/zig/walk.zig:276
+@bitCast           2  kernel/json/zig/walk.zig:215
+@ptrCast           2  kernel/json/zig/walk.zig:214
+@alignCast         0  -
+@sizeOf            4  kernel/json/zig/walk.zig:102
+@offsetOf          1  kernel/json/zig/walk.zig:104
+@as               50  kernel/json/zig/walk.zig:213
+@splat             2  kernel/json/zig/walk.zig:215
+@Vector            4  kernel/json/zig/walk.zig:214
+@ctz               1  kernel/json/zig/walk.zig:218
+@compileError      5  kernel/json/zig/walk.zig:102
+[*]               46  kernel/json/zig/walk.zig:109
+*const             3  kernel/json/zig/walk.zig:716
+*align             2  kernel/json/zig/walk.zig:214
+?*                 0  -
+?[                 0  -
