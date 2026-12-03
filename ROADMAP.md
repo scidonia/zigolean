@@ -736,6 +736,85 @@ them.
         "a changed expected word or frame byte is caught"
       ],
       "commit": "writer: prove the callers and run the differential suite"
+    },
+    {
+      "id": "T1",
+      "title": "Parser phase inventory and contracts",
+      "outcome": "The parser phases above pushRec and their linked externs are inventoried from the pinned source, with a stated contract for each phase (input span, tape/count state, accept/reject result, error representation) and the exact functions the later proofs name.",
+      "dependsOn": [
+        "S3"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/Core/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "each parser phase names its pinned function and source span",
+        "contracts state acceptance and rejection result plus tape/count preservation",
+        "the inventory covers the external entry and the phases it calls"
+      ],
+      "commit": "parser: inventory the phases and state their contracts"
+    },
+    {
+      "id": "T2",
+      "title": "Parser acceptance, rejection, termination and memory safety",
+      "outcome": "For the covered parser entry, acceptance and rejection agree with the Lean reference, the public error and tape representation are preserved, and termination and memory safety hold for every state satisfying the entry precondition.",
+      "dependsOn": [
+        "T1"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/Agreement/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "acceptance/rejection agreement theorem bound to the pinned entry",
+        "error and tape representation preservation",
+        "termination and memory safety for the covered entry",
+        "axioms only propext, Classical.choice, Quot.sound"
+      ],
+      "commit": "parser: prove agreement, termination and memory safety"
+    },
+    {
+      "id": "T3",
+      "title": "Linked extern contracts",
+      "outcome": "Every linked extern the covered entry relies on has a recorded contract (pre/post, fault behaviour, aliasing), with a differential or native test where executable, and the parser proof consumes those contracts without proving the extern bodies.",
+      "dependsOn": [
+        "S1",
+        "S3"
+      ],
+      "ownedPaths": [
+        "Zigolean/Externs/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "one contract per linked extern the entry calls",
+        "each contract names the ABI and aliasing assumptions",
+        "executable externs have a native or differential check"
+      ],
+      "commit": "externs: record and check the linked contracts"
+    },
+    {
+      "id": "T4",
+      "title": "Shipping-build performance re-run",
+      "outcome": "The performance comparison is re-run on the chosen shipping build of the pinned source, recorded with compiler, target, mode and flags, and compared against the C walk on the same documents.",
+      "dependsOn": [
+        "T2",
+        "T3"
+      ],
+      "ownedPaths": [
+        "perf/"
+      ],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "evidence": [
+        "shipping build identified by source and configuration hashes",
+        "per-document ratios vs C with medians and worst rows",
+        "rerun stays within 10% of C or the exception is recorded"
+      ],
+      "commit": "perf: re-run the comparison on the shipping build"
     }
   ]
 }
