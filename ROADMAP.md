@@ -23,6 +23,10 @@ decision another produces; `.`-level adjacency is not an edge.
 - The project is greenfield, and its module layering and core abstractions are
   foundational: the source representation, heap model, and lowering relation are
   `Assurance`. Scaffolding, front-end plumbing, and artifact work are `Standard`.
+- **North Star pivot (3 December 2026)**: the active goal is a Zig surface semantics
+  with a denotation covering the fragment the JSON kernel uses, not certified
+  compilation. Certified-compilation items are paused, not deleted. Phase L carries
+  the pivot; see `docs/zigolean-surface-semantics-pivot.md`.
 
 ## Build environment
 
@@ -144,8 +148,12 @@ them.
       "id": "Z0",
       "title": "Surface specification",
       "outcome": "docs/spec states the admitted Zig surface grammar, the elaboration and coercion rules, the rejection list, and the pinned Zig release and x86-64 target, matching the theory handoff.",
-      "dependsOn": ["Z1"],
-      "ownedPaths": ["docs/spec/"],
+      "dependsOn": [
+        "Z1"
+      ],
+      "ownedPaths": [
+        "docs/spec/"
+      ],
       "profile": "Standard",
       "workflow": "build-first",
       "evidence": [
@@ -188,8 +196,12 @@ them.
       "id": "Z2",
       "title": "Typed core representation",
       "outcome": "Zigolean/Core defines the admitted types, values, slice descriptors, allocation identities, spans, and typed core syntax, independent of LLVM and of the surface parser.",
-      "dependsOn": ["Z1"],
-      "ownedPaths": ["Zigolean/Core/"],
+      "dependsOn": [
+        "Z1"
+      ],
+      "ownedPaths": [
+        "Zigolean/Core/"
+      ],
       "profile": "Assurance",
       "workflow": "build-first",
       "evidence": [
@@ -204,8 +216,12 @@ them.
       "id": "Z3",
       "title": "Surface parser",
       "outcome": "Zigolean/Surface parses claimed Zig source into a span-carrying surface AST, and rejects syntax outside the admitted grammar with the offending span.",
-      "dependsOn": ["Z1"],
-      "ownedPaths": ["Zigolean/Surface/"],
+      "dependsOn": [
+        "Z1"
+      ],
+      "ownedPaths": [
+        "Zigolean/Surface/"
+      ],
       "profile": "Standard",
       "workflow": "build-first",
       "evidence": [
@@ -220,8 +236,13 @@ them.
       "id": "Z4",
       "title": "Elaborator",
       "outcome": "Zigolean/Elab resolves names to locals, records mutability, applies the admitted coercions, produces core, and reports ill-typed or unsupported programs at their spans.",
-      "dependsOn": ["Z2", "Z3"],
-      "ownedPaths": ["Zigolean/Elab/"],
+      "dependsOn": [
+        "Z2",
+        "Z3"
+      ],
+      "ownedPaths": [
+        "Zigolean/Elab/"
+      ],
       "profile": "Assurance",
       "workflow": "build-first",
       "evidence": [
@@ -236,8 +257,12 @@ them.
       "id": "Z5",
       "title": "Heap and slice model",
       "outcome": "Zigolean/Semantics/Model defines allocations, heaps with initialisation, slice descriptors, aliasing and overlap, permissions, logical bounds, and the fault predicates used by execution.",
-      "dependsOn": ["Z2"],
-      "ownedPaths": ["Zigolean/Semantics/Model/"],
+      "dependsOn": [
+        "Z2"
+      ],
+      "ownedPaths": [
+        "Zigolean/Semantics/Model/"
+      ],
       "profile": "Assurance",
       "workflow": "build-first",
       "evidence": [
@@ -253,8 +278,13 @@ them.
       "id": "Z6",
       "title": "Execution semantics and interpreter",
       "outcome": "Zigolean/Semantics/Exec defines the deterministic step relation, normal returns and semantic faults, an interpreter with fuel, and proves the interpreter agrees with the relation at sufficient fuel.",
-      "dependsOn": ["Z2", "Z5"],
-      "ownedPaths": ["Zigolean/Semantics/Exec/"],
+      "dependsOn": [
+        "Z2",
+        "Z5"
+      ],
+      "ownedPaths": [
+        "Zigolean/Semantics/Exec/"
+      ],
       "profile": "Assurance",
       "workflow": "lean-proof",
       "evidence": [
@@ -269,8 +299,15 @@ them.
       "id": "Z7",
       "title": "Zig fixtures and reference comparison",
       "outcome": "tests/fixtures holds the admitted programs, examples/zig holds the stock-Zig kernels, and a harness runs the Lean interpreter and the pinned Zig executable on the same empty, all-zero, all-nonzero, and mixed byte inputs.",
-      "dependsOn": ["Z1", "Z4", "Z6"],
-      "ownedPaths": ["tests/", "examples/zig/"],
+      "dependsOn": [
+        "Z1",
+        "Z4",
+        "Z6"
+      ],
+      "ownedPaths": [
+        "tests/",
+        "examples/zig/"
+      ],
       "profile": "Standard",
       "workflow": "build-first",
       "evidence": [
@@ -285,8 +322,13 @@ them.
       "id": "Z8",
       "title": "Source total-correctness contract",
       "outcome": "Zigolean/Theory/Source defines SourceTotalCorrect, the rules for sequencing, branches, loads, stores, and the counted loop, and proves the packNonzero contract with its invariant, variant, exact output prefix, and frame.",
-      "dependsOn": ["Z4", "Z6"],
-      "ownedPaths": ["Zigolean/Theory/Source/"],
+      "dependsOn": [
+        "Z4",
+        "Z6"
+      ],
+      "ownedPaths": [
+        "Zigolean/Theory/Source/"
+      ],
       "profile": "Assurance",
       "workflow": "lean-proof",
       "evidence": [
@@ -301,8 +343,13 @@ them.
       "id": "Z9",
       "title": "LLVM lowering",
       "outcome": "Zigolean/Lowering/Emit lowers every admitted core form to the pinned Lean-LLVM AST and prints .ll, emitting only the instruction fragment the theorem covers.",
-      "dependsOn": ["Z1", "Z2"],
-      "ownedPaths": ["Zigolean/Lowering/Emit/"],
+      "dependsOn": [
+        "Z1",
+        "Z2"
+      ],
+      "ownedPaths": [
+        "Zigolean/Lowering/Emit/"
+      ],
       "profile": "Assurance",
       "workflow": "build-first",
       "evidence": [
@@ -318,8 +365,12 @@ them.
       "id": "Z10",
       "title": "Placement and primitive simulation",
       "outcome": "Zigolean/Lowering/Rel defines placement and the related-state relation and proves simulation for scalar arguments, byte loads and stores, and branch joins, with justified accesses and adequate target fuel.",
-      "dependsOn": ["Z15"],
-      "ownedPaths": ["Zigolean/Lowering/Rel/"],
+      "dependsOn": [
+        "Z15"
+      ],
+      "ownedPaths": [
+        "Zigolean/Lowering/Rel/"
+      ],
       "profile": "Assurance",
       "workflow": "lean-proof",
       "evidence": [
@@ -335,8 +386,13 @@ them.
       "id": "Z15",
       "title": "Write/read refinement checkpoint",
       "outcome": "Zigolean/Refinement lowers a typed-core fixture in which two slice views share one allocation and a retained byte, with the shared byte logically uninitialized, and proves placement maps both views to one address, the write through the writable view initializes the byte, the read through the read-only view returns it, caller storage outside the write is preserved, and the emitted Function returns within a concrete fuel bound with a Satisfies postcondition about the actual return and memory excluding .ub.",
-      "dependsOn": ["Z5", "Z9"],
-      "ownedPaths": ["Zigolean/Refinement/"],
+      "dependsOn": [
+        "Z5",
+        "Z9"
+      ],
+      "ownedPaths": [
+        "Zigolean/Refinement/"
+      ],
       "profile": "Assurance",
       "workflow": "lean-proof",
       "evidence": [
@@ -354,8 +410,13 @@ them.
       "id": "Z11",
       "title": "Loop simulation and budget",
       "outcome": "Zigolean/Lowering/Sim proves the demo loop simulation, the progress bound for the actual emitted execution, and budget soundness derived from the source variant.",
-      "dependsOn": ["Z8", "Z10"],
-      "ownedPaths": ["Zigolean/Lowering/Sim/"],
+      "dependsOn": [
+        "Z8",
+        "Z10"
+      ],
+      "ownedPaths": [
+        "Zigolean/Lowering/Sim/"
+      ],
       "profile": "Assurance",
       "workflow": "lean-proof",
       "evidence": [
@@ -370,8 +431,12 @@ them.
       "id": "Z12",
       "title": "Lifted contract and property transport",
       "outcome": "Zigolean/Lowering/Lift defines liftContract over LeanLLVM's Satisfies and proves the main theorem carrying a source contract to the generated function's LLVM contract.",
-      "dependsOn": ["Z11"],
-      "ownedPaths": ["Zigolean/Lowering/Lift/"],
+      "dependsOn": [
+        "Z11"
+      ],
+      "ownedPaths": [
+        "Zigolean/Lowering/Lift/"
+      ],
       "profile": "Assurance",
       "workflow": "lean-proof",
       "evidence": [
@@ -386,8 +451,14 @@ them.
       "id": "Z13",
       "title": "Region composition",
       "outcome": "Zigolean/Lowering/Compose proves exit-to-entry contract implication under a common placement, applies it to compose packNonzero with a hand-authored sumBytes region, and rejects the variant requiring k+1 readable bytes.",
-      "dependsOn": ["Z8", "Z12"],
-      "ownedPaths": ["Zigolean/Lowering/Compose/", "examples/llvm/"],
+      "dependsOn": [
+        "Z8",
+        "Z12"
+      ],
+      "ownedPaths": [
+        "Zigolean/Lowering/Compose/",
+        "examples/llvm/"
+      ],
       "profile": "Assurance",
       "workflow": "lean-proof",
       "evidence": [
@@ -404,8 +475,15 @@ them.
       "id": "Z14",
       "title": "Native artifact and maintenance check",
       "outcome": "bench builds the emitted IR directly, compares the linked Lean entry with the reference on identical inputs, rebuilds the caller proof with an unrolled sum region, and records Lean checking time separately from manual proof work.",
-      "dependsOn": ["Z7", "Z13"],
-      "ownedPaths": ["Zigolean/Artifact/", "bench/", "tests/native/"],
+      "dependsOn": [
+        "Z7",
+        "Z13"
+      ],
+      "ownedPaths": [
+        "Zigolean/Artifact/",
+        "bench/",
+        "tests/native/"
+      ],
       "profile": "Standard",
       "workflow": "build-first",
       "evidence": [
@@ -422,8 +500,16 @@ them.
       "id": "Z16",
       "title": "Surface and elaborator reconciliation",
       "outcome": "The published specification, the parser, and the elaborator agree on every admitted form, with one recorded decision per divergence: @intCast, chained postfix, and reserved binding names. The specification's verification section cites the executing consumers that enforce each row.",
-      "dependsOn": ["Z0", "Z3", "Z4"],
-      "ownedPaths": ["docs/spec/", "Zigolean/Surface/", "Zigolean/Elab/"],
+      "dependsOn": [
+        "Z0",
+        "Z3",
+        "Z4"
+      ],
+      "ownedPaths": [
+        "docs/spec/",
+        "Zigolean/Surface/",
+        "Zigolean/Elab/"
+      ],
       "profile": "Standard",
       "workflow": "build-first",
       "evidence": [
@@ -434,7 +520,87 @@ them.
         "the spec's limits section names which rows are enforced by an executing consumer"
       ],
       "commit": "frontend: reconcile the specification with parser and elaborator"
+    },
+    {
+      "id": "L1",
+      "title": "JSON surface fragment specification",
+      "outcome": "The Zig constructs the JSON kernel uses are extracted mechanically from kernel/json/zig/, listed with counts and anchors, and the denotation scope is fixed from that list rather than from the whole admitted grammar.",
+      "dependsOn": [],
+      "ownedPaths": [
+        "json-surface/spec/",
+        "json-surface/scan.sh"
+      ],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "evidence": [
+        "tools/zig-surface-scan.sh run against kernel/json/zig/ records the file set and one count/first-anchor row per construct",
+        "json-surface/spec/zig-surface-json.md lists the included constructs, the ones absent from the kernel and therefore out of scope, and the denotation rule for each included form",
+        "the scan command and its output are reproducible from the pinned tree"
+      ],
+      "commit": "spec: extract the JSON kernel's Zig surface fragment"
+    },
+    {
+      "id": "L2",
+      "title": "Surface AST and parser for the JSON fragment",
+      "outcome": "A span-carrying surface syntax for exactly the extracted fragment parses the JSON kernel's Zig constructs: integer and vector literals, casts, @sizeOf/@offsetOf, extern declarations with callconv, structs/enums, slices and pointers, if/else, while, for, and try. Unsupported forms are rejected with a span.",
+      "dependsOn": [
+        "L1"
+      ],
+      "ownedPaths": [
+        "Zigolean/JsonSurface/Syntax/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "parser admits every construct L1 lists and rejects forms outside the fragment with a span",
+        "round-trip or structural parse fixtures for each included construct",
+        "build and the pinned checks pass"
+      ],
+      "commit": "surface: parse the JSON kernel's Zig fragment"
+    },
+    {
+      "id": "L3",
+      "title": "Surface denotation and core soundness",
+      "outcome": "The surface fragment's denotation is defined by elaboration to the typed core, and soundness is proved against the core Step relation: whenever a surface command denotes a core command, every core outcome the step relation produces is the denotation's outcome. It is a theorem, not an axiom.",
+      "dependsOn": [
+        "L2",
+        "Z4",
+        "Z6"
+      ],
+      "ownedPaths": [
+        "Zigolean/JsonSurface/Denote/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "#print axioms for the soundness theorem shows only propext, Classical.choice, Quot.sound",
+        "denotation and elaboration agree on every included construct by a covering fixture",
+        "build and the pinned checks pass"
+      ],
+      "commit": "surface: denote the JSON fragment and prove it sound against the core"
+    },
+    {
+      "id": "L4",
+      "title": "Fragment coverage check over the JSON kernel",
+      "outcome": "A check reports which constructs in kernel/json/zig/ are covered by the surface model, fails on a construct the model does not admit, and names the uncovered construct with its anchor.",
+      "dependsOn": [
+        "L1",
+        "L2"
+      ],
+      "ownedPaths": [
+        "Zigolean/JsonSurface/Coverage/",
+        "json-surface/checks/"
+      ],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "evidence": [
+        "coverage check against a pinned copy of the kernel names every construct and exits nonzero for an unmodelled one",
+        "tests/surface fixtures exercise a covered and an uncovered case",
+        "build and the pinned checks pass"
+      ],
+      "commit": "surface: check model coverage against the JSON kernel"
     }
   ]
 }
+
 ```

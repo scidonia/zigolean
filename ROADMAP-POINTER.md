@@ -10,6 +10,13 @@ The plan is a dependency graph of independently deliverable items. Each item nam
 observable outcome, the paths it owns, and the evidence that proves it. An edge exists
 only where one item consumes a declaration, module, or decision another produces.
 
+## Status: paused
+
+The active North Star moved on 3 December 2026 to a Zig surface semantics with a
+denotation (`docs/zigolean-surface-semantics-pivot.md`). The items below remain
+delivered evidence for the configurations they measured; no new certified-compilation
+item is started.
+
 ## Delivery decisions
 
 - Collector branch: `dag/pointer-refinement`, based on `main` at `15c3a95`.
