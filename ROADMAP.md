@@ -621,6 +621,26 @@ them.
         "the new DenoteExt limits note states pointer parameters, local-id store bases, scalar returns, entry-only EFunc.wf, and externs recorded but not type-resolved"
       ],
       "commit": "surface: denote pointers and executable calls"
+    },
+    {
+      "id": "L6",
+      "title": "Kernel-signature and extern-call denotation",
+      "outcome": "The denotation admits the JSON kernel's signature forms that L5 excludes: C ABI scalars (c_int/c_uint), comptime parameters as elaboration-time inputs, struct-pointer parameters through an opaque layout descriptor, and extern calls as opaque boundary calls with a typed result and no modelled body. The simulation theorem extends over these forms and the roadmap can then claim the kernel fragment is covered.",
+      "dependsOn": [
+        "L5"
+      ],
+      "ownedPaths": [
+        "Zigolean/JsonSurface/DenoteKernel/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "a kernel-shaped fixture with c_int returns, a *Ctx parameter and an extern call denotes and simulates",
+        "extern calls are boundary calls with typed results, not executed and not silently dropped",
+        "comptime parameters are elided with a recorded rule",
+        "build and the pinned checks pass on a remote host"
+      ],
+      "commit": "surface: denote the kernel signatures and extern calls"
     }
   ]
 }
