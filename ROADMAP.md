@@ -641,6 +641,25 @@ them.
         "build and the pinned checks pass on a remote host"
       ],
       "commit": "surface: denote the kernel signatures and extern calls"
+    },
+    {
+      "id": "L7",
+      "title": "Signed c_int range",
+      "outcome": "The denotation models negative signed c_int values and signed comparisons over the full 32-bit range, extending the simulation and the value domain without changing the admitted positive-range behaviour.",
+      "dependsOn": [
+        "L6"
+      ],
+      "ownedPaths": [
+        "Zigolean/JsonSurface/DenoteSigned/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "negative c_int literals and signed comparisons denote and simulate",
+        "the L6 limits note is updated to remove the non-negative narrowing",
+        "build and pinned checks pass on a remote host"
+      ],
+      "commit": "surface: denote the signed c_int range"
     }
   ]
 }
