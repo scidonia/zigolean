@@ -160,7 +160,10 @@ than mis-parsed, and added only with a new scan row and a recorded decision.
 
 ## Denotation rules
 
-Each included token is given exactly one rule here.
+Each included token is given exactly one rule here. The census counts textual
+occurrences while these rules classify syntactic forms, so one token may name
+several forms (`extern fn` and `extern struct`) and a row is not a one-to-one
+mapping to a rule.
 
 **R1 — `fn`.** A function item and its body: parameters bind into the core store
 at entry and the body is a core command sequence whose normal completion is the
@@ -174,18 +177,29 @@ not a rejected form.
 core command; it appears only so the census records that the kernel declares
 exported API.
 
-**R3 — `const`, `var`.** Typed local bindings over the core store, with the
-initializer evaluated left to right. `const` also matches pointer constness
-(`*const`), so its count overlaps R11 by design.
+**R3 — `const`, `var`.** `var` introduces a mutable local binding over the core
+store; `const` introduces a binding fixed at its declaration. At file scope a
+`const` is an elaboration-time definition (a named value, or a type definition
+such as `const Writer = struct { ... }`), not a core-store local. The same token
+also spells pointer constness (`*const`, `[*]const`), which the census counts
+and R11 classifies.
 
 **R4 — `struct`.** A record type with fixed field order and value semantics.
 
-**R5 — `extern`, `callconv`.** An opaque typed call with an ABI boundary that is
-not proved: the callee body is not modelled, only its type at the boundary.
+**R5 — `extern`, `callconv`.** `extern fn` declares an opaque typed call whose
+callee body is not modelled; `extern struct` declares a record type with
+C-compatible layout whose size and field offsets are load-bearing (the kernel
+checks them with `@sizeOf`/`@offsetOf`), so that layout is part of the boundary
+assumption; `callconv(.c)` marks a defined function whose body is denotated
+normally, with only the C ABI at its exported boundary unproved.
 
-**R6 — `comptime`, `inline`.** Elaboration-time specialisation. Neither has a
-runtime command of its own; the specialisation is resolved before the core
-program is formed.
+**R6 — `comptime`, `inline`.** A `comptime` parameter or expression is resolved
+during elaboration and contributes no runtime command of its own; `inline fn`
+declares a function whose calls are forced inline, so its body is denotated
+normally at each call site and only the inlining obligation is an implementation
+property. `comptime` is elaboration-time while `inline fn` is runtime code with
+an inlining guarantee. The parameterised-container
+`fn ... (comptime ...) type { ... }` form belongs to R1.
 
 **R7 — `if`, `else`, `while`.** Core command sequencing and loop rules; a loop
 body carries its own local state across iterations.
