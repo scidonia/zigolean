@@ -241,7 +241,7 @@ def walkBodyContract : PhaseContract BodyInput LoadsResult :=
     externs := ["llzig_validate_body", "llzig_body_scan", "llzig_string_body",
       "llzig_source_offset"] }
 
-/-- `parseValueAt` (`walk.zig:413-423`). -/
+/-- `parseValueAt` (`walk.zig:413-422`). -/
 def parseValueAtContract : PhaseContract ParseInput LoadsResult :=
   { phase := .parseValueAt
     span := ⟨413, 422⟩

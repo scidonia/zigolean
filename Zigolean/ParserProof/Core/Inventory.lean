@@ -197,10 +197,10 @@ def LOADS_REASON_DEPTH_EXCEEDED : Nat := 18
 /-- The `loads_error.reason` code for a tape refusal. -/
 def LOADS_REASON_SINK_ABORT : Nat := 20
 
-/-- The tape's refusal reason for a decoded noncharacter (`walk.zig:66`). -/
+/-- The tape's refusal reason for a decoded noncharacter (`walk.zig:65`). -/
 def TAPE_REJECT_NONCHARACTER : Nat := 9
 
-/-- `stage2.c`'s `MAXD`, the depth bound (`walk.zig:85`). -/
+/-- `stage2.c`'s `MAXD`, the depth bound (`walk.zig:88`). -/
 def maxDepthBound : Nat := 520
 
 /-- The literal word for `true` (`walk.zig:83`). -/
@@ -434,9 +434,9 @@ def callSites : List CallSite :=
 
 /-- The declarations the walk relies on that are not phases. -/
 def supportDecls : List SupportDecl :=
-  [ { name := "loads_limits", span := ⟨90, 95⟩
+  [ { name := "loads_limits", span := ⟨90, 94⟩
       summary := "max_input_bytes, max_depth, max_tokens" },
-    { name := "loads_error", span := ⟨97, 102⟩
+    { name := "loads_error", span := ⟨97, 101⟩
       summary := "result, reason, offset; size 16 with offset at 8" },
     { name := "Writer", span := ⟨145, 157⟩
       summary := "rec, count, any_hi, refuse_reason, refuse_offset" },
