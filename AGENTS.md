@@ -28,8 +28,10 @@ axiom must be recorded here before it is used, and every theorem gets
 
 - The repository has no Lean test framework. Repository-wide checks are tracked
   bash scenarios under `tools/checks/` and `tests/checks/`, run with plain
-  `bash`; module-local checks live beside the module under its own `checks/` or
-  `contracts/` directory. A scenario may invoke `nix develop --offline`.
+  `bash`; module-local checks live beside the module that owns them, usually in
+  its `checks/` or `contracts/` directory but also as a top-level script in the
+  module's own directory (for example `verify.sh`). A scenario may invoke
+  `nix develop --offline`.
 - Scenario files are contracts: an implementer does not edit one to make it
   pass.
 - The pinned checks are re-run after each later work item: `bash
