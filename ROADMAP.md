@@ -931,6 +931,26 @@ them.
         "T8's limits text is updated to remove the interface-only caveat"
       ],
       "commit": "parser: model the extern call sites' arguments and memory"
+    },
+    {
+      "id": "T11",
+      "title": "Parser acceptance soundness",
+      "outcome": "Acceptance implies a well-formed JSON value at the accepted span and a tape that encodes exactly that value; rejection implies no such value is encoded there. The theorem is stated against the tape-format semantics, not only relative to parseBytes.",
+      "dependsOn": [
+        "T5"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/Soundness/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "acceptance implies validity and tape encoding of the value",
+        "rejection implies no encoded value at the span",
+        "the theorem is not merely relative to the reference parser",
+        "axioms only propext, Classical.choice, Quot.sound"
+      ],
+      "commit": "parser: prove acceptance soundness against the tape semantics"
     }
   ]
 }
