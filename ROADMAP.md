@@ -1028,6 +1028,25 @@ them.
         "termination and fault-freedom still hold for the extended machine"
       ],
       "commit": "parser: model containers, strings and trailing input"
+    },
+    {
+      "id": "T16",
+      "title": "Raw-byte string-body domain",
+      "outcome": "The string-body bridge covers raw UTF-8, badUTF8, raw noncharacter and surrogate byte sequences via llzig_body_scan, removing the ASCII-only limit T13 records.",
+      "dependsOn": [
+        "T13"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/StringBytes/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "bridge theorems over the raw-byte domain",
+        "badUTF8 and raw noncharacter/surrogate cases accepted/rejected consistently",
+        "axioms only propext, Classical.choice, Quot.sound"
+      ],
+      "commit": "parser: bridge the raw-byte string-body domain"
     }
   ]
 }
