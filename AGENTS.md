@@ -26,9 +26,10 @@ axiom must be recorded here before it is used, and every theorem gets
 
 ## Tests
 
-- The repository has no Lean test framework. Checks are tracked bash
-  scenarios under `tools/checks/` and `tests/checks/` run with plain `bash`; a
-  scenario may invoke `nix develop --offline`.
+- The repository has no Lean test framework. Repository-wide checks are tracked
+  bash scenarios under `tools/checks/` and `tests/checks/`, run with plain
+  `bash`; module-local checks live beside the module under its own `checks/` or
+  `contracts/` directory. A scenario may invoke `nix develop --offline`.
 - Scenario files are contracts: an implementer does not edit one to make it
   pass.
 - The pinned checks are re-run after each later work item: `bash
