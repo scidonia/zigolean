@@ -1052,7 +1052,7 @@ them.
     {
       "id": "T17",
       "title": "ModelFull depth and fuel fidelity",
-      "outcome": "The extended walk machine bounds fuel so legal nesting is never truncated (linear in entries with the correct per-level cost) and models the reference maxDepth as an explicit counter, so depth-exceeded is a limit rejection and valid deep inputs are accepted.",
+      "outcome": "The extended walk machine uses a derived fuel bound (two units per staged entry plus six) and an explicit depth counter, so the 129-open input is a limit rejection matching the reference depthExceeded and valid deep inputs are accepted on the covered staging. The bound's universal spine adequacy is not proved; the delivered evidence is the arithmetic nesting-cost lemma plus semantic witnesses.",
       "dependsOn": [
         "T14"
       ],
