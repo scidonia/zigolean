@@ -638,7 +638,8 @@ them.
         "a kernel-shaped fixture with c_int returns, a *Ctx parameter and an extern call denotes and simulates",
         "extern calls are boundary calls with typed results, not executed and not silently dropped",
         "comptime parameters are elided with a recorded rule",
-        "build and the pinned checks pass on a remote host"
+        "build and the pinned checks pass on a remote host",
+        "as of 2026-12-04 the implementation is not landed: D12 pass-1 corrections were unbuilt after a worker loss, so L7 remains blocked until L6 is rebuilt, reviewed and merged"
       ],
       "commit": "surface: denote the kernel signatures and extern calls"
     },
