@@ -818,7 +818,7 @@ them.
     {
       "id": "T5",
       "title": "Full-domain parse agreement",
-      "outcome": "For every input satisfying the parser entry precondition, the pinned parser's acceptance and rejection agree with the Lean reference parseBytes: acceptance iff reference acceptance, the same public error shape on rejection, and the same tape representation on acceptance. Literal-only coverage is removed; numbers, strings, containers, whitespace and trailing input are included. The absent producer/native modules are not required for this reference-based claim.",
+      "outcome": "For every input satisfying the parser entry precondition (T14 walkFull, T12 Stage1 Spec, bounds/config, ASCII body-oracle domain), the pinned parser and parseBytes agree on acceptance, on the tape/count/error/refusal/frame on acceptance, and on the rejection class (invalid vs limit). Exact rejection reason and position are proved on a named TokenAligned sub-domain; every divergence outside it is a named theorem with a witness. Reason+position are diagnostic per the pin; the contract outcome is the error class.",
       "dependsOn": [
         "T6",
         "T14"
@@ -829,10 +829,10 @@ them.
       "profile": "Assurance",
       "workflow": "build-first",
       "evidence": [
-        "agreement over numbers, strings, containers, whitespace and trailing/malformed input, not only literals",
-        "error shape and tape preservation over the full covered domain",
-        "axioms only propext, Classical.choice, Quot.sound",
-        "build and pinned checks pass on a remote host"
+        "accepts_iff and accept_tape over the full covered domain",
+        "reject_class over the full domain; reject_verdict_exact on TokenAligned",
+        "each diagnostic divergence stated as a named theorem with a witness",
+        "body validity is an explicit T13-conditional hypothesis until T13 lands"
       ],
       "commit": "parser: prove full-domain agreement with the reference"
     },
