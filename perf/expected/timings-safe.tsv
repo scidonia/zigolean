@@ -1,0 +1,392 @@
+PROV	harness=baseline
+PROV	base_commit=unknown
+PROV	dirty_files=0
+PROV	cc_version=gcc (GCC) 16.2.0
+PROV	leanc_version=gcc (GCC) 16.2.0
+PROV	lake_version=Lake version 5.0.0-src (Lean version 4.35.0)
+PROV	python3_version=
+PROV	lean_version=Lean (version 4.35.0, Release)
+PROV	opt=-O3
+PROV	uname=Linux 6.18.63 x86_64
+PROV	cpu_model=INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz
+PROV	nproc=16
+PROV	host_digest=4259977f5439ce253f718aa9bf5af713d3f9e31045caf36532e9dae2c293bb1f
+PROV	cpu_pin=0
+PROV	flat_validate=1
+PROV	lane=validate
+PROV	rounds=5
+PROV	reps=21
+PROV	warmups=1
+PROV	archive_sha256=b5915a0238cf61b87a7913b3d8463556f3c37979a97d9ba5b37da1b95019da54
+PROV	driver_obj_sha256=fabb0912afa9033088c1b8d3714b682b1a341ec53af735f976269c63bb1ed7ce
+PROV	driver_sha256=5c2431ae1d5c689d6dc2cc1dc43e6dbe635e2cb4725c84bf96b2b584f014b461
+PROV	extra_obj_sha256 zig_entry.o=2ca7529154312b919e4b856f52e09d0a5d0b6258e8454a3ddb5226be852b5f11
+PROV	zig_arm=walk-zig
+PROV	corpus_manifest_sha256=890bda80e88f40e3b916591b31191e68978c7be3f804360042b406668163c3a2
+PROV	refusals_manifest_sha256=1ebe601d1344a95a88c7f84eaca04836c41bb8fd6d81f0723490b9c3f1236031
+PROV	corpus_doc api-64k.json=bytes=65536 sha256=db981bf152d5614ef1e915ebe18459852d92653d54562ef01339004f8bdcfeb7
+PROV	corpus_doc config-16k.json=bytes=16384 sha256=91bda9527eac9f07f02df032b92eeaaeb107a1a62d084ede830edf09e79a6dfe
+PROV	corpus_doc escaped-32k.json=bytes=32768 sha256=db178e7697c2cf13003e964b69d48c7ca4c328441ff62529e07b48c038f10008
+PROV	corpus_doc geo-64k.json=bytes=65536 sha256=ef26f961e3b47f7676da6a4536a9bda38caa449f9808a14fa80663ebdea549f1
+PROV	corpus_doc log-64k.json=bytes=65536 sha256=3f3a996334787ebfa28204ed14e19dd3eadbd4a3ada87b33d05d68a2777c5f2e
+PROV	corpus_doc unicode-32k.json=bytes=32768 sha256=7b2350e885d57349e7c0969ae33883451583e13880781dad590f0889b178c1fb
+PROV	corpus_doc dense-1m.json=bytes=1048576 sha256=12d2e86112941982c03b53d23912822578a97ecb3c2975d3d04ad9c269288d65
+PROV	corpus_doc escaped-1m.json=bytes=1048576 sha256=818b98acc80a14c2453502c3fde40a680a05873c8cea6e22a2ccf45fde13317f
+PROV	corpus_doc nested-1m.json=bytes=1048576 sha256=c0100892efc7a717f47c17c7d39d84ba793f3f88084b08385d59b13b4838ca4b
+PROV	corpus_doc numeric-1m.json=bytes=1048576 sha256=1f5e881d4a6b87d7fca20eea79b1ef159d7aec84e6d941bbc5d645181045c4ca
+PROV	refusal_doc utf8-overlong-2byte.json=expected=refuse class=bad UTF-8 sha256=e17aa42df055ec15b4c3118c8e739fe18a52a047c5a2dc36b5ad1df9bb51aeaf
+PROV	refusal_doc utf8-overlong-3byte.json=expected=refuse class=bad UTF-8 sha256=4f6478f61905dbe3f554e17a61ecd5c6d4c82d6b4dbe3a52e57a12bb343ff0d8
+PROV	refusal_doc utf8-cesu8-pair.json=expected=refuse class=bad UTF-8 sha256=12d8d676ff8ba8f47807596c5e7b7446db7db33eb5dead8e0996e26dd27c1af5
+PROV	refusal_doc utf8-raw-surrogate.json=expected=refuse class=bad UTF-8 sha256=335ffac769e5b3cec6047f6f464a0d24267493f49d3bc75f0a6411ad9448f003
+PROV	refusal_doc utf8-truncated-2byte.json=expected=refuse class=truncated sha256=5c4741ba5e26677d3ce54e77f913e14c527c0553f006e95368366a6007b21a79
+PROV	refusal_doc utf8-truncated-4byte.json=expected=refuse class=truncated sha256=8c0f90d66cad4dc115ee7a48f051992f2d937b80a4f7a3fa93265c54dc13837b
+PROV	refusal_doc utf8-lead-f5.json=expected=refuse class=bad UTF-8 sha256=e3551519caf1a92ecbef09a447308d005866ba32711b1b9d3f7e37132c9aa7bd
+PROV	refusal_doc utf8-lead-ff.json=expected=refuse class=bad UTF-8 sha256=d7e1fd6f762f8c56a677954609ede1f15b518a9dd565a719f7841ed6b3e3836a
+PROV	refusal_doc utf8-noncharacter-fdd0.json=expected=refuse class=noncharacter sha256=1d2cdc6190b30e368ce1eafaf8edc5dc96a802b2bdc720e536c285a87ffd8e0f
+PROV	refusal_doc utf8-noncharacter-ffff.json=expected=refuse class=noncharacter sha256=f71019c976f92080edc1802b707f306ce74360ba5b21481c3ce5f39631ab5f74
+PROV	refusal_doc utf8-ee-clean.json=expected=accept class=- sha256=ac7766188b17adc9b4552dc2b88311fb53d2cdf5088bfdf6c53b73881104c351
+PROV	refusal_doc utf8-ee-noncharacter.json=expected=refuse class=noncharacter sha256=40d284cb4981a15edcb0c2361feee30b4d3867e662410c0f2b752d4f2874ebe8
+PROV	refusal_doc escape-noncharacter-fdd0.json=expected=refuse class=noncharacter sha256=093f3d1b0f5c40df1427a3bbb8e1999df3e923f475b0a9655c1a7eafbf69ebe3
+PROV	refusal_doc escape-noncharacter-ffff.json=expected=refuse class=noncharacter sha256=7ad0639c7fdd0e13069de162757a5e76dd7c2e6fe46336bd5b60a44a55f394cc
+PROV	refusal_doc escape-lone-high.json=expected=refuse class=lone surrogate sha256=aa59cd62acb952631f6dadcbdafd4d5dd85451ef5f51d5fe9e7246787edbb870
+PROV	refusal_doc escape-lone-low.json=expected=refuse class=lone surrogate sha256=05dbe0ec48f5dfeda8a21f7b9881165ea194d8a0a5161434850e04e8c7d8f170
+PROV	refusal_doc escape-surrogate-pair.json=expected=accept class=- sha256=140e8bbc19f52765b64e66949f2a53d93b3586be0f12905ea44706107574c27b
+PROV	refusal_doc bom-utf8.json=expected=record class=other sha256=e3170108e7583c4ad52e05763a606c1dceef76c81a8e1503dde511b5ca764f81
+SECTION	name=valid	docs=10
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=1.880	steal_ticks=0	cpu_ticks=13	loadavg=1.88 1.82 2.12 2/451 122096 
+ROUND	round=1	load1=1.880	steal_ticks=0	cpu_ticks=12	loadavg=1.88 1.82 2.12 2/451 122096 
+ROUND	round=2	load1=1.880	steal_ticks=0	cpu_ticks=14	loadavg=1.88 1.82 2.12 2/451 122096 
+ROUND	round=3	load1=1.880	steal_ticks=0	cpu_ticks=12	loadavg=1.88 1.82 2.12 2/451 122096 
+ROUND	round=4	load1=1.880	steal_ticks=0	cpu_ticks=13	loadavg=1.88 1.82 2.12 2/451 122096 
+ROW	doc=api-64k.json	arm=walk-flat	n=105	median_ns=57248	p25_ns=55757	p75_ns=59399	mad_ns=1581	min_ns=53275	max_ns=177079	bytes=65536	status=0	count=17956	peak_rss_kib=12960	alloc_bound_bytes=1188467
+ROW	doc=api-64k.json	arm=walk-zig	n=105	median_ns=64023	p25_ns=62299	p75_ns=66616	mad_ns=1980	min_ns=60795	max_ns=85491	bytes=65536	status=0	count=17956	peak_rss_kib=12960	alloc_bound_bytes=na
+PAIR	doc=api-64k.json	a=walk-zig	b=walk-flat	ratio=1.128005	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=1.880	steal_ticks=0	cpu_ticks=3	loadavg=1.88 1.82 2.12 2/451 122100 
+ROUND	round=1	load1=1.880	steal_ticks=0	cpu_ticks=4	loadavg=1.88 1.82 2.12 2/451 122100 
+ROUND	round=2	load1=1.880	steal_ticks=0	cpu_ticks=3	loadavg=1.88 1.82 2.12 2/451 122100 
+ROUND	round=3	load1=1.880	steal_ticks=0	cpu_ticks=3	loadavg=1.88 1.82 2.12 2/451 122100 
+ROUND	round=4	load1=1.880	steal_ticks=0	cpu_ticks=4	loadavg=1.88 1.82 2.12 2/451 122100 
+ROW	doc=config-16k.json	arm=walk-flat	n=105	median_ns=13556	p25_ns=13462	p75_ns=13772	mad_ns=135	min_ns=13222	max_ns=106773	bytes=16384	status=0	count=4882	peak_rss_kib=12400	alloc_bound_bytes=297587
+ROW	doc=config-16k.json	arm=walk-zig	n=105	median_ns=15045	p25_ns=14780	p75_ns=15497	mad_ns=287	min_ns=14335	max_ns=71944	bytes=16384	status=0	count=4882	peak_rss_kib=12400	alloc_bound_bytes=na
+PAIR	doc=config-16k.json	a=walk-zig	b=walk-flat	ratio=1.107417	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=1.880	steal_ticks=0	cpu_ticks=6	loadavg=1.88 1.82 2.12 2/451 122104 
+ROUND	round=1	load1=1.880	steal_ticks=0	cpu_ticks=5	loadavg=1.88 1.82 2.12 2/451 122104 
+ROUND	round=2	load1=1.880	steal_ticks=0	cpu_ticks=6	loadavg=1.88 1.82 2.12 2/451 122104 
+ROUND	round=3	load1=1.880	steal_ticks=0	cpu_ticks=5	loadavg=1.88 1.82 2.12 2/451 122104 
+ROUND	round=4	load1=1.880	steal_ticks=0	cpu_ticks=4	loadavg=1.88 1.82 2.12 2/451 122104 
+ROW	doc=escaped-32k.json	arm=walk-flat	n=105	median_ns=28150	p25_ns=27394	p75_ns=30033	mad_ns=943	min_ns=25957	max_ns=44219	bytes=32768	status=0	count=3109	peak_rss_kib=12416	alloc_bound_bytes=594547
+ROW	doc=escaped-32k.json	arm=walk-zig	n=105	median_ns=31726	p25_ns=30772	p75_ns=33551	mad_ns=1289	min_ns=29624	max_ns=107251	bytes=32768	status=0	count=3109	peak_rss_kib=12416	alloc_bound_bytes=na
+PAIR	doc=escaped-32k.json	a=walk-zig	b=walk-flat	ratio=1.148362	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=1.880	steal_ticks=0	cpu_ticks=30	loadavg=1.88 1.82 2.12 2/451 122108 
+ROUND	round=1	load1=1.880	steal_ticks=0	cpu_ticks=29	loadavg=1.88 1.82 2.12 2/451 122108 
+ROUND	round=2	load1=1.880	steal_ticks=0	cpu_ticks=28	loadavg=1.88 1.82 2.12 2/452 122109 
+ROUND	round=3	load1=1.880	steal_ticks=0	cpu_ticks=30	loadavg=1.88 1.82 2.12 2/453 122110 
+ROUND	round=4	load1=1.880	steal_ticks=0	cpu_ticks=29	loadavg=1.88 1.82 2.12 2/453 122110 
+ROW	doc=geo-64k.json	arm=walk-flat	n=105	median_ns=218835	p25_ns=217039	p75_ns=222153	mad_ns=2233	min_ns=210186	max_ns=242875	bytes=65536	status=0	count=20659	peak_rss_kib=12952	alloc_bound_bytes=1188467
+ROW	doc=geo-64k.json	arm=walk-zig	n=105	median_ns=143034	p25_ns=142107	p75_ns=145280	mad_ns=1320	min_ns=140490	max_ns=162414	bytes=65536	status=0	count=20659	peak_rss_kib=12952	alloc_bound_bytes=na
+PAIR	doc=geo-64k.json	a=walk-zig	b=walk-flat	ratio=0.654089	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=1.880	steal_ticks=0	cpu_ticks=10	loadavg=1.88 1.82 2.12 2/455 122116 
+ROUND	round=1	load1=1.880	steal_ticks=0	cpu_ticks=8	loadavg=1.88 1.82 2.12 2/455 122116 
+ROUND	round=2	load1=1.880	steal_ticks=0	cpu_ticks=9	loadavg=1.88 1.82 2.12 2/455 122116 
+ROUND	round=3	load1=1.880	steal_ticks=0	cpu_ticks=9	loadavg=1.88 1.82 2.12 2/455 122116 
+ROUND	round=4	load1=1.880	steal_ticks=0	cpu_ticks=10	loadavg=1.88 1.82 2.12 2/455 122116 
+ROW	doc=log-64k.json	arm=walk-flat	n=105	median_ns=43280	p25_ns=42835	p75_ns=44024	mad_ns=466	min_ns=42536	max_ns=72838	bytes=65536	status=0	count=13225	peak_rss_kib=12832	alloc_bound_bytes=1188467
+ROW	doc=log-64k.json	arm=walk-zig	n=105	median_ns=46060	p25_ns=45980	p75_ns=46204	mad_ns=87	min_ns=45807	max_ns=58971	bytes=65536	status=0	count=13225	peak_rss_kib=12832	alloc_bound_bytes=na
+PAIR	doc=log-64k.json	a=walk-zig	b=walk-flat	ratio=1.063770	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=1.880	steal_ticks=0	cpu_ticks=6	loadavg=1.88 1.82 2.12 2/455 122120 
+ROUND	round=1	load1=1.880	steal_ticks=0	cpu_ticks=6	loadavg=1.88 1.82 2.12 2/455 122120 
+ROUND	round=2	load1=1.880	steal_ticks=0	cpu_ticks=5	loadavg=1.88 1.82 2.12 2/455 122120 
+ROUND	round=3	load1=1.880	steal_ticks=0	cpu_ticks=5	loadavg=1.88 1.82 2.12 2/455 122120 
+ROUND	round=4	load1=1.880	steal_ticks=0	cpu_ticks=7	loadavg=1.88 1.82 2.12 2/455 122120 
+ROW	doc=unicode-32k.json	arm=walk-flat	n=105	median_ns=30461	p25_ns=29602	p75_ns=30827	mad_ns=591	min_ns=29406	max_ns=41068	bytes=32768	status=0	count=6961	peak_rss_kib=12544	alloc_bound_bytes=594547
+ROW	doc=unicode-32k.json	arm=walk-zig	n=105	median_ns=30260	p25_ns=30169	p75_ns=30566	mad_ns=116	min_ns=30028	max_ns=37776	bytes=32768	status=0	count=6961	peak_rss_kib=12544	alloc_bound_bytes=na
+PAIR	doc=unicode-32k.json	a=walk-zig	b=walk-flat	ratio=1.002122	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=1.880	steal_ticks=0	cpu_ticks=311	loadavg=1.88 1.82 2.12 1/447 122127 
+ROUND	round=1	load1=1.880	steal_ticks=0	cpu_ticks=325	loadavg=1.88 1.82 2.12 1/447 122127 
+ROUND	round=2	load1=1.880	steal_ticks=0	cpu_ticks=317	loadavg=1.88 1.82 2.12 1/447 122127 
+ROUND	round=3	load1=1.880	steal_ticks=0	cpu_ticks=301	loadavg=1.88 1.82 2.12 1/447 122127 
+ROUND	round=4	load1=1.880	steal_ticks=0	cpu_ticks=299	loadavg=1.88 1.82 2.12 1/447 122127 
+ROW	doc=dense-1m.json	arm=walk-flat	n=105	median_ns=1507690	p25_ns=1459774	p75_ns=1569322	mad_ns=56374	min_ns=1411860	max_ns=1952070	bytes=1048576	status=0	count=456471	peak_rss_kib=31592	alloc_bound_bytes=19006067
+ROW	doc=dense-1m.json	arm=walk-zig	n=105	median_ns=1660238	p25_ns=1633477	p75_ns=1705630	mad_ns=31358	min_ns=1599038	max_ns=1827958	bytes=1048576	status=0	count=456471	peak_rss_kib=31592	alloc_bound_bytes=na
+PAIR	doc=dense-1m.json	a=walk-zig	b=walk-flat	ratio=1.097374	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=1.880	steal_ticks=0	cpu_ticks=246	loadavg=1.88 1.82 2.12 1/447 122131 
+ROUND	round=1	load1=1.880	steal_ticks=0	cpu_ticks=245	loadavg=1.88 1.82 2.12 1/445 122131 
+ROUND	round=2	load1=1.880	steal_ticks=0	cpu_ticks=241	loadavg=1.88 1.82 2.12 1/445 122131 
+ROUND	round=3	load1=1.880	steal_ticks=0	cpu_ticks=243	loadavg=1.88 1.82 2.12 1/445 122131 
+ROUND	round=4	load1=1.880	steal_ticks=0	cpu_ticks=245	loadavg=1.88 1.82 2.12 1/445 122131 
+ROW	doc=escaped-1m.json	arm=walk-flat	n=105	median_ns=1458581	p25_ns=1429284	p75_ns=1477602	mad_ns=21643	min_ns=1380530	max_ns=1555157	bytes=1048576	status=0	count=97973	peak_rss_kib=19904	alloc_bound_bytes=19006067
+ROW	doc=escaped-1m.json	arm=walk-zig	n=105	median_ns=1508834	p25_ns=1492945	p75_ns=1534436	mad_ns=20803	min_ns=1440751	max_ns=1580800	bytes=1048576	status=0	count=97973	peak_rss_kib=19904	alloc_bound_bytes=na
+PAIR	doc=escaped-1m.json	a=walk-zig	b=walk-flat	ratio=1.036620	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=1.880	steal_ticks=0	cpu_ticks=583	loadavg=1.88 1.82 2.12 1/445 122135 
+ROUND	round=1	load1=1.880	steal_ticks=0	cpu_ticks=569	loadavg=1.88 1.82 2.12 1/445 122135 
+ROUND	round=2	load1=1.880	steal_ticks=0	cpu_ticks=580	loadavg=1.88 1.82 2.12 1/445 122135 
+ROUND	round=3	load1=1.880	steal_ticks=0	cpu_ticks=573	loadavg=1.88 1.82 2.12 1/445 122135 
+ROUND	round=4	load1=1.880	steal_ticks=0	cpu_ticks=576	loadavg=1.88 1.82 2.12 2/448 122138 
+ROW	doc=nested-1m.json	arm=walk-flat	n=105	median_ns=3011399	p25_ns=2970408	p75_ns=3045135	mad_ns=35642	min_ns=2906182	max_ns=3260305	bytes=1048576	status=0	count=1048451	peak_rss_kib=51480	alloc_bound_bytes=19006067
+ROW	doc=nested-1m.json	arm=walk-zig	n=105	median_ns=3042073	p25_ns=3013396	p75_ns=3073506	mad_ns=29897	min_ns=2967520	max_ns=3113241	bytes=1048576	status=0	count=1048451	peak_rss_kib=51480	alloc_bound_bytes=na
+PAIR	doc=nested-1m.json	a=walk-zig	b=walk-flat	ratio=1.012707	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=1.880	steal_ticks=0	cpu_ticks=372	loadavg=1.88 1.82 2.12 1/447 122144 
+ROUND	round=1	load1=1.880	steal_ticks=0	cpu_ticks=374	loadavg=1.88 1.82 2.12 2/466 122164 
+ROUND	round=2	load1=1.880	steal_ticks=0	cpu_ticks=381	loadavg=1.88 1.82 2.12 2/466 122164 
+ROUND	round=3	load1=1.880	steal_ticks=0	cpu_ticks=381	loadavg=2.13 1.87 2.13 2/466 122164 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=371	loadavg=2.13 1.87 2.13 2/466 122164 
+ROW	doc=numeric-1m.json	arm=walk-flat	n=105	median_ns=2505110	p25_ns=2484084	p75_ns=2531575	mad_ns=21348	min_ns=2443276	max_ns=2886945	bytes=1048576	status=0	count=234009	peak_rss_kib=23028	alloc_bound_bytes=19006067
+ROW	doc=numeric-1m.json	arm=walk-zig	n=105	median_ns=1932153	p25_ns=1918253	p75_ns=1957767	mad_ns=18168	min_ns=1885358	max_ns=2225526	bytes=1048576	status=0	count=234009	peak_rss_kib=23028	alloc_bound_bytes=na
+PAIR	doc=numeric-1m.json	a=walk-zig	b=walk-flat	ratio=0.773989	rounds=5
+SECTION	name=refusals	docs=18	note=timings separate from the valid documents
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122174 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122174 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122174 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122174 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122174 
+ROW	doc=utf8-overlong-2byte.json	arm=walk-flat	n=105	median_ns=125	p25_ns=123	p75_ns=127	mad_ns=2	min_ns=117	max_ns=225	bytes=6	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1207
+ROW	doc=utf8-overlong-2byte.json	arm=walk-zig	n=105	median_ns=135	p25_ns=129	p75_ns=140	mad_ns=6	min_ns=116	max_ns=358	bytes=6	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=utf8-overlong-2byte.json	a=walk-zig	b=walk-flat	ratio=1.071428	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122178 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122178 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122178 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122178 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122178 
+ROW	doc=utf8-overlong-3byte.json	arm=walk-flat	n=105	median_ns=126	p25_ns=124	p75_ns=128	mad_ns=2	min_ns=115	max_ns=466	bytes=7	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1217
+ROW	doc=utf8-overlong-3byte.json	arm=walk-zig	n=105	median_ns=131	p25_ns=127	p75_ns=136	mad_ns=4	min_ns=118	max_ns=174	bytes=7	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=utf8-overlong-3byte.json	a=walk-zig	b=walk-flat	ratio=1.032000	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122182 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122182 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122182 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=1	loadavg=2.13 1.87 2.13 2/466 122182 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122182 
+ROW	doc=utf8-cesu8-pair.json	arm=walk-flat	n=105	median_ns=125	p25_ns=123	p75_ns=127	mad_ns=2	min_ns=117	max_ns=237	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1247
+ROW	doc=utf8-cesu8-pair.json	arm=walk-zig	n=105	median_ns=132	p25_ns=128	p75_ns=137	mad_ns=4	min_ns=116	max_ns=250	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=utf8-cesu8-pair.json	a=walk-zig	b=walk-flat	ratio=1.040000	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=1	loadavg=2.13 1.87 2.13 2/466 122186 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122186 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122186 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122186 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122186 
+ROW	doc=utf8-raw-surrogate.json	arm=walk-flat	n=105	median_ns=125	p25_ns=123	p75_ns=128	mad_ns=3	min_ns=117	max_ns=314	bytes=7	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1217
+ROW	doc=utf8-raw-surrogate.json	arm=walk-zig	n=105	median_ns=128	p25_ns=120	p75_ns=132	mad_ns=7	min_ns=116	max_ns=191	bytes=7	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=utf8-raw-surrogate.json	a=walk-zig	b=walk-flat	ratio=1.016000	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122190 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122190 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122190 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122190 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122190 
+ROW	doc=utf8-truncated-2byte.json	arm=walk-flat	n=105	median_ns=161	p25_ns=157	p75_ns=164	mad_ns=3	min_ns=149	max_ns=314	bytes=3	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1177
+ROW	doc=utf8-truncated-2byte.json	arm=walk-zig	n=105	median_ns=168	p25_ns=164	p75_ns=173	mad_ns=5	min_ns=149	max_ns=224	bytes=3	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=utf8-truncated-2byte.json	a=walk-zig	b=walk-flat	ratio=1.050000	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122194 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122194 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122194 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122194 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122194 
+ROW	doc=utf8-truncated-4byte.json	arm=walk-flat	n=105	median_ns=162	p25_ns=158	p75_ns=165	mad_ns=3	min_ns=150	max_ns=275	bytes=5	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1197
+ROW	doc=utf8-truncated-4byte.json	arm=walk-zig	n=105	median_ns=169	p25_ns=164	p75_ns=176	mad_ns=6	min_ns=151	max_ns=275	bytes=5	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=utf8-truncated-4byte.json	a=walk-zig	b=walk-flat	ratio=1.043750	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122198 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122198 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122198 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122198 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122198 
+ROW	doc=utf8-lead-f5.json	arm=walk-flat	n=105	median_ns=125	p25_ns=123	p75_ns=128	mad_ns=3	min_ns=115	max_ns=198	bytes=8	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1227
+ROW	doc=utf8-lead-f5.json	arm=walk-zig	n=105	median_ns=131	p25_ns=126	p75_ns=138	mad_ns=6	min_ns=116	max_ns=186	bytes=8	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=utf8-lead-f5.json	a=walk-zig	b=walk-flat	ratio=1.048000	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122202 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122202 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=1	loadavg=2.13 1.87 2.13 3/466 122202 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122202 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122202 
+ROW	doc=utf8-lead-ff.json	arm=walk-flat	n=105	median_ns=124	p25_ns=121	p75_ns=127	mad_ns=3	min_ns=116	max_ns=229	bytes=5	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1197
+ROW	doc=utf8-lead-ff.json	arm=walk-zig	n=105	median_ns=131	p25_ns=128	p75_ns=137	mad_ns=5	min_ns=117	max_ns=190	bytes=5	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=utf8-lead-ff.json	a=walk-zig	b=walk-flat	ratio=1.056910	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122206 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=1	loadavg=2.13 1.87 2.13 3/466 122206 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/466 122206 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122206 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122206 
+ROW	doc=utf8-noncharacter-fdd0.json	arm=walk-flat	n=105	median_ns=168	p25_ns=161	p75_ns=180	mad_ns=9	min_ns=151	max_ns=300	bytes=7	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1217
+ROW	doc=utf8-noncharacter-fdd0.json	arm=walk-zig	n=105	median_ns=161	p25_ns=153	p75_ns=169	mad_ns=8	min_ns=139	max_ns=513	bytes=7	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=utf8-noncharacter-fdd0.json	a=walk-zig	b=walk-flat	ratio=0.952095	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 4/466 122210 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122210 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122210 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122210 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/466 122210 
+ROW	doc=utf8-noncharacter-ffff.json	arm=walk-flat	n=105	median_ns=165	p25_ns=160	p75_ns=175	mad_ns=6	min_ns=150	max_ns=373	bytes=7	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1217
+ROW	doc=utf8-noncharacter-ffff.json	arm=walk-zig	n=105	median_ns=158	p25_ns=148	p75_ns=166	mad_ns=9	min_ns=139	max_ns=245	bytes=7	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=utf8-noncharacter-ffff.json	a=walk-zig	b=walk-flat	ratio=0.928571	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=1	loadavg=2.13 1.87 2.13 3/450 122214 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122214 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122214 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122214 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122214 
+ROW	doc=utf8-ee-clean.json	arm=walk-flat	n=105	median_ns=170	p25_ns=165	p75_ns=176	mad_ns=6	min_ns=155	max_ns=323	bytes=8	status=0	count=3	peak_rss_kib=12240	alloc_bound_bytes=1227
+ROW	doc=utf8-ee-clean.json	arm=walk-zig	n=105	median_ns=160	p25_ns=152	p75_ns=168	mad_ns=8	min_ns=144	max_ns=268	bytes=8	status=0	count=3	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=utf8-ee-clean.json	a=walk-zig	b=walk-flat	ratio=0.928994	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122218 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122218 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122218 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=1	loadavg=2.13 1.87 2.13 2/450 122218 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 4/450 122218 
+ROW	doc=utf8-ee-noncharacter.json	arm=walk-flat	n=105	median_ns=171	p25_ns=164	p75_ns=183	mad_ns=8	min_ns=156	max_ns=574	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1247
+ROW	doc=utf8-ee-noncharacter.json	arm=walk-zig	n=105	median_ns=167	p25_ns=160	p75_ns=174	mad_ns=7	min_ns=147	max_ns=315	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=utf8-ee-noncharacter.json	a=walk-zig	b=walk-flat	ratio=0.982352	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/449 122223 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/449 122223 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/449 122223 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/449 122223 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/449 122223 
+ROW	doc=escape-noncharacter-fdd0.json	arm=walk-flat	n=105	median_ns=161	p25_ns=155	p75_ns=168	mad_ns=6	min_ns=146	max_ns=393	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1247
+ROW	doc=escape-noncharacter-fdd0.json	arm=walk-zig	n=105	median_ns=150	p25_ns=143	p75_ns=159	mad_ns=8	min_ns=132	max_ns=276	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=escape-noncharacter-fdd0.json	a=walk-zig	b=walk-flat	ratio=0.937888	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/449 122229 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/449 122229 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=1	loadavg=2.13 1.87 2.13 3/449 122229 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/449 122229 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/449 122229 
+ROW	doc=escape-noncharacter-ffff.json	arm=walk-flat	n=105	median_ns=159	p25_ns=154	p75_ns=167	mad_ns=6	min_ns=146	max_ns=484	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1247
+ROW	doc=escape-noncharacter-ffff.json	arm=walk-zig	n=105	median_ns=153	p25_ns=147	p75_ns=166	mad_ns=8	min_ns=134	max_ns=236	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=escape-noncharacter-ffff.json	a=walk-zig	b=walk-flat	ratio=0.955974	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/449 122233 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/449 122233 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=1	loadavg=2.13 1.87 2.13 3/450 122234 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/450 122234 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/450 122234 
+ROW	doc=escape-lone-high.json	arm=walk-flat	n=105	median_ns=159	p25_ns=154	p75_ns=166	mad_ns=6	min_ns=144	max_ns=260	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1247
+ROW	doc=escape-lone-high.json	arm=walk-zig	n=105	median_ns=148	p25_ns=145	p75_ns=158	mad_ns=6	min_ns=132	max_ns=265	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=escape-lone-high.json	a=walk-zig	b=walk-flat	ratio=0.925000	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122238 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/450 122238 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=1	loadavg=2.13 1.87 2.13 2/450 122238 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/450 122238 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 2/450 122238 
+ROW	doc=escape-lone-low.json	arm=walk-flat	n=105	median_ns=159	p25_ns=154	p75_ns=168	mad_ns=6	min_ns=145	max_ns=367	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1247
+ROW	doc=escape-lone-low.json	arm=walk-zig	n=105	median_ns=150	p25_ns=146	p75_ns=166	mad_ns=7	min_ns=132	max_ns=350	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=escape-lone-low.json	a=walk-zig	b=walk-flat	ratio=0.949367	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122242 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122242 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122242 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122242 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122242 
+ROW	doc=escape-surrogate-pair.json	arm=walk-flat	n=105	median_ns=164	p25_ns=160	p75_ns=170	mad_ns=5	min_ns=150	max_ns=273	bytes=16	status=0	count=3	peak_rss_kib=12240	alloc_bound_bytes=1307
+ROW	doc=escape-surrogate-pair.json	arm=walk-zig	n=105	median_ns=155	p25_ns=148	p75_ns=161	mad_ns=7	min_ns=137	max_ns=271	bytes=16	status=0	count=3	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=escape-surrogate-pair.json	a=walk-zig	b=walk-flat	ratio=0.944444	rounds=5
+ARM	name=walk-committed	present=1
+ARM	name=walk-flat	present=1
+ARM	name=native-entry	present=1
+ARM	name=walk-zig	present=1
+ROUND	round=0	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122246 
+ROUND	round=1	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122246 
+ROUND	round=2	load1=2.130	steal_ticks=0	cpu_ticks=1	loadavg=2.13 1.87 2.13 3/450 122246 
+ROUND	round=3	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122246 
+ROUND	round=4	load1=2.130	steal_ticks=0	cpu_ticks=0	loadavg=2.13 1.87 2.13 3/450 122246 
+ROW	doc=bom-utf8.json	arm=walk-flat	n=105	median_ns=42	p25_ns=41	p75_ns=44	mad_ns=1	min_ns=34	max_ns=66	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=1247
+ROW	doc=bom-utf8.json	arm=walk-zig	n=105	median_ns=46	p25_ns=44	p75_ns=52	mad_ns=3	min_ns=34	max_ns=78	bytes=10	status=1	count=0	peak_rss_kib=12240	alloc_bound_bytes=na
+PAIR	doc=bom-utf8.json	a=walk-zig	b=walk-flat	ratio=1.097560	rounds=5
