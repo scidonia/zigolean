@@ -818,7 +818,7 @@ them.
     {
       "id": "T5",
       "title": "Full-domain parse agreement",
-      "outcome": "For every input satisfying the parser entry precondition (T14 walkFull, T12 Stage1 Spec, bounds/config, ASCII body-oracle domain), the pinned parser and parseBytes agree on acceptance, on the tape/count/error/refusal/frame on acceptance, and on the rejection class (invalid vs limit). Exact rejection reason and position are proved on a named TokenAligned sub-domain; every divergence outside it is a named theorem with a witness. Reason+position are diagnostic per the pin; the contract outcome is the error class.",
+      "outcome": "For every input satisfying the parser entry precondition (T14 walkFull, T12 Stage1 Spec, bounds/config; no global ASCII restriction), the pinned parser and parseBytes agree on acceptance, on the tape/count/error/refusal/frame on acceptance, and on the rejection class (invalid vs limit), given the body-oracle hypothesis on string bodies. Non-ASCII string bodies are not covered until T16. Exact rejection reason and position are proved on a named TokenAligned sub-domain; every divergence outside it is a named theorem with a witness. Reason+position are diagnostic per the pin; the contract outcome is the error class.",
       "dependsOn": [
         "T6",
         "T14",
