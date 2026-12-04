@@ -994,7 +994,7 @@ them.
     {
       "id": "T15",
       "title": "Vendor the full JSON reference model",
-      "outcome": "The LeanLLVM JSON reference modules needed for full parser agreement and soundness are vendored from the sibling checkout (including its current uncommitted files), wired into a build target without changing the existing LeanLLVM core pin, and compile with recorded content hashes.",
+      "outcome": "The full LeanLLVM JSON closure is recorded from the sibling working tree as an audit copy: every file with source path and sha256, a provider map (pin-identical vs sibling-differs), and a check that the pinged package supplies the model. No vendored module is claimed, because a duplicate module name is undecidable for importers; T5 imports the pin's modules directly.",
       "dependsOn": [
         "T5"
       ],
@@ -1004,9 +1004,9 @@ them.
       "profile": "Assurance",
       "workflow": "build-first",
       "evidence": [
-        "the vendored module set is listed with source paths and sha256 from the sibling working tree",
-        "a build target compiles the vendored modules against the pinned LeanLLVM core",
-        "no dependency source is silently modified; the vendored revision is recorded"
+        "provider map: 276 files, 275 pin-identical, 1 sibling-differs (ParseNative, pin superset used), claimed=0",
+        "verify.sh checks the closure, hashes and provider split",
+        "recorded that the pinned source already contains the full model; the vendor copy is provenance, not a build input"
       ],
       "commit": "vendor: import the full JSON reference model"
     },
