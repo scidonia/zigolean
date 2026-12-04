@@ -892,6 +892,25 @@ them.
         "axioms only propext, Classical.choice, Quot.sound"
       ],
       "commit": "parser: consume the extern and writer contracts"
+    },
+    {
+      "id": "T9",
+      "title": "Initialization and provenance in the parser model",
+      "outcome": "The parser model represents byte initialization and pointer provenance, so memory safety can state and prove the absence of uninitialized reads and provenance violations, not only fault-freedom for the modelled primitives.",
+      "dependsOn": [
+        "T7"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/Provenance/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "initialization and provenance state added to the model without changing admitted behaviour",
+        "memory-safety theorem covers uninitialized reads and provenance",
+        "T7's limits text is updated to remove the non-modelled caveat"
+      ],
+      "commit": "parser: model initialization and provenance"
     }
   ]
 }
