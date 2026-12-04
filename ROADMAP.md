@@ -820,7 +820,8 @@ them.
       "title": "Full-domain parse agreement",
       "outcome": "For every input satisfying the parser entry precondition, the pinned parser's acceptance and rejection agree with the Lean reference parseBytes: acceptance iff reference acceptance, the same public error shape on rejection, and the same tape representation on acceptance. Literal-only coverage is removed; numbers, strings, containers, whitespace and trailing input are included. The absent producer/native modules are not required for this reference-based claim.",
       "dependsOn": [
-        "T6"
+        "T6",
+        "T14"
       ],
       "ownedPaths": [
         "Zigolean/ParserProof/Reference/"
@@ -1008,6 +1009,25 @@ them.
         "no dependency source is silently modified; the vendored revision is recorded"
       ],
       "commit": "vendor: import the full JSON reference model"
+    },
+    {
+      "id": "T14",
+      "title": "Full walk model: containers, strings, trailing",
+      "outcome": "The Lean machine for the pinned parser implements containers (empty/nested arrays and objects), strings (valid, invalid bodies, unterminated), numbers, whitespace/gaps and trailing-input handling, replacing the accept-with-no-change loop stubs and the literal-only branch, with the T2 contracts re-realized on the extended model.",
+      "dependsOn": [
+        "T2"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/ModelFull/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "container and string behaviours are modelled from the pinned source, not stubs",
+        "T2's contract realizations are re-established on the extended model",
+        "termination and fault-freedom still hold for the extended machine"
+      ],
+      "commit": "parser: model containers, strings and trailing input"
     }
   ]
 }
