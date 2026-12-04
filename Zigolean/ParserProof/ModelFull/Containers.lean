@@ -6,8 +6,12 @@ container loops, and the shape/ok-case lemmas the dispatch contract consumes.
 
 Definitions follow the pinned first-byte dispatch (`walk.zig:435-484`), the
 object loop (`walk.zig:497-568`), and the array loop (`walk.zig:573-676`).
-Every entry read is `ep.getD k 0` (`epAt`); every position read is
-`doc.getD p 0`; every tape write goes through `pushWord`.
+Entry reads in the dispatch and the container loops go through `epAt`: the
+staged entry inside the array, and the sentinel `n` past it, which the `n ≤ p`
+checks reject; the root's own final read treats the sentinel as end-of-input
+and accepts. `scalarPreB` reads `ep.getD k 0` directly under its in-bounds
+precondition (`k < ep.length`). Every position read is `doc.getD p 0`; every
+tape write goes through `pushWord`.
 
 **Nested arrays recurse instead of the pinned `sp` counter.** The pinned
 `arrayLoop` counts nested arrays in `sp` and closes them back through that
@@ -43,8 +47,24 @@ open Zigolean.JsonSurface.Writer (packedWord)
 
 /-! ## Entry reads and the scalar guard -/
 
-/-- The staged entry at `k`; `0` past the array, the read the machine sees. -/
-def epAt (base : PhaseInput) (k : Nat) : Nat := base.ep.getD k 0
+/-- The staged entry at `k`. Past the staged array the read is the sentinel `n`
+(the pinned staging allocation fills its unused slots with `n`), so an entry
+past the array is the defined `n ≤ p` rejection rather than a fabricated `0`
+byte at position 0. A default `0` would let the cursor grow on a short staging,
+so the same document's verdict would depend on how much staging was supplied. -/
+def epAt (base : PhaseInput) (k : Nat) : Nat :=
+  if k < base.ep.length then base.ep.getD k 0 else base.n
+
+/-- In the staged array, `epAt` is the entry. -/
+theorem epAt_of_lt {base : PhaseInput} {k : Nat} (h : k < base.ep.length) :
+    epAt base k = base.ep.getD k 0 := by
+  simp [epAt, h]
+
+/-- Past the staged array, `epAt` is the sentinel `n`, which the `n ≤ p` check
+turns into a rejection. -/
+theorem epAt_of_ge {base : PhaseInput} {k : Nat} (h : base.ep.length ≤ k) :
+    epAt base k = base.n := by
+  simp [epAt, Nat.not_lt.mpr h]
 
 /-- The pinned scalar first bytes: `-`, a digit, or a literal's first byte. -/
 def scalarStart (c : Nat) : Bool :=
@@ -639,7 +659,9 @@ theorem valueAt_ok_cases (f : Nat) (i : ValueInput) (s : PhaseState)
             by_cases h8 : s.doc.getD i.p 0 = 0x22
             · rw [if_pos h8] at h ⊢
               have hsok := stringCore_ok i.base i.p (epAt i.base i.k) (i.k + 1) s h
-              have hclose : epAt i.base i.k = i.ip := hip.symm
+              have hclose : epAt i.base i.k = i.ip := by
+                rw [epAt_of_lt hk]
+                exact hip.symm
               exact ⟨hpn', Or.inr (Or.inr (Or.inl ⟨hcget.trans (congrArg some h8),
                 hpip, hclose ▸ hsok.1, hclose ▸ hsok.2⟩))⟩
             · rw [if_neg h8] at h ⊢
@@ -783,6 +805,8 @@ theorem valueAt_witness_missing_comma :
 
 end Zigolean.ParserProof.ModelFull
 
+#print axioms Zigolean.ParserProof.ModelFull.epAt_of_lt
+#print axioms Zigolean.ParserProof.ModelFull.epAt_of_ge
 #print axioms Zigolean.ParserProof.ModelFull.scalarPreB_iff
 #print axioms Zigolean.ParserProof.ModelFull.acceptPush_step
 #print axioms Zigolean.ParserProof.ModelFull.rejectClean_invalid_step

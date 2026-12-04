@@ -15,19 +15,26 @@ branches are checked by the equation lemmas, not reconstructed from a result
 (an inner loop may already have pushed records, so a result-only reconstruction
 would over-approximate).
 
-## Successors (not proved in T14)
+## Fuel and instrumentation (T14 successors, T17 status)
 
-**Successor (a) — fuel adequacy.** For a staged input whose entry positions are
-strictly increasing and all below `n` (the well-formed staging the pinned
-scanner produces), `machineFuel base = base.ep.length + 1` is sufficient for
-`valueAtFull` never to reach its zero-fuel branch; equivalently, an accepted
-parse of such an input is not truncated by fuel. Reason: the contract
-preconditions do not constrain `ep` to be strictly increasing, so a universal
-adequacy theorem would need a staging invariant that is not part of
-`PhaseContract`; the model's exhaustion branch maps to
-`.invalid .unexpectedByte 0`, which satisfies every contract's invalid branch,
-so the contract realizations are unconditional, but the exhaustion branch is a
-model artifact whose reachability on well-formed staging is this successor.
+**Fuel adequacy.** The current bound is
+`machineFuel base = 2 * (base.ep.length + 1) + 4`: two units per staged entry,
+one for the value frame and one for the loop frame a spine step spends. What is
+proved is the arithmetic part — `ModelFull.Depth.machineFuel_covers_nesting`
+shows the bound is at least `2 * d + 2` for a `d`-deep array document under the
+`n + 8` staging — together with the semantic limit witnesses in that module
+(`over_limit_129`, `over_limit_129_padded`). `deep_100_accepted` is not a fuel
+witness: the old fuel already accepted it, and that witness pins the root's
+final entry read instead. A universal
+spine/fuel-adequacy theorem, that no well-formed staged input below the depth
+limit reaches the zero-fuel branch, is **not** proved. The pre-T17 equation
+`base.ep.length + 1` is refuted by `ModelFull.old_fuel_129_truncates`: on the
+counted staging of a 129-open document it returns `.invalid .unexpectedByte 0`
+before the depth check. Reason the universal statement is open: the contract
+preconditions do not constrain `ep` to a strictly increasing staging, so the
+spine length needs a staging invariant that is not part of `PhaseContract`; the
+exhaustion branch maps to `.invalid .unexpectedByte 0`, which satisfies every
+contract's invalid branch, so the contract realizations are unconditional.
 
 **Successor (b) — relation to T2's `M` fault instrumentation.** This model does
 not reproduce the `Agreement.Model` monad's `fault` and `steps` channels. Reads

@@ -54,8 +54,14 @@ def pushWord (s : PhaseState) (w : Nat) : PhaseState × Bool :=
     ({ s with tape := s.tape ++ [w], count := s.count + 1 }, true)
   else (s, false)
 
-/-- The fuel passed at the root: one step per staged entry plus one. -/
-def machineFuel (base : PhaseInput) : Nat := base.ep.length + 1
+/-- The fuel passed at the root: two units per staged entry plus six
+(`2 * ep.length + 6`). The operand is the staged entry count, not the depth
+limit: a spine step spends one unit on the value frame and one on the loop
+frame, and the depth check is reached because the fuel dominates the spine. Universal fuel adequacy for every
+covered input is not proved; `Depth.machineFuel_covers_nesting` is the
+arithmetic bound and the witnesses there are the semantic evidence. -/
+def machineFuel (base : PhaseInput) : Nat :=
+  2 * (base.ep.length + 1) + 4
 
 /-! ## Transition composition -/
 
