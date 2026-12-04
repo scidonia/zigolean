@@ -821,7 +821,8 @@ them.
       "outcome": "For every input satisfying the parser entry precondition (T14 walkFull, T12 Stage1 Spec, bounds/config, ASCII body-oracle domain), the pinned parser and parseBytes agree on acceptance, on the tape/count/error/refusal/frame on acceptance, and on the rejection class (invalid vs limit). Exact rejection reason and position are proved on a named TokenAligned sub-domain; every divergence outside it is a named theorem with a witness. Reason+position are diagnostic per the pin; the contract outcome is the error class.",
       "dependsOn": [
         "T6",
-        "T14"
+        "T14",
+        "T17"
       ],
       "ownedPaths": [
         "Zigolean/ParserProof/Reference/"
@@ -1047,6 +1048,25 @@ them.
         "axioms only propext, Classical.choice, Quot.sound"
       ],
       "commit": "parser: bridge the raw-byte string-body domain"
+    },
+    {
+      "id": "T17",
+      "title": "ModelFull depth and fuel fidelity",
+      "outcome": "The extended walk machine bounds fuel so legal nesting is never truncated (linear in entries with the correct per-level cost) and models the reference maxDepth as an explicit counter, so depth-exceeded is a limit rejection and valid deep inputs are accepted.",
+      "dependsOn": [
+        "T14"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/ModelFix/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "a legal 100-deep document is accepted; 129 opens with maxDepth 128 yields limit/depthExceeded like parseBytes",
+        "fuel bound proven sufficient for every covered input below the depth limit",
+        "T14 contracts remain realized; axioms only propext, Classical.choice, Quot.sound"
+      ],
+      "commit": "parser: fix ModelFull depth and fuel bounds"
     }
   ]
 }
