@@ -911,7 +911,7 @@ them.
       "evidence": [
         "initialization and provenance state added to the model without changing admitted behaviour",
         "memory-safety theorem covers uninitialized reads and provenance",
-        "T7's limits text is updated to remove the non-modelled caveat"
+        "T7's limits caveat remains and is accurate: T9 does not model initialization inside PhaseState/M, so the text is not removed (recorded as unresolved)"
       ],
       "commit": "parser: model initialization and provenance"
     },
