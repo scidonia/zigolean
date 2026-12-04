@@ -989,6 +989,25 @@ them.
         "native or differential check on defined bodies"
       ],
       "commit": "parser: bridge string-body validity to scanChars"
+    },
+    {
+      "id": "T15",
+      "title": "Vendor the full JSON reference model",
+      "outcome": "The LeanLLVM JSON reference modules needed for full parser agreement and soundness are vendored from the sibling checkout (including its current uncommitted files), wired into a build target without changing the existing LeanLLVM core pin, and compile with recorded content hashes.",
+      "dependsOn": [
+        "T5"
+      ],
+      "ownedPaths": [
+        "vendor/leanllvm-json/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "the vendored module set is listed with source paths and sha256 from the sibling working tree",
+        "a build target compiles the vendored modules against the pinned LeanLLVM core",
+        "no dependency source is silently modified; the vendored revision is recorded"
+      ],
+      "commit": "vendor: import the full JSON reference model"
     }
   ]
 }
