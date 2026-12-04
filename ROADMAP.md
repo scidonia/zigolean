@@ -1057,14 +1057,14 @@ them.
         "T14"
       ],
       "ownedPaths": [
-        "Zigolean/ParserProof/ModelFix/"
+        "Zigolean/ParserProof/ModelFull/"
       ],
       "profile": "Assurance",
       "workflow": "build-first",
       "evidence": [
-        "a legal 100-deep document is accepted; 129 opens with maxDepth 128 yields limit/depthExceeded like parseBytes",
-        "fuel bound proven sufficient for every covered input below the depth limit",
-        "T14 contracts remain realized; axioms only propext, Classical.choice, Quot.sound"
+        "the derived machineFuel bound is stated as an arithmetic nesting-cost lemma; universal spine/fuel adequacy is explicitly unproved",
+        "kernel witnesses: legal 100-deep accepted, 129 opens .limit/.depthExceeded 128 on both counted and padded staging, old fuel truncates, an out-of-bounds entry read rejects",
+        "T14 contracts unchanged; axioms only propext, Classical.choice, Quot.sound"
       ],
       "commit": "parser: fix ModelFull depth and fuel bounds"
     }
