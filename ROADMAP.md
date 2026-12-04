@@ -759,7 +759,7 @@ them.
     {
       "id": "T2",
       "title": "Parser acceptance, rejection, termination and memory safety",
-      "outcome": "For the covered parser entry, acceptance and rejection agree with the Lean reference, the public error and tape representation are preserved, and termination and memory safety hold for every state satisfying the entry precondition.",
+      "outcome": "The fifteen parser-phase contract realizations are proved and green: each phase contract from T1 is realized, with one #print axioms line per contracted theorem and no sorry. Agreement, termination/memory safety and extern/writer consumption are separate items T6, T7 and T8.",
       "dependsOn": [
         "T1"
       ],
@@ -769,10 +769,9 @@ them.
       "profile": "Assurance",
       "workflow": "build-first",
       "evidence": [
-        "acceptance/rejection agreement theorem bound to the pinned entry",
-        "error and tape representation preservation",
-        "termination and memory safety for the covered entry",
-        "axioms only propext, Classical.choice, Quot.sound"
+        "15/15 contract theorems with axiom lines within propext, Classical.choice, Quot.sound",
+        "remote build green on the final snapshot",
+        "no sorry/axiom/native_decide"
       ],
       "commit": "parser: prove agreement, termination and memory safety"
     },
@@ -821,7 +820,7 @@ them.
       "title": "Producer/native reference bridge",
       "outcome": "The pinned LeanLLVM build provides the producer/native refinement modules (or an equivalent reference bridge) so parser acceptance and rejection agreement can be proved over the full covered domain, not only a literal-only class.",
       "dependsOn": [
-        "T2"
+        "T6"
       ],
       "ownedPaths": [
         "Zigolean/ParserProof/Reference/"
@@ -834,6 +833,65 @@ them.
         "build and pinned checks pass on a remote host"
       ],
       "commit": "parser: restore the producer/native reference bridge"
+    },
+    {
+      "id": "T6",
+      "title": "Literal-only parse agreement",
+      "outcome": "For the literal-only covered class, the pinned parser entry accepts iff the Lean reference parseBytes accepts, returns the same public error shape on rejection, and preserves the tape representation on acceptance.",
+      "dependsOn": [
+        "T2"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/Reference/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "acceptance/rejection agreement over the literal-only class",
+        "error shape and tape preservation",
+        "axioms only propext, Classical.choice, Quot.sound"
+      ],
+      "commit": "parser: prove the literal-only agreement"
+    },
+    {
+      "id": "T7",
+      "title": "Termination and memory safety",
+      "outcome": "The covered parser entry terminates within the stated bound and accesses memory safely over its root precondition, with faults only where the model specifies.",
+      "dependsOn": [
+        "T2"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/Safety/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "termination theorem with an explicit bound",
+        "memory-safety theorem over the root precondition",
+        "axioms only propext, Classical.choice, Quot.sound"
+      ],
+      "commit": "parser: prove termination and memory safety"
+    },
+    {
+      "id": "T8",
+      "title": "Extern and writer consumption",
+      "outcome": "The parser proof consumes the T3 extern contracts and the S3 writer contract without unfolding their bodies, with explicit post-consistency and tape-projection lemmas.",
+      "dependsOn": [
+        "T2",
+        "T3",
+        "S3"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/Consume/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "extern post-consistency and writer tape-projection lemmas",
+        "no unfolding of pushRec or extern bodies",
+        "axioms only propext, Classical.choice, Quot.sound"
+      ],
+      "commit": "parser: consume the extern and writer contracts"
     }
   ]
 }
