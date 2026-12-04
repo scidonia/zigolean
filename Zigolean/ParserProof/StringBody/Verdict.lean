@@ -109,6 +109,21 @@ def bodyVerdictFrom : List Nat → Nat → Option (BodyReject × Nat)
 def bodyVerdict (doc : List Nat) (quote close : Nat) : Option (BodyReject × Nat) :=
   bodyVerdictFrom (bodyList doc quote close) (quote + 1)
 
+/-- The public refusal pair of a scan error at the opening quote `quote`: the six
+rows of `rejectOf` (`Parse.lean:138-144`), with `ended` reported as
+`unexpectedEnd` at the quote and every other row's offset made document-absolute
+(`quote + 1 + k`). `doc` and `n` are carried so the signature matches the oracle
+contract's refusal map. -/
+def bodyErr (doc : List Nat) (n : Nat) (e : ScanError) (pos : Nat) :
+    LoadsReason × Nat :=
+  match e with
+  | .ended => (.unexpectedEnd, pos)
+  | .badEscape k => (.badEscape, pos + 1 + k)
+  | .badUTF8 k => (.badEscape, pos + 1 + k)
+  | .controlCharacter k => (.controlCharacter, pos + 1 + k)
+  | .unpairedSurrogate k => (.unpairedSurrogate, pos + 1 + k)
+  | .noncharacter k => (.noncharacter, pos + 1 + k)
+
 /-- Syntactic escape well-formedness of a body: exactly the malformed-`\u` and
 short joined-low windows are excluded, so on this domain the validator's refusal
 reason and offset agree with the reference scanner's public pair. -/
