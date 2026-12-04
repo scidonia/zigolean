@@ -951,6 +951,44 @@ them.
         "axioms only propext, Classical.choice, Quot.sound"
       ],
       "commit": "parser: prove acceptance soundness against the tape semantics"
+    },
+    {
+      "id": "T12",
+      "title": "Stage-1 entry-array model",
+      "outcome": "A Lean model of the pinned stage-1 scan computes the per-value entry array and is related to parseValue, so the parser's entry-array precondition is discharged by a model rather than assumed.",
+      "dependsOn": [
+        "T5"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/Stage1/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "stage-1 model computes ep and agrees with the pinned scan on pinned inputs",
+        "the entry-array relation to parseValue is proved",
+        "T5's stage-1 oracle hypothesis is discharged"
+      ],
+      "commit": "parser: model stage-1 entry arrays"
+    },
+    {
+      "id": "T13",
+      "title": "String-body semantics bridge",
+      "outcome": "A proved relation between the T3 string-body contracts and LeanLLVM scanChars validity, so bad escapes, control characters and unterminated strings are reasoned about semantically rather than by a trusted oracle.",
+      "dependsOn": [
+        "T5"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/StringBody/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "scanChars-validity relation proved for accepted and rejected bodies",
+        "T5's body-validity oracle hypothesis is discharged",
+        "native or differential check on defined bodies"
+      ],
+      "commit": "parser: bridge string-body validity to scanChars"
     }
   ]
 }
