@@ -7,7 +7,8 @@ coverage of the five linked externs.
 
 ## Limits
 
-Two facts this item does not establish, recorded so they are not read as proved:
+The trust boundary around the extern sites, recorded so nothing here is read as
+proved beyond what the cited theorems establish:
 
 * The transcription in `Zigolean.ParserProof.Core.Inventory` is the pinned
   stock-Zig source's. No Lean term denotes that source and the library has no
@@ -16,14 +17,21 @@ Two facts this item does not establish, recorded so they are not read as proved:
   checks against `source-verification/SHA256SUMS`.
 * "Every extern call" in this item means every recorded call site: the nine
   table rows whose callee is a linked extern, six in `walkBody` and three in
-  `scalarAt`, and the assemblies take one site per instance. A site carries the
-  recorded `CallSite` row it is, but its `arg` and `mem` are not tied to the
-  pinned C call's argument values or memory: that identity is an interface
-  assumption — the caller's site is the call — not a proved correspondence, and
-  no theorem depends on a proposition standing for it.
+  `scalarAt`, and the assemblies take one site per instance. The nine recorded
+  call sites' argument values and memory are modelled in
+  `Zigolean.ParserProof.SourceModel`; the argument/memory records are the
+  model's definitional projections. What is now proved over `SourceModel` is
+  that each T3 precondition holds at the model's computed argument/memory values
+  and each T8 caller-view outcome follows at those values from
+  `ExternalAssumptions`. What remains assumed is (i) the pinned C memory/ABI
+  fidelity — the correspondence of the model's extents, bytes and scalar values
+  to the compiled pinned C state, and the C calling convention; (ii) the
+  stock-Zig transcription fidelity — the sha256 pins and inventory, not a kernel
+  term; and (iii) the extern body trust (`Assumed`/`ExternalAssumptions`).
 
-Neither limit is assumed by a theorem: no conclusion depends on a proposition
-standing for either.
+The remaining assumptions are not derived by a theorem: the extern body trust is
+the `ExternalAssumptions` hypothesis, and the pinned C memory/ABI and stock-Zig
+fidelity are the pins and checks a reader verifies, not kernel conclusions.
 -/
 
 namespace Zigolean.ParserProof.Consume

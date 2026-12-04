@@ -10,9 +10,9 @@ frame.
 
 The assemblies take one site per recorded call instance. A site carries the
 recorded `CallSite` row it is, so an assembly's argument positions are tied to
-the table rows; the argument values and the memory at the call remain the
-caller's site, which is the interface/realizability split this item can state
-and not discharge.
+the table rows; the argument values and the memory at the call are the
+`SourceModel` model's; the extern bodies remain trusted
+(`ExternalAssumptions`).
 -/
 import Zigolean.ParserProof.Consume.Sites
 
@@ -186,8 +186,9 @@ theorem gapRecover_consume (hA : ExternalAssumptions) {m : Mem} {a : GapRecoverA
 
 /-! ## Per-phase assemblies -/
 
-/-- All six recorded `walkBody` extern call sites, one outcome per site, in the
-order the table records them: `llzig_validate_body` 308; `llzig_body_scan` 319,
+/-- All six recorded `walkBody` extern call sites, one outcome per site,
+grouped by callee kind (validate, the three scans, string body, source offset);
+this is not table order: `llzig_validate_body` 308; `llzig_body_scan` 319,
 366, 391; `llzig_string_body` 347; `llzig_source_offset` 373. The three line
 equations are what tie the argument positions to the three recorded scan rows;
 they are hypotheses because one site type serves the three instances. Each

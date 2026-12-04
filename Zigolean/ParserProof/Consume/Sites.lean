@@ -10,10 +10,11 @@ phase contract itself states.
 Each structure also carries the recorded `CallSite` row it is: membership in
 `callSites`, its caller phase, and its callee, plus the line for the kinds with a
 single instance. The multi-instance kinds leave the line as a field and the
-per-phase assembly pins the three instances. A site therefore establishes that it
-*is* a recorded call; that the pinned C call's arguments and memory are the
-site's record is what a site is for its caller, and no kernel term states it
-without a source or memory model.
+per-phase assembly pins the three instances. A site establishes that it *is* a
+recorded call; `Zigolean.ParserProof.SourceModel` ties the recorded arguments and
+memory to the pinned call. `BodyScanSite.nEq` is the source-span relation (line
+319 and line 391's `form == 1` branch); the decoded instances (line 366 and line
+391's else branch) carry `arg.n = outn` and are modelled there.
 -/
 import Zigolean.ParserProof.Consume.Defs
 
@@ -48,8 +49,10 @@ theorem ValidateBodySite.contractPre {i : BodyInput} {s : PhaseState}
     ValidateBodyPre site.mem site.arg :=
   validateBody_pre_of (by rw [site.quoteEq, site.closeEq]; exact hpre.2.1) site.memPre
 
-/-- The `llzig_body_scan` call inside `walkBody`; `arg.n` is the body's own
-length, `close - quote - 1`. The site carries a recorded `walkBody` scan call;
+/-- The `llzig_body_scan` call inside `walkBody`; `BodyScanSite.nEq` is the
+source-span relation (line 319 and line 391's `form == 1` branch); the decoded
+instances (line 366 and line 391's else branch) carry `arg.n = outn` and are
+modelled there. The site carries a recorded `walkBody` scan call;
 its line is a field, and the assembly pins it to one of the three recorded
 instances. -/
 structure BodyScanSite (i : BodyInput) : Type where
