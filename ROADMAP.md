@@ -911,6 +911,25 @@ them.
         "T7's limits text is updated to remove the non-modelled caveat"
       ],
       "commit": "parser: model initialization and provenance"
+    },
+    {
+      "id": "T10",
+      "title": "Source/memory model for extern call identity",
+      "outcome": "A model of the pinned C memory and runtime argument values ties each recorded extern call site's arg/mem fields to the pinned call, so the extern post-consistency statements quantify over real args and memory rather than an interface assumption.",
+      "dependsOn": [
+        "T8"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/SourceModel/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "the memory/argument model is defined and related to the pinned C calls",
+        "the recorded sites' arg/mem identity becomes a theorem over that model",
+        "T8's limits text is updated to remove the interface-only caveat"
+      ],
+      "commit": "parser: model the extern call sites' arguments and memory"
     }
   ]
 }
