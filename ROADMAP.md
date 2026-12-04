@@ -815,6 +815,25 @@ them.
         "rerun stays within 10% of C or the exception is recorded"
       ],
       "commit": "perf: re-run the comparison on the shipping build"
+    },
+    {
+      "id": "T5",
+      "title": "Producer/native reference bridge",
+      "outcome": "The pinned LeanLLVM build provides the producer/native refinement modules (or an equivalent reference bridge) so parser acceptance and rejection agreement can be proved over the full covered domain, not only a literal-only class.",
+      "dependsOn": [
+        "T2"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/Reference/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "the missing modules are present and importable at the pinned revision, or an equivalent reference is proved equivalent",
+        "agreement extends beyond the literal-only class to the covered parser domain",
+        "build and pinned checks pass on a remote host"
+      ],
+      "commit": "parser: restore the producer/native reference bridge"
     }
   ]
 }
