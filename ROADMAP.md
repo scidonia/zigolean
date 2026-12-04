@@ -825,7 +825,7 @@ them.
         "T17"
       ],
       "ownedPaths": [
-        "Zigolean/ParserProof/Reference/"
+        "Zigolean/ParserProof/ReferenceFull/"
       ],
       "profile": "Assurance",
       "workflow": "build-first",
