@@ -817,8 +817,8 @@ them.
     },
     {
       "id": "T5",
-      "title": "Producer/native reference bridge",
-      "outcome": "The pinned LeanLLVM build provides the producer/native refinement modules (or an equivalent reference bridge) so parser acceptance and rejection agreement can be proved over the full covered domain, not only a literal-only class.",
+      "title": "Full-domain parse agreement",
+      "outcome": "For every input satisfying the parser entry precondition, the pinned parser's acceptance and rejection agree with the Lean reference parseBytes: acceptance iff reference acceptance, the same public error shape on rejection, and the same tape representation on acceptance. Literal-only coverage is removed; numbers, strings, containers, whitespace and trailing input are included. The absent producer/native modules are not required for this reference-based claim.",
       "dependsOn": [
         "T6"
       ],
@@ -828,11 +828,12 @@ them.
       "profile": "Assurance",
       "workflow": "build-first",
       "evidence": [
-        "the missing modules are present and importable at the pinned revision, or an equivalent reference is proved equivalent",
-        "agreement extends beyond the literal-only class to the covered parser domain",
+        "agreement over numbers, strings, containers, whitespace and trailing/malformed input, not only literals",
+        "error shape and tape preservation over the full covered domain",
+        "axioms only propext, Classical.choice, Quot.sound",
         "build and pinned checks pass on a remote host"
       ],
-      "commit": "parser: restore the producer/native reference bridge"
+      "commit": "parser: prove full-domain agreement with the reference"
     },
     {
       "id": "T6",
