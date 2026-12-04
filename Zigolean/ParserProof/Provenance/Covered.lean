@@ -152,7 +152,7 @@ theorem covered_walk_tape_emitted {i : EntryInput} {s : PhaseState}
         { base := i.base, p := 0, depth := 0, k := 1, ip := i.base.n } s =
       scalarFull
         { base := i.base, p := 0, depth := 0, k := 1, ip := i.base.n } s := by
-    rw [show machineFuel i.base = i.base.ep.length + 1 from rfl]
+    rw [show machineFuel i.base = 2 * (i.base.ep.length + 1) + 4 from rfl]
     simp only [valueAtFull]
     rw [if_neg (by show ¬ i.base.n ≤ 0; omega)]
     rw [if_neg h7B]
