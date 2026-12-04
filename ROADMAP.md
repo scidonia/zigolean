@@ -818,7 +818,7 @@ them.
     {
       "id": "T5",
       "title": "Full-domain parse agreement",
-      "outcome": "For every input satisfying the parser entry precondition (T14 walkFull, T12 Stage1 Spec, bounds/config; no global ASCII restriction), the pinned parser and parseBytes agree on acceptance, on the tape/count/error/refusal/frame on acceptance, and on the rejection class (invalid vs limit), given the body-oracle hypothesis on string bodies. Non-ASCII string bodies are not covered until T16. Exact rejection reason and position are proved on a named TokenAligned sub-domain; every divergence outside it is a named theorem with a witness. Reason+position are diagnostic per the pin; the contract outcome is the error class.",
+      "outcome": "For every input satisfying the parser entry precondition (T14 walkFull, T12 Stage1 Spec, bounds/config, <256 byte bound; no global ASCII), the pinned parser and parseBytes agree on acceptance, on the tape/count/error/refusal/frame on acceptance, and on the rejection class (invalid vs limit), given the explicit body-oracle hypothesis on string bodies; non-ASCII string bodies await T16. Exact rejection reason and position are deferred with the open C13 bridges and are not claimed. Reason+position are diagnostic per the pin; the contract outcome is the error class.",
       "dependsOn": [
         "T6",
         "T14",
@@ -831,9 +831,9 @@ them.
       "workflow": "build-first",
       "evidence": [
         "accepts_iff and accept_tape over the full covered domain",
-        "reject_class over the full domain; reject_verdict_exact on TokenAligned",
-        "each diagnostic divergence stated as a named theorem with a witness",
-        "body validity is an explicit T13-conditional hypothesis until T13 lands"
+        "reject_class over the full domain",
+        "the body-oracle hypothesis is explicit; no exact-diagnostics claim",
+        "non-ASCII string bodies are outside this item until T16"
       ],
       "commit": "parser: prove full-domain agreement with the reference"
     },
