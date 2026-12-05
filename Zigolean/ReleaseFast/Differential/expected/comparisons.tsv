@@ -1,0 +1,47 @@
+# ReleaseFast differential comparison table: case, verdict, layer, pinned
+# observation. Every row here is captured from the same green run as
+# expected/observations.sha256 and expected/metadata.txt.
+#
+# `agree` runs the full layered comparison. `named-divergence` requires the
+# observed native and model fields to equal the pinned string exactly; the
+# model's accepting side is pinned by its count and the sha256 of its
+# comma-joined ordered words. `stage-only` requires the native public outcome
+# to equal the pin and the model line to be `status=unstaged`.
+case	verdict	layer	pinned
+empty-object	agree	-	-
+empty-array	agree	-	-
+scalars	agree	-	-
+utf8-plain	agree	-	-
+whitespace	agree	-	-
+escape-simple	agree	-	-
+escape-unicode-bmp	agree	-	-
+escape-paired-surrogate	agree	-	-
+escape-in-key	agree	-	-
+escaped-control	agree	-	-
+utf8-anyhi-div	agree	-	-
+utf8-anyhi-yuml	agree	-	-
+utf8-anyhi-mixed	agree	-	-
+refuse-empty-doc	agree	-	-
+refuse-badtoken	agree	-	-
+refuse-colon	agree	-	-
+refuse-trailing	agree	-	-
+refuse-unterminated	agree	-	-
+refuse-number	agree	-	-
+refuse-escape	agree	-	-
+refuse-unpaired-high	agree	-	-
+refuse-unpaired-low	agree	-	-
+refuse-escaped-noncharacter	agree	-	-
+refuse-control-raw	agree	-	-
+refuse-pol-trailing	agree	-	-
+raw-noncharacter-syntax	agree	-	-
+depth-128-accept	agree	-	-
+depth-129-refuse	agree	-	-
+depth-520-accept	agree	-	-
+depth-521-refuse	agree	-	-
+stage-bom	stage-only	staging	native=invalid/byteOrderMark/0
+stage-raw-surrogate	stage-only	staging	native=invalid/badUtf8/5
+stage-lone-continuation	stage-only	staging	native=invalid/badUtf8/3
+stage-truncated-utf8	stage-only	staging	native=invalid/badUtf8/3
+raw-noncharacter-fffe	named-divergence	walk-policy	native=invalid/noncharacter/1;wrefuse=noncharacter,1;model=ok/count=1/wordsha=2c001da5bd10a3961e335fab367577ac99355825fbd0d8b7695984eff138a331;refusal=none,0
+raw-noncharacter-fdd0	named-divergence	walk-policy	native=invalid/noncharacter/1;wrefuse=noncharacter,1;model=ok/count=1/wordsha=2c001da5bd10a3961e335fab367577ac99355825fbd0d8b7695984eff138a331;refusal=none,0
+raw-noncharacter-key	named-divergence	walk-policy	native=invalid/noncharacter/2;wrefuse=noncharacter,2;model=ok/count=5/wordsha=b67eca66c26b4e97d1863cef279bd839ecc07553ef649420ac0186f11fd4f5a3;refusal=none,0
