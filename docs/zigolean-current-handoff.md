@@ -122,12 +122,16 @@ session or host.
    now proved. The remaining work is the per-row exclusion theorems for the
    named divergences and any widening of the domain that keeps the mapping
    true.
-3. **Compiled-source correspondence.** If the integration target stays stock
-   Zig, the remaining gap is the relation between the Lean byte/ABI model and
-   the compiled pinned source. This is a separate theorem, not a corollary.
-4. **Integrate on a real JSON consumer.** Point the verified parser model and
-   the writer demonstration at the actual kernel path; record the exact source,
-   build and differential run.
+3. **Compiled-object correspondence.** The model-to-ABI-state relation is
+   proved over a canonical flat memory. The remaining gap is a compiled C
+   object's memory and register semantics, and, separately, the Zig compiler's
+   lowering of the pinned source. `Compiled/Obligation.lean` states that
+   remainder as an unproved parameter; it is a separate theorem, not a
+   corollary.
+4. **Package the consumer.** `ParserProof.Consumer` now records a reproducible
+   differential on the pinned kernel path. The remaining work is packaging that
+   differential into the actual consumer build and CI, with the same pinned
+   source and observation record.
 5. **Resume the compilation track** only with a new plan and a measured reason;
    Z10–Z14 are paused by decision, not failed.
 
