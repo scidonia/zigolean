@@ -1141,6 +1141,168 @@ them.
         "run on a remote host"
       ],
       "commit": "parser: record kernel consumer integration"
+    },
+    {
+      "id": "R1",
+      "title": "ReleaseFast entry pin and theorem interface",
+      "outcome": "The scored ReleaseFast JSON entry is pinned with its source, C staging and adapter, flags, target, toolchain, linked externs, specialization dispatch conditions and one public Lean call trace; a branch table maps every reachable branch to its source contract and the theorem interface states the remaining premises visibly.",
+      "dependsOn": [],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Pin/"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "pinned source/build identity with hashes",
+        "dispatch map for validate-only, no-policy and empty-escape paths",
+        "theorem interface and reachable-branch table with assumptions printed"
+      ],
+      "commit": "releasefast: pin the scored entry and theorem interface"
+    },
+    {
+      "id": "R2",
+      "title": "ReleaseFast staging agreement at the entry",
+      "outcome": "From the adapter's public precondition and the staging run, the entry-array specification, initialized readable ranges, padding-versus-logical-document relation, capacity and depth bounds, specialization-selection facts and early staging refusals are derived; one staging-to-walk branch is proved as the first composable step.",
+      "dependsOn": [
+        "R1"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Staging/"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "staging precondition derivation",
+        "entry-array and readable-range theorem",
+        "one staging-to-walk branch proved, remaining branches named"
+      ],
+      "commit": "releasefast: derive staging and the entry array"
+    },
+    {
+      "id": "R3",
+      "title": "ReleaseFast body-oracle discharge",
+      "outcome": "The body oracle is derived for every string body the ReleaseFast walk reads, using the per-span results and establishing whether staging or the selected policy excludes the raw surrogate/noncharacter divergences before the model step; any disagreement that reaches the step is aligned and carries a regression fixture.",
+      "dependsOn": [
+        "R1",
+        "R2",
+        "H1"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Body/"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "entry-plus-staging theorem producing BodyOracle for reachable spans",
+        "raw surrogate/noncharacter handling with fixtures",
+        "remaining assumptions named"
+      ],
+      "commit": "releasefast: discharge the body oracle at the entry"
+    },
+    {
+      "id": "R4",
+      "title": "ReleaseFast termination and memory safety",
+      "outcome": "For the ReleaseFast configuration, a loop or recursion measure and the needed bound are proved over the entry domain, and initialization, allocation provenance and the tape frame are tracked at the actual calls and accesses, reusing the writer and extern contracts where their preconditions are established.",
+      "dependsOn": [
+        "R1",
+        "R2"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Safety/"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "termination measure and bound",
+        "memory-safety theorem at actual accesses",
+        "ABI/extern assumptions recorded"
+      ],
+      "commit": "releasefast: prove termination and memory safety"
+    },
+    {
+      "id": "R5",
+      "title": "ReleaseFast public boundary composition",
+      "outcome": "At the public observable boundary, both directions of acceptance, exact ordered tape words and count on success, and the specified refusal behavior are proved; exposed reason and offset are proved or the adapter's reference replay is shown to supply them.",
+      "dependsOn": [
+        "R1",
+        "R2",
+        "R3",
+        "R4",
+        "H2"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Boundary/"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "public entry theorem, both acceptance directions",
+        "tape/count equality and refusal fields",
+        "reason/offset proof or adapter replay argument"
+      ],
+      "commit": "releasefast: compose the public release entry"
+    },
+    {
+      "id": "R6",
+      "title": "ReleaseFast semantic fidelity differential",
+      "outcome": "The same pinned source and defined inputs are run through the Lean model and stock Zig, comparing ordered tape words, count, refusal fields and relevant memory effects across raw UTF-8, surrogate/noncharacter, specialization boundaries, depth limits and escaped strings; the record names the entry and mode each test exercises.",
+      "dependsOn": [
+        "R1"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Differential/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "tracked differential driver and corpus",
+        "zero divergences or named divergences with fixtures",
+        "recorded entry/mode, source/build hashes and observed output"
+      ],
+      "commit": "releasefast: run the release-fidelity differential"
+    },
+    {
+      "id": "R7",
+      "title": "ReleaseFast walk and end-to-end benchmark",
+      "outcome": "The walk baseline is re-run on the chosen build and the chosen Zig build is measured through the public Lean entry against guarded C and, for library claims, simdjson and yyjson at matched output work; the record labels historical C figures and pins binary and corpus identity with aggregate and per-document ratios.",
+      "dependsOn": [
+        "R1"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Benchmark/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "same-session walk ratios with compiler/target/mode/flags",
+        "end-to-end ratios through the public entry",
+        "binary and corpus hashes; historical labels stated"
+      ],
+      "commit": "releasefast: benchmark the release entry"
+    },
+    {
+      "id": "R8",
+      "title": "ReleaseFast branch coverage close",
+      "outcome": "Every reachable ReleaseFast branch, including the public refusal path and fallbacks, is covered by a checked theorem or a named semantics-preserving reduction, and the release record states the remaining ABI/extern assumptions and the exact build and inputs.",
+      "dependsOn": [
+        "R2",
+        "R3",
+        "R4",
+        "R5",
+        "R6",
+        "R7"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Release/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "branch-coverage table with every branch discharged or named",
+        "release theorem and record tied to the measured build",
+        "remaining assumptions and non-claims"
+      ],
+      "commit": "releasefast: close the release branch coverage"
     }
   ]
 }
