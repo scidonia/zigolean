@@ -1404,8 +1404,8 @@ them.
     },
     {
       "id": "N5",
-      "title": "Close the updated release record",
-      "outcome": "The release record, claim and current handoff state the narrowed noncharacter obligation: which premises remain, which divergences became agreements, the adapter-exposure boundary, the tested entry/build, and what is still not claimed. Every new reachable row or case is dispositioned with an anchor or a reason. No earlier proved theorem is reopened.",
+      "title": "Record the raw-noncharacter policy milestone",
+      "outcome": "The policy milestone is recorded as progress toward the public-entry release: the new refusal lemma and exposed pair, the divergences that became agreements, the remaining body/staging premises, the tested entry/build and what is still not claimed. No earlier proved theorem is reopened.",
       "dependsOn": [
         "N2",
         "N3",
@@ -1421,10 +1421,141 @@ them.
       "workflow": "build-first",
       "commit": "releasefast: record the raw-noncharacter policy close",
       "evidence": [
-        "the release claim and record name the removed and retained premises",
-        "the handoff's raw-noncharacter limit is updated to the proved status",
-        "new rows/cases are dispositioned with anchors or reasons",
-        "the tested entry/build and remaining non-claims are identified"
+        "the policy lemma and exposed refusal pair are recorded with the divergences that became agreements",
+        "the remaining body/staging premises and the tested entry/build are identified",
+        "the public-entry release claim is not claimed complete by this item",
+        "no earlier proved theorem is reopened"
+      ]
+    },
+    {
+      "id": "E1",
+      "title": "Freeze the public ReleaseFast entry and state its target theorem",
+      "outcome": "The scored ReleaseFast public call path is frozen: entry symbol, dispatch conditions, padding guarantees, build flags, linked helpers, binary identity and configuration. The target public theorem is written before bridge lemmas, and its obligations are mapped to the actual staging, adapter, specialization, output and delivery facts.",
+      "dependsOn": [
+        "R8"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Public/"
+      ],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "commit": "releasefast: freeze the public entry and target theorem",
+      "evidence": [
+        "the public entry symbol, dispatch conditions, padding, flags, helpers and binary identity are recorded",
+        "the target theorem is stated over the public contract before bridge work",
+        "each public-theorem obligation is mapped to an actual staging, adapter, specialization, output or delivery contract",
+        "the frozen map names which obligations are open"
+      ]
+    },
+    {
+      "id": "E2",
+      "title": "Relate staging, early exits and each walk specialization to the model",
+      "outcome": "The actual adapter and staging contracts imply the modeled entry facts, including initialized readable ranges, logical length versus padding, capacity, depth and entry-array correctness; early refusals, allocator outcomes and reachable fallbacks satisfy the public contract. A source-to-model argument covers the policy, no-policy and empty-escape arms on their actual guards, with termination, initialized accesses and the tape frame for admitted states.",
+      "dependsOn": [
+        "E1",
+        "R4",
+        "N3"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Public/Staging.lean",
+        "Zigolean/ReleaseFast/Public/Walk.lean"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "commit": "releasefast: relate public staging and walk arms to the model",
+      "evidence": [
+        "adapter and staging contracts imply the modeled entry facts, including readable ranges, length versus padding, capacity, depth and entry array",
+        "early refusals, allocator outcomes and reachable fallbacks meet the public contract",
+        "each policy, no-policy and empty-escape arm is related to the model on its actual guard",
+        "termination, initialized accesses and the tape frame are proved for the admitted state"
+      ]
+    },
+    {
+      "id": "E3",
+      "title": "Compose public output, refusal diagnostics and delivery trust",
+      "outcome": "The model result is composed with the adapter's memory and observation contract: ordered tape words, count and extent on success, both acceptance directions and every public refusal class, including reason and offset, by direct proof or a proved reference-replay mapping. The tested executable is shown to reach the pinned implementation with the admitted layouts and externs, and the stock-compiler, ABI, runtime and residual C assumptions are stated.",
+      "dependsOn": [
+        "E2",
+        "R5"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Public/Output.lean",
+        "Zigolean/ReleaseFast/Public/Delivery.lean"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "commit": "releasefast: compose public output and delivery",
+      "evidence": [
+        "ordered tape words, count and extent are proved on success",
+        "both acceptance directions and every public refusal class are covered, including reason and offset",
+        "the tested executable reaches the pinned implementation with admitted layouts and externs",
+        "compiler, ABI, runtime and residual C assumptions are stated at the entry"
+      ]
+    },
+    {
+      "id": "V1",
+      "title": "Build the public-entry executable and run the differential through it",
+      "outcome": "The release executable is built with the agreed toolchain and its hash, link selection, configuration and corpus are recorded. The stock-Zig differential runs through that public entry and covers policy, staging, depth, limit and fallback cases, recording exact tape and public error comparisons.",
+      "dependsOn": [
+        "E3",
+        "N4"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Public/Checks.lean",
+        "Zigolean/ReleaseFast/Differential/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "commit": "releasefast: run the differential through the public entry",
+      "evidence": [
+        "the public-entry executable's hash, link selection, configuration and corpus are recorded",
+        "the differential runs through the public entry",
+        "policy, staging, depth, limit and fallback cases are covered",
+        "exact tape and public error comparisons are recorded"
+      ]
+    },
+    {
+      "id": "V2",
+      "title": "Measure the public Lean call end to end",
+      "outcome": "The exact release executable is compared on one host against the guarded C route with identical output work, under a frozen corpus and aggregation rule. The walk gate uses the existing 1.10× C threshold; the end-to-end gate is stated before scoring. A simdjson/yyjson claim requires its own matched-output comparison, and historical C figures retain their original build label.",
+      "dependsOn": [
+        "V1"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Public/Bench.lean",
+        "Zigolean/ReleaseFast/Benchmark/"
+      ],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "commit": "releasefast: measure the public Lean call end to end",
+      "evidence": [
+        "same-host comparison uses the exact release executable and identical output work",
+        "corpus and aggregation are frozen before timing",
+        "the walk gate uses 1.10× C and the end-to-end gate is declared before scoring",
+        "any competitor claim is measured at matched output work; historical figures keep their original build label"
+      ]
+    },
+    {
+      "id": "V3",
+      "title": "Close the public-entry release",
+      "outcome": "The release theorem and its entry assumptions, build and run commands, executable hash, regression results and timings are recorded. The public README is updated against those results and the revision to tag is identified. The policy milestone is reported as progress if it is the only part landed.",
+      "dependsOn": [
+        "V2",
+        "N5"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Release/",
+        "README.md",
+        "docs/zigolean-current-handoff.md"
+      ],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "commit": "releasefast: close the public-entry release",
+      "evidence": [
+        "the public theorem and its entry assumptions are recorded",
+        "build and run commands, executable hash, regression results and timings are recorded",
+        "README is updated against the measured results",
+        "the revision to tag is identified and any partial milestone is labelled progress"
       ]
     }
   ]
