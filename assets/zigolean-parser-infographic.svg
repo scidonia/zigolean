@@ -50,12 +50,18 @@
   <text x="540" y="368" font-size="12" fill="var(--fg)">Fast aggregate beats C by 3.6%; Safe trails by 4.7%.</text>
   <text x="540" y="386" font-size="12" fill="var(--muted)">Producer-only walk, not end-to-end parse+digest.</text>
 
-  <rect x="520" y="416" width="440" height="184" rx="10" fill="none" stroke="var(--warning)"/>
-  <text x="540" y="444" font-size="15" font-weight="600" fill="var(--warning)">simdjson / yyjson: not measured</text>
-  <text x="540" y="470" font-size="13" fill="var(--fg)">No same-host, matched-work benchmark exists in this repo.</text>
-  <text x="540" y="492" font-size="13" fill="var(--fg)">The comparison is planned, not executed.</text>
-  <text x="540" y="516" font-size="12" fill="var(--muted)">A valid chart needs one corpus, equivalent output consumption,</text>
-  <text x="540" y="534" font-size="12" fill="var(--muted)">matched optimization, and recorded object hashes.</text>
-  <text x="540" y="562" font-size="12" fill="var(--error)">No competitor bars are shown rather than inventing them.</text>
-  <text x="540" y="584" font-size="11" fill="var(--muted)">Source: docs/zigolean-json-performance-decision.md</text>
+  <rect x="520" y="416" width="440" height="184" rx="10" fill="none" stroke="var(--border)"/>
+  <text x="540" y="444" font-size="15" font-weight="600" fill="var(--fg)">Measured: ours ÷ competitors</text>
+  <text x="540" y="464" font-size="11" fill="var(--muted)">Held-out six, Lean-LLVM native tape, parse+digest; 1.00 = parity</text>
+
+  <line x1="780" y1="472" x2="780" y2="516" stroke="var(--warning)" stroke-dasharray="3 3"/>
+  <rect x="600" y="478" width="164" height="14" fill="var(--c1)"/>
+  <text x="790" y="489" font-size="11" fill="var(--fg)">simdjson 0.910</text>
+  <rect x="600" y="498" width="161" height="14" fill="var(--c3)"/>
+  <text x="786" y="509" font-size="11" fill="var(--fg)">yyjson 0.895</text>
+
+  <text x="540" y="534" font-size="12" fill="var(--success)">Four shapes: 0.718 simdjson · 0.828 yyjson</text>
+  <text x="540" y="552" font-size="12" fill="var(--error)">Losses: dense-1m/yyjson 1.279 · unicode-32k/simdjson 1.105</text>
+  <text x="540" y="574" font-size="11" fill="var(--muted)">simdjson 5.0.5 · yyjson 0.13.0 · EPYC 9B45 · 6 rounds × 21</text>
+  <text x="540" y="592" font-size="9" fill="var(--muted)">Not the Lean model; same-session ratios. Source: LeanLLVM docs/json-competitor-remeasure.md</text>
 </svg>
