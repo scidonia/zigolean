@@ -28,6 +28,20 @@ decision another produces; `.`-level adjacency is not an edge.
   compilation. Certified-compilation items are paused, not deleted. Phase L carries
   the pivot; see `docs/zigolean-surface-semantics-pivot.md`.
 
+## ReleaseFast release record
+
+The ReleaseFast release claim is recorded in
+`Zigolean/ReleaseFast/Release/RELEASE.md`. It is a conditional public-boundary
+theorem over the derived staged entry, a disposition table for all 50 pinned
+branches (29 discharged by a landed theorem, 6 discharged under a named
+premise, 1 semantics-preserving reduction, 5 excluded, 9 assumed with a
+recorded source), and the assumption register. It is
+conditional on `StagedBodySafe`, `AdapterPre` and the adapter reference replay.
+It is not a compiled-object, Zig-lowering, adapter-memory or benchmark-entry
+claim. The record pins the source identity and build configuration and
+reproduces the R6/R7 measured hashes as observations, without asserting
+equality with R1's recorded build hashes.
+
 ## Build environment
 
 The project is a Nix flake pinned to the Lean toolchain `Lean-LLVM@dcfcb07` uses

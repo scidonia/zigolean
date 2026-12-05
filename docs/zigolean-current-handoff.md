@@ -34,6 +34,13 @@ not a relation to a compiled C object's memory and registers, and no theorem
 relates it to the Zig compiler's lowering; that remainder is a named open
 obligation with no inhabitant and no consumer.
 
+The ReleaseFast result is recorded in
+`Zigolean/ReleaseFast/Release/RELEASE.md`: a public-boundary theorem over the
+derived staged entry, conditional on `StagedBodySafe`, `AdapterPre` and the
+adapter reference replay, with the 50-row branch disposition table and the
+assumption register. It is not a compiled-object, Zig-lowering, adapter-memory
+or benchmark-entry claim.
+
 ## What to trust
 
 | Area | Evidence |
@@ -48,6 +55,7 @@ obligation with no inhabitant and no consumer.
 | Signed `c_int` | `Zigolean/JsonSurface/DenoteSigned` |
 | Writer demonstration | `Zigolean/JsonSurface/Writer`, `differential/` |
 | Compiled ABI state | `Zigolean/ParserProof/Compiled/ABI.lean`, `Reachable.lean` |
+| ReleaseFast release claim | `Zigolean/ReleaseFast/Release/RELEASE.md`, `Release/Claim.lean` |
 
 Every landed module is `sorry`-free. The only permitted axioms are `propext`,
 `Classical.choice` and `Quot.sound`; each module carries `#print axioms`
@@ -98,6 +106,14 @@ it does not resolve GitHub dependencies.
 - **Paused compilation track.** The lowering and source total-correctness
   results exist, but placement, loop budget, property transport, region
   composition and the native-artifact check are not continued.
+- **ReleaseFast release claim is conditional.** The public-boundary theorem
+  recorded in `Zigolean/ReleaseFast/Release/RELEASE.md` rests on
+  `StagedBodySafe`, `AdapterPre` and the adapter reference replay; 9 of the 50
+  pinned branches remain assumed (the raw-noncharacter policy rows, fast-num and
+  the padded literal compare, the escape-list representation, the prefilter, and
+  the adapter header/entry-selection rows), each with its source named in the
+  branch table or the assumption register. The claim is not a compiled-object,
+  Zig-lowering, adapter-memory or benchmark-entry result.
 
 ## Performance
 

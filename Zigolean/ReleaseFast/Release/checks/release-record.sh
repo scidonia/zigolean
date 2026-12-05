@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Consistency check for the ReleaseFast release record.
+#
+# Every listed literal must occur verbatim in the release record and in the
+# declaration or record that owns it.  The R1 recorded build hashes must occur
+# on exactly one line each, and that line must name R1 and state the
+# non-identification.  Only literal (grep -F) matching is used: a missing or
+# mislabelled literal is a failure.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
+record="$root/Zigolean/ReleaseFast/Release/RELEASE.md"
+pin="$root/Zigolean/ReleaseFast/Pin/Entry.lean"
+r7="$root/Zigolean/ReleaseFast/Benchmark/RECORD.md"
+r6="$root/Zigolean/ReleaseFast/Differential/RECORD.md"
+
+status=0
+fail() { printf 'release-record: %s\n' "$*" >&2; status=1; }
+
+require() { # file literal label
+  if ! grep -F -q -- "$2" "$1"; then
+    fail "missing in ${1#"$root"/}: $3 ($2)"
+  fi
+}
+
+line_count() { # file literal
+  grep -F -c -- "$2" "$1" || true
+}
+
+for f in "$record" "$pin" "$r7" "$r6"; do
+  if [ ! -f "$f" ]; then
+    fail "not a file: ${f#"$root"/}"
+  fi
+done
+if [ "$status" -ne 0 ]; then
+  exit 1
+fi
+
+# The 12 SourcePin String fields, as literals in Pin/Entry.lean and the record.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "source identity"
+  require "$pin" "$lit" "source identity"
+done <<'LITERALS'
+https://github.com/scidonia/lean-llvm
+dag/json-perf
+89250da2e85080b0c4aaa4a8da87fc96863eea6c
+dcfcb07491d200cde9179b59e044a0f49a3db722
+586c1711907b14525dffd7f5f7637f7f7df5a67ad7446ecab9907ea0a9416845
+0f1b2283ea244415e471ab2ffc5814ac01845df243f3e2b9636c1439290b44b5
+e7a30db0da7edf0e0718a747b7264291dc43ea05f47dfddd8ccfc98db5cd0016
+409ce2b2ee0e351ca2ab01b30260ac8899cb93bbc6e9d439b6ddf7e73f0705a5
+8a347464952e60002fe9f646b64ae7a498a2bf266175b5b8880db1f8bcbe2394
+1f0bdf118300ba283e6398102b2f9955646f9b76a6cdc239dae012ce1d19f5ba
+64bcf1d174e0419cd3b34874e4299414baf27a4b3e4241394ea6e4dc78e238bc
+2ce7108d16223e903b5a9adc56df5f687119451220977d979c17dc99e61dcb19
+LITERALS
+
+# The R7 built-identity literals, in Benchmark/RECORD.md and the record.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "R7 built identity"
+  require "$r7" "$lit" "R7 built identity"
+done <<'LITERALS'
+7305e5664bb28410a226b52ecded7cf4f371592278d6e0906bb3e5e468a8c9fd
+9a9f96f5438fb939083193276bd4d58201f9d707e42e280bae2ac101f94a8525
+dfa626bc1bb7789d4fa6f933a592e60c2d6f9708fe08c915f1c102e15bb2dc78
+f49caf2541048affeae6272fc4eee916ea4fb26bf6d745a3c7f95dbe496df9b0
+0fa48adf2fca68066e050529dc4783bbab5a23a3c693bb4d62fc4b550b96c0b5
+f29dea1e4f6c6174da58119be6763c9452338f781c8dc0cc0d43597c5c0a7620
+835de388882db6231802df658fba84160b7de272d0714581252ac7d87412e966
+fd2c05307241b7a01cae67f02f9f031c29d424ea90f95beded6e5265966ed368
+db2aa8be4b9fb461dfcd35aed84c645ef919268275363ed4e6b671c58851b11f
+951cb0fa7fa508c2f497614a1f6435affcb4513c65cf4d89b96b34653eee831d
+08c02b3c1b0449638f49898630c4d487acc645ccd35091d7258252ab1d8cb302
+890bda80e88f40e3b916591b31191e68978c7be3f804360042b406668163c3a2
+1ebe601d1344a95a88c7f84eaca04836c41bb8fd6d81f0723490b9c3f1236031
+LITERALS
+
+# The R6 recorded-run literals, in Differential/RECORD.md and the record.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "R6 recorded run"
+  require "$r6" "$lit" "R6 recorded run"
+done <<'LITERALS'
+b7ca6eca9ce2ca73f00dfa268a2573d2d6975c52f3557b267b792cc7bee1b030
+96455864e3bd981cac94fb5d7212b0412c966f2fef362449bb54cdde8b31c293
+720106de0a6908594cbc75083a2fb3e8282c90f8a806c92b595d3796ed3366a2
+2ba8f8aaa8217c2ef1b64919b148bd2842c34a479bdf4a057863a77fe5dcd281
+9e508e40b269eb20a2d1691b54bb8a8a753bfaf9120a9b5dc40c3903a750da43
+9de30ad6513182280676eee528c5befdfe8d6290f5cb066ac7a14e98d30221fb
+d7dde3eb
+LITERALS
+
+# R1's recorded build hashes: one line each, naming R1 and the non-identification.
+check_r1_line() { # literal label
+  local lit=$1 label=$2 n line
+  n=$(line_count "$record" "$lit")
+  if [ "$n" -ne 1 ]; then
+    fail "$label must occur on exactly one line, found $n ($lit)"
+    return
+  fi
+  line=$(grep -F -m 1 -- "$lit" "$record")
+  case "$line" in
+    *R1*) ;;
+    *) fail "$label line does not name R1 ($lit)" ;;
+  esac
+  case "$line" in
+    *"not identified with"*) ;;
+    *) fail "$label line does not state the non-identification ($lit)" ;;
+  esac
+}
+
+check_r1_line 7e10abcf7ed6a56ca6b397ed061f0a5dc3c03e9c09240dcb3ea8cbfa71a203e8 "R1 recorded walk object"
+check_r1_line eb32c62dee2b37df64ac045d16d96124b648a3c324ba87b9d6fb7e4e6deecf89 "R1 recorded archive"
+
+# The R7 fast walk object is named as R7 on at least one line.
+if ! grep -F -- f49caf2541048affeae6272fc4eee916ea4fb26bf6d745a3c7f95dbe496df9b0 "$record" \
+    | grep -F -q R7; then
+  fail "the R7 fast walk object is not named as R7 in RELEASE.md"
+fi
+
+if [ "$status" -ne 0 ]; then
+  exit 1
+fi
+printf 'release-record: ok\n'
