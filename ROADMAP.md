@@ -820,7 +820,7 @@ them.
     {
       "id": "T5",
       "title": "Full-domain parse agreement",
-      "outcome": "For every input satisfying the parser entry precondition (T14 walkFull, T12 Stage1 Spec, bounds/config, <256 byte bound; no global ASCII), the pinned parser and parseBytes agree on acceptance, on the tape/count/error/refusal/frame on acceptance, and on the rejection class (invalid vs limit), given the explicit body-oracle hypothesis on string bodies; T16 landed the raw-byte bridge; the model-level BodyOracle still excludes raw surrogate/noncharacter bodies where the model accepts and the reference refuses, recorded as named divergences. Exact rejection reason and position are deferred with the open C13 bridges and are not claimed. Reason+position are diagnostic per the pin; the contract outcome is the error class.",
+      "outcome": "For every input satisfying the parser entry precondition (T14 walkFull, T12 Stage1 Spec, bounds/config, <256 byte bound; no global ASCII), the pinned parser and parseBytes agree on acceptance, on the tape/count/error/refusal/frame on acceptance, and on the rejection class (invalid vs limit), given the explicit body-oracle hypothesis on string bodies; T16 landed the raw-byte bridge; the model-level BodyOracle still excludes raw surrogate/noncharacter bodies where the model accepts and the reference refuses, recorded as named divergences. Exact rejection reason and position are proved on the TokenAligned domain in Diagnostics/Exact; outside it the named divergences remain non-claims. Reason+position are diagnostic per the pin; the contract outcome is the error class.",
       "dependsOn": [
         "T6",
         "T14",
@@ -834,9 +834,8 @@ them.
       "evidence": [
         "accepts_iff and accept_tape over the full covered domain",
         "reject_class over the full domain",
-        "the body-oracle hypothesis is explicit; no exact-diagnostics claim",
-        "T16 landed the raw-byte bridge; the model-level BodyOracle still excludes raw surrogate/noncharacter bodies where the model accepts and the reference refuses",
-        "landed at ee750fd (bacfcf8): accepts_iff/accept_tape/reject_class with explicit BodyOracle, 222-job gate EXIT=0, axioms allowed"
+        "the body-oracle hypothesis is explicit; exact diagnostics are proved on TokenAligned by H2",
+        "non-ASCII string bodies are outside this item until T16"
       ],
       "commit": "parser: prove full-domain agreement with the reference"
     },
