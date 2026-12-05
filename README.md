@@ -1,9 +1,36 @@
 # Zigolean
 
-A verified lowering from a small Zig surface to the LLVM AST of
-[Lean-LLVM](https://github.com/scidonia/lean-llvm/tree/dcfcb07491d200cde9179b59e044a0f49a3db722).
-The design is in [`zig-theory-handoff.md`](zig-theory-handoff.md); the work
-plan is [`ROADMAP.md`](ROADMAP.md).
+A Lean theory for the stock-Zig source used by the JSON kernel: a typed core,
+an execution semantics, a surface denotation covering the kernel's fragment,
+and a verified model of the kernel parser checked against the pinned Lean
+reference.
+
+The original certified-compilation path (lowering to the
+[Lean-LLVM](https://github.com/scidonia/lean-llvm/tree/dcfcb07491d200cde9179b59e044a0f49a3db722)
+AST, items Z10–Z14) is paused, not deleted; the active goal is the surface
+semantics and parser verification. The design is in
+[`zig-theory-handoff.md`](zig-theory-handoff.md), the active direction in
+[`docs/zigolean-stock-zig-pivot.md`](docs/zigolean-stock-zig-pivot.md), and the
+work plan in [`ROADMAP.md`](ROADMAP.md).
+
+## Verified results
+
+- **Parser model and agreement.** `Zigolean.ParserProof.ModelFull` models the
+  stock parser's phases; `ReferenceFull.Agreement` proves acceptance agreement,
+  tape/count/error/refusal preservation and rejection-class agreement with
+  `LeanLLVM.JSON.Parse` over the covered entry domain, under the explicit
+  `BodyOracle` hypothesis on string bodies.
+- **Acceptance soundness.** `ParserProof.Soundness` proves that an accepted run
+  encodes a well-formed JSON value and that `.invalid` rejection encodes none,
+  stated against the tape semantics.
+- **String bodies.** `ParserProof.StringBody` proves the ASCII body bridge;
+  `ParserProof.StringBytes` extends the span domain to raw bytes (UTF-8,
+  `badUTF8`, noncharacters, surrogates) and records the reason/offset-only
+  divergences from the policy scan.
+- **Surface semantics.** `JsonSurface.DenoteKernel` denotes the kernel
+  signatures and extern calls; `JsonSurface.DenoteSigned` adds signed `c_int`
+  literals and comparisons over the full 32-bit range and proves the
+  table-erasure identity that preserves positive-range behaviour.
 
 ## Quick start
 
@@ -83,6 +110,24 @@ archived source on the host; Lake then copies each pinned package into
 
 ## Limits of this coverage
 
+- **Body oracle.** Parser agreement carries `BodyOracle` explicitly. It is
+  discharged on ASCII bodies; raw-byte bodies are covered where the string-byte
+  bridge applies, and the remaining raw cases are recorded as divergences, not
+  claimed as unconditional agreement.
+- **Exact diagnostics.** Acceptance/rejection and the error class agree; exact
+  rejection reason and position are deferred with the open `C13` bridges and are
+  not claimed.
+- **Surface semantics scope.** The denotation covers the fragment the JSON
+  kernel uses. Signed `c_int` covers literals and comparisons; untracked
+  comparison operands (arithmetic results, unbound call results) keep the
+  kernel's unsigned comparison, as stated in `DenoteSigned/Limits.lean`.
+- **Compiled bridge.** No theorem here relates the Lean model to native Zig or
+  to the C/ABI state; the pinned source, the Lean reference and the model are
+  the objects proved about.
+- **Paused compilation path.** Z10–Z14 (placement, loop budget, property
+  transport, region composition, native artifact) are paused. Z8's source
+  total-correctness result and Z9's lowering remain available if that path
+  resumes.
 - `bash tools/checks/z1-devshell.sh` covers the local no-forge build: every
   input is evaluated offline, the packages override resolves from the store,
   and the build runs behind a dead proxy.
