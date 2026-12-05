@@ -744,7 +744,7 @@ theorem walk_ok_of_parseBytes_ok {i : EntryInput} {s : PhaseState}
       cases res with
       | ok => exact absurd rfl hres
       | invalid =>
-          rcases hsim with ⟨e, hfail⟩ | ⟨pw, hdone, hnext, hscalar⟩
+          rcases hsim with ⟨e, hfail, _⟩ | ⟨pw, hdone, hnext, _htend, _hscp, _hstartp, hscalar⟩
           · rw [hfail] at hvalR
             cases hvalR
           · have hEq : (LeanLLVM.JSON.Step.done pv :
@@ -877,7 +877,7 @@ theorem root_invalid_ref {i : EntryInput} {s : PhaseState}
         rw [if_neg (by simpa using hres)]
       rw [hroot] at hinv
       subst hinv
-      rcases hsim with ⟨e, hfail⟩ | ⟨pv, hdone, hnext, hscalar⟩
+      rcases hsim with ⟨e, hfail, _⟩ | ⟨pv, hdone, hnext, _htend, _hscp, _hstartp, hscalar⟩
       · exact exists_parseBytes_invalid_of_value_fail h hfail
       · exact exists_parseBytes_invalid_of_prefix h hdone hnext hscalar
 

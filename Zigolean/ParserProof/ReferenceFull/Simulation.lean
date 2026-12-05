@@ -64,10 +64,14 @@ def ValueAgrees (i : EntryInput) (s : PhaseState) (f : Nat)
         s'.count ≤ ks ∧
         ModelFull.epAt i.base ks = skipFrom (refBytes i s) pv.next
   | ⟨s', ks, .invalid⟩ =>
-      (∃ e, LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .fail (.invalid e)) ∨
+      (∃ e, LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .fail (.invalid e) ∧
+        DiagOK i s s'.error (.invalid e)) ∨
       (∃ pv : LeanLLVM.JSON.Parsed vi.p,
         LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .done pv ∧
         pv.next < ModelFull.epAt i.base vi.k ∧
+        pv.next = tokenEnd s.doc i.base.n vi.p ∧
+        docScalar (docU8 s.doc i.base.n) vi.p = true ∧
+        ModelFull.scalarStart (s.doc.getD vi.p 0) = true ∧
         docScalar (docU8 s.doc i.base.n) pv.next = true)
   | ⟨s', ks, .limit⟩ =>
       ∃ off, off < i.base.n ∧
@@ -88,7 +92,7 @@ def ArrayLoopAgrees (i : EntryInput) (s : PhaseState) (f : Nat)
         ModelFull.epAt i.base ks = skipFrom (refBytes i s) r.next
   | ⟨s', ks, .invalid⟩ =>
       ∃ e, refArrayInside (refBytes i s) (ModelFull.epAt i.base k) ir =
-        .fail (.invalid e)
+        .fail (.invalid e) ∧ DiagOK i s s'.error (.invalid e)
   | ⟨s', ks, .limit⟩ =>
       ∃ off, off < i.base.n ∧
         refArrayInside (refBytes i s) (ModelFull.epAt i.base k) ir =
@@ -108,7 +112,7 @@ def ObjectLoopAgrees (i : EntryInput) (s : PhaseState) (f : Nat)
         ModelFull.epAt i.base ks = skipFrom (refBytes i s) r.next
   | ⟨s', ks, .invalid⟩ =>
       ∃ e, refObjectInside (refBytes i s) (ModelFull.epAt i.base k) ir =
-        .fail (.invalid e)
+        .fail (.invalid e) ∧ DiagOK i s s'.error (.invalid e)
   | ⟨s', ks, .limit⟩ =>
       ∃ off, off < i.base.n ∧
         refObjectInside (refBytes i s) (ModelFull.epAt i.base k) ir =
@@ -128,7 +132,8 @@ def ArrayAfterAgrees (i : EntryInput) (s : PhaseState) (f : Nat)
         s'.count ≤ ks ∧
         ModelFull.epAt i.base ks = skipFrom (refBytes i s) r.next
   | ⟨s', ks, .invalid⟩ =>
-      ∃ e, refElemsAfter (refBytes i s) raw ir = .fail (.invalid e)
+      ∃ e, refElemsAfter (refBytes i s) raw ir = .fail (.invalid e) ∧
+        DiagOK i s s'.error (.invalid e)
   | ⟨s', ks, .limit⟩ =>
       ∃ off, off < i.base.n ∧ refElemsAfter (refBytes i s) raw ir = .fail .depthExceeded
   | ⟨_, _, .aborted⟩ => False
@@ -145,7 +150,8 @@ def ObjectAfterAgrees (i : EntryInput) (s : PhaseState) (f : Nat)
         s'.count ≤ ks ∧
         ModelFull.epAt i.base ks = skipFrom (refBytes i s) r.next
   | ⟨s', ks, .invalid⟩ =>
-      ∃ e, refMembersAfter (refBytes i s) raw ir = .fail (.invalid e)
+      ∃ e, refMembersAfter (refBytes i s) raw ir = .fail (.invalid e) ∧
+        DiagOK i s s'.error (.invalid e)
   | ⟨s', ks, .limit⟩ =>
       ∃ off, off < i.base.n ∧ refMembersAfter (refBytes i s) raw ir = .fail .depthExceeded
   | ⟨_, _, .aborted⟩ => False
@@ -163,7 +169,8 @@ def ObjectKeyAgrees (i : EntryInput) (s : PhaseState) (f : Nat)
         s'.count ≤ ks ∧
         ModelFull.epAt i.base ks = skipFrom (refBytes i s) r.next
   | ⟨s', ks, .invalid⟩ =>
-      ∃ e, refObjectMember (refBytes i s) quote ir = .fail (.invalid e)
+      ∃ e, refObjectMember (refBytes i s) quote ir = .fail (.invalid e) ∧
+        DiagOK i s s'.error (.invalid e)
   | ⟨s', ks, .limit⟩ =>
       ∃ off, off < i.base.n ∧ refObjectMember (refBytes i s) quote ir =
         .fail .depthExceeded
@@ -387,6 +394,20 @@ theorem parseKey_of_none {bs : Bytes} {i : Nat} (hb : bs[i]? = none) :
     cases h'
   · rw [hb]; rfl
 
+/-! ## Support: the diagnostic obligation under a document change -/
+
+/-- The diagnostic obligation depends on the pre-state only through its document:
+`DiagOK` and `BodySpansExact` read `s.doc` alone. -/
+theorem diagOK_doc {i : EntryInput} {s s' : PhaseState} (h : s'.doc = s.doc)
+    {m : Option LoadsError} {e : ParseError} (hd : DiagOK i s' m e) :
+    DiagOK i s m e := by
+  intro hb he
+  have hb' : BodySpansExact i s' := by
+    intro k hk hlt hout hbyte
+    have h1 := hb k hk hlt (by rw [← h]; exact hout) (by rw [← h]; exact hbyte)
+    simpa [h] using h1
+  simpa [h] using hd hb' he
+
 /-! ## Support: inversion of the reference helpers -/
 
 theorem refElemsAfter_fail_of_tail_fail {bs : Bytes} {raw ir : Nat} {e : ParseError}
@@ -418,34 +439,6 @@ theorem refElemsAfter_done_spec {bs : Bytes} {raw ir : Nat} {r : RefElemsAfter r
       exact ⟨t, rfl, hc, rfl, rfl, rfl⟩
     · rw [if_neg hc] at h
       cases h
-
-/-- A failing recursive element tail, consumed through the comma, keeps the
-outer element-tail failure class. -/
-theorem refElemsAfter_comma_invalid {bs : Bytes} {raw ir : Nat}
-    {pv : Parsed (skipFrom bs (skipFrom bs raw + 1))}
-    (hcomma : bs[skipFrom bs raw]? = some 0x2C)
-    (hval : parseValue bs (skipFrom bs (skipFrom bs raw + 1)) ir = .done pv)
-    (hfail : ∃ e, refElemsAfter bs pv.next ir = .fail (.invalid e)) :
-    ∃ e, refElemsAfter bs raw ir = .fail (.invalid e) := by
-  obtain ⟨e, he⟩ := hfail
-  unfold refElemsAfter at he ⊢
-  rw [parseElemsTail_comma hcomma]
-  simp only [hval]
-  cases ht : parseElemsTail bs pv.next ir with
-  | fail e' =>
-    rw [ht] at he
-    injection he with he'
-    refine ⟨e, ?_⟩
-    simp only [ht, he']
-  | done t =>
-    rw [ht] at he
-    dsimp only at he
-    by_cases hc : ByteAtB bs t.next 0x5D = true
-    · rw [if_pos hc] at he
-      cases he
-    · rw [if_neg hc] at he
-      refine ⟨.expectedCloseBracket t.next, ?_⟩
-      simp only [ht, if_neg hc]
 
 /-- A depth-limit failure of the recursive element tail propagates unchanged
 through the comma. -/
@@ -495,7 +488,8 @@ theorem refMembersAfter_done_spec {bs : Bytes} {raw ir : Nat} {r : RefMembersAft
 theorem refElemsAfter_fail_of_scalar {bs : Bytes} {raw ir : Nat} {c : UInt8}
     (hb : bs[raw]? = some c) (hsp : IsSpaceB c = false)
     (hc : c ≠ 0x2C) (hcl : c ≠ 0x5D) :
-    ∃ e, refElemsAfter bs raw ir = .fail (.invalid e) := by
+    refElemsAfter bs raw ir =
+      .fail (.invalid (.expectedCloseBracket (skipFrom bs raw))) := by
   have hskip : skipFrom bs raw = raw := skipFrom_eq_self_of_not_space hb hsp
   have hlook : bs[skipFrom bs raw]? = some c := by rw [hskip]; exact hb
   have htail := parseElemsTail_of_not_comma (ir := ir) hlook hc
@@ -508,12 +502,12 @@ theorem refElemsAfter_fail_of_scalar {bs : Bytes} {raw ir : Nat} {c : UInt8}
   rw [htail]
   dsimp only
   rw [if_neg (by rw [hclose]; simp)]
-  exact ⟨_, rfl⟩
 
 theorem refMembersAfter_fail_of_scalar {bs : Bytes} {raw ir : Nat} {c : UInt8}
     (hb : bs[raw]? = some c) (hsp : IsSpaceB c = false)
     (hc : c ≠ 0x2C) (hcl : c ≠ 0x7D) :
-    ∃ e, refMembersAfter bs raw ir = .fail (.invalid e) := by
+    refMembersAfter bs raw ir =
+      .fail (.invalid (.expectedCloseBrace (skipFrom bs raw))) := by
   have hskip : skipFrom bs raw = raw := skipFrom_eq_self_of_not_space hb hsp
   have hlook : bs[skipFrom bs raw]? = some c := by rw [hskip]; exact hb
   have htail := parseMembersTail_of_not_comma (ir := ir) hlook hc
@@ -526,7 +520,6 @@ theorem refMembersAfter_fail_of_scalar {bs : Bytes} {raw ir : Nat} {c : UInt8}
   rw [htail]
   dsimp only
   rw [if_neg (by rw [hclose]; simp)]
-  exact ⟨_, rfl⟩
 
 theorem refArrayInside_done_spec {bs : Bytes} {first ir : Nat} {r : RefInside first}
     (h : refArrayInside bs first ir = .done r) :
@@ -887,7 +880,9 @@ theorem valueAt_succ (f : Nat) (IH : SimAll f) :
   by_cases h1 : i.base.n ≤ vp
   · rw [if_pos h1]
     have hle : vp ≤ i.base.n := by rw [hp]; exact epAt_le_n hinv.spec (vk - 1)
-    exact Or.inl ⟨_, parseValue_none (refBytes_getElem?_none hinv (by omega))⟩
+    refine Or.inl ⟨_, parseValue_none (refBytes_getElem?_none hinv (by omega)), ?_⟩
+    intro _ he
+    exact absurd he (by simp [ExactRowClass])
   · rw [if_neg h1]
     have hpn : vp < i.base.n := Nat.lt_of_not_le h1
     have hk1n : vk - 1 < i.base.n := epAt_lt_index hinv.spec hp.symm hpn
@@ -981,7 +976,7 @@ theorem valueAt_succ (f : Nat) (IH : SimAll f) :
               · rw [hexit, ← hnext]
                 simp only [refBytes_eq_of_step (pushWord_step_true (Prod.ext rfl h4))]
             | invalid =>
-              obtain ⟨e, he⟩ := hloop
+              obtain ⟨e, he, hdiag⟩ := hloop
               rw [refBytes_eq_of_step hstep_push] at he
               have hdne : ir ≠ 0 := by
                 intro h0
@@ -997,7 +992,7 @@ theorem valueAt_succ (f : Nat) (IH : SimAll f) :
                 hlook hdne
               rw [hbrace, he']
               first | dsimp only | skip
-              exact Or.inl ⟨e, rfl⟩
+              exact Or.inl ⟨e, rfl, diagOK_doc hdoc2 hdiag⟩
             | limit =>
               obtain ⟨off, hoff, he⟩ := hloop
               rw [refBytes_eq_of_step hstep_push] at he
@@ -1111,7 +1106,7 @@ theorem valueAt_succ (f : Nat) (IH : SimAll f) :
                 · rw [hexit, ← hnext]
                   simp only [refBytes_eq_of_step (pushWord_step_true (Prod.ext rfl h7))]
               | invalid =>
-                obtain ⟨e, he⟩ := hloop
+                obtain ⟨e, he, hdiag⟩ := hloop
                 rw [refBytes_eq_of_step hstep_push] at he
                 have hdne : ir ≠ 0 := by
                   intro h0
@@ -1127,7 +1122,7 @@ theorem valueAt_succ (f : Nat) (IH : SimAll f) :
                   hlook hdne
                 rw [hbrace, he']
                 first | dsimp only | skip
-                exact Or.inl ⟨e, rfl⟩
+                exact Or.inl ⟨e, rfl, diagOK_doc hdoc2 hdiag⟩
               | limit =>
                 obtain ⟨off, hoff, he⟩ := hloop
                 rw [refBytes_eq_of_step hstep_push] at he
@@ -1273,8 +1268,10 @@ theorem valueAt_succ (f : Nat) (IH : SimAll f) :
               ofNat_ne_of_ne (hinv.bytes vp hpn) (by decide) (by omega)
             have hc2 : UInt8.ofNat (s.doc.getD vp 0) ≠ 0x22 :=
               ofNat_ne_of_ne (hinv.bytes vp hpn) (by decide) (by omega)
-            exact Or.inl ⟨_, parseValue_unexpected_eq hb hnot
-              ⟨hc5, hc7, hc2, hlit1, hlit2, hlit3⟩⟩
+            refine Or.inl ⟨_, parseValue_unexpected_eq hb hnot
+              ⟨hc5, hc7, hc2, hlit1, hlit2, hlit3⟩, ?_⟩
+            intro _ _
+            simp [DiagOK, pinErrorFull]
 
 /-! ## Support: delimiter and scalar byte facts -/
 
@@ -1328,10 +1325,12 @@ theorem arrayLoop_succ (f : Nat) (IH : SimAll f) :
       refBytes_getElem?_none hinv (by omega)
     have hnot : ByteAtB (refBytes i s) (ModelFull.epAt i.base k) 0x5D = false := by
       rw [byteAtB_eq_false_iff, hnone]; simp
-    refine ⟨.unexpectedEnd (ModelFull.epAt i.base k), ?_⟩
-    unfold refArrayInside
-    rw [if_neg (by rw [hnot]; simp)]
-    rw [parseValue_none hnone]
+    refine ⟨.unexpectedEnd (ModelFull.epAt i.base k), ?_, ?_⟩
+    · unfold refArrayInside
+      rw [if_neg (by rw [hnot]; simp)]
+      rw [parseValue_none hnone]
+    · intro _ he
+      exact absurd he (by simp [ExactRowClass])
   · rw [if_neg h1]
     first | dsimp only | skip
     have hpn : ModelFull.epAt i.base k < i.base.n := Nat.lt_of_not_le h1
@@ -1437,12 +1436,12 @@ theorem arrayLoop_succ (f : Nat) (IH : SimAll f) :
               · rw [hexit2]
                 simp only [refBytes_eq_of_step hstep']
             | invalid =>
-              obtain ⟨e, he⟩ := ha
+              obtain ⟨e, he, hdiag⟩ := ha
               have hri' : refElemsAfter (refBytes i s) pv.next ir = .fail (.invalid e) := by
                 rw [← he, refBytes_eq_of_step hstep']
               have hnone : ByteAtB (refBytes i s) (ModelFull.epAt i.base k) 0x5D = false :=
                 byteAtB_refBytes_false hinv hpn (hinv.bytes _ hpn) (by decide) rfl h2
-              refine ⟨e, ?_⟩
+              refine ⟨e, ?_, diagOK_doc hstep'.frame.1 hdiag⟩
               unfold refArrayInside
               rw [if_neg (by rw [hnone]; simp)]
               simp only [hparse, hri']
@@ -1459,10 +1458,10 @@ theorem arrayLoop_succ (f : Nat) (IH : SimAll f) :
             | aborted => exact ha
         | invalid =>
           -- model returns the value result
-          rcases hv with ⟨e, he⟩ | ⟨pv, hparse, hnext, hsc⟩
+          rcases hv with ⟨e, he, hdiag⟩ | ⟨pv, hparse, hnext, htend, hscp, hstartp, hsc⟩
           · have hnone : ByteAtB (refBytes i s) (ModelFull.epAt i.base k) 0x5D = false :=
               byteAtB_refBytes_false hinv hpn (hinv.bytes _ hpn) (by decide) rfl h2
-            refine ⟨e, ?_⟩
+            refine ⟨e, ?_, hdiag⟩
             unfold refArrayInside
             rw [if_neg (by rw [hnone]; simp)]
             rw [he]
@@ -1470,14 +1469,16 @@ theorem arrayLoop_succ (f : Nat) (IH : SimAll f) :
               have := epAt_le_n hinv.spec (k + 1)
               omega
             obtain ⟨c, hcget, hcsp, hc2, hc5, hc7⟩ := refBytes_scalar_facts hinv hraw hsc
-            obtain ⟨e, he⟩ := refElemsAfter_fail_of_scalar (bs := refBytes i s) (raw := pv.next)
+            have he := refElemsAfter_fail_of_scalar (bs := refBytes i s) (raw := pv.next)
               (ir := ir) hcget hcsp hc2 hc5
             have hnone : ByteAtB (refBytes i s) (ModelFull.epAt i.base k) 0x5D = false :=
               byteAtB_refBytes_false hinv hpn (hinv.bytes _ hpn) (by decide) rfl h2
-            refine ⟨e, ?_⟩
-            unfold refArrayInside
-            rw [if_neg (by rw [hnone]; simp)]
-            simp only [hparse, he]
+            refine ⟨.expectedCloseBracket (skipFrom (refBytes i s) pv.next), ?_, ?_⟩
+            · unfold refArrayInside
+              rw [if_neg (by rw [hnone]; simp)]
+              simp only [hparse, he]
+            · intro _ hex
+              exact absurd hex (by simp [ExactRowClass])
         | limit =>
           obtain ⟨off, hoff, he⟩ := hv
           have hnone : ByteAtB (refBytes i s) (ModelFull.epAt i.base k) 0x5D = false :=
@@ -1514,11 +1515,13 @@ theorem objectLoop_succ (f : Nat) (IH : SimAll f) :
       refBytes_getElem?_none hinv (by omega)
     have hnot : ByteAtB (refBytes i s) (ModelFull.epAt i.base k) 0x7D = false := by
       rw [byteAtB_eq_false_iff, hnone]; simp
-    refine ⟨.unexpectedByte (ModelFull.epAt i.base k) 0, ?_⟩
-    unfold refObjectInside
-    rw [if_neg (by rw [hnot]; simp)]
-    unfold refObjectMember
-    rw [parseKey_of_none hnone]
+    refine ⟨.unexpectedByte (ModelFull.epAt i.base k) 0, ?_, ?_⟩
+    · unfold refObjectInside
+      rw [if_neg (by rw [hnot]; simp)]
+      unfold refObjectMember
+      rw [parseKey_of_none hnone]
+    · intro _ _
+      simp [DiagOK, pinErrorFull]
   · rw [if_neg h1]
     have hpn : ModelFull.epAt i.base k < i.base.n := Nat.lt_of_not_le h1
     have hkL : k < i.base.ep.length := lt_epLen_of_epAt_lt hpn
@@ -1568,13 +1571,15 @@ theorem objectLoop_succ (f : Nat) (IH : SimAll f) :
             some (UInt8.ofNat (s.doc.getD (ModelFull.epAt i.base k) 0)) :=
           refBytes_getElem?_of_doc hinv hpn (hinv.bytes _ hpn) rfl
         refine ⟨.unexpectedByte (ModelFull.epAt i.base k)
-          (UInt8.ofNat (s.doc.getD (ModelFull.epAt i.base k) 0)), ?_⟩
-        unfold refObjectInside
-        rw [if_neg (by rw [hByte]; simp)]
-        unfold refObjectMember
-        rw [parseKey_of_not_quote hlook
-          (ofNat_ne_of_ne (hinv.bytes _ hpn) (by decide) h3)]
-        first | dsimp only | skip
+          (UInt8.ofNat (s.doc.getD (ModelFull.epAt i.base k) 0)), ?_, ?_⟩
+        · unfold refObjectInside
+          rw [if_neg (by rw [hByte]; simp)]
+          unfold refObjectMember
+          rw [parseKey_of_not_quote hlook
+            (ofNat_ne_of_ne (hinv.bytes _ hpn) (by decide) h3)]
+          first | dsimp only | skip
+        · intro _ _
+          simp [DiagOK, pinErrorFull]
       · rw [if_neg h3]
         first | dsimp only | skip
         have hbyte : s.doc.getD (ModelFull.epAt i.base k) 0 = 0x22 :=
@@ -1604,11 +1609,11 @@ theorem objectLoop_succ (f : Nat) (IH : SimAll f) :
               rw [hri]
             · rw [hexit]
           | invalid =>
-            obtain ⟨e, he⟩ := hkey
+            obtain ⟨e, he, hdiag⟩ := hkey
             have hByte : ByteAtB (refBytes i s) (ModelFull.epAt i.base k) 0x7D = false :=
               byteAtB_refBytes_false hinv hpn (hinv.bytes _ hpn) (by decide) rfl (by
                 intro hh; rw [hh] at h2; exact h2 rfl)
-            refine ⟨e, ?_⟩
+            refine ⟨e, ?_, hdiag⟩
             unfold refObjectInside
             rw [if_neg (by rw [hByte]; simp)]
             rw [he]
@@ -1657,11 +1662,13 @@ theorem arrayAfter_succ (f : Nat) (IH : SimAll f) :
         refBytes_getElem?_none hinv (Nat.le_refl _)]
       simp
     have htail := parseElemsTail_of_none (bs := refBytes i s) (raw := raw) (ir := ir) hnone
-    refine ⟨.expectedCloseBracket (skipFrom (refBytes i s) raw), ?_⟩
-    unfold refElemsAfter
-    rw [htail]
-    dsimp only
-    rw [if_neg (by rw [hclose]; simp)]
+    refine ⟨.expectedCloseBracket (skipFrom (refBytes i s) raw), ?_, ?_⟩
+    · unfold refElemsAfter
+      rw [htail]
+      dsimp only
+      rw [if_neg (by rw [hclose]; simp)]
+    · intro _ hex
+      exact absurd hex (by simp [ExactRowClass])
   · rw [if_neg h1]
     first | dsimp only | skip
     have hpn : ModelFull.epAt i.base k < i.base.n := Nat.lt_of_not_le h1
@@ -1739,11 +1746,13 @@ theorem arrayAfter_succ (f : Nat) (IH : SimAll f) :
         have hclose : ByteAtB (refBytes i s) (skipFrom (refBytes i s) raw) 0x5D = false := by
           have h := byteAtB_refBytes_false hinv hpn (hinv.bytes _ hpn) (by decide) rfl h2
           rwa [← hsk] at h
-        refine ⟨.expectedCloseBracket (skipFrom (refBytes i s) raw), ?_⟩
-        unfold refElemsAfter
-        rw [htail]
-        dsimp only
-        rw [if_neg (by rw [hclose]; simp)]
+        refine ⟨.expectedCloseBracket (skipFrom (refBytes i s) raw), ?_, ?_⟩
+        · unfold refElemsAfter
+          rw [htail]
+          dsimp only
+          rw [if_neg (by rw [hclose]; simp)]
+        · intro _ hex
+          exact absurd hex (by simp [ExactRowClass])
       · rw [if_neg h3]
         first | dsimp only | skip
         have hcomm : s.doc.getD (ModelFull.epAt i.base k) 0 = 0x2C :=
@@ -1862,12 +1871,30 @@ theorem arrayAfter_succ (f : Nat) (IH : SimAll f) :
                     simp only [refBytes_eq_of_step hstep']
                     rfl
                 | invalid =>
-                  obtain ⟨e, he⟩ := ha
+                  obtain ⟨e, he, hdiag⟩ := ha
                   have he' : refElemsAfter (refBytes i s) pv.next ir = .fail (.invalid e) := by
                     rw [← refBytes_eq_of_step hstep']
                     exact he
-                  obtain ⟨e', he''⟩ := refElemsAfter_comma_invalid hlook' hparse_s ⟨e, he'⟩
-                  exact ⟨e', he''⟩
+                  unfold refElemsAfter at he' ⊢
+                  rw [parseElemsTail_comma hlook']
+                  simp only [hparse_s]
+                  cases ht : parseElemsTail (refBytes i s) pv.next ir with
+                  | fail e' =>
+                    rw [ht] at he'
+                    injection he' with heq
+                    subst heq
+                    exact ⟨e, rfl, diagOK_doc hstep'.frame.1 hdiag⟩
+                  | done t =>
+                    rw [ht] at he'
+                    dsimp only at he'
+                    by_cases hc : ByteAtB (refBytes i s) t.next 0x5D = true
+                    · rw [if_pos hc] at he'
+                      cases he'
+                    · rw [if_neg hc] at he'
+                      refine ⟨.expectedCloseBracket t.next, ?_, ?_⟩
+                      · simp only [ht, if_neg hc]
+                      · intro _ hex
+                        exact absurd hex (by simp [ExactRowClass])
                 | limit =>
                   obtain ⟨off, hoff, he⟩ := ha
                   have he' : refElemsAfter (refBytes i s) pv.next ir = .fail .depthExceeded := by
@@ -1877,10 +1904,10 @@ theorem arrayAfter_succ (f : Nat) (IH : SimAll f) :
                   exact ⟨off, hoff, he''⟩
                 | aborted => exact ha
             | invalid =>
-              rcases hv with ⟨e, he⟩ | ⟨pv, hparse, hnext, hsc⟩
+              rcases hv with ⟨e, he, hdiag⟩ | ⟨pv, hparse, hnext, htend, hscp, hstartp, hsc⟩
               · have he_s : parseValue (refBytes i s) (skipFrom (refBytes i s) (skipFrom (refBytes i s) raw + 1)) ir = .fail (.invalid e) := by
                   simpa only [refBytes_eq_of_step hstep_push, vi] using he
-                refine ⟨e, ?_⟩
+                refine ⟨e, ?_, diagOK_doc hdoc2 hdiag⟩
                 unfold refElemsAfter
                 rw [parseElemsTail_comma hlook']
                 simp only [hlook', he_s]
@@ -1905,11 +1932,13 @@ theorem arrayAfter_succ (f : Nat) (IH : SimAll f) :
                   rw [byteAtB_eq_false_iff, hskip]
                   intro hsome
                   exact hc5 (Option.some.inj (hcget.symm.trans hsome))
-                refine ⟨.expectedCloseBracket (skipFrom (refBytes i s) pv.next), ?_⟩
-                unfold refElemsAfter
-                rw [parseElemsTail_comma hlook']
-                simp only [hlook', hparse_s, htail]
-                rw [if_neg (by rw [hclose]; simp)]
+                refine ⟨.expectedCloseBracket (skipFrom (refBytes i s) pv.next), ?_, ?_⟩
+                · unfold refElemsAfter
+                  rw [parseElemsTail_comma hlook']
+                  simp only [hlook', hparse_s, htail]
+                  rw [if_neg (by rw [hclose]; simp)]
+                · intro _ hex
+                  exact absurd hex (by simp [ExactRowClass])
             | limit =>
               obtain ⟨off, hoff, he⟩ := hv
               refine ⟨off, hoff, ?_⟩
@@ -2001,11 +2030,13 @@ theorem objectAfter_succ (f : Nat) (IH : SimAll f) :
         refBytes_getElem?_none hinv (Nat.le_refl _)]
       simp
     have htail := parseMembersTail_of_none (bs := refBytes i s) (raw := raw) (ir := ir) hnone
-    refine ⟨.expectedCloseBrace (skipFrom (refBytes i s) raw), ?_⟩
-    unfold refMembersAfter
-    rw [htail]
-    dsimp only
-    rw [if_neg (by rw [hclose]; simp)]
+    refine ⟨.expectedCloseBrace (skipFrom (refBytes i s) raw), ?_, ?_⟩
+    · unfold refMembersAfter
+      rw [htail]
+      dsimp only
+      rw [if_neg (by rw [hclose]; simp)]
+    · intro _ hex
+      exact absurd hex (by simp [ExactRowClass])
   · rw [if_neg h1]
     first | dsimp only | skip
     have hpn : ModelFull.epAt i.base k < i.base.n := Nat.lt_of_not_le h1
@@ -2083,11 +2114,13 @@ theorem objectAfter_succ (f : Nat) (IH : SimAll f) :
         have hclose : ByteAtB (refBytes i s) (skipFrom (refBytes i s) raw) 0x7D = false := by
           have h := byteAtB_refBytes_false hinv hpn (hinv.bytes _ hpn) (by decide) rfl h2
           rwa [← hsk] at h
-        refine ⟨.expectedCloseBrace (skipFrom (refBytes i s) raw), ?_⟩
-        unfold refMembersAfter
-        rw [htail]
-        dsimp only
-        rw [if_neg (by rw [hclose]; simp)]
+        refine ⟨.expectedCloseBrace (skipFrom (refBytes i s) raw), ?_, ?_⟩
+        · unfold refMembersAfter
+          rw [htail]
+          dsimp only
+          rw [if_neg (by rw [hclose]; simp)]
+        · intro _ hex
+          exact absurd hex (by simp [ExactRowClass])
       · rw [if_neg h3]
         first | dsimp only | skip
         have hcomm : s.doc.getD (ModelFull.epAt i.base k) 0 = 0x2C :=
@@ -2136,10 +2169,12 @@ theorem objectAfter_succ (f : Nat) (IH : SimAll f) :
                     (skipFrom (refBytes i s) (skipFrom (refBytes i s) raw + 1)) 0)) :=
                 parseKey_of_none hlookc
               refine ⟨.unexpectedByte
-                (skipFrom (refBytes i s) (skipFrom (refBytes i s) raw + 1)) 0, ?_⟩
-              unfold refMembersAfter
-              rw [parseMembersTail_comma hlook']
-              simp only [hkeyfail]
+                (skipFrom (refBytes i s) (skipFrom (refBytes i s) raw + 1)) 0, ?_, ?_⟩
+              · unfold refMembersAfter
+                rw [parseMembersTail_comma hlook']
+                simp only [hkeyfail]
+              · intro _ _
+                simp [DiagOK, pinErrorFull, hquot]
             · have hpkn : ModelFull.epAt i.base (k + 1) < i.base.n := Nat.lt_of_not_le hle0
               have hq0 : s.doc.getD (ModelFull.epAt i.base (k + 1)) 0 ≠ 0x22 := by
                 rcases hcond with hh | hh
@@ -2162,10 +2197,12 @@ theorem objectAfter_succ (f : Nat) (IH : SimAll f) :
                 parseKey_of_not_quote hlookc hne'
               refine ⟨.unexpectedByte
                 (skipFrom (refBytes i s) (skipFrom (refBytes i s) raw + 1))
-                (UInt8.ofNat (s.doc.getD (ModelFull.epAt i.base (k + 1)) 0)), ?_⟩
-              unfold refMembersAfter
-              rw [parseMembersTail_comma hlook']
-              simp only [hkeyfail]
+                (UInt8.ofNat (s.doc.getD (ModelFull.epAt i.base (k + 1)) 0)), ?_, ?_⟩
+              · unfold refMembersAfter
+                rw [parseMembersTail_comma hlook']
+                simp only [hkeyfail]
+              · intro _ _
+                simp [DiagOK, pinErrorFull, hquot]
           · rw [if_neg hcond]
             first | dsimp only | skip
             have hle : ¬ i.base.n ≤ ModelFull.epAt i.base (k + 1) :=
@@ -2211,11 +2248,11 @@ theorem objectAfter_succ (f : Nat) (IH : SimAll f) :
                 · rw [hexit]
                   simp only [refBytes_eq_of_step hstep_push, refMembersAfterCommaRecord]
               | invalid =>
-                obtain ⟨e, he⟩ := hkey
+                obtain ⟨e, he, hdiag⟩ := hkey
                 have he_s : refObjectMember (refBytes i s) (ModelFull.epAt i.base (k + 1))
                     ir = .fail (.invalid e) := by
                   simpa only [refBytes_eq_of_step hstep_push] using he
-                refine ⟨e, ?_⟩
+                refine ⟨e, ?_, diagOK_doc hdoc2 hdiag⟩
                 rw [refMembersAfter_comma_eq hlook' hquot]
                 simp only [he_s]
               | limit =>
@@ -2300,8 +2337,8 @@ theorem objectKey_succ (f : Nat) (IH : SimAll f) :
     simp only [Nat.sub_add_cancel hk1] at hO7
     rw [hprev] at hO7
     rw [hscof] at hO7
-    obtain ⟨e, he⟩ := by simpa [invOut] using hO7
-    exact ⟨e, by unfold refObjectMember; rw [he]⟩
+    obtain ⟨e, he, hdiag⟩ := by simpa [invOut] using hO7
+    exact ⟨e, by unfold refObjectMember; rw [he], hdiag⟩
   · rw [if_neg h1]
     first | dsimp only | skip
     have hpn : ModelFull.epAt i.base k < i.base.n := Nat.lt_of_not_le h1
@@ -2373,11 +2410,13 @@ theorem objectKey_succ (f : Nat) (IH : SimAll f) :
               have hb := byteAtB_refBytes_false hinv hlt (hinv.bytes _ hlt)
                 (by decide) rfl hne
               rwa [← hcp']
-          refine ⟨.expectedColon (skipFrom (refBytes i s) kref.next), ?_⟩
-          unfold refObjectMember
-          rw [hpk]
-          dsimp only
-          rw [if_neg (by rw [hbytef]; simp)]
+          refine ⟨.expectedColon (skipFrom (refBytes i s) kref.next), ?_, ?_⟩
+          · unfold refObjectMember
+            rw [hpk]
+            dsimp only
+            rw [if_neg (by rw [hbytef]; simp)]
+          · intro _ _
+            simp [DiagOK, pinErrorFull, hcp']
         · rw [if_neg hcolon]
           first | dsimp only | skip
           have hle : ¬ i.base.n ≤ ModelFull.epAt i.base (k + 1) :=
@@ -2522,13 +2561,13 @@ theorem objectKey_succ (f : Nat) (IH : SimAll f) :
                       simp only [refBytes_eq_of_step hstepv, refBytes_eq_of_step hstep_push,
                         refBytes_eq_of_step hstep_s, rmem, hnextr]
                   | invalid =>
-                    obtain ⟨e, he⟩ := ha
+                    obtain ⟨e, he, hdiag⟩ := ha
                     have he_s : refMembersAfter (refBytes i s) pv.next ir =
                         .fail (.invalid e) := by
                       rw [← he]
                       simp only [refBytes_eq_of_step hstepv, refBytes_eq_of_step hstep_push,
                         refBytes_eq_of_step hstep_s]
-                    refine ⟨e, ?_⟩
+                    refine ⟨e, ?_, diagOK_doc (hstepv.frame.1.trans (hdoc2.trans hs1doc)) hdiag⟩
                     unfold refObjectMember
                     rw [hpk]
                     dsimp only
@@ -2553,13 +2592,13 @@ theorem objectKey_succ (f : Nat) (IH : SimAll f) :
                     rw [refMembersAfter_fail_congr hnext'.symm he_s]
                   | aborted => exact ha
               | invalid =>
-                rcases hv with ⟨e, he⟩ | ⟨pv, hparse, hnext, hsc⟩
+                rcases hv with ⟨e, he, hdiag⟩ | ⟨pv, hparse, hnext, htend, hscp, hstartp, hsc⟩
                 · have he_s : parseValue (refBytes i s) vi.p ir = .fail (.invalid e) := by
                     rw [← he]
                     simp only [refBytes_eq_of_step hstep_push,
                       refBytes_eq_of_step hstep_s]
                   have hfail' := parseValue_fail_congr hvi he_s
-                  refine ⟨e, ?_⟩
+                  refine ⟨e, ?_, diagOK_doc (hdoc2.trans hs1doc) hdiag⟩
                   unfold refObjectMember
                   rw [hpk]
                   dsimp only
@@ -2580,16 +2619,18 @@ theorem objectKey_succ (f : Nat) (IH : SimAll f) :
                     exact hsc
                   obtain ⟨c, hcget, hcsp, hc2, hc5, hc7⟩ :=
                     refBytes_scalar_facts hinv hrawn hsc_s
-                  obtain ⟨e, he⟩ := refMembersAfter_fail_of_scalar
+                  have he := refMembersAfter_fail_of_scalar
                     (bs := refBytes i s) (raw := pv.next) (ir := ir) hcget hcsp hc2 hc7
-                  refine ⟨e, ?_⟩
-                  unfold refObjectMember
-                  rw [hpk]
-                  dsimp only
-                  rw [if_pos hcolon_byte]
-                  rw [hparse']
-                  dsimp only
-                  rw [refMembersAfter_fail_congr hnext'.symm he]
+                  refine ⟨.expectedCloseBrace (skipFrom (refBytes i s) pv.next), ?_, ?_⟩
+                  · unfold refObjectMember
+                    rw [hpk]
+                    dsimp only
+                    rw [if_pos hcolon_byte]
+                    rw [hparse']
+                    dsimp only
+                    rw [refMembersAfter_fail_congr hnext'.symm he]
+                  · intro _ hex
+                    exact absurd hex (by simp [ExactRowClass])
               | limit =>
                 obtain ⟨off, hoff, he⟩ := hv
                 have he_s : parseValue (refBytes i s) vi.p ir = .fail .depthExceeded := by
@@ -2614,8 +2655,8 @@ theorem objectKey_succ (f : Nat) (IH : SimAll f) :
               (pushWord_spec s1 _).1.mpr hcap1
             exact absurd hpush' hpush
       | invalid =>
-        obtain ⟨e, he⟩ := hO7
-        exact ⟨e, by unfold refObjectMember; rw [he]⟩
+        obtain ⟨e, he, hdiag⟩ := hO7
+        exact ⟨e, by unfold refObjectMember; rw [he], hdiag⟩
       | limit => exact (by simpa using hO7)
       | aborted => exact (by simpa using hO7)
 
@@ -2994,7 +3035,6 @@ theorem objectLoop_hout_needed :
 #print axioms refElemsAfter_fail_of_tail_fail
 #print axioms refMembersAfter_fail_of_tail_fail
 #print axioms refElemsAfter_done_spec
-#print axioms refElemsAfter_comma_invalid
 #print axioms refElemsAfter_comma_limit
 #print axioms refMembersAfter_done_spec
 #print axioms refElemsAfter_fail_of_scalar
