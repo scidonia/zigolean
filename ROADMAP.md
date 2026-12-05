@@ -835,7 +835,7 @@ them.
         "accepts_iff and accept_tape over the full covered domain",
         "reject_class over the full domain",
         "the body-oracle hypothesis is explicit; no exact-diagnostics claim",
-        "non-ASCII string bodies are outside this item until T16",
+        "T16 landed the raw-byte bridge; the model-level BodyOracle still excludes raw surrogate/noncharacter bodies where the model accepts and the reference refuses",
         "landed at ee750fd (bacfcf8): accepts_iff/accept_tape/reject_class with explicit BodyOracle, 222-job gate EXIT=0, axioms allowed"
       ],
       "commit": "parser: prove full-domain agreement with the reference"
@@ -950,10 +950,9 @@ them.
       "profile": "Assurance",
       "workflow": "build-first",
       "evidence": [
-        "acceptance implies validity and tape encoding of the value",
-        "rejection implies no encoded value at the span",
-        "the theorem is not merely relative to the reference parser",
-        "axioms only propext, Classical.choice, Quot.sound"
+        "acceptance implies validity and a tape encoding of the value under CoveredPre and BodyOracle",
+        "`.invalid` rejection implies no encoded value at the span",
+        "the theorem is not merely relative to the reference parser"
       ],
       "commit": "parser: prove acceptance soundness against the tape semantics"
     },
@@ -1036,7 +1035,7 @@ them.
     {
       "id": "T16",
       "title": "Raw-byte string-body domain",
-      "outcome": "The string-body bridge covers raw UTF-8, badUTF8, raw noncharacter and surrogate byte sequences via llzig_body_scan, removing the ASCII-only limit T13 records.",
+      "outcome": "The raw-byte span domain and the raw policy-scan bridge cover raw UTF-8, badUTF8, raw noncharacter and surrogate byte sequences via llzig_body_scan, removing the ASCII-only span limit T13 records. At the ModelFull/reference body level, raw surrogate and noncharacter cases where the model accepts and the reference refuses are recorded as named divergences, not as agreement.",
       "dependsOn": [
         "T13"
       ],
@@ -1046,8 +1045,8 @@ them.
       "profile": "Assurance",
       "workflow": "build-first",
       "evidence": [
-        "bridge theorems over the raw-byte domain",
-        "badUTF8 and raw noncharacter/surrogate cases accepted/rejected consistently",
+        "bridge theorems over the raw-byte span domain and the policy scan",
+        "badUTF8, raw noncharacter/surrogate cases accepted/refused consistently by the raw validator; model-vs-reference divergences recorded as theorems",
         "axioms only propext, Classical.choice, Quot.sound"
       ],
       "commit": "parser: bridge the raw-byte string-body domain"

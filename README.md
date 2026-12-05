@@ -19,14 +19,18 @@ work plan in [`ROADMAP.md`](ROADMAP.md).
   stock parser's phases; `ReferenceFull.Agreement` proves acceptance agreement,
   tape/count/error/refusal preservation and rejection-class agreement with
   `LeanLLVM.JSON.Parse` over the covered entry domain, under the explicit
-  `BodyOracle` hypothesis on string bodies.
-- **Acceptance soundness.** `ParserProof.Soundness` proves that an accepted run
-  encodes a well-formed JSON value and that `.invalid` rejection encodes none,
-  stated against the tape semantics.
+  `BodyOracle` hypothesis on string bodies. `BodyVerdictAt` is proved per span
+  from `SpanOk`; the global `BodyOracle` remains a hypothesis, not a consequence
+  of `CoveredPre`.
+- **Acceptance soundness.** `ParserProof.Soundness` proves, under `CoveredPre`
+  and the same explicit `BodyOracle`, that an accepted run encodes a
+  well-formed JSON value and that `.invalid` rejection encodes none, stated
+  against the tape semantics.
 - **String bodies.** `ParserProof.StringBody` proves the ASCII body bridge;
   `ParserProof.StringBytes` extends the span domain to raw bytes (UTF-8,
-  `badUTF8`, noncharacters, surrogates) and records the reason/offset-only
-  divergences from the policy scan.
+  `badUTF8`, noncharacters, surrogates), proves the raw policy-scan bridge, and
+  records both the reason/offset-only divergences and the model-accepts /
+  reference-refuses raw surrogate and noncharacter cases.
 - **Surface semantics.** `JsonSurface.DenoteKernel` denotes the kernel
   signatures and extern calls; `JsonSurface.DenoteSigned` adds signed `c_int`
   literals and comparisons over the full 32-bit range and proves the
@@ -110,10 +114,12 @@ archived source on the host; Lake then copies each pinned package into
 
 ## Limits of this coverage
 
-- **Body oracle.** Parser agreement carries `BodyOracle` explicitly. It is
-  discharged on ASCII bodies; raw-byte bodies are covered where the string-byte
-  bridge applies, and the remaining raw cases are recorded as divergences, not
-  claimed as unconditional agreement.
+- **Body oracle.** Parser agreement and acceptance soundness carry `BodyOracle`
+  explicitly. `BodyVerdictAt` is proved per span on `SpanOk`; no theorem
+  composes the covered domain into a global `BodyOracle`. The raw-byte bridge
+  covers the raw policy scan; at the model level, raw surrogates and
+  noncharacters are accepted by the model while the reference refuses them, and
+  those cases are recorded as divergences rather than claimed as agreement.
 - **Exact diagnostics.** Acceptance/rejection and the error class agree; exact
   rejection reason and position are deferred with the open `C13` bridges and are
   not claimed.
