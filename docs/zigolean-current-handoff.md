@@ -27,9 +27,12 @@ The parser result is conditional exactly where the Lean code says it is:
   `c_int` literals and comparisons cover the full 32-bit range, with the
   table-erasure identity that preserves positive-range behaviour.
 
-No theorem here relates the Lean model to native Zig or to the C/ABI state. The
-pinned source, the Lean reference and the Lean model are the objects proved
-about.
+The compiled bridge is partial by design: the model's first-`n` byte view, real
+Stage-1 entry count and cursor are related to a pinned stage-2 ABI argument
+record over a canonical flat memory (`stateRel_stage`, `stateRel_exists`). It is
+not a relation to a compiled C object's memory and registers, and no theorem
+relates it to the Zig compiler's lowering; that remainder is a named open
+obligation with no inhabitant and no consumer.
 
 ## What to trust
 
@@ -44,6 +47,7 @@ about.
 | Surface denotation | `Zigolean/JsonSurface/Denote`, `DenoteExt`, `DenoteKernel` |
 | Signed `c_int` | `Zigolean/JsonSurface/DenoteSigned` |
 | Writer demonstration | `Zigolean/JsonSurface/Writer`, `differential/` |
+| Compiled ABI state | `Zigolean/ParserProof/Compiled/ABI.lean`, `Reachable.lean` |
 
 Every landed module is `sorry`-free. The only permitted axioms are `propext`,
 `Classical.choice` and `Quot.sound`; each module carries `#print axioms`
@@ -81,7 +85,11 @@ it does not resolve GitHub dependencies.
   not claimed agreement.
 - **Exact diagnostics.** Acceptance/rejection and the error *class* agree; exact
   rejection reason and position are deferred with the open `C13` bridges.
-- **Compiled bridge.** No native Zig or C/ABI correspondence is proved.
+- **Compiled bridge.** A `StateRel` to the stage-2 ABI argument record over a
+  canonical flat memory is proved for the covered entry. There is no theorem
+  relating that record or memory to a compiled C object, and none relating the
+  source to the Zig compiler's lowering; `Compiled/Obligation.lean` states that
+  remainder as an unproved parameter with no consumer.
 - **Signed comparisons.** Untracked operands (arithmetic results, unbound call
   results) keep the kernel's unsigned comparison; the limited set is stated in
   `DenoteSigned/Limits.lean`.
