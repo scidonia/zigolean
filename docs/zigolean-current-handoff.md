@@ -69,8 +69,12 @@ it does not resolve GitHub dependencies.
 ## Known limits
 
 - **`BodyOracle` is a hypothesis.** `BodyVerdictAt` is proved per span from
-  `SpanOk`; no theorem composes the covered entry domain into a global
-  `BodyOracle`. Agreement and soundness are conditional on it.
+  `SpanOk`. A producer now exists from the explicit per-string-opening-entry
+  class `RawBodySpan` (`RawSpanOk` plus an accepting raw scan): the theorem
+  `bodyOracle_of_rawBodySpan` yields `BodyOracle`, while raw surrogate and
+  noncharacter spans are proved outside that class and refute the unconditional
+  form. No theorem composes `CoveredPre` alone into `BodyOracle`; agreement and
+  soundness remain conditional.
 - **Raw string bodies.** The raw policy-scan bridge is proved, but at the
   model/reference body level, raw surrogates and noncharacters are accepted by
   the model and refused by the reference. Those cases are named divergences,
@@ -99,10 +103,11 @@ session or host.
 
 ## Sensible next work
 
-1. **Close or bound the body oracle.** Either compose the covered domain into a
-   `BodyOracle` producer for the admitted kernels, or state the exact conditions
-   under which it can be produced. Treat raw surrogate/noncharacter cases as
-   divergences until the model and reference are reconciled.
+1. **Extend the body-oracle producer.** The exact conditions are now stated as
+   `RawBodySpan`; the open work is to show those conditions hold for the real
+   kernel inputs, or to extend the class without admitting the raw
+   surrogate/noncharacter cases. Treat those cases as divergences until the
+   model and reference are reconciled.
 2. **Exact rejection diagnostics.** The deferred `C13` bridges are the missing
    link between the model's error reason/offset and the reference's.
 3. **Compiled-source correspondence.** If the integration target stays stock
