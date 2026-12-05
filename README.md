@@ -36,6 +36,9 @@ steps are in [`docs/zigolean-current-handoff.md`](docs/zigolean-current-handoff.
   signatures and extern calls; `JsonSurface.DenoteSigned` adds signed `c_int`
   literals and comparisons over the full 32-bit range and proves the
   table-erasure identity that preserves positive-range behaviour.
+- **Exact rejection diagnostics.** `ParserProof.Diagnostics` proves rejection
+  reason and offset equality on the `TokenAligned` domain, with named
+  divergences and witnesses outside it.
 - **Compiled ABI state.** `ParserProof.Compiled` relates the model's first-`n`
   byte view, real Stage-1 entry count and cursor to the pinned stage-2 ABI
   argument record over a canonical flat memory; the compiled-object semantics
@@ -125,9 +128,11 @@ archived source on the host; Lake then copies each pinned package into
   covers the raw policy scan; at the model level, raw surrogates and
   noncharacters are accepted by the model while the reference refuses them, and
   those cases are recorded as divergences rather than claimed as agreement.
-- **Exact diagnostics.** Acceptance/rejection and the error class agree; exact
-  rejection reason and position are deferred with the open `C13` bridges and are
-  not claimed.
+- **Exact diagnostics.** On `TokenAligned`, `Diagnostics/Exact` proves that the
+  model's rejection reason and offset equal the pinned reference mapping, with
+  non-vacuous `1 2`, `[tru ]` and control-body witnesses. Outside that domain the
+  named divergences (for example the unterminated-control row) remain explicit
+  non-claims; no exact-diagnostic claim is made there.
 - **Surface semantics scope.** The denotation covers the fragment the JSON
   kernel uses. Signed `c_int` covers literals and comparisons; untracked
   comparison operands (arithmetic results, unbound call results) keep the
