@@ -10,6 +10,7 @@ stage-1 run end.
 -/
 import Zigolean.ParserProof.ReferenceFull.SimRef
 import Zigolean.ParserProof.ReferenceFull.ScalarBridge
+import Zigolean.ParserProof.ReferenceFull.DiagLemmas
 import Zigolean.ParserProof.Reference.Gap
 import Zigolean.ParserProof.Reference.Literal
 
@@ -1037,13 +1038,14 @@ private theorem parseLiteral_done {bs : Bytes} {p : Nat} {lit : Bytes}
 private theorem parseLiteral_fail {bs : Bytes} {p : Nat} {lit : Bytes}
     {tag : LeanLLVM.JSON.LitTag} (hpos : 0 < lit.length)
     (hP : HasPrefixB bs p lit = false) :
-    ∃ e, LeanLLVM.JSON.parseLiteral bs p lit tag hpos = .fail (.invalid e) := by
+    LeanLLVM.JSON.parseLiteral bs p lit tag hpos =
+      .fail (.invalid (.badLiteral p lit)) := by
   unfold LeanLLVM.JSON.parseLiteral
   split
   · rename_i h
     rw [h] at hP
     exact absurd hP (by simp)
-  · exact ⟨_, rfl⟩
+  · rfl
 
 private theorem parseNumber_done {bs : Bytes} {p : Nat}
     (hlex : numLexB (numRunFrom bs p) = true) :
@@ -1057,10 +1059,9 @@ private theorem parseNumber_done {bs : Bytes} {p : Nat}
 
 private theorem parseNumber_fail {bs : Bytes} {p : Nat}
     (hlex : numLexB (numRunFrom bs p) = false) :
-    ∃ e, LeanLLVM.JSON.parseNumber bs p = .fail (.invalid e) := by
+    LeanLLVM.JSON.parseNumber bs p = .fail (.invalid (.badNumber p)) := by
   unfold LeanLLVM.JSON.parseNumber
   rw [dif_neg (by rw [hlex]; simp)]
-  exact ⟨_, rfl⟩
 
 private theorem number_dispatch {c : Nat} (hc : c < 256)
     (h : c = 0x2D ∨ (0x30 ≤ c ∧ c ≤ 0x39)) :
@@ -1167,6 +1168,20 @@ private theorem number_span_identity
   rw [hspan, ← numGrammarRef_bool_eq_numLexB hbytes_q]
   exact hgram
 
+/-- The scalar token end at a number start is the number-run end. -/
+private theorem tokenEnd_of_num {doc : List Nat} {n p c : Nat}
+    (hc : doc.getD p 0 = c) (h74 : c ≠ 0x74) (h66 : c ≠ 0x66) (h6E : c ≠ 0x6E) :
+    tokenEnd doc n p = numRunStop doc n p := by
+  simp only [tokenEnd, hc]
+  simp [h74, h66, h6E]
+
+/-- The scalar token end at a literal start is the keyword length. -/
+private theorem tokenEnd_of_lit {doc : List Nat} {n p c : Nat}
+    (hc : doc.getD p 0 = c) (hlit : c = 0x74 ∨ c = 0x66 ∨ c = 0x6E) :
+    tokenEnd doc n p = p + literalLenOf c := by
+  simp only [tokenEnd, hc]
+  rcases hlit with rfl | rfl | rfl <;> simp [literalLenOf]
+
 private theorem number_invalid
     {i : EntryInput} {s : PhaseState} {vi : ValueInput} {ir : Nat}
     (hinv : SimInv i s) (hip : vi.ip = ModelFull.epAt i.base vi.k)
@@ -1174,27 +1189,35 @@ private theorem number_invalid
     (hsucc : vi.ip = skipFrom (refBytes i s) (scalarRunEnd (docU8 s.doc i.base.n) vi.p))
     (hR : scalarEnd s vi.p vi.ip = scalarRunEnd (docU8 s.doc i.base.n) vi.p)
     (hsc : docScalar (docU8 s.doc i.base.n) vi.p = true)
+    (hstart : ModelFull.scalarStart (s.doc.getD vi.p 0) = true)
     (hnumc : s.doc.getD vi.p 0 = 0x2D ∨
       (0x30 ≤ s.doc.getD vi.p 0 ∧ s.doc.getD vi.p 0 ≤ 0x39))
     (hstop : scalarEnd s vi.p vi.ip = i.base.n ∨
       numConstituentN (s.doc.getD (scalarEnd s vi.p vi.ip) 0) = false)
     (hrej : (numGrammarRef (NumInput.mk false
       ((s.doc.drop vi.p).take (scalarEnd s vi.p vi.ip - vi.p))
-      (scalarEnd s vi.p vi.ip - vi.p))).1 = false) :
-    (∃ e, LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .fail (.invalid e)) ∨
+      (scalarEnd s vi.p vi.ip - vi.p))).1 = false)
+    (m : Option LoadsError) :
+    (∃ e, LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .fail (.invalid e) ∧
+        DiagOK i s m (.invalid e)) ∨
       (∃ pv : LeanLLVM.JSON.Parsed vi.p,
         LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .done pv ∧
         pv.next < ModelFull.epAt i.base vi.k ∧
+        pv.next = tokenEnd s.doc i.base.n vi.p ∧
+        docScalar (docU8 s.doc i.base.n) vi.p = true ∧
+        ModelFull.scalarStart (s.doc.getD vi.p 0) = true ∧
         docScalar (docU8 s.doc i.base.n) pv.next = true) := by
   have hb : (refBytes i s)[vi.p]? = some (UInt8.ofNat (s.doc.getD vi.p 0)) :=
     (refBytes_getElem? hinv hpn (hinv.bytes _ hpn)).mpr rfl
   by_cases heq : numRunStop s.doc i.base.n vi.p = scalarEnd s vi.p vi.ip
   · left
     have hlexF := number_span_identity hinv.bytes hinv.docLen hpip hipn heq hstop hrej
-    obtain ⟨e, hfail⟩ := parseNumber_fail hlexF
-    refine ⟨e, ?_⟩
-    rw [parseValue_number_eq hb (number_dispatch (hinv.bytes _ hpn) hnumc)]
-    exact hfail
+    have hfail := parseNumber_fail hlexF
+    refine ⟨.badNumber vi.p, ?_, ?_⟩
+    · rw [parseValue_number_eq hb (number_dispatch (hinv.bytes _ hpn) hnumc)]
+      exact hfail
+    · intro _ hex
+      exact absurd hex (by simp [ExactRowClass])
   · have hlt : numRunStop s.doc i.base.n vi.p < scalarEnd s vi.p vi.ip := by
       have := numRunStop_le_scalarEnd hinv.bytes hinv.docLen hsc hpn hsucc
       omega
@@ -1203,26 +1226,38 @@ private theorem number_invalid
     by_cases hlex : numLexB (numRunFrom (refBytes i s) vi.p) = true
     · right
       obtain ⟨pv, hparse, htok, hnext⟩ := parseNumber_done hlex
-      refine ⟨pv, ?_, ?_, ?_⟩
+      have hpnext' : vi.p + (numRunFrom (refBytes i s) vi.p).length =
+          numRunStop s.doc i.base.n vi.p := rfl
+      have h74 : s.doc.getD vi.p 0 ≠ 0x74 := by
+        intro h
+        rcases hnumc with h' | ⟨h1, h2⟩ <;> omega
+      have h66 : s.doc.getD vi.p 0 ≠ 0x66 := by
+        intro h
+        rcases hnumc with h' | ⟨h1, h2⟩ <;> omega
+      have h6E : s.doc.getD vi.p 0 ≠ 0x6E := by
+        intro h
+        rcases hnumc with h' | ⟨h1, h2⟩ <;> omega
+      refine ⟨pv, ?_, ?_, ?_, hsc, hstart, ?_⟩
       · rw [parseValue_number_eq hb (number_dispatch (hinv.bytes _ hpn) hnumc)]
         exact hparse
-      · have hpnext' : vi.p + (numRunFrom (refBytes i s) vi.p).length =
-            numRunStop s.doc i.base.n vi.p := rfl
-        rw [hnext, hpnext', ← hip, hsucc, ← hR]
+      · rw [hnext, hpnext', ← hip, hsucc, ← hR]
         exact lt_skipFrom hlt
-      · have hpnext' : vi.p + (numRunFrom (refBytes i s) vi.p).length =
-            numRunStop s.doc i.base.n vi.p := rfl
-        rw [hnext, hpnext']
+      · rw [hnext, hpnext']
+        exact (tokenEnd_of_num (doc := s.doc) (n := i.base.n) (p := vi.p)
+          (c := s.doc.getD vi.p 0) rfl h74 h66 h6E).symm
+      · rw [hnext, hpnext']
         exact hresScalar
     · left
       have hlexF : numLexB (numRunFrom (refBytes i s) vi.p) = false := by
         cases hv : numLexB (numRunFrom (refBytes i s) vi.p)
         · rfl
         · exact absurd hv hlex
-      obtain ⟨e, hfail⟩ := parseNumber_fail hlexF
-      refine ⟨e, ?_⟩
-      rw [parseValue_number_eq hb (number_dispatch (hinv.bytes _ hpn) hnumc)]
-      exact hfail
+      have hfail := parseNumber_fail hlexF
+      refine ⟨.badNumber vi.p, ?_, ?_⟩
+      · rw [parseValue_number_eq hb (number_dispatch (hinv.bytes _ hpn) hnumc)]
+        exact hfail
+      · intro _ hex
+        exact absurd hex (by simp [ExactRowClass])
 
 private theorem literal_ok
     {i : EntryInput} {s : PhaseState} {vi : ValueInput} {ir : Nat}
@@ -1299,23 +1334,35 @@ private theorem literal_invalid
     {i : EntryInput} {s : PhaseState} {vi : ValueInput} {ir : Nat}
     {lit : Bytes} {tag : LeanLLVM.JSON.LitTag} (hpos : 0 < lit.length)
     (hinv : SimInv i s) (hip : vi.ip = ModelFull.epAt i.base vi.k)
-    (hpn : vi.p < i.base.n) (hpip : vi.p < vi.ip)
+    (hpn : vi.p < i.base.n) (hpip : vi.p < vi.ip) (hipn : vi.ip ≤ i.base.n)
+    (hee : (gapEndM s vi.p vi.ip (vi.ip - vi.p)).val = scalarEnd s vi.p vi.ip)
     (hsucc : vi.ip = skipFrom (refBytes i s) (scalarRunEnd (docU8 s.doc i.base.n) vi.p))
     (hR : scalarEnd s vi.p vi.ip = scalarRunEnd (docU8 s.doc i.base.n) vi.p)
     (hsc : docScalar (docU8 s.doc i.base.n) vi.p = true)
+    (hstart : ModelFull.scalarStart (s.doc.getD vi.p 0) = true)
     (hlit : s.doc.getD vi.p 0 = 0x74 ∨ s.doc.getD vi.p 0 = 0x66 ∨
       s.doc.getD vi.p 0 = 0x6E)
     (hparseU : LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir =
       LeanLLVM.JSON.parseLiteral (refBytes i s) vi.p lit tag hpos)
     (hlitBytes : lit = literalBytes (s.doc.getD vi.p 0))
     (hlen : lit.length = literalLenOf (s.doc.getD vi.p 0))
+    (m : Option LoadsError)
+    (hm : m = some ⟨.invalid, .badLiteral, vi.p + (neLitRef (LitInput.mk false
+      ((s.doc.drop vi.p).take (scalarEnd s vi.p vi.ip - vi.p))
+      (scalarEnd s vi.p vi.ip - vi.p)
+      (literalWord (s.doc.getD vi.p 0))
+      (literalLenOf (s.doc.getD vi.p 0)))).2.getD 0⟩)
     (hrej : (neLitRef (LitInput.mk false ((s.doc.drop vi.p).take
       (scalarEnd s vi.p vi.ip - vi.p)) (scalarEnd s vi.p vi.ip - vi.p)
       (literalWord (s.doc.getD vi.p 0)) (literalLenOf (s.doc.getD vi.p 0)))).1 = false) :
-    (∃ e, LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .fail (.invalid e)) ∨
+    (∃ e, LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .fail (.invalid e) ∧
+        DiagOK i s m (.invalid e)) ∨
       (∃ pv : LeanLLVM.JSON.Parsed vi.p,
         LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .done pv ∧
         pv.next < ModelFull.epAt i.base vi.k ∧
+        pv.next = tokenEnd s.doc i.base.n vi.p ∧
+        docScalar (docU8 s.doc i.base.n) vi.p = true ∧
+        ModelFull.scalarStart (s.doc.getD vi.p 0) = true ∧
         docScalar (docU8 s.doc i.base.n) pv.next = true) := by
   have hdich := neLitRef_reject_hasPrefix_dichotomy hinv.bytes hinv.docLen hsc hpn
     hsucc hlit hrej
@@ -1324,20 +1371,38 @@ private theorem literal_invalid
     have hPf : HasPrefixB (refBytes i s) vi.p lit = false := by
       rw [hlitBytes]
       exact hP
-    obtain ⟨e, hfail⟩ := parseLiteral_fail hpos hPf
-    refine ⟨e, ?_⟩
-    rw [hparseU]
-    exact hfail
+    have hfail := parseLiteral_fail (tag := tag) hpos hPf
+    refine ⟨.badLiteral vi.p lit, ?_, ?_⟩
+    · rw [hparseU]
+      exact hfail
+    · intro _ _
+      rw [hm]
+      simp only [pinErrorFull]
+      rw [hlitBytes, Zigolean.ParserProof.Reference.literalBytes_toNat]
+      have hoff : vi.p + (neLitRef (LitInput.mk false
+          ((s.doc.drop vi.p).take (scalarEnd s vi.p vi.ip - vi.p))
+          (scalarEnd s vi.p vi.ip - vi.p)
+          (literalWord (s.doc.getD vi.p 0))
+          (literalLenOf (s.doc.getD vi.p 0)))).2.getD 0 =
+          firstDiff s.doc i.base.n vi.p (literalOf (s.doc.getD vi.p 0)) :=
+        neLitRef_off_eq_firstDiff_at_short (s := s) (c := s.doc.getD vi.p 0)
+          (p := vi.p) (ip := vi.ip) (n := i.base.n) (ee := scalarEnd s vi.p vi.ip)
+          hlit hpip hipn hinv.docLen rfl hinv.bytes hsc hpn hR
+          (by rw [hlitBytes] at hPf; exact hPf) hee.symm hrej
+      rw [hoff]
   · right
     have hPt : HasPrefixB (refBytes i s) vi.p lit = true := by
       rw [hlitBytes]
       exact hP
     obtain ⟨pv, hparse, hnext, -⟩ := parseLiteral_done hpos hPt
-    refine ⟨pv, ?_, ?_, ?_⟩
+    refine ⟨pv, ?_, ?_, ?_, hsc, hstart, ?_⟩
     · rw [hparseU]
       exact hparse
     · rw [hnext, hlen, ← hip, hsucc, ← hR]
       exact lt_skipFrom hlt
+    · rw [hnext, hlen]
+      exact (tokenEnd_of_lit (doc := s.doc) (n := i.base.n) (p := vi.p)
+        (c := s.doc.getD vi.p 0) rfl hlit).symm
     · rw [hnext, hlen]
       exact hscRes
 
@@ -1366,11 +1431,15 @@ theorem scalarFull_parseValue_agrees
           s'.tape = s.tape ++ packedTokens pv.tokens ∧
           s'.count = s.count + pv.tokens.length ∧
           ModelFull.epAt i.base ks = skipFrom (refBytes i s) pv.next
-    | ⟨_, _, .invalid⟩ =>
-        (∃ e, LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .fail (.invalid e)) ∨
+    | ⟨s', _, .invalid⟩ =>
+        (∃ e, LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .fail (.invalid e) ∧
+          DiagOK i s s'.error (.invalid e)) ∨
         (∃ pv : LeanLLVM.JSON.Parsed vi.p,
           LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .done pv ∧
           pv.next < ModelFull.epAt i.base vi.k ∧
+          pv.next = tokenEnd s.doc i.base.n vi.p ∧
+          docScalar (docU8 s.doc i.base.n) vi.p = true ∧
+          ModelFull.scalarStart (s.doc.getD vi.p 0) = true ∧
           docScalar (docU8 s.doc i.base.n) pv.next = true)
     | ⟨_, _, .limit⟩ => False
     | ⟨_, _, .aborted⟩ => False := by
@@ -1483,19 +1552,14 @@ theorem scalarFull_parseValue_agrees
             vi.k, .invalid⟩ := by
         simp [ModelFull.scalarFull, Agreement.scalarAtRun, hpre, hrun]
       rw [hsfull]
-      show (∃ e, LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .fail (.invalid e)) ∨
-        (∃ pv : LeanLLVM.JSON.Parsed vi.p,
-          LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .done pv ∧
-          pv.next < ModelFull.epAt i.base vi.k ∧
-          docScalar (docU8 s.doc i.base.n) pv.next = true)
-      exact number_invalid hinv hip hpn hpip hipn hsucc hR hsc hnum hstop
+      exact number_invalid hinv hip hpn hpip hipn hsucc hR hsc hstart hnum hstop
         (by
           rw [← hee]
           cases hv : (numGrammarRef (NumInput.mk false ((s.doc.drop vi.p).take
               ((gapEndM s vi.p vi.ip (vi.ip - vi.p)).val - vi.p))
               ((gapEndM s vi.p vi.ip (vi.ip - vi.p)).val - vi.p))).1
           · rfl
-          · exact absurd hv hg)
+          · exact absurd hv hg) _
   · have hnumNeg : ¬ ((peek s vi.p).val = 0x2D ∨
         (0x30 ≤ (peek s vi.p).val ∧ (peek s vi.p).val ≤ 0x39)) := by
       rintro (h | ⟨h1, h2⟩)
@@ -1580,11 +1644,19 @@ theorem scalarFull_parseValue_agrees
                 (literalLenOf (peek s vi.p).val))).2.getD 0⟩ }, vi.k, .invalid⟩ := by
         simp [ModelFull.scalarFull, Agreement.scalarAtRun, hpre, hrun]
       rw [hsfull]
-      show (∃ e, LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .fail (.invalid e)) ∨
-        (∃ pv : LeanLLVM.JSON.Parsed vi.p,
-          LeanLLVM.JSON.parseValue (refBytes i s) vi.p ir = .done pv ∧
-          pv.next < ModelFull.epAt i.base vi.k ∧
-          docScalar (docU8 s.doc i.base.n) pv.next = true)
+      have hm : ({ s with error := some ⟨.invalid, .badLiteral,
+          vi.p + (neLitRef (LitInput.mk false ((s.doc.drop vi.p).take
+            ((gapEndM s vi.p vi.ip (vi.ip - vi.p)).val - vi.p))
+            ((gapEndM s vi.p vi.ip (vi.ip - vi.p)).val - vi.p)
+            (literalWord (peek s vi.p).val)
+            (literalLenOf (peek s vi.p).val))).2.getD 0⟩ }).error =
+          some ⟨.invalid, .badLiteral,
+          vi.p + (neLitRef (LitInput.mk false ((s.doc.drop vi.p).take
+            (scalarEnd s vi.p vi.ip - vi.p)) (scalarEnd s vi.p vi.ip - vi.p)
+            (literalWord (s.doc.getD vi.p 0))
+            (literalLenOf (s.doc.getD vi.p 0)))).2.getD 0⟩ := by
+        dsimp only [peek]
+        rw [hee]
       have hrej : (neLitRef (LitInput.mk false ((s.doc.drop vi.p).take
           (scalarEnd s vi.p vi.ip - vi.p)) (scalarEnd s vi.p vi.ip - vi.p)
           (literalWord (s.doc.getD vi.p 0))
@@ -1604,33 +1676,33 @@ theorem scalarFull_parseValue_agrees
           exact h
         exact literal_invalid (lit := literalBytes 0x74) (tag := .true)
           (by rw [Zigolean.ParserProof.Reference.literalBytes_length]; decide)
-          hinv hip hpn hpip hsucc hR hsc (Or.inl h74)
+          hinv hip hpn hpip hipn hee hsucc hR hsc hstart (Or.inl h74)
           (parseValue_true_eq hb)
           (by rw [h74])
           (by rw [h74]; exact Zigolean.ParserProof.Reference.literalBytes_length 0x74)
-          hrej
+          _ hm hrej
       · have hb : (refBytes i s)[vi.p]? = some (UInt8.ofNat 0x66) := by
           have h := (refBytes_getElem? hinv hpn hcByte).mpr rfl
           rw [h66] at h
           exact h
         exact literal_invalid (lit := literalBytes 0x66) (tag := .false)
           (by rw [Zigolean.ParserProof.Reference.literalBytes_length]; decide)
-          hinv hip hpn hpip hsucc hR hsc (Or.inr (Or.inl h66))
+          hinv hip hpn hpip hipn hee hsucc hR hsc hstart (Or.inr (Or.inl h66))
           (parseValue_false_eq hb)
           (by rw [h66])
           (by rw [h66]; exact Zigolean.ParserProof.Reference.literalBytes_length 0x66)
-          hrej
+          _ hm hrej
       · have hb : (refBytes i s)[vi.p]? = some (UInt8.ofNat 0x6E) := by
           have h := (refBytes_getElem? hinv hpn hcByte).mpr rfl
           rw [h6E] at h
           exact h
         exact literal_invalid (lit := literalBytes 0x6E) (tag := .null)
           (by rw [Zigolean.ParserProof.Reference.literalBytes_length]; decide)
-          hinv hip hpn hpip hsucc hR hsc (Or.inr (Or.inr h6E))
+          hinv hip hpn hpip hipn hee hsucc hR hsc hstart (Or.inr (Or.inr h6E))
           (parseValue_null_eq hb)
           (by rw [h6E])
           (by rw [h6E]; exact Zigolean.ParserProof.Reference.literalBytes_length 0x6E)
-          hrej
+          _ hm hrej
 
 
 #print axioms docU8_length

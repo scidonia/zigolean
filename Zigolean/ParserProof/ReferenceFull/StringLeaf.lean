@@ -16,6 +16,7 @@ The module carries the two `parseValue` unfoldings for the string arm
 -/
 import Zigolean.ParserProof.ReferenceFull.SimRef
 import Zigolean.ParserProof.ReferenceFull.BodyBridge
+import Zigolean.ParserProof.ReferenceFull.DiagLemmas
 
 set_option maxHeartbeats 16000000
 set_option maxRecDepth 1000000
@@ -81,8 +82,9 @@ theorem stringCore_parseKey_agrees
           ModelFull.Step s s' ∧
           s'.tape = s.tape ++ [packedWord TAG_STRING p (close + 1)] ∧
           s'.count = s.count + 1
-    | ⟨_, _, .invalid⟩ =>
-        ∃ e, LeanLLVM.JSON.parseKey (refBytes i s) p = .fail (.invalid e)
+    | ⟨s', _, .invalid⟩ =>
+        ∃ e, LeanLLVM.JSON.parseKey (refBytes i s) p = .fail (.invalid e) ∧
+          DiagOK i s s'.error (.invalid e)
     | ⟨_, _, .limit⟩ => False
     | ⟨_, _, .aborted⟩ => False := by
   dsimp only
@@ -163,18 +165,21 @@ theorem stringCore_parseKey_agrees
         simp [ModelFull.stringCoreFull, hc, hbvsom]
       rw [hsc]
       dsimp only [invOut]
-      refine ⟨rejectOf (ModelFull.epAt i.base kq) e, ?_⟩
-      unfold LeanLLVM.JSON.parseKey
-      split
-      · split
-        · rename_i e' hse
-          rw [hscan'] at hse
-          injection hse with he
-          rw [he] <;> rfl
-        · rename_i cs' stop' hse
-          rw [hscan'] at hse
-          cases hse
-      · simp_all (config := { decide := true })
+      refine ⟨rejectOf (ModelFull.epAt i.base kq) e, ?_, ?_⟩
+      · unfold LeanLLVM.JSON.parseKey
+        split
+        · split
+          · rename_i e' hse
+            rw [hscan'] at hse
+            injection hse with he
+            rw [he] <;> rfl
+          · rename_i cs' stop' hse
+            rw [hscan'] at hse
+            cases hse
+        · simp_all (config := { decide := true })
+      · intro hbse hexact
+        obtain ⟨hspan, hwf⟩ := hbse kq hkq hp hout hquote
+        exact body_pin_of_spanOk hspan hwf hbvsom hscan' hexact
   · unfold BodyVerdictAt at hbv
     rw [if_neg hc] at hbv
     obtain ⟨e, hscan⟩ := hbv
@@ -185,18 +190,21 @@ theorem stringCore_parseKey_agrees
       simp [ModelFull.stringCoreFull, hc]
     rw [hsc]
     dsimp only [invOut]
-    refine ⟨rejectOf (ModelFull.epAt i.base kq) e, ?_⟩
-    unfold LeanLLVM.JSON.parseKey
-    split
-    · split
-      · rename_i e' hse
-        rw [hscan'] at hse
-        injection hse with he
-        rw [he] <;> rfl
-      · rename_i cs' stop' hse
-        rw [hscan'] at hse
-        cases hse
-    · simp_all (config := { decide := true })
+    refine ⟨rejectOf (ModelFull.epAt i.base kq) e, ?_, ?_⟩
+    · unfold LeanLLVM.JSON.parseKey
+      split
+      · split
+        · rename_i e' hse
+          rw [hscan'] at hse
+          injection hse with he
+          rw [he] <;> rfl
+        · rename_i cs' stop' hse
+          rw [hscan'] at hse
+          cases hse
+      · simp_all (config := { decide := true })
+    · intro hbse _
+      obtain ⟨hspan, -⟩ := hbse kq hkq hp hout hquote
+      exact absurd hspan.2.2.1 hc
 
 /-- The `parseString`/`parseValue` form the value relation consumes. -/
 theorem stringCore_parseValue_agrees
@@ -219,8 +227,9 @@ theorem stringCore_parseValue_agrees
           ModelFull.Step s s' ∧
           s'.tape = s.tape ++ packedTokens pv.tokens ∧
           s'.count = s.count + pv.tokens.length
-    | ⟨_, _, .invalid⟩ =>
-        ∃ e, LeanLLVM.JSON.parseValue (refBytes i s) p ir = .fail (.invalid e)
+    | ⟨s', _, .invalid⟩ =>
+        ∃ e, LeanLLVM.JSON.parseValue (refBytes i s) p ir = .fail (.invalid e) ∧
+          DiagOK i s s'.error (.invalid e)
     | ⟨_, _, .limit⟩ => False
     | ⟨_, _, .aborted⟩ => False := by
   dsimp only
@@ -307,8 +316,36 @@ theorem stringCore_parseValue_agrees
         simp [ModelFull.stringCoreFull, hc, hbvsom]
       rw [hsc]
       dsimp only [invOut]
-      refine ⟨rejectOf (ModelFull.epAt i.base kq) e, ?_⟩
-      have hkeyfail : LeanLLVM.JSON.parseKey (refBytes i s) (ModelFull.epAt i.base kq) =
+      refine ⟨rejectOf (ModelFull.epAt i.base kq) e, ?_, ?_⟩
+      · have hkeyfail : LeanLLVM.JSON.parseKey (refBytes i s) (ModelFull.epAt i.base kq) =
+            .fail (.invalid (rejectOf (ModelFull.epAt i.base kq) e)) := by
+          unfold LeanLLVM.JSON.parseKey
+          split
+          · split
+            · rename_i e' hse
+              rw [hscan'] at hse
+              injection hse with he
+              rw [he] <;> rfl
+            · rename_i cs' stop' hse
+              rw [hscan'] at hse
+              cases hse
+          · simp_all (config := { decide := true })
+        rw [parseValue_quote_eq hlook, parseString_eq, hkeyfail] <;> rfl
+      · intro hbse hexact
+        obtain ⟨hspan, hwf⟩ := hbse kq hkq hp hout hquote
+        exact body_pin_of_spanOk hspan hwf hbvsom hscan' hexact
+  · unfold BodyVerdictAt at hbv
+    rw [if_neg hc] at hbv
+    obtain ⟨e, hscan⟩ := hbv
+    have hscan' : scanCharsEnd (refBytes i s) ((ModelFull.epAt i.base kq) + 1) 0 = .error e := by
+      simpa [refBytes] using hscan
+    have hsc : ModelFull.stringCoreFull i.base (ModelFull.epAt i.base kq) (ModelFull.epAt i.base (kq + 1)) kexit s =
+        invOut s kexit .unexpectedEnd (ModelFull.epAt i.base kq) := by
+      simp [ModelFull.stringCoreFull, hc]
+    rw [hsc]
+    dsimp only [invOut]
+    refine ⟨rejectOf (ModelFull.epAt i.base kq) e, ?_, ?_⟩
+    · have hkeyfail : LeanLLVM.JSON.parseKey (refBytes i s) (ModelFull.epAt i.base kq) =
           .fail (.invalid (rejectOf (ModelFull.epAt i.base kq) e)) := by
         unfold LeanLLVM.JSON.parseKey
         split
@@ -322,31 +359,9 @@ theorem stringCore_parseValue_agrees
             cases hse
         · simp_all (config := { decide := true })
       rw [parseValue_quote_eq hlook, parseString_eq, hkeyfail] <;> rfl
-  · unfold BodyVerdictAt at hbv
-    rw [if_neg hc] at hbv
-    obtain ⟨e, hscan⟩ := hbv
-    have hscan' : scanCharsEnd (refBytes i s) ((ModelFull.epAt i.base kq) + 1) 0 = .error e := by
-      simpa [refBytes] using hscan
-    have hsc : ModelFull.stringCoreFull i.base (ModelFull.epAt i.base kq) (ModelFull.epAt i.base (kq + 1)) kexit s =
-        invOut s kexit .unexpectedEnd (ModelFull.epAt i.base kq) := by
-      simp [ModelFull.stringCoreFull, hc]
-    rw [hsc]
-    dsimp only [invOut]
-    refine ⟨rejectOf (ModelFull.epAt i.base kq) e, ?_⟩
-    have hkeyfail : LeanLLVM.JSON.parseKey (refBytes i s) (ModelFull.epAt i.base kq) =
-        .fail (.invalid (rejectOf (ModelFull.epAt i.base kq) e)) := by
-      unfold LeanLLVM.JSON.parseKey
-      split
-      · split
-        · rename_i e' hse
-          rw [hscan'] at hse
-          injection hse with he
-          rw [he] <;> rfl
-        · rename_i cs' stop' hse
-          rw [hscan'] at hse
-          cases hse
-      · simp_all (config := { decide := true })
-    rw [parseValue_quote_eq hlook, parseString_eq, hkeyfail] <;> rfl
+    · intro hbse _
+      obtain ⟨hspan, -⟩ := hbse kq hkq hp hout hquote
+      exact absurd hspan.2.2.1 hc
 
 /-! ## Witnesses -/
 

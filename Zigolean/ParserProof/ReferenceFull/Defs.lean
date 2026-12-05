@@ -18,14 +18,22 @@ the module states no global span-bound body contract.
 Non-ASCII string bodies are outside `StringBody.SpanOk` and are not covered.
 The body oracle is the named conditional; no full UTF-8 agreement is claimed.
 
-`TokenAligned` is deferred exact-diagnostics vocabulary, not active. The two
-displaced `\u` rows and the truncated `"\u"` row stay named divergences. The 129-open document is in `CoveredPre`; the old fuel's
-insufficiency is recorded in `Fuel.lean`, and `TokenAligned` makes no fuel
-claim.
+`TokenAligned` is the exact-diagnostics domain. Besides the covered entry
+domain and the no-scalar-overrun condition, it requires every string-opening
+entry the walk reads to carry a closed ASCII body with well-formed escapes
+(`BodySpansExact`), which is what the exact body rows need. Without that
+conjunct an unterminated quote followed by a control byte has an exact
+reference row while the model reports `unexpectedEnd`, so it is not a
+token-local property. The two displaced `\u` rows, the truncated `"\u"` row,
+raw non-ASCII bodies, and the unterminated documents stay outside the domain
+and are named divergences. The 129-open document is in `CoveredPre`; the old
+fuel's insufficiency is recorded in `Fuel.lean`, and `TokenAligned` makes no
+fuel claim.
 -/
-import Zigolean.ParserProof.ModelFull.Strings
+import Zigolean.ParserProof.ModelFull.Containers
 import Zigolean.ParserProof.Stage1.StageContract
 import Zigolean.ParserProof.Agreement.Defs
+import Zigolean.ParserProof.StringBody.Verdict
 import LeanLLVM.JSON.Parse
 
 set_option maxHeartbeats 4000000
@@ -47,6 +55,20 @@ def docView (doc : List Nat) (n : Nat) : Bytes := bytesOf (doc.take n)
 /-- Deferred body-domain vocabulary; not used by any active theorem. -/
 def docAscii (doc : List Nat) (n : Nat) : Prop := ∀ j, j < n → doc.getD j 0 < 128
 
+/-- Every string-opening entry the walk reads carries a closed ASCII span whose
+escapes are well formed. This is the body part of the exact-diagnostics domain:
+it excludes unterminated bodies and raw non-ASCII bodies, whose reference rows
+are not token-local. -/
+def BodySpansExact (i : EntryInput) (s : PhaseState) : Prop :=
+  ∀ k, k < i.base.ep.length →
+    ModelFull.epAt i.base k < i.base.n →
+    (alignCarry (docU8 s.doc i.base.n) (ModelFull.epAt i.base k)).inside = false →
+    s.doc.getD (ModelFull.epAt i.base k) 0 = 0x22 →
+    StringBody.SpanOk s.doc i.base.n (ModelFull.epAt i.base k)
+        (ModelFull.epAt i.base (k + 1)) ∧
+      StringBody.WellFormedEscapes s.doc (ModelFull.epAt i.base k)
+        (ModelFull.epAt i.base (k + 1))
+
 /-! ## Scalar token ends and the no-overrun condition -/
 
 /-- The number-run end: the start plus the maximal number-constituent run. -/
@@ -63,13 +85,36 @@ def tokenEnd (doc : List Nat) (n p : Nat) : Nat :=
 /-- No scalar value's next entry lies beyond its syntactic token end: the
 stage-1 successor of a scalar entry is exactly the whitespace skip from that
 end. This is what turns a scalar overrun into a trailing-data reject instead of
-a `badNumber`/`badLiteral`. -/
+a `badNumber`/`badLiteral`.
+
+The entry index is bounded by the staged array's length. Without that bound the
+quantifier reads the default `0` past the array, and a scalar at position `0`
+makes the condition false (`[0x31, 0x20, 0x32]` refutes the unbounded form at
+`k = 100`). -/
 def NoScalarOverrun (doc : List Nat) (n : Nat) : Prop :=
   ∀ p k c, p < n → (entryArray doc n).getD k 0 = p →
+    k < (entryArray doc n).length →
     docScalar (docU8 doc n) p = true → doc.getD p 0 = c →
     (c = 0x74 ∨ c = 0x66 ∨ c = 0x6E ∨ c = 0x2D ∨ (0x30 ≤ c ∧ c ≤ 0x39)) →
     (entryArray doc n).getD (k + 1) 0 =
       skipFrom (bytesOf (doc.take n)) (tokenEnd doc n p)
+
+/-- Dropping the entry-index bound makes the condition false: at `k = 100` the
+quantifier reads the array's default `0` for the scalar at `p = 0`, while the
+successor entry is `1`. -/
+example :
+    ¬ (∀ p k c : Nat, p < 3 → (entryArray [0x31, 0x20, 0x32] 3).getD k 0 = p →
+      docScalar (docU8 [0x31, 0x20, 0x32] 3) p = true →
+      [0x31, 0x20, 0x32].getD p 0 = c →
+      (c = 0x74 ∨ c = 0x66 ∨ c = 0x6E ∨ c = 0x2D ∨ (0x30 ≤ c ∧ c ≤ 0x39)) →
+      (entryArray [0x31, 0x20, 0x32] 3).getD (k + 1) 0 =
+        skipFrom (bytesOf ([0x31, 0x20, 0x32].take 3))
+          (tokenEnd [0x31, 0x20, 0x32] 3 p)) := by
+  intro h
+  have h100 := h 0 100 0x31 (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  revert h100
+  decide +kernel
 
 /-! ## The covered precondition -/
 
@@ -98,11 +143,11 @@ theorem coveredPre_epLen {i : EntryInput} {s : PhaseState} (h : CoveredPre i s) 
 
 /-! ## The exact-row class and the public error map -/
 
-/-- The token-local rejection rows. Structural (close/EOF), BOM, offset-divergent
-`badNumber`, limit, and the displaced body rows (`badEscape`, `unpairedSurrogate`,
-`unterminatedString`) are outside this class. The exact-diagnostics
-sub-domain additionally assumes `StringBody.WellFormedEscapes` for the
-body rows. -/
+/-- The token-local rejection rows. Structural (close/EOF), the
+`expectedComma` row, BOM, offset-divergent `badNumber`, limit, and the displaced
+body rows (`badEscape`, `unpairedSurrogate`, `unterminatedString`) are outside
+this class. The exact-diagnostics sub-domain additionally assumes
+`StringBody.WellFormedEscapes` for the body rows. -/
 def ExactRowClass : ParseError → Prop
   | .invalid (.badLiteral _ _) => True
   | .invalid (.unexpectedByte _ _) => True
@@ -143,6 +188,13 @@ def pinErrorFull (doc : List Nat) (n : Nat) : ParseError → Option LoadsError
   | .inputTooLong => some ⟨.limit, .unexpectedEnd, 0⟩
   | .depthExceeded => some ⟨.limit, .depthExceeded, 0⟩
   | .outOfCapacity => some ⟨.limit, .sinkAbort, 0⟩
+
+/-- The diagnostic obligation the strengthened simulation relations carry: under
+the exact body domain and on an exact reference row, the public map of the
+reference error is the model's recorded error. Rows outside `ExactRowClass` are
+vacuous. -/
+def DiagOK (i : EntryInput) (s : PhaseState) (m : Option LoadsError) (e : ParseError) : Prop :=
+  BodySpansExact i s → ExactRowClass e → pinErrorFull s.doc i.base.n e = m
 
 /-! ## The named body hypothesis -/
 
@@ -203,13 +255,16 @@ theorem bodyVerdictAt_unterminated :
 
 /-! ## The exact-diagnostics sub-domain -/
 
-/-- Deferred exact-diagnostics vocabulary, not active: `CoveredPre`
-plus no scalar-run overrun and a token-local reference rejection row. No fuel
-claim: the 129-open document is in `CoveredPre` but its reference rejection is
-a limit, so it is not `TokenAligned`. -/
+/-- The exact-diagnostics domain: `CoveredPre`, no scalar-run overrun, the
+closed well-formed body spans, and a token-local reference rejection row. The
+body conjunct is what makes the body rows exact; the no-overrun conjunct is
+what makes a scalar overrun a reference `trailingData` row rather than an exact
+model scalar row. No fuel claim: the 129-open document is in `CoveredPre` but
+its reference rejection is a limit, so it is not `TokenAligned`. -/
 def TokenAligned (i : EntryInput) (s : PhaseState) : Prop :=
   CoveredPre i s ∧
   NoScalarOverrun s.doc i.base.n ∧
+  BodySpansExact i s ∧
   (∀ e, parseBytes Limits.default (docBytes s i.base.n) = .error e → ExactRowClass e)
 
 /-! ## Vocabulary witnesses (definitional; no agreement claim) -/
