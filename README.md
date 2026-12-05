@@ -16,18 +16,11 @@ A concrete example is the tape writer. Its Lean contract says that, given a vali
 
 ## Performance
 
-The 5 December ReleaseFast benchmark compared the Zig walk with Lean-LLVM’s C walk on the same AMD EPYC 9B45 host, using the same C staging harness and matching tape output. Lower elapsed-time ratios are better.
+The relevant speed comparison is against **simdjson** and **yyjson**, not against the C staging route. A same-build comparison through the public Lean entry has not been measured yet, so this README does not claim one.
 
-| Measurement | ReleaseFast Zig walk |
-| --- | ---: |
-| Median elapsed time across 10 valid documents | **0.957× C** |
-| Worst elapsed-time ratio, `dense-1m` | **1.063× C** |
-| `numeric-1m` elapsed time | **0.766× C** |
-| `geo-64k` elapsed time | **0.742× C** |
-| Corpus throughput derived from per-document medians | **969 MiB/s**, versus **887 MiB/s** for C |
-| Refusal documents with identical harness outcomes | **18 of 18** |
+The current ReleaseFast figures cover only the parser walk inside Lean-LLVM's shared C staging harness: **0.957× C** median elapsed time across the ten valid documents, with `dense-1m` at **1.063× C**. The C route is a regression baseline for the shared harness, not a competitor proxy: it performs different output work. Historical competitor figures from Lean-LLVM are likewise not Zigolean measurements and are not reproduced here.
 
-The ten valid documents each ran in five rounds of 21 repetitions. These figures measure the **parser walk with shared staging**. End-to-end throughput through the public Lean entry and direct Zig comparisons with simdjson or yyjson are still to be measured. [Benchmark method and data](Zigolean/ReleaseFast/Benchmark/RECORD.md)
+The direct simdjson/yyjson comparison belongs to the public-entry release work and must use matched output work, the same corpus and host, and a declared aggregation rule. [Benchmark method and data](Zigolean/ReleaseFast/Benchmark/RECORD.md) · [Release roadmap](ROADMAP.md)
 
 ## What is proved today
 
