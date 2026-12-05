@@ -820,7 +820,7 @@ them.
     {
       "id": "T5",
       "title": "Full-domain parse agreement",
-      "outcome": "For every input satisfying the parser entry precondition (T14 walkFull, T12 Stage1 Spec, bounds/config, <256 byte bound; no global ASCII), the pinned parser and parseBytes agree on acceptance, on the tape/count/error/refusal/frame on acceptance, and on the rejection class (invalid vs limit), given the explicit body-oracle hypothesis on string bodies; non-ASCII string bodies await T16. Exact rejection reason and position are deferred with the open C13 bridges and are not claimed. Reason+position are diagnostic per the pin; the contract outcome is the error class.",
+      "outcome": "For every input satisfying the parser entry precondition (T14 walkFull, T12 Stage1 Spec, bounds/config, <256 byte bound; no global ASCII), the pinned parser and parseBytes agree on acceptance, on the tape/count/error/refusal/frame on acceptance, and on the rejection class (invalid vs limit), given the explicit body-oracle hypothesis on string bodies; T16 landed the raw-byte bridge; the model-level BodyOracle still excludes raw surrogate/noncharacter bodies where the model accepts and the reference refuses, recorded as named divergences. Exact rejection reason and position are deferred with the open C13 bridges and are not claimed. Reason+position are diagnostic per the pin; the contract outcome is the error class.",
       "dependsOn": [
         "T6",
         "T14",
@@ -989,7 +989,7 @@ them.
       "workflow": "build-first",
       "evidence": [
         "scanChars-validity relation proved for accepted and rejected bodies",
-        "T5's body-validity oracle hypothesis is discharged",
+        "BodyVerdictAt is proved per span from SpanOk via the string-body bridge; the global BodyOracle remains an explicit hypothesis",
         "native or differential check on defined bodies"
       ],
       "commit": "parser: bridge string-body validity to scanChars"
