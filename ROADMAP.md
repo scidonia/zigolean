@@ -940,7 +940,7 @@ them.
     {
       "id": "T11",
       "title": "Parser acceptance soundness",
-      "outcome": "Acceptance implies a well-formed JSON value at the accepted span and a tape that encodes exactly that value; rejection implies no such value is encoded there. The theorem is stated against the tape-format semantics, not only relative to parseBytes.",
+      "outcome": "Acceptance implies a well-formed JSON value at the accepted span and a tape that encodes exactly that value; `.invalid` rejection implies no such value is encoded there. Depth-limit rejection is handled by the class theorem, not this soundness claim. The theorem is stated against the tape-format semantics, not only relative to parseBytes.",
       "dependsOn": [
         "T5"
       ],
