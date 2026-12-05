@@ -1317,8 +1317,116 @@ them.
         "remaining assumptions and non-claims"
       ],
       "commit": "releasefast: close the release branch coverage"
+    },
+    {
+      "id": "N1",
+      "title": "Model the scored policy-arm noncharacter refusal",
+      "outcome": "The scored validate-only policy arm models `llzig_body_scan` after body validation and before the string token is appended: on an admitted string span a noncharacter at body-relative offset `at` yields the public refusal pair `(noncharacter, quote + 1 + at)`, while the internal `aborted/sinkAbort` result and its separate offset stay distinct. A generic policy lemma and the proof that the adapter exposes the pair are delivered, and the three recorded model/reference divergences are named as its intended targets.",
+      "dependsOn": [
+        "R3",
+        "R5"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Policy/"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "commit": "releasefast: model the policy-arm noncharacter refusal",
+      "evidence": [
+        "a generic policy-arm refusal lemma over an admitted string span, with the validation and dispatch facts that make the step reachable",
+        "the public refusal pair carries `noncharacter` and the byte offset, and the internal sink abort is proved separate",
+        "the adapter exposes the public refusal pair",
+        "the three raw-noncharacter divergences are named against the new lemma"
+      ]
+    },
+    {
+      "id": "N2",
+      "title": "Derive the clean-or-refuse split over the release entry",
+      "outcome": "On the scanning path, agreement is proved for a clean span and for a refusal. On the skipping path, the actual staging and dispatch guard establishes that no reachable body contains a raw policy noncharacter; escape-freedom is not used as a proxy for raw bytes. The clean-or-refuse split is derived from the entry and used to remove the noncharacter-free portion of `StagedBodySafe` from the public theorem, with the remaining body-safety premises still explicit.",
+      "dependsOn": [
+        "N1"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Body/",
+        "Zigolean/ReleaseFast/Boundary/"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "commit": "releasefast: derive the clean-or-refuse split",
+      "evidence": [
+        "clean-span and refusal agreement on the scanning path",
+        "the skipping path's staging and dispatch guard implies no raw noncharacter in any reachable body",
+        "the entry derives the clean-or-refuse split",
+        "the noncharacter-free portion of `StagedBodySafe` is removed from the public theorem; other premises remain explicit"
+      ]
+    },
+    {
+      "id": "N3",
+      "title": "Compose the public noncharacter refusal at the boundary",
+      "outcome": "The public boundary distinguishes an internal sink abort carrying a policy refusal from the public invalid result, revisits the staged no-abort statement over its enlarged domain, and proves the public refusal on the newly covered inputs including the byte offset, while keeping the stock-Zig compiler assumption and the tested entry/build identified.",
+      "dependsOn": [
+        "N2"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Boundary/"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "commit": "releasefast: expose the public noncharacter refusal",
+      "evidence": [
+        "the internal policy abort and the public invalid result remain distinct",
+        "the staged no-abort statement is re-established or revised over the enlarged domain",
+        "public refusal with byte offset is proved on the newly covered inputs",
+        "the compiler assumption and tested entry/build remain identified"
+      ]
+    },
+    {
+      "id": "N4",
+      "title": "Differential regressions for raw noncharacters",
+      "outcome": "The three pinned raw-noncharacter divergences become required agreements through the scored ReleaseFast build exercised through the public Lean entry, comparing public reason and byte offset, with added cases for a multibyte prefix, a supplementary-plane noncharacter, the same code point escaped, an ordinary Unicode string that activates the prefilter, and a mixed malformed-escape/noncharacter precedence case. Raw walk results are kept in the record so a mismatch is locatable before or after adapter exposure.",
+      "dependsOn": [
+        "N1",
+        "R6"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Differential/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "commit": "releasefast: require raw-noncharacter agreement",
+      "evidence": [
+        "`raw-noncharacter-fffe` yields `invalid/noncharacter/1` in both Lean and stock Zig",
+        "`raw-noncharacter-fdd0` yields `invalid/noncharacter/1`",
+        "`raw-noncharacter-key` yields `invalid/noncharacter/2`",
+        "multibyte-prefix, supplementary-plane, escaped, clean-prefilter and malformed/noncharacter precedence cases are recorded",
+        "raw walk results and adapter-exposed results are both in the record"
+      ]
+    },
+    {
+      "id": "N5",
+      "title": "Close the updated release record",
+      "outcome": "The release record, claim and current handoff state the narrowed noncharacter obligation: which premises remain, which divergences became agreements, the adapter-exposure boundary, the tested entry/build, and what is still not claimed. Every new reachable row or case is dispositioned with an anchor or a reason. No earlier proved theorem is reopened.",
+      "dependsOn": [
+        "N2",
+        "N3",
+        "N4",
+        "R8"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Release/",
+        "docs/zigolean-current-handoff.md",
+        "ROADMAP.md"
+      ],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "commit": "releasefast: record the raw-noncharacter policy close",
+      "evidence": [
+        "the release claim and record name the removed and retained premises",
+        "the handoff's raw-noncharacter limit is updated to the proved status",
+        "new rows/cases are dispositioned with anchors or reasons",
+        "the tested entry/build and remaining non-claims are identified"
+      ]
     }
   ]
 }
-
 ```
