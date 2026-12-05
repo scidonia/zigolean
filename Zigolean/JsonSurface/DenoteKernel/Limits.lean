@@ -24,7 +24,10 @@ Admitted, with the code anchor that implements the row:
    parameter/result:
    32 bits, value set `[0, 2^31 − 1]`, erased to `u32`. The value set is
    `Aty.admits` at `Aty.cIntMax`; the erasure is `Resolve.eraseTy`. Bound to
-   K-F1.
+   K-F1. The signed range `[−2^31, 2^31 − 1]` for `c_int`, and a signed
+   comparison over it, are admitted by `DenoteSigned`
+   (`Zigolean/JsonSurface/DenoteSigned/`), which erases `c_int` to `c_uint`
+   before this denotation runs; this row states this denotation's own check.
 2. `c_uint` as a parameter, local, entry/function return, and extern
    parameter/result: 32 bits, value set the whole unsigned 32-bit range, erased
    to `u32`. `Aty.admits`, `Resolve.eraseTy`.
@@ -132,9 +135,27 @@ Rejected, with the stable code and the failing span:
     Access through it is row 8, unannotated aliasing is row 9, a modelled-call
     argument is row 23, and an assignment is row 24.
     `Resolve.letKLocal`, `Resolve.layoutTaint`.
-27. A negative `c_int` literal: rejected by L5's resolver as a prefix `-` with
-    `D_OPERATOR` at the unary span, never silently truncated
-    (`Zigolean/JsonSurface/DenoteExt/Resolve.lean`); bound to K-F28.
+27. A negative `c_int` literal in a position `DenoteSigned` does not rewrite,
+    where L5's resolver reaches the negation: a non-literal negation (`-x`), or
+    a negative literal written into a slot whose type is syntactically known
+    and is not `c_int`. These are rejected as a prefix `-` with `D_OPERATOR` at
+    the unary span, never silently truncated
+    (`Zigolean/JsonSurface/DenoteExt/Resolve.lean`). A negative literal in an
+    untracked position may fail an earlier L5 check with a different code and
+    span instead: `@intCast(-1)` with no expected type is `D_ELAB` at the
+    `@intCast` expression, and a negative literal inside an `if` expression is
+    `D_EXPR` at the whole `if` expression, because L5 rejects the enclosing
+    expression before it reaches the unary node. In a `c_int` slot
+    `DenoteSigned` admits `-n` for `n ≤ 2^31` as the exact `u32` image
+    `2^32 − n`; the slot check recovers a literal through nested
+    `@as`/`@intCast` exactly as `Resolve.literalOf?` recovers it, so an
+    out-of-range positive literal in a `c_int` slot is `D_ELAB` at the literal's
+    own span even when it arrives through a conversion. This includes a call
+    argument: the call table is a signature-only scan, so an earlier
+    body-carrying `c_int` callee keeps its slot even when another body's
+    argument is out of range. Bound to K-F28; the signed witnesses F1–F6,
+    F27–F31, and F39–F41 cover the `c_int` slot rule and call arguments, and
+    F47–F48 the two untracked-position spans above.
 
 The check order is item scan, extern signature scan, per-function signature
 scan, body check, rewrite, then `DenoteExt.denote`. A parameter's `comptime`
@@ -149,17 +170,17 @@ entry. `Resolve.denoteKernelPre`.
 
 Outside the model and not claimed:
 
-- `c_int` scope (the admitted non-negative narrowing). `c_int` is admitted on
-  `[0, 2^31−1]`; negative values and signed comparisons are outside the model;
-  `c_uint` is the full 32-bit unsigned range. A negative literal is never
-  silently truncated: it is rejected by L5's resolver as a prefix `-` with
-  `D_OPERATOR` at the unary span (`Zigolean/JsonSurface/DenoteExt/Resolve.lean`).
-  A 32-bit value with the high bit set is outside `[0, 2^31 − 1]`; at an extern
-  boundary it faults (row 20), while a dynamic value that reaches no literal
-  check and no extern boundary is not re-checked. The comparison
-  operators on the admitted subset are unsigned and coincide with signed
-  comparison on `[0, 2^31−1]`; that equivalence is the non-claim. The signed
-  range is the separate L7 item.
+- `c_int` scope. This denotation checks `c_int` on `[0, 2^31 − 1]` (row 1);
+  the signed range `[−2^31, 2^31 − 1]` is admitted by `DenoteSigned`
+  (`Zigolean/JsonSurface/DenoteSigned/`), which erases `c_int` to `c_uint`
+  before this denotation runs, so the machine sees the full erased 32-bit
+  range. Its remaining limits: `+`, `-`, and `+=` stay this denotation's checked
+  unsigned operations, so a computed negative faults rather than producing a
+  negative value; non-literal negation `-x` stays `D_OPERATOR "-"`; a
+  comparison mixing `c_int` with `c_uint`/`u32` stays the unsigned comparison;
+  a comparison of two literals is not rewritten; and a value that reaches no
+  literal check and no extern boundary is not re-checked. The signed range is
+  `DenoteSigned`'s, not this denotation's.
 - `c_int`/`c_uint` arithmetic semantics. Values are carried as `u32` and
   `add`/`sub`/`@as` are L5's unsigned operations. The value set is checked at
   the literal introductions of row 7, which reject before execution, at the
