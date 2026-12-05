@@ -835,7 +835,8 @@ them.
         "accepts_iff and accept_tape over the full covered domain",
         "reject_class over the full domain",
         "the body-oracle hypothesis is explicit; no exact-diagnostics claim",
-        "non-ASCII string bodies are outside this item until T16"
+        "non-ASCII string bodies are outside this item until T16",
+        "landed at ee750fd (bacfcf8): accepts_iff/accept_tape/reject_class with explicit BodyOracle, 222-job gate EXIT=0, axioms allowed"
       ],
       "commit": "parser: prove full-domain agreement with the reference"
     },
