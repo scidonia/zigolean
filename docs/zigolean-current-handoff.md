@@ -83,8 +83,10 @@ it does not resolve GitHub dependencies.
   model/reference body level, raw surrogates and noncharacters are accepted by
   the model and refused by the reference. Those cases are named divergences,
   not claimed agreement.
-- **Exact diagnostics.** Acceptance/rejection and the error *class* agree; exact
-  rejection reason and position are deferred with the open `C13` bridges.
+- **Exact diagnostics.** On `TokenAligned`, `Diagnostics/Exact` proves the
+  rejection reason and offset equal the pinned mapping, with three non-vacuous
+  witnesses and the `quoteCtl` non-claim. Outside that domain the named
+  divergences remain non-claims; no exact-diagnostic claim is made there.
 - **Compiled bridge.** A `StateRel` to the stage-2 ABI argument record over a
   canonical flat memory is proved for the covered entry. There is no theorem
   relating that record or memory to a compiled C object, and none relating the
@@ -116,8 +118,10 @@ session or host.
    kernel inputs, or to extend the class without admitting the raw
    surrogate/noncharacter cases. Treat those cases as divergences until the
    model and reference are reconciled.
-2. **Exact rejection diagnostics.** The deferred `C13` bridges are the missing
-   link between the model's error reason/offset and the reference's.
+2. **Extend exact diagnostics beyond `TokenAligned`.** The aligned domain is
+   now proved. The remaining work is the per-row exclusion theorems for the
+   named divergences and any widening of the domain that keeps the mapping
+   true.
 3. **Compiled-source correspondence.** If the integration target stays stock
    Zig, the remaining gap is the relation between the Lean byte/ABI model and
    the compiled pinned source. This is a separate theorem, not a corollary.
