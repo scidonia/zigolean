@@ -658,7 +658,8 @@ them.
       "evidence": [
         "negative c_int literals and signed comparisons denote and simulate",
         "the L6 limits note is updated to remove the non-negative narrowing",
-        "build and pinned checks pass on a remote host"
+        "build and pinned checks pass on a remote host",
+        "landed at e3982ff (0d0b35f): signed literals/comparisons over -2^31..2^31-1, @as/@intCast recovery, table erasure, positive-range replay; full build 229 jobs EXIT=0"
       ],
       "commit": "surface: denote the signed c_int range"
     },
