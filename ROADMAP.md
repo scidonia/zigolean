@@ -1076,7 +1076,7 @@ them.
       "outcome": "A theorem produces the parser's BodyOracle whenever every string-opening entry has a raw-byte span whose raw scan accepts, and a complementary theorem shows the raw surrogate/noncharacter spans that cannot produce it; the admitted string-body class is stated explicitly and BodyOracle is never made unconditional.",
       "dependsOn": [],
       "ownedPaths": [
-        "Zigolean/ParserProof/StringBytes/RawOracleProducer.lean"
+        "Zigolean/ParserProof/BodyOracle/"
       ],
       "profile": "Assurance",
       "workflow": "lean-proof",
