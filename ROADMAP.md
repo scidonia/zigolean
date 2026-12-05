@@ -1069,6 +1069,76 @@ them.
         "T14 contracts unchanged; axioms only propext, Classical.choice, Quot.sound"
       ],
       "commit": "parser: fix ModelFull depth and fuel bounds"
+    },
+    {
+      "id": "H1",
+      "title": "Body-oracle producer and raw boundary",
+      "outcome": "A theorem produces the parser's BodyOracle whenever every string-opening entry has a raw-byte span whose raw scan accepts, and a complementary theorem shows the raw surrogate/noncharacter spans that cannot produce it; the admitted string-body class is stated explicitly and BodyOracle is never made unconditional.",
+      "dependsOn": [],
+      "ownedPaths": [
+        "Zigolean/ParserProof/StringBytes/"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "producer theorem from per-span RawSpanOk and an accepting raw scan to BodyOracle",
+        "negative theorems for raw surrogate/noncharacter spans",
+        "full build, zero sorry, axioms only propext, Classical.choice, Quot.sound"
+      ],
+      "commit": "parser: produce the body oracle on accepted raw spans"
+    },
+    {
+      "id": "H2",
+      "title": "Exact rejection diagnostics",
+      "outcome": "On the TokenAligned domain, the model's rejection reason and offset agree with the pinned reference; every remaining diagnostic divergence is a named theorem with a witness, and no exact-diagnostic claim is made outside that domain.",
+      "dependsOn": [],
+      "ownedPaths": [
+        "Zigolean/ParserProof/Diagnostics/"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "reason and offset mapping theorem on TokenAligned",
+        "named divergence theorems outside it with witnesses",
+        "full build, zero sorry, allowed axioms only"
+      ],
+      "commit": "parser: prove exact rejection diagnostics on aligned spans"
+    },
+    {
+      "id": "H3",
+      "title": "Compiled C byte-view correspondence",
+      "outcome": "The model's byte view, entry array and cursor relate to the pinned C parser's ABI state for the covered entry, as a theorem over the pinned source with every assumption named; no claim is made about the Zig compiler lowering the source.",
+      "dependsOn": [],
+      "ownedPaths": [
+        "Zigolean/ParserProof/Compiled/"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "evidence": [
+        "state relation between the model and the pinned C entry",
+        "the correspondence theorem with its assumptions printed",
+        "full build, zero sorry, allowed axioms only"
+      ],
+      "commit": "parser: relate the model to the compiled C entry"
+    },
+    {
+      "id": "H4",
+      "title": "Kernel consumer integration record",
+      "outcome": "The verified parser model and writer are exercised on the actual kernel consumer path with a reproducible record of the pinned source, build, inputs and differential outcome; the record states what the differential does and does not establish.",
+      "dependsOn": [
+        "H1"
+      ],
+      "ownedPaths": [
+        "Zigolean/ParserProof/Consumer/"
+      ],
+      "profile": "Assurance",
+      "workflow": "build-first",
+      "evidence": [
+        "tracked differential driver and corpus over the kernel path",
+        "recorded source/build hashes and observed outcome",
+        "run on a remote host"
+      ],
+      "commit": "parser: record kernel consumer integration"
     }
   ]
 }
