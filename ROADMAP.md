@@ -1091,9 +1091,12 @@ them.
       "id": "H2",
       "title": "Exact rejection diagnostics",
       "outcome": "On the TokenAligned domain, the model's rejection reason and offset agree with the pinned reference; every remaining diagnostic divergence is a named theorem with a witness, and no exact-diagnostic claim is made outside that domain.",
-      "dependsOn": [],
+      "dependsOn": [
+        "T5"
+      ],
       "ownedPaths": [
-        "Zigolean/ParserProof/Diagnostics/"
+        "Zigolean/ParserProof/Diagnostics/",
+        "Zigolean/ParserProof/ReferenceFull/"
       ],
       "profile": "Assurance",
       "workflow": "lean-proof",
