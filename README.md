@@ -36,6 +36,10 @@ steps are in [`docs/zigolean-current-handoff.md`](docs/zigolean-current-handoff.
   signatures and extern calls; `JsonSurface.DenoteSigned` adds signed `c_int`
   literals and comparisons over the full 32-bit range and proves the
   table-erasure identity that preserves positive-range behaviour.
+- **Compiled ABI state.** `ParserProof.Compiled` relates the model's first-`n`
+  byte view, real Stage-1 entry count and cursor to the pinned stage-2 ABI
+  argument record over a canonical flat memory; the compiled-object semantics
+  is stated as an open obligation, not assumed.
 
 ## Quick start
 
@@ -128,9 +132,13 @@ archived source on the host; Lake then copies each pinned package into
   kernel uses. Signed `c_int` covers literals and comparisons; untracked
   comparison operands (arithmetic results, unbound call results) keep the
   kernel's unsigned comparison, as stated in `DenoteSigned/Limits.lean`.
-- **Compiled bridge.** No theorem here relates the Lean model to native Zig or
-  to the C/ABI state; the pinned source, the Lean reference and the model are
-  the objects proved about.
+- **Compiled bridge.** `Compiled/Reachable.lean` proves `stateRel_stage` /
+  `stateRel_exists`: the model's byte view, entry array and cursor satisfy a
+  `StateRel` to a `Stage2ABI` record over a canonical flat memory. It is not a
+  relation to a compiled C object's memory and registers, and no theorem
+  relates it to the Zig compiler's lowering; that compiled-state remainder is
+  a named open obligation (`Compiled/Obligation.lean`), with no inhabitant and
+  no consumer.
 - **Paused compilation path.** Z10–Z14 (placement, loop budget, property
   transport, region composition, native artifact) are paused. Z8's source
   total-correctness result and Z9's lowering remain available if that path
