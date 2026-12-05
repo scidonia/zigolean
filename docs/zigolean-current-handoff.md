@@ -1,0 +1,126 @@
+# Zigolean — current handoff
+
+**5 December 2026 · branch `dag/zigolean-subset`**
+
+This replaces the original lowered-LLVM handoff as the description of what is
+actually proved today. The original design remains in
+[`zig-theory-handoff.md`](../zig-theory-handoff.md); the active direction is in
+[`zigolean-stock-zig-pivot.md`](zigolean-stock-zig-pivot.md).
+
+## Status
+
+The active goal — a Lean theory for the stock-Zig source used by the JSON
+kernel, with a surface denotation covering the kernel's fragment and a verified
+model of the parser — is complete for the stated domain. The certified-
+compilation track (lowering, placement, loop budget, property transport, region
+composition, native artifact) is **paused**, not deleted.
+
+The parser result is conditional exactly where the Lean code says it is:
+
+- **Agreement**: `accepts_iff`, `accept_tape`, `reject_class` over the covered
+  entry domain, under an explicit `BodyOracle` hypothesis on string bodies.
+- **Soundness**: an accepted run encodes a well-formed JSON value; `.invalid`
+  rejection encodes none.
+- **String bodies**: the ASCII bridge is proved; the raw-byte span domain and
+  policy-scan bridge are proved, with raw model/reference divergences named.
+- **Surface semantics**: kernel signatures and extern calls are denoted; signed
+  `c_int` literals and comparisons cover the full 32-bit range, with the
+  table-erasure identity that preserves positive-range behaviour.
+
+No theorem here relates the Lean model to native Zig or to the C/ABI state. The
+pinned source, the Lean reference and the Lean model are the objects proved
+about.
+
+## What to trust
+
+| Area | Evidence |
+| --- | --- |
+| Parser model and agreement | `Zigolean/ParserProof/ModelFull`, `ReferenceFull/Agreement.lean` |
+| Acceptance soundness | `Zigolean/ParserProof/Soundness/Tape.lean` |
+| ASCII and raw string bodies | `Zigolean/ParserProof/StringBody`, `StringBytes` |
+| Stage-1 entry model | `Zigolean/ParserProof/Stage1` |
+| Extern contracts and consumption | `Zigolean/ParserProof/Externs`, `Consume`, `SourceModel` |
+| Provenance and call identity | `Zigolean/ParserProof/Provenance` |
+| Surface denotation | `Zigolean/JsonSurface/Denote`, `DenoteExt`, `DenoteKernel` |
+| Signed `c_int` | `Zigolean/JsonSurface/DenoteSigned` |
+| Writer demonstration | `Zigolean/JsonSurface/Writer`, `differential/` |
+
+Every landed module is `sorry`-free. The only permitted axioms are `propext`,
+`Classical.choice` and `Quot.sound`; each module carries `#print axioms`
+evidence for its public results.
+
+## Build and checks
+
+```bash
+nix develop
+lake build
+bash tools/checks/z1-devshell.sh
+bash tests/checks/z7-compare.sh
+```
+
+`z1` asserts the pins, the package override, the offline build with no fetch,
+and the Lean/Zig versions. `z7` compares the Lean interpreter and the pinned
+stock-Zig driver on the admitted fixtures and rejection classes.
+
+The remote-host procedure is in [`README.md`](../README.md#remote-build). A
+remote host needs either the archived flake closure or the same package cache;
+it does not resolve GitHub dependencies.
+
+## Known limits
+
+- **`BodyOracle` is a hypothesis.** `BodyVerdictAt` is proved per span from
+  `SpanOk`; no theorem composes the covered entry domain into a global
+  `BodyOracle`. Agreement and soundness are conditional on it.
+- **Raw string bodies.** The raw policy-scan bridge is proved, but at the
+  model/reference body level, raw surrogates and noncharacters are accepted by
+  the model and refused by the reference. Those cases are named divergences,
+  not claimed agreement.
+- **Exact diagnostics.** Acceptance/rejection and the error *class* agree; exact
+  rejection reason and position are deferred with the open `C13` bridges.
+- **Compiled bridge.** No native Zig or C/ABI correspondence is proved.
+- **Signed comparisons.** Untracked operands (arithmetic results, unbound call
+  results) keep the kernel's unsigned comparison; the limited set is stated in
+  `DenoteSigned/Limits.lean`.
+- **Paused compilation track.** The lowering and source total-correctness
+  results exist, but placement, loop budget, property transport, region
+  composition and the native-artifact check are not continued.
+
+## Performance
+
+Numbers exist only for the **native Lean-LLVM tape parser**, not for Lean-model
+execution, and only as same-session ratios on one host. On the held-out corpus
+the measured ratios are **0.910 vs simdjson 5.0.5** and **0.895 vs yyjson
+0.13.0** (lower is faster); on the four synthetic shapes they are **0.718** and
+**0.828**. `dense-1m` still loses to yyjson (1.279) and `unicode-32k` to
+simdjson (1.105). Details, per-document rows and the session-drift caveat are in
+Lean-LLVM’s `docs/json-competitor-remeasure.md`; Zigolean does not vendor that
+measurement. Do not compare these ratios with absolute times from another
+session or host.
+
+## Sensible next work
+
+1. **Close or bound the body oracle.** Either compose the covered domain into a
+   `BodyOracle` producer for the admitted kernels, or state the exact conditions
+   under which it can be produced. Treat raw surrogate/noncharacter cases as
+   divergences until the model and reference are reconciled.
+2. **Exact rejection diagnostics.** The deferred `C13` bridges are the missing
+   link between the model's error reason/offset and the reference's.
+3. **Compiled-source correspondence.** If the integration target stays stock
+   Zig, the remaining gap is the relation between the Lean byte/ABI model and
+   the compiled pinned source. This is a separate theorem, not a corollary.
+4. **Integrate on a real JSON consumer.** Point the verified parser model and
+   the writer demonstration at the actual kernel path; record the exact source,
+   build and differential run.
+5. **Resume the compilation track** only with a new plan and a measured reason;
+   Z10–Z14 are paused by decision, not failed.
+
+## Change discipline
+
+- `lake-manifest.json` is committed and `lake update` is refused by the dev
+  shell; regenerate the manifest only from the pinned LeanLLVM source.
+- Do not add `sorry`, `axiom`, `native_decide` or a substitute oracle to make a
+  statement green.
+- Keep the line-budget rules and the repository vocabulary: no workflow or
+  run-state identifiers in source, comments or documentation.
+- A proof result belongs to the revision it was built on. Re-run the build and
+  the axiom census on the final bytes, not on an earlier snapshot.

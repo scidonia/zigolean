@@ -11,7 +11,8 @@ AST, items Z10–Z14) is paused, not deleted; the active goal is the surface
 semantics and parser verification. The design is in
 [`zig-theory-handoff.md`](zig-theory-handoff.md), the active direction in
 [`docs/zigolean-stock-zig-pivot.md`](docs/zigolean-stock-zig-pivot.md), and the
-work plan in [`ROADMAP.md`](ROADMAP.md).
+work plan in [`ROADMAP.md`](ROADMAP.md). The current state, limits and next
+steps are in [`docs/zigolean-current-handoff.md`](docs/zigolean-current-handoff.md).
 
 ## Verified results
 
