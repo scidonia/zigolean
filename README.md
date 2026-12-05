@@ -16,11 +16,14 @@ A concrete example is the tape writer. Its Lean contract says that, given a vali
 
 ## Performance
 
-The relevant speed comparison is against **simdjson** and **yyjson**, not against the C staging route. A same-build comparison through the public Lean entry has not been measured yet, so this README does not claim one.
+The relevant comparison is against **simdjson** and **yyjson**. On the same AMD EPYC 9B45 host and the same ten-document corpus, the ReleaseFast Zig walk measures as follows (ratio = Zigolean walk median ÷ competitor median; lower is faster):
 
-The current ReleaseFast figures cover only the parser walk inside Lean-LLVM's shared C staging harness: **0.957× C** median elapsed time across the ten valid documents, with `dense-1m` at **1.063× C**. The C route is a regression baseline for the shared harness, not a competitor proxy: it performs different output work. Historical competitor figures from Lean-LLVM are likewise not Zigolean measurements and are not reproduced here.
+| Comparison | simdjson 5.0.5 | yyjson 0.13.0 |
+| --- | ---: | ---: |
+| **Parse only** (no summary produced) | **1.11×** | **1.29×** |
+| **Parse + digest** (DOM walk + 64-bit digest) | **0.68×** | **0.70×** |
 
-The direct simdjson/yyjson comparison belongs to the public-entry release work and must use matched output work, the same corpus and host, and a declared aggregation rule. [Benchmark method and data](Zigolean/ReleaseFast/Benchmark/RECORD.md) · [Release roadmap](ROADMAP.md)
+Against a parse-only comparator the Zig walk is slower, because it also emits the packed token tape. Against a comparator that additionally builds a DOM and folds a digest it is faster, but the outputs still differ: Zigolean emits ordered token kinds, spans and count, not one hash. This is therefore **not a matched-output claim**: no comparison yet gives both sides the same tape (or both the same digest). Per-document rows and the work caveat are in [Competitor benchmark](Zigolean/ReleaseFast/Benchmark/COMPETITORS.md); the walk harness and its own ratios are in [Benchmark method and data](Zigolean/ReleaseFast/Benchmark/RECORD.md).
 
 ## What is proved today
 
