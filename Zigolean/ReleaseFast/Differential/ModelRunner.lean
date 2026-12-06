@@ -20,21 +20,33 @@ documents:
   <TAB>reason=..<TAB>offset=..<TAB>count=..<TAB>words=<w1,...>
   <TAB>refusal=<TAPE_REJECT name|none>,<n><TAB>stage=<agree|diverge|absent>
   <TAB>stagefirst=<index|none><TAB>cfg=<validateOnly,empty,policy,paddedBase,fastNum>
+  <TAB>pstatus=<ok|invalid|depthExceeded|outOfCapacity|unstaged>
+  <TAB>preason=<public reason name><TAB>poffset=<n>
 
+`status`, `reason`, `offset`, `words` and `refusal` are the raw walk's fields:
 `status` is `ok`, `invalid`, `limit`, `aborted`, or `unstaged` for a document
-the native staging refused (BOM, invalid UTF-8). `reason` is the model's own
-`LoadsReason` constructor name. `words` is the model tape in document order,
-empty on a refusal. `refusal` is the model's `(refuse_reason, refuse_offset)`
-pair, named with the pinned `TAPE_REJECT_*` vocabulary. `cfg` echoes the
-intended walk configuration for the observed arm; `walkFull` ignores it.
+the native staging refused (BOM, invalid UTF-8); `reason` is the model's own
+`LoadsReason` constructor name. The walk is `walkFull` with `policyFold`
+composed over its tape on the compiled policy arm, so an accepted body holding
+a raw noncharacter records the pinned abort here. `words` is the model tape in
+document order, empty on a refusal. `refusal` is the model's
+`(refuse_reason, refuse_offset)` pair, named with the pinned `TAPE_REJECT_*`
+vocabulary. `cfg` echoes the intended walk configuration for the observed arm.
+
+`pstatus`, `preason` and `poffset` are the fold mirror of `Driver.c`'s
+`fold_walk` over that raw result: the public pair the pinned fold produces.
+`pstatus` is the public status name (or `unstaged`), `preason` the public
+reason name, and `poffset` the public offset.
 -/
 import Zigolean.ParserProof.ModelFull.GapTrailing
 import Zigolean.ParserProof.Stage1.Defs
+import Zigolean.ReleaseFast.Differential.PolicyFold
 
 namespace Zigolean.ReleaseFast.Differential.ModelRunner
 
 open Zigolean.ParserProof.Core
 open Zigolean.ParserProof.ModelFull
+open Zigolean.ReleaseFast.Policy
 
 /-! ## Formatting -/
 
@@ -73,6 +85,31 @@ def reasonName : LoadsReason → String
   | .noncharacter => "noncharacter"
   | .depthExceeded => "depthExceeded"
   | .sinkAbort => "sinkAbort"
+
+/-- The pinned `fold_walk`'s public pair over a model result: `(status, reason,
+offset)`. The `aborted` branch exposes the refusal pair's public rendering; an
+abort with no exposed refusal folds to `outOfCapacity/none` at the internal
+offset, exactly as `fold_walk` does. -/
+def publicPair (o : FullOut) : String × String × Nat :=
+  match o.res with
+  | .ok => ("ok", "none", 0)
+  | .invalid =>
+      match o.state.error with
+      | some e => ("invalid", reasonName e.reason, e.offset)
+      | none => ("invalid", "none", 0)
+  | .limit =>
+      match o.state.error with
+      | some e =>
+          (if e.reason = .depthExceeded then "depthExceeded" else "outOfCapacity",
+           "none", e.offset)
+      | none => ("outOfCapacity", "none", 0)
+  | .aborted =>
+      match adapterOut o with
+      | some e => ("invalid", reasonName e.reason, e.offset)
+      | none =>
+          match o.state.error with
+          | some e => ("outOfCapacity", "none", e.offset)
+          | none => ("outOfCapacity", "none", 0)
 
 /-- The pinned `TAPE_REJECT_*` name of a refusal reason word. -/
 def tapeRejectName : Nat → String
@@ -220,7 +257,7 @@ def runCase (c : Case) (dump? : Option Dump) : IO (Except String String) := do
   | none =>
       if c.cls ≠ "stage" then
         return .error s!"model: case {c.name} has no stage dump"
-      pure (.ok s!"case\t{c.name}\tclass={c.cls}\tarm=none\tstatus=unstaged\treason=none\toffset=0\tcount=0\twords=\trefusal=none,0\tstage=absent\tstagefirst=none\tcfg=-")
+      pure (.ok s!"case\t{c.name}\tclass={c.cls}\tarm=none\tstatus=unstaged\treason=none\toffset=0\tcount=0\twords=\trefusal=none,0\tstage=absent\tstagefirst=none\tcfg=-\tpstatus=unstaged\tpreason=none\tpoffset=0")
   | some d =>
       if c.cls = "stage" then
         return .error s!"model: case {c.name} is marked stage but was staged"
@@ -260,7 +297,8 @@ def runCase (c : Case) (dump? : Option Dump) : IO (Except String String) := do
           anyHi := d.anyhi != 0
           error := none
           refusal := none }
-      let out := walkFull { cfg := cfgOfArm d.arm, base := base } s
+      let cfg := cfgOfArm d.arm
+      let out := policyFold cfg (walkFull { cfg := cfg, base := base } s)
       let err := out.state.error.getD ⟨.ok, .none, 0⟩
       let words := if out.res = .ok then out.state.tape else []
       let count := if out.res = .ok then out.state.tape.length else 0
@@ -268,9 +306,10 @@ def runCase (c : Case) (dump? : Option Dump) : IO (Except String String) := do
         match out.state.refusal with
         | some r => s!"{tapeRejectName r.reason},{r.offset}"
         | none => "none,0"
+      let (pstatus, preason, poffset) := publicPair out
       pure (.ok (s!"case\t{c.name}\tclass={c.cls}\tarm={d.arm}\tstatus={statusName out.res}\treason={reasonName err.reason}\toffset={err.offset}\tcount={count}\twords=" ++
         joinComma (words.map hex16) ++
-        s!"\trefusal={refusal}\tstage={stage}\tstagefirst={stagefirst}\tcfg={cfgLine d.arm}"))
+        s!"\trefusal={refusal}\tstage={stage}\tstagefirst={stagefirst}\tcfg={cfgLine d.arm}\tpstatus={pstatus}\tpreason={preason}\tpoffset={poffset}"))
 
 def runMain : IO Unit := do
   let tablePath ← match ← IO.getEnv "R6_CASES" with

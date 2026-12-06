@@ -5,9 +5,9 @@
 #
 # Re-runs the differential, checks the pinned source and tool versions, gates
 # the native link's undefined symbols, requires the recorded observations and
-# metadata bytes, requires the divergence pins, and requires every mutating
-# control (including the canary and stage controls) to fail for its named
-# field while the no-op control passes.
+# metadata bytes, requires the corpus and comparison coverage, and requires
+# every mutating control (including the canary, stage and exposed-public
+# controls) to fail for its named field while the no-op control passes.
 set -euo pipefail
 
 cd "$(dirname "$0")/../../../.."
@@ -99,6 +99,13 @@ while IFS=$'\t' read -r name path cls depth bytes sha; do
 done < "$table"
 printf 'corpus: %s rows verified\n' "$corpus_rows"
 
+for required in raw-noncharacter-multibyte-prefix raw-noncharacter-supplementary \
+    raw-noncharacter-escaped utf8-anyhi-clean raw-noncharacter-precedence; do
+  awk -F'\t' -v n="$required" '$1==n{found=1} END{exit !found}' "$table" ||
+    die "required corpus case $required is missing"
+done
+printf 'corpus: required raw-noncharacter and prefilter cases present\n'
+
 # --- recorded bytes ----------------------------------------------------------
 echo '== recorded observations =='
 ( cd "$out" && sha256sum -c "$root/$exp/observations.sha256" )
@@ -112,13 +119,15 @@ printf '%s\n' "$summary"
 grep '^coverage ' "$out/compare.txt"
 
 agree_rows=$(awk -F'\t' '!/^#/ && NF && $2=="agree"' "$exp/comparisons.tsv" | wc -l)
-div_rows=$(awk -F'\t' '!/^#/ && NF && $2=="named-divergence"' "$exp/comparisons.tsv" | wc -l)
+# The comparison vocabulary is `agree` and `stage-only`; the summary keeps the
+# `divergences pinned` counter at zero.
+div_rows=0
 stage_rows=$(awk -F'\t' '!/^#/ && NF && $2=="stage-only"' "$exp/comparisons.tsv" | wc -l)
 total_rows=$(awk -F'\t' '!/^#/ && NF && $1 != "case"' "$exp/comparisons.tsv" | wc -l)
 [ "$total_rows" -eq "$corpus_rows" ] || die "comparison table has $total_rows rows, corpus has $corpus_rows"
 want_summary="compare: $agree_rows agree, $div_rows divergences pinned, $stage_rows stage-only"
 [ "$summary" = "$want_summary" ] || die "summary is '$summary', want '$want_summary'"
-printf 'pins: %s agree, %s named-divergence, %s stage-only\n' "$agree_rows" "$div_rows" "$stage_rows"
+printf 'pins: %s agree, %s divergences pinned, %s stage-only\n' "$agree_rows" "$div_rows" "$stage_rows"
 
 arm_line=$(grep '^coverage arms ' "$out/compare.txt")
 for arm in empty nopol pol; do
@@ -157,6 +166,7 @@ check_control --control-reason refuse-colon reason
 check_control --control-status empty-object status
 check_control --control-arm empty-object arm
 check_control --control-refusal empty-object refusal
+check_control --control-public empty-object status
 check_control --control-stage empty-object stagefirst
 
 # Canary control: the driver must detect a corrupted canary word.
@@ -189,7 +199,7 @@ printf '%s\n' "$literal_out" |
   die "literal control did not report case=fals lit=2 offset=5: $literal_out"
 printf 'literal control: ok\n'
 
-printf 'controls: 8/8 failed as required; control-none: ok; canary control: ok; stage control: ok; literal control: ok\n'
+printf 'controls: 9/9 failed as required; control-none: ok; canary control: ok; stage control: ok; literal control: ok\n'
 printf 'verify: OK native.obs=%s model.obs=%s metadata=%s\n' \
   "$(sha256sum "$out/native.obs" | cut -d' ' -f1)" \
   "$(sha256sum "$out/model.obs" | cut -d' ' -f1)" \

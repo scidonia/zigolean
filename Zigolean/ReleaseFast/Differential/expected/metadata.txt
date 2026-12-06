@@ -12,7 +12,7 @@ source.pin.c_helpers 8a347464952e60002fe9f646b64ae7a498a2bf266175b5b8880db1f8bcb
 source.pin.build_sh 1f0bdf118300ba283e6398102b2f9955646f9b76a6cdc239dae012ce1d19f5ba
 source.pin.sums 2ce7108d16223e903b5a9adc56df5f687119451220977d979c17dc99e61dcb19
 source.pin.archive.recorded_sha256 64bcf1d174e0419cd3b34874e4299414baf27a4b3e4241394ea6e4dc78e238bc
-source.manifest.outside_tree none
+source.manifest.outside_tree LeanLLVM/JSON/TapePacked.lean,
 source.sha256 kernel/json/entry.c 91cf17437c104a52d310067afd62ffa71a28848cb2370be304e6cded6af6e2d0
 source.sha256 kernel/json/entry.h 1573bd6340be133067141ed7dc211b71be8f4001cd1d11727b766038453b0a40
 source.sha256 kernel/json/escape.c 3dda2c9f5b926681a93ca135c11b3f7f584c52a9ad69dd37b41b7793a4820834
@@ -36,12 +36,13 @@ source.sha256 kernel/json/zig/walk.zig 586c1711907b14525dffd7f5f7637f7f7df5a67ad
 source.sha256 kernel/json/zig/walk_matched.zig 0f1b2283ea244415e471ab2ffc5814ac01845df243f3e2b9636c1439290b44b5
 source.sha256 kernel/json/zig/c_helpers.c 8a347464952e60002fe9f646b64ae7a498a2bf266175b5b8880db1f8bcbe2394
 source.sha256 Zigolean/ReleaseFast/Differential/Driver.c d2ab3d5c5c86e9235f1b9db088d3fb8fa95ae098072d4aa1ca37798e1134b08f
-source.sha256 Zigolean/ReleaseFast/Differential/ModelRunner.lean 3915ef4b2073e1769003e1c0d5bc798037a2d8b30ba9397ce301ff7f3283dd73
-source.sha256 Zigolean/ReleaseFast/Differential/cases.tsv 64129d2bada2f7be1394e9a90c9a41f0ca71903abe541a2180871b3fcb1884f6
-source.sha256 Zigolean/ReleaseFast/Differential/compare.sh 808d4eead23cff5d1d47162267c99983295cde5f1f3a91c570f3b8730e37edc6
-source.sha256 Zigolean/ReleaseFast/Differential/run.sh 6f90a6472f611bfe02ae93825e725cc0759b3e26d94dbc5528f8383dd67a6048
-source.sha256 Zigolean/ReleaseFast/Differential/checks/verify.sh d927c63dde1419048bdec4bacb7bec86f815c64ccd891b91a96dc7a04186309e
-source.sha256 Zigolean/ReleaseFast/Differential/expected/comparisons.tsv 4ed63b985b47b00a6dbf2db7d1d9669dd56b78894fd6779a2948e4eeca22e071
+source.sha256 Zigolean/ReleaseFast/Differential/ModelRunner.lean d9f532639715af82668a606605cb8b9400b9a47773646a2800d6934514beba7e
+source.sha256 Zigolean/ReleaseFast/Differential/PolicyFold.lean f2b3252cd01b0774e95dec3d4501a0e6efb418c231439610af4824acfccd9035
+source.sha256 Zigolean/ReleaseFast/Differential/cases.tsv 78c77caa8c21ca40adca6a854916c42f36832914f23254534220b02405cbbb4d
+source.sha256 Zigolean/ReleaseFast/Differential/compare.sh d46b7b2c99bdb3ae90aab3ef8303171b8c7c1df3ae86e83a91a539e94659f6e4
+source.sha256 Zigolean/ReleaseFast/Differential/run.sh 3e6f7a30b2df294bffcfe9b6d5626584b82ed46e420e7e66920b77d8bb0853d2
+source.sha256 Zigolean/ReleaseFast/Differential/checks/verify.sh 3264e6d9f172107fb4370fcd0b671c58b7c23c148a45ff49912b9824a8105889
+source.sha256 Zigolean/ReleaseFast/Differential/expected/comparisons.tsv 118a892f3b1f8838d51a7a918ddb30462a42b3612c0fcc48cc1b32ee1763db35
 tool.lean.path /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/bin/lean
 tool.lean.version Lean (version 4.35.0, Release)
 tool.lake.path /nix/store/bkkg0bxfw5xl46icjwkd1ap9d0f19rd3-lean4-4.35.0/bin/lake
@@ -51,15 +52,15 @@ tool.cc.version gcc (GCC) 16.2.0
 tool.zig.path /nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig
 tool.zig.version 0.17.1
 build.command.walk /nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig build-obj /tmp/llvm-json/kernel/json/zig/walk_matched.zig -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -I /tmp/llvm-json/kernel/json -femit-bin=/tmp/r6-differential-out/walk_matched.o
-build.walk.object_sha256 b7ca6eca9ce2ca73f00dfa268a2573d2d6975c52f3557b267b792cc7bee1b030
+build.walk.object_sha256 93979460fa89e1326c77fce78ad3b74408e8fbaee5b17797a95f75b42f2014c2
 build.command.cflags -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I /tmp/llvm-json/kernel/json
 build.command.cc leanc -Wl,--no-undefined -o /tmp/r6-differential-out/r6-driver /tmp/r6-differential-out/obj/driver.o /tmp/r6-differential-out/obj/tape_flat.o /tmp/r6-differential-out/obj/entry.o /tmp/r6-differential-out/obj/escape.o /tmp/r6-differential-out/obj/utf8.o /tmp/r6-differential-out/obj/s1_block.o /tmp/r6-differential-out/obj/tape_native.o /tmp/r6-differential-out/obj/c_helpers.o /tmp/r6-differential-out/walk_matched.o
 build.command.compile leanc -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I /tmp/llvm-json/kernel/json -c <unit> -o /tmp/r6-differential-out/obj/<object>
 build.command.tape_flat leanc -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I /tmp/llvm-json/kernel/json -DFLAT_DUMP_IR -DFLAT_INLINE_S1=1 -DFLAT_ESCLIST_GATE=1 -DFLAT_ASCII_UTF8_SKIP=1 -DFLAT_EMIT_AUTO=1 -DFLAT_EMPTY_WALK=1 -DFLAT_WALK_NOPOL=record_walk_nopol -DFLAT_WALK_POL=record_walk_pol -DFLAT_WALK_EMPTY=record_walk_empty -c /tmp/llvm-json/kernel/json/tape_flat.c -o /tmp/r6-differential-out/obj/tape_flat.o
 build.units Driver.c tape_flat.c(FLAT_DUMP_IR,FLAT_INLINE_S1=1,FLAT_ESCLIST_GATE=1,FLAT_ASCII_UTF8_SKIP=1,FLAT_EMIT_AUTO=1,FLAT_EMPTY_WALK=1,FLAT_WALK_NOPOL=record_walk_nopol,FLAT_WALK_POL=record_walk_pol,FLAT_WALK_EMPTY=record_walk_empty) entry.c escape.c utf8.c s1_block.c tape_native.c zig/c_helpers.c walk_matched.zig
-build.driver.sha256 96455864e3bd981cac94fb5d7212b0412c966f2fef362449bb54cdde8b31c293
+build.driver.sha256 9e97b737de7ba69fadc2d807a408a8d2ccde55230835feec6477da0529b67cb0
 build.command.model lake build Zigolean.ReleaseFast.Differential.ModelRunner
-build.model.source.sha256 3915ef4b2073e1769003e1c0d5bc798037a2d8b30ba9397ce301ff7f3283dd73
+build.model.source.sha256 d9f532639715af82668a606605cb8b9400b9a47773646a2800d6934514beba7e
 run.command.driver /tmp/r6-differential-out/r6-driver --cases Zigolean/ReleaseFast/Differential/cases.tsv --dump /tmp/r6-differential-out/stage.dump
 run.command.model R6_CASES=Zigolean/ReleaseFast/Differential/cases.tsv R6_STAGE=/tmp/r6-differential-out/stage.dump lake env lean --run Zigolean/ReleaseFast/Differential/ModelRunner.lean
 run.command.compare R6_NATIVE=/tmp/r6-differential-out/native.obs R6_MODEL=/tmp/r6-differential-out/model.obs R6_STAGE=/tmp/r6-differential-out/stage.dump R6_COMPARE=Zigolean/ReleaseFast/Differential/expected/comparisons.tsv bash Zigolean/ReleaseFast/Differential/compare.sh
@@ -137,17 +138,27 @@ corpus.case raw-noncharacter-fdd0 class=reject depth=128 bytes=5 sha256=f6e6f275
 entry.case raw-noncharacter-fdd0 class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=5 nep=2 nxp=0 any_hi=1 has_xp=1 stage=dumped
 corpus.case raw-noncharacter-key class=reject depth=128 bytes=9 sha256=6cbbc1225641b7f60e74b68aaa072fe51d9baedc9c24f26961f937b2ad62ce81
 entry.case raw-noncharacter-key class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=9 nep=6 nxp=0 any_hi=1 has_xp=1 stage=dumped
-observation.native.sha256 720106de0a6908594cbc75083a2fb3e8282c90f8a806c92b595d3796ed3366a2
-observation.model.sha256 2ba8f8aaa8217c2ef1b64919b148bd2842c34a479bdf4a057863a77fe5dcd281
-observation.stage.dump.sha256 9e508e40b269eb20a2d1691b54bb8a8a753bfaf9120a9b5dc40c3903a750da43
-observation.compare.sha256 9de30ad6513182280676eee528c5befdfe8d6290f5cb066ac7a14e98d30221fb
-corpus.cases 37
-corpus.accept 15
-corpus.reject 16
+corpus.case raw-noncharacter-multibyte-prefix class=reject depth=128 bytes=7 sha256=6b27056d985e6aca285461681896e77d902c4155308457d424e0c8af30ac3b9d
+entry.case raw-noncharacter-multibyte-prefix class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=7 nep=2 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case raw-noncharacter-supplementary class=reject depth=128 bytes=6 sha256=2be1e47bc91587b585fa16b9718e4dbc6b4e412f8e3cf852b72fe0675b0147be
+entry.case raw-noncharacter-supplementary class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=6 nep=2 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case raw-noncharacter-escaped class=reject depth=128 bytes=14 sha256=cfcb05b10cf936f7a4f4c0fd7cd7b3f42f5e16b3fa198933730a02689dc35f95
+entry.case raw-noncharacter-escaped class=reject arm=nopol export=leanllvm_json_zig_walk_val_nopol cfg=1,0,1,1,1 runtime_policy=0 depth=128 effective_depth=128 n=14 nep=2 nxp=2 any_hi=0 has_xp=1 stage=dumped
+corpus.case utf8-anyhi-clean class=accept depth=128 bytes=11 sha256=31f6980a0c9aa12fb8ff3347d175b1e088929531c62c8587b708921089fbad62
+entry.case utf8-anyhi-clean class=accept arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=11 nep=4 nxp=0 any_hi=1 has_xp=1 stage=dumped
+corpus.case raw-noncharacter-precedence class=reject depth=128 bytes=8 sha256=06c7f9c1d61e3da6c9cf44ac699d561621a565ac6e37ee2b2b1c827fd999fc74
+entry.case raw-noncharacter-precedence class=reject arm=pol export=leanllvm_json_zig_walk_val_pol cfg=1,0,1,1,1 runtime_policy=1 depth=128 effective_depth=128 n=8 nep=2 nxp=1 any_hi=1 has_xp=1 stage=dumped
+observation.native.sha256 4ec009241a71263443285373e49bb57f4c67e214efff35b13cf5973bcaa01aa3
+observation.model.sha256 b1189b757251029d33e867dabbd931497194a21ac5ca2228b73dda572fb28eac
+observation.stage.dump.sha256 495373c79a8db7334ee058b0201ce1c4fc8e247082af7acce9c8029e8a9ef083
+observation.compare.sha256 b77165a30d49962d20b422de843d93b4945959d9896bfa200f8d114ac00f5b7f
+corpus.cases 42
+corpus.accept 16
+corpus.reject 20
 corpus.limit 2
 corpus.stage 4
 arm.empty 14
-arm.nopol 11
-arm.pol 8
+arm.nopol 12
+arm.pol 12
 arm.none 4
-compare.summary compare: 30 agree, 3 divergences pinned, 4 stage-only
+compare.summary compare: 38 agree, 0 divergences pinned, 4 stage-only

@@ -216,7 +216,7 @@ arm_empty=0; arm_nopol=0; arm_pol=0; arm_none=0
   while IFS= read -r path; do
     printf 'source.sha256 %s %s\n' "$path" "$(sha_of "$src/$path")"
   done <<< "$used_kernel"
-  for f in Driver.c ModelRunner.lean cases.tsv compare.sh run.sh checks/verify.sh expected/comparisons.tsv; do
+  for f in Driver.c ModelRunner.lean PolicyFold.lean cases.tsv compare.sh run.sh checks/verify.sh expected/comparisons.tsv; do
     printf 'source.sha256 %s %s\n' "$d/$f" "$(sha_of "$d/$f")"
   done
 
