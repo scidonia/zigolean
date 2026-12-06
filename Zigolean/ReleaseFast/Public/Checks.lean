@@ -139,6 +139,37 @@ namespace Zigolean.ReleaseFast.Public
 #check Zigolean.ReleaseFast.Boundary.publicExactRejection
 #check Zigolean.ReleaseFast.Release.measuredFast
 
+/-! ## Public native entry -/
+
+#check LeanLLVM.JSON.parseBytesNativeTape
+#check LeanLLVM.JSON.nativeTapeRun
+#check LeanLLVM.JSON.decodeNativeOut
+#check LeanLLVM.JSON.producerRefusal
+#check LeanLLVM.JSON.recordToken
+#check LeanLLVM.JSON.readWord
+#check LeanLLVM.JSON.recordOffset
+
+/- The producer's status word maps to `ParseError` as `producerRefusal` states:
+1 invalid (with the reason word), 2 inputTooLong, 3 depthExceeded, and every
+other status outOfCapacity. -/
+#guard (LeanLLVM.JSON.producerRefusal 1 2 0 0x41 0 ==
+  .invalid (.unexpectedByte 0 0x41))
+#guard (LeanLLVM.JSON.producerRefusal 2 0 0 0 0 == .inputTooLong)
+#guard (LeanLLVM.JSON.producerRefusal 3 0 0 0 0 == .depthExceeded)
+#guard (LeanLLVM.JSON.producerRefusal 4 0 0 0 0 == .outOfCapacity)
+
+/- The literal selector carries the keyword: 1 `true`, 2 `false`, and every
+other selector `null`. -/
+#guard (LeanLLVM.JSON.producerRefusal 1 3 0 0 1 ==
+  .invalid (.badLiteral 0 (LeanLLVM.JSON.ByteString.literal
+    [0x74, 0x72, 0x75, 0x65])))
+#guard (LeanLLVM.JSON.producerRefusal 1 3 0 0 2 ==
+  .invalid (.badLiteral 0 (LeanLLVM.JSON.ByteString.literal
+    [0x66, 0x61, 0x6c, 0x73, 0x65])))
+#guard (LeanLLVM.JSON.producerRefusal 1 3 0 0 0 ==
+  .invalid (.badLiteral 0 (LeanLLVM.JSON.ByteString.literal
+    [0x6e, 0x75, 0x6c, 0x6c])))
+
 /-! ## Axiom footprints -/
 
 #print axioms Zigolean.ReleaseFast.Public.dispatchArm_total
