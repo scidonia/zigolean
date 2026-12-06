@@ -23,6 +23,8 @@ import Zigolean.Externs.Basic
 import Zigolean.ParserProof.Stage1.Defs
 import LeanLLVM.JSON.Parse
 import Zigolean.ReleaseFast.Boundary.Split
+import Zigolean.ReleaseFast.Boundary.Refusal
+import Zigolean.ReleaseFast.Boundary.Register
 
 set_option autoImplicit false
 
@@ -416,5 +418,72 @@ def r8ReleaseClaim : Zigolean.ReleaseFast.Release.ReleaseClaim := releaseClaim
 /-- R8's assumption register. -/
 def r8TrustedCore : Zigolean.ReleaseFast.Boundary.TrustedCore :=
   Zigolean.ReleaseFast.Boundary.trustedCore
+
+/-! ## N3, consumed beside N2 -/
+
+/-- The composed boundary surface: the narrowed split, with each scan-path
+refusal carrying the public refusal pair, and the composed walk's no-abort over
+the enlarged domain. -/
+def r8ComposedBoundarySurface : Prop :=
+  Zigolean.ReleaseFast.Boundary.ComposedBoundarySurface
+
+/-- The composed boundary surface holds. -/
+theorem r8ComposedBoundarySurface_holds : r8ComposedBoundarySurface :=
+  Zigolean.ReleaseFast.Boundary.composedBoundary
+
+#print axioms Zigolean.ReleaseFast.Public.r8ComposedBoundarySurface_holds
+
+/-- The N3 release record: the composed surface beside the narrowed surface, the
+stock-Zig compiler assumption, the scored entry chain, the scored build and R7's
+measured objects. -/
+theorem r8PolicyBoundaryRelease :
+    r8ComposedBoundarySurface ∧
+    Zigolean.ReleaseFast.Boundary.NarrowedBoundarySurface ∧
+    Zigolean.ReleaseFast.Boundary.TrustedRow.safety
+      Zigolean.ReleaseFast.Safety.BoundaryItem.stockZigTranscription ∈
+      Zigolean.ReleaseFast.Boundary.trustedRows ∧
+    frozenEntryChain =
+      { leanExtern := "leanllvm_json_tape_native"
+        producer := "leanllvm_json_tape_flat_zig"
+        walks := ["leanllvm_json_zig_walk_val_nopol",
+                  "leanllvm_json_zig_walk_val_pol",
+                  "leanllvm_json_zig_walk_empty"] } ∧
+    frozenBuild =
+      { walkFlags :=
+          "build-obj walk_matched.zig -target x86_64-linux-gnu -mcpu=x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -I kernel/json"
+        cFlags :=
+          "-O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I kernel/json"
+        adapterFlags :=
+          "-O2 -march=x86-64-v3 -mpclmul -std=gnu11 -I /nix/store/y4gc7as7p7p161wsiq8r33zclw43nff8-lean4-4.35.0/include -fstack-clash-protection -ffp-contract=off -fdata-sections -ffunction-sections -fPIC -fvisibility=hidden -I kernel/json -DTAPE_ABI_ZIG=1"
+        stagingDefines :=
+          ["-DFLAT_INLINE_S1=1", "-DFLAT_ESCLIST_GATE=1", "-DFLAT_ASCII_UTF8_SKIP=1",
+           "-DFLAT_EMIT_AUTO=1", "-DFLAT_EMPTY_WALK=1"]
+        walkDefines :=
+          ["-DFLAT_VALIDATE_ONLY=1", "-DFLAT_BODYVAL_TABLE=1", "-DFLAT_PADDED_BASE=1",
+           "-DFLAT_FAST_NUM=1"]
+        maxInput := 1048576
+        maxDepth := 128
+        maxTokens := 1048576 } ∧
+    r7Fast =
+      { walkObject :=
+          "f49caf2541048affeae6272fc4eee916ea4fb26bf6d745a3c7f95dbe496df9b0"
+        cHelpersObject :=
+          "0fa48adf2fca68066e050529dc4783bbab5a23a3c693bb4d62fc4b550b96c0b5"
+        tapeFlatZigObject :=
+          "f29dea1e4f6c6174da58119be6763c9452338f781c8dc0cc0d43597c5c0a7620"
+        tapeAbiZigObject :=
+          "835de388882db6231802df658fba84160b7de272d0714581252ac7d87412e966"
+        zigEntryObject :=
+          "fd2c05307241b7a01cae67f02f9f031c29d424ea90f95beded6e5265966ed368"
+        archiveZig :=
+          "9a9f96f5438fb939083193276bd4d58201f9d707e42e280bae2ac101f94a8525" } :=
+  ⟨r8ComposedBoundarySurface_holds,
+   Zigolean.ReleaseFast.Boundary.narrowedBoundarySurface,
+   Zigolean.ReleaseFast.Boundary.trustedRows_complete
+     (Zigolean.ReleaseFast.Boundary.TrustedRow.safety
+       Zigolean.ReleaseFast.Safety.BoundaryItem.stockZigTranscription),
+   frozenEntryChain_eq, frozenBuild_eq, r7Fast_eq⟩
+
+#print axioms Zigolean.ReleaseFast.Public.r8PolicyBoundaryRelease
 
 end Zigolean.ReleaseFast.Public
