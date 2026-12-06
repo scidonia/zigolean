@@ -1,14 +1,20 @@
 # ReleaseFast release record
 
 This is the release record for the ReleaseFast surface of the stock-Zig JSON
-parser. The claim it states is kernel-checked in
-`Zigolean/ReleaseFast/Release/Claim.lean` as `releaseClaim`; the record adds the
-prose, the pinned source and build identity, the current differential identity
-with the superseded R6 run, the R7 measured build identity, and the rebuild
-instructions. It states no proof the Lean module does not; every measured hash
-and differential result below is labelled as a recorded observation; the pinned
-source identity is a declaration the check compares with the pin; and the module
-carries no hash fact this record does not so label.
+parser. It states two kernel-checked parts. The `releaseClaim` bundle — the
+conditional public-boundary theorem, the 50-row branch disposition table, the
+assumption register and the pinned build inputs — is in
+`Zigolean/ReleaseFast/Release/Claim.lean`. The public-entry target
+`publicTarget` is in `Zigolean/ReleaseFast/Public/Entry.lean`, conditional on
+the nine-field `NativeEntryBridge`, and is bundled with its contracts and
+pinned register by `BridgeDelivery` in
+`Zigolean/ReleaseFast/Public/Delivery.lean`. The record adds the prose, the
+pinned source and build identity, the current differential identity with the
+superseded R6 run, the R7 measured build identity, the measured public entry,
+and the rebuild instructions. It states no proof the Lean modules do not; every
+measured hash and differential result below is labelled as a recorded
+observation; the pinned source identity is a declaration the check compares
+with the pin; and the modules carry no hash fact this record does not so label.
 
 ## Claim
 
@@ -69,8 +75,44 @@ result at the refusal offset.
 The claim remains conditional on `StagedBodySafe`, `AdapterPre` and the adapter
 reference replay. It is not a compiled-object, Zig-lowering, adapter-memory or
 benchmark-entry claim, and it does not wire the policy step into `walkFull`; the
-remaining body/staging premises, the walk wiring and the public-entry gap are
-named below.
+remaining body/staging premises and the walk wiring are named below.
+
+### Public entry
+
+The public-entry target `publicTarget` is kernel-checked in
+`Zigolean/ReleaseFast/Public/Entry.lean` as the conditional implication
+`publicTarget_of_bridge`. The compiled producer `nativeTapeRun` is an
+`@[extern]` constant with no Lean equation, so the implication is derived from
+an inhabitant of the nine-field `NativeEntryBridge`:
+`nativeEntryContracts_of_bridge` yields the two entry contracts and
+`publicTarget_of_bridge` is the implication from the bridge to the target.
+Every bridge field is a row in the pin's `externalAssumptions`, fixed by
+`bridgeFields_complete`, `bridgeFields_named` and `bridgeFields_pinned`, with
+
+```text
+bridgeFields.length = 9
+```
+
+The nine fields and the pin assumption that carries each:
+
+```text
+| .overLimit => .abiObjectLayout
+| .run => .abiObjectLayout
+| .premises => .externContracts
+| .statusModel => .nativeDecisionAgreement
+| .statusEarly => .abiObjectLayout
+| .noAlloc => .abiObjectLayout
+| .utf8RefusalReplay => .adapterRefusalReplay
+| .layout => .abiObjectLayout
+| .polRefines => .nativeDecisionAgreement
+```
+
+`Public/Delivery.lean` bundles the contracts, the target and the pinned
+register as `BridgeDelivery`; `bridgeDelivery` builds the bundle from a bridge
+inhabitant and `deliveryRecord_bridge` reaches `publicTarget` through the
+delivery record. **No inhabitant of `NativeEntryBridge` is proved.** The nine
+rows are external assumptions, not discharged facts, so `publicTarget` is
+conditional on the bridge and is not an unconditional result.
 
 ## Pinned source identity
 
@@ -201,11 +243,12 @@ contradiction of the differential agreement, which is measured on the composed
 
 The run compares the public C entry `leanllvm_json_tape_flat`, compiled with
 the record wrappers over the three scored Zig exports, against the model's
-`policyFold` exposure. It is not a Lean-entry execution: `nativeTapeRun` is an
-`opaque @[extern]` constant and the repository declares no `lean_exe`. The
-build is Zig 0.17.1, `x86_64-linux-gnu`, `x86_64_v3+pclmul`, `ReleaseFast`,
-with Lean 4.35.0, over the recorded corpus; the run identity is the metadata
-and six artifacts below.
+`policyFold` exposure. That run is not a Lean-entry execution: `nativeTapeRun`
+is an `opaque @[extern]` constant, and the run predates the repository's
+`lean_exe` targets; the public-entry differential below executes the entry
+through them. The build is Zig 0.17.1, `x86_64-linux-gnu`, `x86_64_v3+pclmul`,
+`ReleaseFast`, with Lean 4.35.0, over the recorded corpus; the run identity is
+the metadata and six artifacts below.
 
 ## Differential identity
 
@@ -245,6 +288,62 @@ pins it:
 The R6 tracked metadata was `expected/metadata.txt`, sha256 `d7dde3eb…`; it
 recorded three divergences and is superseded by the run above.
 
+## Measured public entry
+
+The public-entry differential (V1) ran the repository-built `lean_exe` through
+the public entry over the 45 rows of `public-cases.tsv`: 45 rows agree, 0
+divergences, with the observation stream `public.obs` sha256
+`1200f77f75bbe1405d0276d094c4b11f0e374f62f4df5006f7b80f16d245d59c`. The four
+staging rows are ordinary exact refusals through the entry, the depth rows use
+the 520 clamp, the limit row returns `inputTooLong`, and both fallback lanes are
+exercised; the producer control and the ten mutating controls are recorded in
+`Differential/PUBLIC-RECORD.md`. The V1 release executable
+`7c1ac599060422c81d804f4bd503630e045fcba02ae1844c401590411817306b` and its Zig
+archive `16ac36bed290e61c029407756f21688d00ea9cf7fcfba318aa90e9612a1067a3` are
+recorded as provenance, and their timing was not measured.
+
+The V2 measurement used a different, rebuilt release candidate, sha256
+`69712c88bac30d37b48292d5bebaeffaade0c006ff809780b43216f1229e00b2`, with Zig
+archive
+`7aa3cfa700177e32190c562ac5441052111b4e18d18c2b8a0d362fb2c194f9e9` and baseline
+archive
+`7f4fb026e12d56f3f6b59eceace8e02154ae53016472ddbaf1c2cfaf84f1ae09`. It was
+built once from a clean `87e66e1` checkout with
+`Zigolean/ReleaseFast/Differential/public-build.sh` under the V2 recorded
+configuration in `Zigolean/ReleaseFast/Benchmark/expected-v2/metadata.txt` and
+`Zigolean/ReleaseFast/Benchmark/expected-v2/differential/metadata.txt` (Lean
+4.35.0, Zig 0.17.1, `x86_64-linux-gnu`, `x86_64_v3+pclmul`, `ReleaseFast`,
+Lean store path `bkkg0bxf…`), and is
+labelled a rebuilt release candidate, never V1; no byte-identity to the V1
+executable is claimed.
+
+Before timing, the measured candidate passed the same public-entry differential
+through the same file: 45 rows agree, 0 divergences, with `public.obs`
+byte-identical to the tracked V1 stream above. The V2 capture then passed its
+28-row equality gate (28 of 28 rows byte-identical) and recorded, in parts per
+million, a process-mode end-to-end median of `1.003073` (`1003073` ppm) and an
+in-process walk median of `0.948489` (`948489` ppm). The process block is the
+end-to-end gate over the release executable against the C route; the in-process
+block is the `walk-zig` ÷ `walk-flat` walk gate. Both are measurements of the
+named executables under the recorded host, corpus and limits; neither is a
+theorem and neither is a `publicTarget` result.
+
+The reproduction paths are recorded by their own records:
+`Zigolean/ReleaseFast/Differential/public-build.sh`, `public-run.sh` and
+`checks/verify-public.sh` for the public-entry differential, and
+`Zigolean/ReleaseFast/Benchmark/checks/verify-e2e.sh` for the V2 capture.
+
+This revision does not rebuild or re-measure the executable. The identity and
+timings above belong to `87e66e1` and to the V2 configuration; a rebuild at the
+tag revision is a separate measurement, and a different executable hash must
+not reuse these numbers.
+
+The revision to tag is the commit that carries this record on
+`dag/zigolean-subset`, based on `2fe4c84`. The measured artifact's source
+revision is `87e66e1`, which is not the tag revision: the tag marks this
+record, and no byte-identity between the tag tree and the measured build is
+claimed.
+
 ## Remaining assumptions and owners
 
 | register row / obligation | premise | owner |
@@ -259,6 +358,7 @@ recorded three divergences and is superseded by the run above.
 | `unterminatedBodySpans` (R3 A7) | unterminated string spans outside `StagedBodySpan` | E2 |
 | `walkBodyStepWiring` | the composed walk's body step is `stringCoreFull` on every arm; `policyArmBody` is not wired into `walkFull` | E2 |
 | `adapterRefusalReplay` | `AdapterReplay a expose` | E3 |
+| public entry (`publicTarget`) | the nine `BridgeField` rows, carried by the pin's `abiObjectLayout`, `externContracts`, `nativeDecisionAgreement` and `adapterRefusalReplay` assumptions (the nine-row table in the public-entry subsection above); no inhabitant of `NativeEntryBridge` is proved | E3 (`Public/Entry.lean`, `Public/Delivery.lean`) |
 | `safety` (`externBodyTrust`, `cMemoryAbiFidelity`, `stockZigTranscription`, `noFallback`, `writerContract`) | the five source-to-native items | E3 (`Public/Delivery.lean`) |
 | compiled bridge / compiled-object / Zig lowering | no theorem relates the model or the ABI record to a compiled object, and none relates the source to Zig lowering | E3; `Public/FREEZE.md` §8-9 |
 | lane-scoped benchmark identity | R7 numbers are harness walk-arm observations; ELF object hashes are lane observations; the R6 and R7 harnesses are separate objects | V2 |
@@ -307,6 +407,7 @@ This record's own consistency check is:
 
 ```bash
 bash Zigolean/ReleaseFast/Release/checks/release-record.sh
+bash Zigolean/ReleaseFast/Release/checks/release-record-contract.sh
 ```
 
 The differential and R7 checks re-derive their own recorded bytes from their
@@ -329,13 +430,13 @@ this record does not claim they do.
   policy abort is modelled by `policyArmBody` and is not wired into `walkFull`
   (`TrustedRow.walkBodyStepWiring`). No walk-level public refusal is claimed;
   the per-entry refusal is at `policyArmBody`/`adapterOut`.
-- The public-entry release is not complete. `Public/Staging.lean`,
-  `Public/Walk.lean`, `Public/Output.lean` and `Public/Delivery.lean` are not
-  landed, `publicTarget` is stated, not proved, and it is not executable in
-  Lean (`nativeTapeRun` is an `opaque @[extern]`), so the differential does not
-  execute the Lean entry. The public-entry executable differential (V1) and the
-  end-to-end benchmark (V2) are not done; the R7 numbers are lane-scoped harness
-  walk-arm observations, not a Zig-through-public-Lean-entry ratio.
+- The public target is conditional on the nine-field `NativeEntryBridge`: no
+  inhabitant of the bridge is proved, so `publicTarget` is not an unconditional
+  result. The entry contracts are derived from a bridge inhabitant in
+  `Public/Entry.lean` and bundled by `BridgeDelivery` in `Public/Delivery.lean`;
+  the nine rows remain the pin's external assumptions. The V1 differential and
+  the V2 end-to-end numbers are executable observations of the named
+  executables, not a proof of `publicTarget` and not a benchmark-entry theorem.
 - The policy refusal is not identified with the compiled adapter's opaque
   `expose` (`TrustedRow.sourceAbortChannel`); `adapterOut` is the model-side
   rendering.

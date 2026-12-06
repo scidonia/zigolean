@@ -44,6 +44,44 @@ steps are in [`docs/zigolean-current-handoff.md`](docs/zigolean-current-handoff.
   argument record over a canonical flat memory; the compiled-object semantics
   is stated as an open obligation, not assumed.
 
+## ReleaseFast release
+
+The ReleaseFast release record is
+[`Zigolean/ReleaseFast/Release/RELEASE.md`](Zigolean/ReleaseFast/Release/RELEASE.md).
+It states the `releaseClaim` bundle — the conditional public-boundary theorem,
+the 50-row branch table, the assumption register and the pinned build inputs —
+and, separately, the public-entry target `publicTarget`. The target is
+kernel-checked in
+[`Zigolean/ReleaseFast/Public/Entry.lean`](Zigolean/ReleaseFast/Public/Entry.lean),
+conditional on the nine-field `NativeEntryBridge`, and is bundled with its
+contracts and pinned register by `BridgeDelivery` in
+[`Public/Delivery.lean`](Zigolean/ReleaseFast/Public/Delivery.lean). No
+inhabitant of the bridge is proved: the nine rows are the pin's external
+assumptions (`abiObjectLayout`, `externContracts`, `nativeDecisionAgreement`,
+`adapterRefusalReplay`), so `publicTarget` is conditional, not unconditional.
+
+The public-entry differential in
+[`Differential/PUBLIC-RECORD.md`](Zigolean/ReleaseFast/Differential/PUBLIC-RECORD.md)
+ran the repository-built executable over 45 cases: 45 rows agree, 0
+divergences, observation stream `1200f77f…`. The V1 executable `7c1ac599…` is
+recorded there as provenance; its timing was not measured.
+
+The V2 measurement in
+[`Benchmark/RECORD-V2.md`](Zigolean/ReleaseFast/Benchmark/RECORD-V2.md) measured
+a rebuilt release candidate, sha256 `69712c88…`, built from a clean `87e66e1`
+checkout under the configuration recorded in
+`Zigolean/ReleaseFast/Benchmark/expected-v2/metadata.txt` and
+`Zigolean/ReleaseFast/Benchmark/expected-v2/differential/metadata.txt`. It
+passed its 28-row equality gate and recorded an end-to-end median of `1.003073`
+(`1003073` ppm) and a walk-gate median of `0.948489` (`948489` ppm). Those are
+measurements of named executables, not a theorem.
+
+The revision to tag is the commit carrying this record on `dag/zigolean-subset`,
+based on `2fe4c84`; the measured artifact's source revision is `87e66e1`, and
+no byte-identity between the tag tree and that build is claimed. A rebuild at
+the tag revision is a separate measurement; a changed executable hash must not
+reuse the recorded timings.
+
 ## Quick start
 
 ```bash
@@ -144,6 +182,12 @@ archived source on the host; Lake then copies each pinned package into
   relates it to the Zig compiler's lowering; that compiled-state remainder is
   a named open obligation (`Compiled/Obligation.lean`), with no inhabitant and
   no consumer.
+- **ReleaseFast release.** The public target `publicTarget` is conditional on
+  the nine-field `NativeEntryBridge`; no inhabitant is proved, so it is not an
+  unconditional result. The public-entry differential (45 rows agree, 0
+  divergences) and the V2 end-to-end numbers are executable measurements of the
+  named executables, not a proof of `publicTarget`, and the policy abort is not
+  yet wired into `walkFull`.
 - **Paused compilation path.** Z10–Z14 (placement, loop budget, property
   transport, region composition, native artifact) are paused. Z8's source
   total-correctness result and Z9's lowering remain available if that path
