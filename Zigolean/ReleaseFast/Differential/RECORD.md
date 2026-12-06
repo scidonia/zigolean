@@ -255,6 +255,11 @@ scored Zig exports — and the model's `policyFold` exposure. No Lean-entry
 execution is claimed, and its `decodeNativeOut` replay path remains a named
 gap rather than a faked comparison.
 
+**Update (2026-12-06).** A later item (`ROADMAP.md`, V1) built the repository's
+release executable and ran the differential through `parseBytesNativeTape`;
+`PUBLIC-RECORD.md` records that run. The paragraph above describes this file's
+base revision and is kept unchanged.
+
 ## Limits
 
 - This is sampled executable evidence on the tracked corpus, for the pinned

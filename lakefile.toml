@@ -10,3 +10,18 @@ rev = "dcfcb07491d200cde9179b59e044a0f49a3db722"
 [[lean_lib]]
 name = "Zigolean"
 globs = ["Zigolean", "Zigolean.*"]
+
+# The ReleaseFast public-entry lane's executables. They are not default
+# targets: the library build compiles their modules, and
+# Differential/public-build.sh builds the archive and these two targets
+# explicitly.
+
+[[lean_exe]]
+name = "zigolean-releasefast-entry-check"
+root = "Zigolean.ReleaseFast.Differential.PublicEntryRunner"
+moreLinkArgs = [".lake/build/releasefast-public/libnative_tape_zig.a"]
+
+[[lean_exe]]
+name = "zigolean-releasefast-entry-producer-control"
+root = "Zigolean.ReleaseFast.Differential.PublicEntryProducerControl"
+moreLinkArgs = [".lake/build/releasefast-public-control/fake_producer.o"]

@@ -8,7 +8,7 @@ build, R7 objects, archive composition, helper symbols and source pin;
 undefined-symbol gate; `EntryContract` names the two premises of the conditional
 target against the pin's external assumptions; `DeliveryRecord` bundles them
 with `NativeEntryContracts → publicTarget`; and `DeliveryNonClaim` states what
-is not built, related, measured or claimed.
+is not related, measured or claimed.
 -/
 import Zigolean.ReleaseFast.Public.Target
 import Zigolean.ReleaseFast.Public.Freeze
@@ -276,40 +276,36 @@ theorem deliveryRecord : DeliveryRecord :=
     targetOfContracts := publicTarget_of_native }
 
 /-- The public target follows from the delivery record and the two entry
-contracts. This claims no executable build, no differential and no benchmark. -/
+contracts. This claims no end-to-end benchmark; the executable build and the
+public-entry differential are recorded in
+`Zigolean/ReleaseFast/Differential/PUBLIC-RECORD.md`. -/
 theorem publicTarget_of_delivery (d : DeliveryRecord) (h : NativeEntryContracts) :
     publicTarget := d.targetOfContracts h
 
 /-! ## Non-claims -/
 
-/-- The entry's non-claims: what this item does not build, relate, measure or
+/-- The entry's non-claims: what this record does not relate, measure or
 claim. -/
 inductive DeliveryNonClaim where
-  | noExecutableBuild
   | noCompiledObjectRelation
   | noZigLoweringTheorem
   | noAdapterMemoryIdentity
-  | noPublicEntryDifferential
   | noEndToEndBenchmark
 deriving Repr, DecidableEq
 
 def DeliveryNonClaim.statement : DeliveryNonClaim → String
-  | .noExecutableBuild =>
-      "no executable is built by this item; the Lean entry is not executable because the native producer is an opaque extern"
   | .noCompiledObjectRelation =>
       "no theorem relates the model or the ABI record to a compiled C object's memory and registers"
   | .noZigLoweringTheorem =>
       "no theorem relates the pinned source to the Zig compiler's lowering"
   | .noAdapterMemoryIdentity =>
       "no theorem identifies the model-side adapter rendering with the compiled adapter's opaque exposure"
-  | .noPublicEntryDifferential =>
-      "no differential runs through the public entry"
   | .noEndToEndBenchmark =>
       "no end-to-end benchmark of the public Lean call is measured"
 
 def deliveryNonClaims : List DeliveryNonClaim :=
-  [.noExecutableBuild, .noCompiledObjectRelation, .noZigLoweringTheorem,
-   .noAdapterMemoryIdentity, .noPublicEntryDifferential, .noEndToEndBenchmark]
+  [.noCompiledObjectRelation, .noZigLoweringTheorem, .noAdapterMemoryIdentity,
+   .noEndToEndBenchmark]
 
 theorem deliveryNonClaims_complete (c : DeliveryNonClaim) :
     c ∈ deliveryNonClaims := by
@@ -322,19 +318,16 @@ theorem deliveryNonClaims_named :
 
 theorem deliveryNonClaims_statements :
     deliveryNonClaims.map DeliveryNonClaim.statement =
-      [ "no executable is built by this item; the Lean entry is not executable because the native producer is an opaque extern"
-      , "no theorem relates the model or the ABI record to a compiled C object's memory and registers"
+      [ "no theorem relates the model or the ABI record to a compiled C object's memory and registers"
       , "no theorem relates the pinned source to the Zig compiler's lowering"
       , "no theorem identifies the model-side adapter rendering with the compiled adapter's opaque exposure"
-      , "no differential runs through the public entry"
       , "no end-to-end benchmark of the public Lean call is measured" ] := by
   rfl
 
-/-- The two open measurement items are named, and this record claims neither. -/
+/-- The remaining open measurement item is named, and this record claims it
+not. -/
 theorem deliveryNonClaims_openItems :
-    .noPublicEntryDifferential ∈ deliveryNonClaims ∧
-      .noEndToEndBenchmark ∈ deliveryNonClaims :=
-  ⟨by decide, by decide⟩
+    .noEndToEndBenchmark ∈ deliveryNonClaims := by decide
 
 /-! ## Axiom census -/
 
