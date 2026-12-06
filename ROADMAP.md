@@ -1579,7 +1579,8 @@ them.
       "ownedPaths": [
         "Zigolean/ReleaseFast/Release/",
         "README.md",
-        "docs/zigolean-current-handoff.md"
+        "docs/zigolean-current-handoff.md",
+        "ROADMAP.md"
       ],
       "profile": "Standard",
       "workflow": "build-first",
