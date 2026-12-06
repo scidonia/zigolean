@@ -1,15 +1,22 @@
 # ReleaseFast release record
 
 This is the release record for the ReleaseFast surface of the stock-Zig JSON
-parser. It states three kernel-checked parts. The `releaseClaim` bundle — the
+parser. It states three kernel-checked parts and the counterexample audit. The `releaseClaim` bundle — the
 conditional public-boundary theorem, the 50-row branch disposition table, the
 assumption register and the pinned build inputs — is in
 `Zigolean/ReleaseFast/Release/Claim.lean`. The repaired public-entry theorem is
 `publicTarget_of_executionFacts` in
-`Zigolean/ReleaseFast/Public/Repaired.lean`: `publicTarget` and
-`allocationSufficientTarget` are proved conditional on the nine universal
-per-execution `ExecutionFacts` hypotheses, and neither is proved
-unconditionally (`repairedTargetStatus`). The earlier bridge route,
+`Zigolean/ReleaseFast/Public/Repaired.lean`: it is conditional on the nine
+universal `ExecutionFacts` hypotheses, and `repairedTargetStatus` remains the
+historical A6 scope string, superseded by the audit; the held-claim sentence
+in this record is the release decision, not that constant's value. The
+universal `clean` and `prefilter` facts are refuted by the audit
+module `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`
+(`Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample`), through
+`noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and
+`noUniversalPrefilterEvenWithAllocation`, so the all-input correctness claim is
+held and the conditional theorem is not usable as correctness.
+The earlier bridge route,
 `publicTarget_of_bridge` conditional on the nine-field `NativeEntryBridge`, is
 kept as refuted history; its contracts and pinned register are bundled by
 `BridgeDelivery` in `Zigolean/ReleaseFast/Public/Delivery.lean`. The record adds the prose, the
@@ -85,15 +92,26 @@ remaining body/staging premises and the walk wiring are named below.
 
 The repaired public-entry theorem is `publicTarget_of_executionFacts` in
 `Zigolean/ReleaseFast/Public/Repaired.lean`. It concludes `publicTarget` from
-the nine universal per-execution `ExecutionFacts` hypotheses, through
+the nine universal `ExecutionFacts` hypotheses, through
 `allocationSufficientTarget_of_executionFacts` and the landed equivalence
 `allocationSufficientTarget_iff_publicTarget`. The per-execution form is
 `publicTargetAt_of_executionFacts`, which takes one `Execution`, its
-`AllocationSufficient` premise and the nine facts at that execution. Neither
-`publicTarget` nor `allocationSufficientTarget` is proved unconditionally;
-`repairedTargetStatus` records the scope verbatim:
+`AllocationSufficient` premise and the nine facts at that execution. The
+theorem is conditional; it is not a correctness result. `repairedTargetStatus`
+remains the historical A6 scope string, superseded by the audit; the
+held-claim text below is the release decision, not that constant's value.
 
-> publicTarget and allocationSufficientTarget are proved conditional on the nine universal per-execution fact hypotheses; no unconditional correctness is claimed
+> the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
+
+> the three next obligations are the execution relation, the branch distinctions, and the status and output derivation
+
+The refutations are kernel-checked in
+`Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`, built as
+`Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample`: `noUniversalExecutionFacts`,
+`noUniversalCleanEvenWithAllocation` and `noUniversalPrefilterEvenWithAllocation`.
+The lone double quote (`22`) refutes universal `clean`; the quoted raw U+FDD0
+(`22 EF B7 90 22`) refutes universal `prefilter`; both counterexamples use a
+runtime with sufficient allocation.
 
 The nine facts are separate hypotheses of the quantified theorems, in
 `executionFactFields` order, each with its source statement and the pin
@@ -439,7 +457,7 @@ claimed.
 | `unterminatedBodySpans` (R3 A7) | unterminated string spans outside `StagedBodySpan` | E2 |
 | `walkBodyStepWiring` | the composed walk's body step is `stringCoreFull` on every arm; `policyArmBody` is not wired into `walkFull` | E2 |
 | `adapterRefusalReplay` | `AdapterReplay a expose` | E3 |
-| public entry (`publicTarget`, `allocationSufficientTarget`) | the nine universal per-execution `ExecutionFacts` hypotheses (`overLimit`, `bomStatus`, `utf8Status`, `utf8Refuses`, `stagedStatus`, `clean`, `prefilter`, `layout`, `polRefines`), carried by the pin's `abiObjectLayout`, `externContracts`, `nativeDecisionAgreement` and `adapterRefusalReplay` assumptions; the earlier bridge route is refuted history (`noNativeEntryBridge`), not the current claim | E3 (`Public/Repaired.lean`) |
+| public entry (`publicTarget`, `allocationSufficientTarget`) | the nine universal `ExecutionFacts` hypotheses (`overLimit`, `bomStatus`, `utf8Status`, `utf8Refuses`, `stagedStatus`, `clean`, `prefilter`, `layout`, `polRefines`), carried by the pin's `abiObjectLayout`, `externContracts`, `nativeDecisionAgreement` and `adapterRefusalReplay` assumptions; the universal `clean` and `prefilter` facts are refuted by `noUniversalCleanEvenWithAllocation` and `noUniversalPrefilterEvenWithAllocation`, so the conditional theorem is not usable as correctness; the earlier bridge route is refuted history (`noNativeEntryBridge`), not the current claim | E3 (`Public/Repaired.lean`) |
 | `safety` (`externBodyTrust`, `cMemoryAbiFidelity`, `stockZigTranscription`, `noFallback`, `writerContract`) | the five source-to-native items | E3 (`Public/Delivery.lean`) |
 | compiled bridge / compiled-object / Zig lowering | no theorem relates the model or the ABI record to a compiled object, and none relates the source to Zig lowering | E3; `Public/FREEZE.md` §8-9 |
 | lane-scoped benchmark identity | R7 numbers are harness walk-arm observations; ELF object hashes are lane observations; the R6 and R7 harnesses are separate objects | V2 |
@@ -514,18 +532,25 @@ this record does not claim they do.
   policy abort is modelled by `policyArmBody` and is not wired into `walkFull`
   (`TrustedRow.walkBodyStepWiring`). No walk-level public refusal is claimed;
   the per-entry refusal is at `policyArmBody`/`adapterOut`.
-- The public target is not unconditional. `publicTarget` and
-  `allocationSufficientTarget` are proved conditional on the nine universal
-  per-execution `ExecutionFacts` hypotheses, and `repairedTargetStatus` records
-  that scope; no unconditional correctness is claimed. The earlier bridge
-  `NativeEntryBridge` is uninhabited (`noNativeEntryBridge`), so
-  `publicTarget_of_bridge` is vacuous; that route is history, and the failure is
-  in the bridge specification, not the executable. The entry contracts are
-  derived from a bridge inhabitant in `Public/Entry.lean` and bundled by
-  `BridgeDelivery` in `Public/Delivery.lean`; the nine rows remain the pin's
-  external assumptions. The V1 differential and the V2 end-to-end numbers are
-  executable observations of the named executables, not a proof of the repaired
-  conditional theorem and not a benchmark-entry theorem.
+- The public target is conditional. `publicTarget` and
+  `allocationSufficientTarget` rest on the nine universal `ExecutionFacts`
+  hypotheses, and `repairedTargetStatus` remains the historical A6 scope
+  string, superseded by the audit; the held-claim sentence in this record is the
+  release decision, not that constant's value. The universal
+  `clean` and `prefilter` facts are refuted even with sufficient allocation by
+  `noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and
+  `noUniversalPrefilterEvenWithAllocation` in
+  `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`, so the
+  all-input correctness claim is held and the conditional theorem is not
+  usable as correctness. The earlier bridge `NativeEntryBridge` is uninhabited
+  (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous; that route is
+  history, and the failure is in the bridge specification, not the executable.
+  The entry contracts are derived from a bridge inhabitant in
+  `Public/Entry.lean` and bundled by `BridgeDelivery` in `Public/Delivery.lean`;
+  the nine rows remain the pin's external assumptions. The V1 differential and
+  the V2 end-to-end numbers are executable observations of the named
+  executables, not a proof of the repaired conditional theorem and not a
+  benchmark-entry theorem.
 - The policy refusal is not identified with the compiled adapter's opaque
   `expose` (`TrustedRow.sourceAbortChannel`); `adapterOut` is the model-side
   rendering.
