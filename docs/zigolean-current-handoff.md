@@ -46,10 +46,17 @@ a public-boundary theorem over the derived staged entry, conditional on
 50-row branch disposition table and the assumption register — and, separately,
 the public-entry target `publicTarget`, kernel-checked in `Public/Entry.lean`
 conditional on the nine-field `NativeEntryBridge` and bundled by
-`BridgeDelivery` in `Public/Delivery.lean`. No inhabitant of the bridge is
-proved: its nine rows are the pin's external assumptions (`abiObjectLayout`,
-`externContracts`, `nativeDecisionAgreement`, `adapterRefusalReplay`), so
-`publicTarget` is conditional, not unconditional.
+`BridgeDelivery` in `Public/Delivery.lean`. The bridge `NativeEntryBridge` is
+uninhabited: `Public/NativeBridgeCounterexample.lean` proves
+`noNativeEntryBridge : ¬ NativeEntryBridge`, because on the empty input both
+guards pass and the staging relation admits `.adapterNoMemory` while the
+bridge's universal `noAlloc` field excludes it. `publicTarget_of_bridge` is
+vacuous, so `publicTarget` is held, not established; the failure is in the
+bridge specification, not the executable.
+The benchmark and the executable differential are unaffected.
+The active plan is the native-entry repair handoff
+`docs/zigolean-native-entry-repair-handoff-0d968cd.md`, whose first
+implementation step makes one execution the subject of the theorem.
 
 The record marks the raw-noncharacter policy milestone as progress: the
 policy-arm refusal is modelled and exposed at the boundary
@@ -152,8 +159,9 @@ it does not resolve GitHub dependencies.
   representation, the prefilter, and the adapter header/entry-selection rows),
   each with its source named in the branch table or the assumption register. The
   public-entry target `publicTarget` is separate and conditional on the
-  nine-field `NativeEntryBridge`; no bridge inhabitant is proved, so the target
-  is not unconditional. The policy milestone removes the three raw-noncharacter
+  nine-field `NativeEntryBridge`; the bridge `NativeEntryBridge` is uninhabited
+  (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous and the target
+  is held, not established. The policy milestone removes the three raw-noncharacter
   cases from the differential divergence list but not from the model body step:
   `walkFull` still runs `stringCoreFull`, the policy abort is modelled at
   `policyArmBody` and is not wired in (`TrustedRow.walkBodyStepWiring`). The V1
@@ -178,13 +186,16 @@ session or host.
 
 ## Sensible next work
 
-1. **Wire the policy step into `walkFull` and discharge the bridge (E2/E3).**
+1. **Repair the public theorem by making one execution its subject (E2/E3).**
    The policy-arm refusal is modelled and exposed at the boundary, but
    `walkFull` still runs `stringCoreFull` on every arm
-   (`TrustedRow.walkBodyStepWiring`). Wire `policyArmBody` in, then discharge
-   the nine `BridgeField` rows — or otherwise inhabit `NativeEntryBridge` — so
-   `publicTarget` follows unconditionally. The public target is not a corollary
-   of the policy lemma.
+   (`TrustedRow.walkBodyStepWiring`). The bridge `NativeEntryBridge` is
+   uninhabited (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous
+   and the target cannot be reached by discharging the nine `BridgeField` rows:
+   the public target is not a corollary of the policy lemma. The active plan is
+   the native-entry repair handoff
+   `docs/zigolean-native-entry-repair-handoff-0d968cd.md`, whose first
+   implementation step makes one execution the subject of the theorem.
 2. **Discharge the staging and body premises (E2).** `StagedBodySpan`,
    `StagedBodyUtf8`, `StagedPrefilterSound`, `StagedBodySafe.noncharacter`, the
    escape-list representation and the unterminated-span premise are still

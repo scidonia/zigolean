@@ -110,9 +110,19 @@ The nine fields and the pin assumption that carries each:
 `Public/Delivery.lean` bundles the contracts, the target and the pinned
 register as `BridgeDelivery`; `bridgeDelivery` builds the bundle from a bridge
 inhabitant and `deliveryRecord_bridge` reaches `publicTarget` through the
-delivery record. **No inhabitant of `NativeEntryBridge` is proved.** The nine
-rows are external assumptions, not discharged facts, so `publicTarget` is
-conditional on the bridge and is not an unconditional result.
+delivery record.
+
+The bridge `NativeEntryBridge` is uninhabited.
+`Zigolean/ReleaseFast/Public/NativeBridgeCounterexample.lean` proves
+`noNativeEntryBridge : ¬ NativeEntryBridge`: on the empty byte array both the
+input-length and the capacity guards pass, so the staging relation admits
+`.adapterNoMemory`, while the bridge's universal `noAlloc` field excludes every
+allocation outcome at that input. `publicTarget_of_bridge` is vacuous: the
+public correctness claim is held, not established by the bridge. This refutes
+the bridge specification, not the executable.
+The measured benchmark and the executable differential are unaffected.
+The active plan is the native-entry repair handoff
+`docs/zigolean-native-entry-repair-handoff-0d968cd.md`.
 
 ## Pinned source identity
 
@@ -358,7 +368,7 @@ claimed.
 | `unterminatedBodySpans` (R3 A7) | unterminated string spans outside `StagedBodySpan` | E2 |
 | `walkBodyStepWiring` | the composed walk's body step is `stringCoreFull` on every arm; `policyArmBody` is not wired into `walkFull` | E2 |
 | `adapterRefusalReplay` | `AdapterReplay a expose` | E3 |
-| public entry (`publicTarget`) | the nine `BridgeField` rows, carried by the pin's `abiObjectLayout`, `externContracts`, `nativeDecisionAgreement` and `adapterRefusalReplay` assumptions (the nine-row table in the public-entry subsection above); no inhabitant of `NativeEntryBridge` is proved | E3 (`Public/Entry.lean`, `Public/Delivery.lean`) |
+| public entry (`publicTarget`) | the nine `BridgeField` rows, carried by the pin's `abiObjectLayout`, `externContracts`, `nativeDecisionAgreement` and `adapterRefusalReplay` assumptions (the nine-row table in the public-entry subsection above); the bridge `NativeEntryBridge` is uninhabited by `noNativeEntryBridge`, so `publicTarget_of_bridge` is vacuous and the target is held, not established | E3 (`Public/Entry.lean`, `Public/Delivery.lean`) |
 | `safety` (`externBodyTrust`, `cMemoryAbiFidelity`, `stockZigTranscription`, `noFallback`, `writerContract`) | the five source-to-native items | E3 (`Public/Delivery.lean`) |
 | compiled bridge / compiled-object / Zig lowering | no theorem relates the model or the ABI record to a compiled object, and none relates the source to Zig lowering | E3; `Public/FREEZE.md` §8-9 |
 | lane-scoped benchmark identity | R7 numbers are harness walk-arm observations; ELF object hashes are lane observations; the R6 and R7 harnesses are separate objects | V2 |
@@ -408,6 +418,8 @@ This record's own consistency check is:
 ```bash
 bash Zigolean/ReleaseFast/Release/checks/release-record.sh
 bash Zigolean/ReleaseFast/Release/checks/release-record-contract.sh
+bash Zigolean/ReleaseFast/Release/checks/public-bridge-claim.sh
+bash Zigolean/ReleaseFast/Release/checks/public-bridge-claim-contract.sh
 ```
 
 The differential and R7 checks re-derive their own recorded bytes from their
@@ -430,13 +442,19 @@ this record does not claim they do.
   policy abort is modelled by `policyArmBody` and is not wired into `walkFull`
   (`TrustedRow.walkBodyStepWiring`). No walk-level public refusal is claimed;
   the per-entry refusal is at `policyArmBody`/`adapterOut`.
-- The public target is conditional on the nine-field `NativeEntryBridge`: no
-  inhabitant of the bridge is proved, so `publicTarget` is not an unconditional
-  result. The entry contracts are derived from a bridge inhabitant in
+- The public target is conditional on the nine-field `NativeEntryBridge`, and
+  the bridge `NativeEntryBridge` is uninhabited (`noNativeEntryBridge`):
+  `publicTarget_of_bridge` is vacuous, so `publicTarget` is held, not
+  established. The entry contracts are derived from a bridge inhabitant in
   `Public/Entry.lean` and bundled by `BridgeDelivery` in `Public/Delivery.lean`;
-  the nine rows remain the pin's external assumptions. The V1 differential and
-  the V2 end-to-end numbers are executable observations of the named
-  executables, not a proof of `publicTarget` and not a benchmark-entry theorem.
+  the nine rows remain the pin's external assumptions. The failure is in the
+  bridge specification, not the executable.
+  The benchmark and the executable differential are unaffected.
+  The active plan is the native-entry repair handoff
+  `docs/zigolean-native-entry-repair-handoff-0d968cd.md`. The V1 differential
+  and the V2 end-to-end numbers are executable observations of the named
+  executables, not a proof of `publicTarget` and not a benchmark-entry
+  theorem.
 - The policy refusal is not identified with the compiled adapter's opaque
   `expose` (`TrustedRow.sourceAbortChannel`); `adapterOut` is the model-side
   rendering.

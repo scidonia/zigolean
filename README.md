@@ -55,10 +55,17 @@ kernel-checked in
 [`Zigolean/ReleaseFast/Public/Entry.lean`](Zigolean/ReleaseFast/Public/Entry.lean),
 conditional on the nine-field `NativeEntryBridge`, and is bundled with its
 contracts and pinned register by `BridgeDelivery` in
-[`Public/Delivery.lean`](Zigolean/ReleaseFast/Public/Delivery.lean). No
-inhabitant of the bridge is proved: the nine rows are the pin's external
-assumptions (`abiObjectLayout`, `externContracts`, `nativeDecisionAgreement`,
-`adapterRefusalReplay`), so `publicTarget` is conditional, not unconditional.
+[`Public/Delivery.lean`](Zigolean/ReleaseFast/Public/Delivery.lean). The bridge
+`NativeEntryBridge` is uninhabited:
+[`Zigolean/ReleaseFast/Public/NativeBridgeCounterexample.lean`](Zigolean/ReleaseFast/Public/NativeBridgeCounterexample.lean)
+proves `noNativeEntryBridge : ¬ NativeEntryBridge`, because on the empty byte
+array both the input-length and capacity guards pass, so the staging relation
+admits `.adapterNoMemory` while the bridge's universal `noAlloc` field excludes
+it. `publicTarget_of_bridge` is vacuous, so `publicTarget` is held, not
+established; this refutes the bridge specification, not the executable.
+The benchmark and the executable differential are unaffected.
+The active plan is the native-entry repair handoff
+[`docs/zigolean-native-entry-repair-handoff-0d968cd.md`](docs/zigolean-native-entry-repair-handoff-0d968cd.md).
 
 The public-entry differential in
 [`Differential/PUBLIC-RECORD.md`](Zigolean/ReleaseFast/Differential/PUBLIC-RECORD.md)
@@ -183,11 +190,15 @@ archived source on the host; Lake then copies each pinned package into
   a named open obligation (`Compiled/Obligation.lean`), with no inhabitant and
   no consumer.
 - **ReleaseFast release.** The public target `publicTarget` is conditional on
-  the nine-field `NativeEntryBridge`; no inhabitant is proved, so it is not an
-  unconditional result. The public-entry differential (45 rows agree, 0
-  divergences) and the V2 end-to-end numbers are executable measurements of the
-  named executables, not a proof of `publicTarget`, and the policy abort is not
-  yet wired into `walkFull`.
+  the nine-field `NativeEntryBridge`; the bridge `NativeEntryBridge` is
+  uninhabited (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous
+  and the target is held, not established. The failure is in the bridge
+  specification, not the executable.
+  The benchmark and the executable differential are unaffected.
+  The public-entry differential (45 rows agree, 0 divergences) and the V2
+  end-to-end numbers are executable measurements of the named executables, not
+  a proof of `publicTarget`, and the policy abort is not yet wired into
+  `walkFull`.
 - **Paused compilation path.** Z10–Z14 (placement, loop budget, property
   transport, region composition, native artifact) are paused. Z8's source
   total-correctness result and Z9's lowering remain available if that path
