@@ -31,24 +31,32 @@ decision another produces; `.`-level adjacency is not an edge.
 ## ReleaseFast release record
 
 The ReleaseFast release record is
-`Zigolean/ReleaseFast/Release/RELEASE.md`. It states two kernel-checked parts.
-The first is the conditional public-boundary theorem over the derived staged
-entry, with a disposition table for all 50 pinned branches (29 discharged by a
-landed theorem, 6 discharged under a named premise, 1 semantics-preserving
-reduction, 5 excluded, 9 assumed with a recorded source) and the assumption
-register; it is conditional on `StagedBodySafe`, `AdapterPre` and the adapter
-reference replay. The second is the public-entry target `publicTarget`, checked
-in `Zigolean/ReleaseFast/Public/Entry.lean` conditional on the nine-field
-`NativeEntryBridge` and bundled with its contracts and pinned register by
-`BridgeDelivery` in `Zigolean/ReleaseFast/Public/Delivery.lean`. No inhabitant
-of the bridge is proved: its nine rows are the pin's external assumptions
-(`abiObjectLayout`, `externContracts`, `nativeDecisionAgreement`,
-`adapterRefusalReplay`), so the target is conditional, not unconditional. The
-record is not a compiled-object, Zig-lowering, adapter-memory or
-benchmark-entry theorem. It pins the source identity and build configuration,
-records the current differential identity and the superseded R6 run, and
-reproduces the R7 measured hashes as observations, without asserting equality
-with R1's recorded build hashes.
+`Zigolean/ReleaseFast/Release/RELEASE.md`. It states three kernel-checked
+parts. The first is the conditional public-boundary theorem over the derived
+staged entry, with a disposition table for all 50 pinned branches (29
+discharged by a landed theorem, 6 discharged under a named premise, 1
+semantics-preserving reduction, 5 excluded, 9 assumed with a recorded source)
+and the assumption register; it is conditional on `StagedBodySafe`,
+`AdapterPre` and the adapter reference replay. The second is the repaired
+public-entry theorem, checked in
+`Zigolean/ReleaseFast/Public/Repaired.lean`: `publicTarget` and
+`allocationSufficientTarget` are proved conditional on the nine universal
+per-execution `ExecutionFacts` hypotheses by `publicTarget_of_executionFacts`
+through `allocationSufficientTarget_of_executionFacts`, with the per-execution
+form `publicTargetAt_of_executionFacts`. The nine facts are separate
+hypotheses carried by the pin's external assumptions, and the five
+source-to-native obstacles are the safety register's `BoundaryItem` items. The
+18-line transitive axiom report is the census at
+`Zigolean/ReleaseFast/Public/Repaired.lean:281-298`; no declaration depends on
+an axiom outside `propext`, `Classical.choice` and `Quot.sound`. The third
+part is the earlier bridge route, kept as refuted history:
+`Zigolean/ReleaseFast/Public/Entry.lean` proves `publicTarget_of_bridge` from a
+nine-field `NativeEntryBridge`, and `noNativeEntryBridge` proves the bridge
+uninhabited, so that route is vacuous. The record is not a compiled-object,
+Zig-lowering, adapter-memory or benchmark-entry theorem. It pins the source
+identity and build configuration, records the current differential identity and
+the superseded R6 run, and reproduces the R7 measured hashes as observations,
+without asserting equality with R1's recorded build hashes.
 
 The record also carries the measured public entry. The V1 differential reports
 45 rows agree, 0 divergences (observation stream `1200f77f…`), and records the
@@ -69,7 +77,7 @@ named prefilter soundness, and the differential's three former
 raw-noncharacter divergences are required agreements. The composed walk's body
 step is still the existing model step (`walkFull` is not wired to the policy
 step). The revision to tag is the commit carrying this record on
-`dag/zigolean-subset`, based on `2fe4c84`; the measured artifact's source
+`dag/zigolean-subset`, based on `5f7352e`; the measured artifact's source
 revision is `87e66e1`, and no byte-identity between the tag tree and that
 revision is claimed.
 

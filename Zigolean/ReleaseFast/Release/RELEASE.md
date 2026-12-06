@@ -1,14 +1,18 @@
 # ReleaseFast release record
 
 This is the release record for the ReleaseFast surface of the stock-Zig JSON
-parser. It states two kernel-checked parts. The `releaseClaim` bundle — the
+parser. It states three kernel-checked parts. The `releaseClaim` bundle — the
 conditional public-boundary theorem, the 50-row branch disposition table, the
 assumption register and the pinned build inputs — is in
-`Zigolean/ReleaseFast/Release/Claim.lean`. The public-entry target
-`publicTarget` is in `Zigolean/ReleaseFast/Public/Entry.lean`, conditional on
-the nine-field `NativeEntryBridge`, and is bundled with its contracts and
-pinned register by `BridgeDelivery` in
-`Zigolean/ReleaseFast/Public/Delivery.lean`. The record adds the prose, the
+`Zigolean/ReleaseFast/Release/Claim.lean`. The repaired public-entry theorem is
+`publicTarget_of_executionFacts` in
+`Zigolean/ReleaseFast/Public/Repaired.lean`: `publicTarget` and
+`allocationSufficientTarget` are proved conditional on the nine universal
+per-execution `ExecutionFacts` hypotheses, and neither is proved
+unconditionally (`repairedTargetStatus`). The earlier bridge route,
+`publicTarget_of_bridge` conditional on the nine-field `NativeEntryBridge`, is
+kept as refuted history; its contracts and pinned register are bundled by
+`BridgeDelivery` in `Zigolean/ReleaseFast/Public/Delivery.lean`. The record adds the prose, the
 pinned source and build identity, the current differential identity with the
 superseded R6 run, the R7 measured build identity, the measured public entry,
 and the rebuild instructions. It states no proof the Lean modules do not; every
@@ -79,15 +83,93 @@ remaining body/staging premises and the walk wiring are named below.
 
 ### Public entry
 
-The public-entry target `publicTarget` is kernel-checked in
-`Zigolean/ReleaseFast/Public/Entry.lean` as the conditional implication
-`publicTarget_of_bridge`. The compiled producer `nativeTapeRun` is an
-`@[extern]` constant with no Lean equation, so the implication is derived from
-an inhabitant of the nine-field `NativeEntryBridge`:
-`nativeEntryContracts_of_bridge` yields the two entry contracts and
-`publicTarget_of_bridge` is the implication from the bridge to the target.
-Every bridge field is a row in the pin's `externalAssumptions`, fixed by
-`bridgeFields_complete`, `bridgeFields_named` and `bridgeFields_pinned`, with
+The repaired public-entry theorem is `publicTarget_of_executionFacts` in
+`Zigolean/ReleaseFast/Public/Repaired.lean`. It concludes `publicTarget` from
+the nine universal per-execution `ExecutionFacts` hypotheses, through
+`allocationSufficientTarget_of_executionFacts` and the landed equivalence
+`allocationSufficientTarget_iff_publicTarget`. The per-execution form is
+`publicTargetAt_of_executionFacts`, which takes one `Execution`, its
+`AllocationSufficient` premise and the nine facts at that execution. Neither
+`publicTarget` nor `allocationSufficientTarget` is proved unconditionally;
+`repairedTargetStatus` records the scope verbatim:
+
+> publicTarget and allocationSufficientTarget are proved conditional on the nine universal per-execution fact hypotheses; no unconditional correctness is claimed
+
+The nine facts are separate hypotheses of the quantified theorems, in
+`executionFactFields` order, each with its source statement and the pin
+assumption that carries it:
+
+| field | statement | assumption |
+| --- | --- | --- |
+| `overLimit` | `an input above the default limit has a nonzero producer status word` | `abiObjectLayout` |
+| `bomStatus` | `the byte-order-mark staging branch has a nonzero producer status word` | `abiObjectLayout` |
+| `utf8Status` | `the bad-UTF-8 staging branch has a nonzero producer status word` | `abiObjectLayout` |
+| `utf8Refuses` | `the bad-UTF-8 staging branch's reference parse is refused` | `adapterRefusalReplay` |
+| `stagedStatus` | `on a staged outcome the status word is zero exactly when the compiled model accepts` | `nativeDecisionAgreement` |
+| `clean` | `the staged walk body is clean` | `externContracts` |
+| `prefilter` | `the staged walk's noncharacter prefilter is sound` | `externContracts` |
+| `layout` | `on a zero status the object is the header plus one record per walk word, in walk order` | `abiObjectLayout` |
+| `polRefines` | `on the scanning arm a reference success is a model acceptance` | `nativeDecisionAgreement` |
+
+`executionFactFields_complete`, `executionFactFields_named` and
+`executionFactFields_pinned` prove that every field occurs, every statement is
+nonempty, and every carrying assumption is a member of the pin's
+`externalAssumptions`. The five source-to-native obstacles are the safety
+register's `BoundaryItem` rows, each mapped to its R1 assumption:
+
+| item | statement | assumption |
+| --- | --- | --- |
+| `externBodyTrust` | `the five llzig_* extern bodies are trusted and satisfy their recorded contracts` | `externContracts` |
+| `cMemoryAbiFidelity` | `the model's extents, bytes and scalar values agree with the compiled pinned C state, and the calling convention is as recorded` | `abiObjectLayout` |
+| `stockZigTranscription` | `the inventory's walk transcription is the pinned stock Zig source (sha256 pinned, not a kernel term)` | `zigCompilerFidelity` |
+| `noFallback` | `TAPE_ABI_ENTRY is a compile-time selection with no runtime fallback` | `noFallback` |
+| `writerContract` | `the writer body satisfies PushRecPre -> PushRecPost and is consumed at the staged capacity` | `abiObjectLayout` |
+
+`trustBoundary` inhabits the `TrustBoundary` record: `trustBoundaryItems`
+equals `boundaryItems` by `rfl`; the five items are complete, named and pinned;
+the nine facts' carrying assumptions are pinned; and the pin's external
+assumptions are named. The boundary is recorded, not assumed.
+
+The transitive axiom report is the 18-line census at `Zigolean/ReleaseFast/Public/Repaired.lean:281-298`, one result per declaration in declaration order:
+
+```text
+info: Zigolean/ReleaseFast/Public/Repaired.lean:281:0: 'Zigolean.ReleaseFast.Public.ExecutionFactsField' does not depend on any axioms
+info: Zigolean/ReleaseFast/Public/Repaired.lean:282:0: 'Zigolean.ReleaseFast.Public.ExecutionFactsField.statement' does not depend on any axioms
+info: Zigolean/ReleaseFast/Public/Repaired.lean:283:0: 'Zigolean.ReleaseFast.Public.ExecutionFactsField.assumption' does not depend on any axioms
+info: Zigolean/ReleaseFast/Public/Repaired.lean:284:0: 'Zigolean.ReleaseFast.Public.executionFactFields' does not depend on any axioms
+info: Zigolean/ReleaseFast/Public/Repaired.lean:285:0: 'Zigolean.ReleaseFast.Public.executionFactFields_complete' depends on axioms: [propext]
+info: Zigolean/ReleaseFast/Public/Repaired.lean:286:0: 'Zigolean.ReleaseFast.Public.executionFactFields_named' does not depend on any axioms
+info: Zigolean/ReleaseFast/Public/Repaired.lean:287:0: 'Zigolean.ReleaseFast.Public.executionFactFields_pinned' depends on axioms: [propext]
+info: Zigolean/ReleaseFast/Public/Repaired.lean:288:0: 'Zigolean.ReleaseFast.Public.trustBoundaryItems' does not depend on any axioms
+info: Zigolean/ReleaseFast/Public/Repaired.lean:289:0: 'Zigolean.ReleaseFast.Public.TrustBoundary' depends on axioms: [propext]
+info: Zigolean/ReleaseFast/Public/Repaired.lean:290:0: 'Zigolean.ReleaseFast.Public.trustBoundary' depends on axioms: [propext, Quot.sound]
+info: Zigolean/ReleaseFast/Public/Repaired.lean:291:0: 'Zigolean.ReleaseFast.Public.publicTargetAt_of_status_output' depends on axioms: [propext, Quot.sound]
+info: Zigolean/ReleaseFast/Public/Repaired.lean:292:0: 'Zigolean.ReleaseFast.Public.publicTargetAt_of_executionFacts' depends on axioms: [propext, choice, Quot.sound]
+info: Zigolean/ReleaseFast/Public/Repaired.lean:293:0: 'Zigolean.ReleaseFast.Public.allocationSufficientTarget_of_executionFacts' depends on axioms: [propext, choice, Quot.sound]
+info: Zigolean/ReleaseFast/Public/Repaired.lean:294:0: 'Zigolean.ReleaseFast.Public.publicTarget_of_executionFacts' depends on axioms: [propext, choice, Quot.sound]
+info: Zigolean/ReleaseFast/Public/Repaired.lean:295:0: 'Zigolean.ReleaseFast.Public.witness_executionFacts' depends on axioms: [propext, choice, Quot.sound]
+info: Zigolean/ReleaseFast/Public/Repaired.lean:296:0: 'Zigolean.ReleaseFast.Public.witness_agreement' depends on axioms: [propext, Quot.sound]
+info: Zigolean/ReleaseFast/Public/Repaired.lean:297:0: 'Zigolean.ReleaseFast.Public.witness_families' depends on axioms: [propext, choice, Quot.sound]
+info: Zigolean/ReleaseFast/Public/Repaired.lean:298:0: 'Zigolean.ReleaseFast.Public.repairedTargetStatus' does not depend on any axioms
+```
+
+No line names an axiom outside `propext`, `choice` (`Classical.choice`) and
+`Quot.sound`, the repository's allowed set; seven declarations depend on no
+axiom; and no line reports `sorryAx`. `README.md` and
+`docs/zigolean-current-handoff.md` cite this block by
+`Zigolean/ReleaseFast/Public/Repaired.lean:281-298` rather than duplicating it.
+
+The earlier bridge route is retained as history. The bridge `NativeEntryBridge` is uninhabited.
+`Zigolean/ReleaseFast/Public/NativeBridgeCounterexample.lean` proves
+`noNativeEntryBridge : ¬ NativeEntryBridge`: on the empty byte array both the
+input-length and the capacity guards pass, so the staging relation admits
+`.adapterNoMemory`, while the bridge's universal `noAlloc` field excludes
+every allocation outcome at that input. `publicTarget_of_bridge` is vacuous,
+and `nativeEntryContracts_of_bridge` yields the two entry contracts only from a
+bridge inhabitant; the refutation is of the bridge specification, not the
+executable. Every bridge field is a row in the pin's `externalAssumptions`,
+fixed by `bridgeFields_complete`, `bridgeFields_named` and
+`bridgeFields_pinned`, with
 
 ```text
 bridgeFields.length = 9
@@ -110,19 +192,8 @@ The nine fields and the pin assumption that carries each:
 `Public/Delivery.lean` bundles the contracts, the target and the pinned
 register as `BridgeDelivery`; `bridgeDelivery` builds the bundle from a bridge
 inhabitant and `deliveryRecord_bridge` reaches `publicTarget` through the
-delivery record.
-
-The bridge `NativeEntryBridge` is uninhabited.
-`Zigolean/ReleaseFast/Public/NativeBridgeCounterexample.lean` proves
-`noNativeEntryBridge : ¬ NativeEntryBridge`: on the empty byte array both the
-input-length and the capacity guards pass, so the staging relation admits
-`.adapterNoMemory`, while the bridge's universal `noAlloc` field excludes every
-allocation outcome at that input. `publicTarget_of_bridge` is vacuous: the
-public correctness claim is held, not established by the bridge. This refutes
-the bridge specification, not the executable.
+delivery record. The repaired theorem above does not use the bridge.
 The measured benchmark and the executable differential are unaffected.
-The active plan is the native-entry repair handoff
-`docs/zigolean-native-entry-repair-handoff-0d968cd.md`.
 
 ## Pinned source identity
 
@@ -349,7 +420,7 @@ tag revision is a separate measurement, and a different executable hash must
 not reuse these numbers.
 
 The revision to tag is the commit that carries this record on
-`dag/zigolean-subset`, based on `2fe4c84`. The measured artifact's source
+`dag/zigolean-subset`, based on `5f7352e`. The measured artifact's source
 revision is `87e66e1`, which is not the tag revision: the tag marks this
 record, and no byte-identity between the tag tree and the measured build is
 claimed.
@@ -368,7 +439,7 @@ claimed.
 | `unterminatedBodySpans` (R3 A7) | unterminated string spans outside `StagedBodySpan` | E2 |
 | `walkBodyStepWiring` | the composed walk's body step is `stringCoreFull` on every arm; `policyArmBody` is not wired into `walkFull` | E2 |
 | `adapterRefusalReplay` | `AdapterReplay a expose` | E3 |
-| public entry (`publicTarget`) | the nine `BridgeField` rows, carried by the pin's `abiObjectLayout`, `externContracts`, `nativeDecisionAgreement` and `adapterRefusalReplay` assumptions (the nine-row table in the public-entry subsection above); the bridge `NativeEntryBridge` is uninhabited by `noNativeEntryBridge`, so `publicTarget_of_bridge` is vacuous and the target is held, not established | E3 (`Public/Entry.lean`, `Public/Delivery.lean`) |
+| public entry (`publicTarget`, `allocationSufficientTarget`) | the nine universal per-execution `ExecutionFacts` hypotheses (`overLimit`, `bomStatus`, `utf8Status`, `utf8Refuses`, `stagedStatus`, `clean`, `prefilter`, `layout`, `polRefines`), carried by the pin's `abiObjectLayout`, `externContracts`, `nativeDecisionAgreement` and `adapterRefusalReplay` assumptions; the earlier bridge route is refuted history (`noNativeEntryBridge`), not the current claim | E3 (`Public/Repaired.lean`) |
 | `safety` (`externBodyTrust`, `cMemoryAbiFidelity`, `stockZigTranscription`, `noFallback`, `writerContract`) | the five source-to-native items | E3 (`Public/Delivery.lean`) |
 | compiled bridge / compiled-object / Zig lowering | no theorem relates the model or the ABI record to a compiled object, and none relates the source to Zig lowering | E3; `Public/FREEZE.md` §8-9 |
 | lane-scoped benchmark identity | R7 numbers are harness walk-arm observations; ELF object hashes are lane observations; the R6 and R7 harnesses are separate objects | V2 |
@@ -409,6 +480,7 @@ new `--out` name.
 The Lean side is built and checked with:
 
 ```bash
+nix develop --offline -c lake build Zigolean.ReleaseFast.Public.Repaired
 nix develop --offline -c lake build Zigolean.ReleaseFast.Release.Checks
 nix develop --offline -c lake build
 ```
@@ -442,19 +514,18 @@ this record does not claim they do.
   policy abort is modelled by `policyArmBody` and is not wired into `walkFull`
   (`TrustedRow.walkBodyStepWiring`). No walk-level public refusal is claimed;
   the per-entry refusal is at `policyArmBody`/`adapterOut`.
-- The public target is conditional on the nine-field `NativeEntryBridge`, and
-  the bridge `NativeEntryBridge` is uninhabited (`noNativeEntryBridge`):
-  `publicTarget_of_bridge` is vacuous, so `publicTarget` is held, not
-  established. The entry contracts are derived from a bridge inhabitant in
-  `Public/Entry.lean` and bundled by `BridgeDelivery` in `Public/Delivery.lean`;
-  the nine rows remain the pin's external assumptions. The failure is in the
-  bridge specification, not the executable.
-  The benchmark and the executable differential are unaffected.
-  The active plan is the native-entry repair handoff
-  `docs/zigolean-native-entry-repair-handoff-0d968cd.md`. The V1 differential
-  and the V2 end-to-end numbers are executable observations of the named
-  executables, not a proof of `publicTarget` and not a benchmark-entry
-  theorem.
+- The public target is not unconditional. `publicTarget` and
+  `allocationSufficientTarget` are proved conditional on the nine universal
+  per-execution `ExecutionFacts` hypotheses, and `repairedTargetStatus` records
+  that scope; no unconditional correctness is claimed. The earlier bridge
+  `NativeEntryBridge` is uninhabited (`noNativeEntryBridge`), so
+  `publicTarget_of_bridge` is vacuous; that route is history, and the failure is
+  in the bridge specification, not the executable. The entry contracts are
+  derived from a bridge inhabitant in `Public/Entry.lean` and bundled by
+  `BridgeDelivery` in `Public/Delivery.lean`; the nine rows remain the pin's
+  external assumptions. The V1 differential and the V2 end-to-end numbers are
+  executable observations of the named executables, not a proof of the repaired
+  conditional theorem and not a benchmark-entry theorem.
 - The policy refusal is not identified with the compiled adapter's opaque
   `expose` (`TrustedRow.sourceAbortChannel`); `adapterOut` is the model-side
   rendering.

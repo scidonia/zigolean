@@ -50,22 +50,31 @@ The ReleaseFast release record is
 [`Zigolean/ReleaseFast/Release/RELEASE.md`](Zigolean/ReleaseFast/Release/RELEASE.md).
 It states the `releaseClaim` bundle — the conditional public-boundary theorem,
 the 50-row branch table, the assumption register and the pinned build inputs —
-and, separately, the public-entry target `publicTarget`. The target is
-kernel-checked in
-[`Zigolean/ReleaseFast/Public/Entry.lean`](Zigolean/ReleaseFast/Public/Entry.lean),
-conditional on the nine-field `NativeEntryBridge`, and is bundled with its
-contracts and pinned register by `BridgeDelivery` in
-[`Public/Delivery.lean`](Zigolean/ReleaseFast/Public/Delivery.lean). The bridge
-`NativeEntryBridge` is uninhabited:
+and, separately, the repaired public-entry theorem. Both `publicTarget` and
+`allocationSufficientTarget` are proved conditional on the nine universal
+per-execution `ExecutionFacts` hypotheses in
+[`Zigolean/ReleaseFast/Public/Repaired.lean`](Zigolean/ReleaseFast/Public/Repaired.lean),
+by `publicTarget_of_executionFacts` through
+`allocationSufficientTarget_of_executionFacts`; the per-execution form is
+`publicTargetAt_of_executionFacts`. The nine facts are separate hypotheses
+carried by the pin's `abiObjectLayout`, `externContracts`,
+`nativeDecisionAgreement` and `adapterRefusalReplay` assumptions, and the five
+source-to-native obstacles are recorded by the safety register's
+`BoundaryItem` rows. `repairedTargetStatus` records the scope verbatim:
+
+> publicTarget and allocationSufficientTarget are proved conditional on the nine universal per-execution fact hypotheses; no unconditional correctness is claimed
+
+The 18-line transitive axiom report is the census at
+`Zigolean/ReleaseFast/Public/Repaired.lean:281-298`; every line reports only
+`propext`, `Classical.choice` and `Quot.sound`.
+The earlier bridge `NativeEntryBridge` is uninhabited:
 [`Zigolean/ReleaseFast/Public/NativeBridgeCounterexample.lean`](Zigolean/ReleaseFast/Public/NativeBridgeCounterexample.lean)
 proves `noNativeEntryBridge : ¬ NativeEntryBridge`, because on the empty byte
 array both the input-length and capacity guards pass, so the staging relation
 admits `.adapterNoMemory` while the bridge's universal `noAlloc` field excludes
-it. `publicTarget_of_bridge` is vacuous, so `publicTarget` is held, not
-established; this refutes the bridge specification, not the executable.
+it. `publicTarget_of_bridge` is vacuous; this refutes the bridge specification,
+not the executable, and the repaired theorem does not use the bridge.
 The benchmark and the executable differential are unaffected.
-The active plan is the native-entry repair handoff
-[`docs/zigolean-native-entry-repair-handoff-0d968cd.md`](docs/zigolean-native-entry-repair-handoff-0d968cd.md).
 
 The public-entry differential in
 [`Differential/PUBLIC-RECORD.md`](Zigolean/ReleaseFast/Differential/PUBLIC-RECORD.md)
@@ -84,7 +93,7 @@ passed its 28-row equality gate and recorded an end-to-end median of `1.003073`
 measurements of named executables, not a theorem.
 
 The revision to tag is the commit carrying this record on `dag/zigolean-subset`,
-based on `2fe4c84`; the measured artifact's source revision is `87e66e1`, and
+based on `5f7352e`; the measured artifact's source revision is `87e66e1`, and
 no byte-identity between the tag tree and that build is claimed. A rebuild at
 the tag revision is a separate measurement; a changed executable hash must not
 reuse the recorded timings.
@@ -189,16 +198,20 @@ archived source on the host; Lake then copies each pinned package into
   relates it to the Zig compiler's lowering; that compiled-state remainder is
   a named open obligation (`Compiled/Obligation.lean`), with no inhabitant and
   no consumer.
-- **ReleaseFast release.** The public target `publicTarget` is conditional on
-  the nine-field `NativeEntryBridge`; the bridge `NativeEntryBridge` is
-  uninhabited (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous
-  and the target is held, not established. The failure is in the bridge
-  specification, not the executable.
+- **ReleaseFast release is conditional.** `publicTarget` and
+  `allocationSufficientTarget` are proved conditional on the nine universal
+  per-execution `ExecutionFacts` hypotheses by
+  `publicTarget_of_executionFacts` in
+  `Zigolean/ReleaseFast/Public/Repaired.lean`; `repairedTargetStatus` is the
+  scope sentence. No unconditional correctness is claimed. The earlier bridge
+  `NativeEntryBridge` is uninhabited (`noNativeEntryBridge`), so
+  `publicTarget_of_bridge` is vacuous; that route is history, and the failure
+  is in the bridge specification, not the executable.
   The benchmark and the executable differential are unaffected.
   The public-entry differential (45 rows agree, 0 divergences) and the V2
   end-to-end numbers are executable measurements of the named executables, not
-  a proof of `publicTarget`, and the policy abort is not yet wired into
-  `walkFull`.
+  a proof of the repaired conditional theorem and not a benchmark-entry
+  theorem, and the policy abort is not yet wired into `walkFull`.
 - **Paused compilation path.** Z10–Z14 (placement, loop budget, property
   transport, region composition, native artifact) are paused. Z8's source
   total-correctness result and Z9's lowering remain available if that path
