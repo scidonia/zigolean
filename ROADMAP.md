@@ -1461,26 +1461,45 @@ them.
       ]
     },
     {
-      "id": "E2",
-      "title": "Relate staging, early exits and each walk specialization to the model",
-      "outcome": "The actual adapter and staging contracts imply the modeled entry facts, including initialized readable ranges, logical length versus padding, capacity, depth and entry-array correctness; early refusals, allocator outcomes and reachable fallbacks satisfy the public contract. A source-to-model argument covers the policy, no-policy and empty-escape arms on their actual guards, with termination, initialized accesses and the tape frame for admitted states.",
+      "id": "E2A",
+      "title": "Relate public staging and early exits to the model",
+      "outcome": "The actual adapter and staging contracts imply the modeled entry facts, including initialized readable ranges, logical length versus padding, capacity, depth and entry-array correctness. Early refusals, allocator outcomes and reachable fallbacks satisfy the public contract under the declared assumptions.",
+      "dependsOn": [
+        "E1",
+        "N3"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Public/Staging.lean"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "commit": "releasefast: relate public staging to the model",
+      "evidence": [
+        "adapter and staging contracts imply the modeled entry facts, including readable ranges, length versus padding, capacity, depth and entry array",
+        "early refusals, allocator outcomes and reachable fallbacks meet the public contract",
+        "the remaining staging premise is named if not discharged"
+      ]
+    },
+    {
+      "id": "E2B",
+      "title": "Relate each public walk arm to the model",
+      "outcome": "A source-to-model argument covers the policy, no-policy and empty-escape arms on their actual guards, with termination, initialized accesses and the tape frame for admitted states. It consumes the split refusal surface and names any remaining body or extern premise at the entry.",
       "dependsOn": [
         "E1",
         "R4",
         "N3"
       ],
       "ownedPaths": [
-        "Zigolean/ReleaseFast/Public/Staging.lean",
         "Zigolean/ReleaseFast/Public/Walk.lean"
       ],
       "profile": "Assurance",
       "workflow": "lean-proof",
-      "commit": "releasefast: relate public staging and walk arms to the model",
+      "commit": "releasefast: relate the public walk arms to the model",
       "evidence": [
-        "adapter and staging contracts imply the modeled entry facts, including readable ranges, length versus padding, capacity, depth and entry array",
-        "early refusals, allocator outcomes and reachable fallbacks meet the public contract",
-        "each policy, no-policy and empty-escape arm is related to the model on its actual guard",
-        "termination, initialized accesses and the tape frame are proved for the admitted state"
+        "the policy, no-policy and empty-escape arms are related to the model on their actual guards",
+        "termination, initialized accesses and the tape frame are proved for admitted states",
+        "the split refusal surface is consumed",
+        "remaining body or extern premises are named at the entry"
       ]
     },
     {
@@ -1488,7 +1507,8 @@ them.
       "title": "Compose public output, refusal diagnostics and delivery trust",
       "outcome": "The model result is composed with the adapter's memory and observation contract: ordered tape words, count and extent on success, both acceptance directions and every public refusal class, including reason and offset, by direct proof or a proved reference-replay mapping. The tested executable is shown to reach the pinned implementation with the admitted layouts and externs, and the stock-compiler, ABI, runtime and residual C assumptions are stated.",
       "dependsOn": [
-        "E2",
+        "E2A",
+        "E2B",
         "R5"
       ],
       "ownedPaths": [
