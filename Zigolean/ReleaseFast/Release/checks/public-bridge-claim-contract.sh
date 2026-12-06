@@ -2,15 +2,16 @@
 # Behavior contract for the public-entry bridge claim check.
 #
 # A maintainer runs `bash Zigolean/ReleaseFast/Release/checks/public-bridge-claim.sh`
-# at the repository root.  This scenario copies the real checker and the four
+# at the repository root.  This scenario copies the real checker and the five
 # release documents into a temporary tree, then checks the two-sided binding:
 # the intact documents pass; removing one required literal from one document
 # fails and names that literal; injecting one forbidden phrase into one
 # document fails and names that phrase.  The matrix is:
 #   1 intact case;
-#   64 required-literal removals (4 documents x 16 literals);
-#   32 forbidden-phrase injections (4 documents x 8 phrases);
-#   97 cases in total.
+#   68 release-literal removals (4 release documents x 17 literals);
+#   10 handoff-literal removals (1 handoff x 10 literals);
+#   45 forbidden-phrase injections (5 documents x 9 phrases);
+#   124 cases in total.
 #
 # Only bash, coreutils and grep are used; the checker is invoked as a process
 # and never an internal function.
@@ -19,13 +20,15 @@ set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 
 checker_rel="Zigolean/ReleaseFast/Release/checks/public-bridge-claim.sh"
-doc_rels=(
+
+release_docs=(
   "Zigolean/ReleaseFast/Release/RELEASE.md"
   "README.md"
+  "ROADMAP.md"
   "docs/zigolean-current-handoff.md"
-  "docs/zigolean-json-proof-handoff-cd76e29.md"
 )
-required=(
+
+required_release=(
   'noNativeEntryBridge'
   '`NativeEntryBridge` is uninhabited'
   'publicTarget_of_bridge'
@@ -36,13 +39,30 @@ required=(
   'allocationSufficientTarget_of_executionFacts'
   'publicTargetAt_of_executionFacts'
   'the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness'
-  'the three next obligations are the execution relation, the branch distinctions, and the status and output derivation'
+  'the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation, followed by the two model corollaries'
   'benchmark and the executable differential are unaffected'
   'Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample'
   'noUniversalExecutionFacts'
   'noUniversalCleanEvenWithAllocation'
   'noUniversalPrefilterEvenWithAllocation'
+  'North Star is termination, soundness and bounded completeness'
 )
+
+handoff_doc="docs/zigolean-json-proof-handoff-cd76e29.md"
+
+required_handoff=(
+  '## North Star'
+  'terminates and implements the existing JSON model'
+  '**Soundness.**'
+  '**Bounded completeness.**'
+  '**Derive prefilter skip soundness from the actual staging computation.**'
+  '**String scanning.**'
+  '**Public status and returned bytes.**'
+  'the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness'
+  'Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample'
+  'benchmark and the executable differential are unaffected'
+)
+
 forbidden=(
   'proved conditional on the nine universal per-execution'
   'no unconditional correctness is claimed'
@@ -52,6 +72,12 @@ forbidden=(
   'publicTarget is proved'
   'bridge is inhabited'
   'otherwise inhabit'
+  'the three next obligations are the execution relation, the branch distinctions, and the status and output derivation'
+)
+
+docs=(
+  "${release_docs[@]}"
+  "$handoff_doc"
 )
 
 work=$(mktemp -d)
@@ -60,7 +86,7 @@ seed="$work/seed"
 
 mkdir -p "$seed/$(dirname "$checker_rel")"
 cp "$root/$checker_rel" "$seed/$checker_rel"
-for rel in "${doc_rels[@]}"; do
+for rel in "${docs[@]}"; do
   mkdir -p "$seed/$(dirname "$rel")"
   cp "$root/$rel" "$seed/$rel"
 done
@@ -84,7 +110,7 @@ run_checker() { # tree
   check_err=$(cat "$work/.err")
 }
 
-last_out_line() { printf '%s\n' "$check_out" | tail -n 1; }
+last_out_line() { tail -n 1 "$work/.out"; }
 
 # Remove only the literal's exact text from every line that carries it.  The
 # rest of each line is preserved, so literals co-located with the target stay
@@ -95,6 +121,41 @@ remove_exact_text() { # file literal out
   while IFS= read -r line || [ -n "$line" ]; do
     printf '%s\n' "${line//"$lit"/}" >>"$out"
   done <"$file"
+}
+
+# A removal case must fail and the checker must name the document and literal.
+removal_case() { # rel literal
+  local rel=$1 lit=$2 tree
+  cases=$((cases + 1))
+  tree="$work/case-$cases"
+  cp -a "$seed" "$tree"
+  remove_exact_text "$tree/$rel" "$lit" "$work/.mutated"
+  mv "$work/.mutated" "$tree/$rel"
+  run_checker "$tree"
+  if [ "$check_status" -eq 0 ]; then
+    fail_case "$rel without '$lit' passed the check"
+    return
+  fi
+  if ! grep -F -q -- "missing in $rel: $lit" "$work/.err"; then
+    fail_case "$rel without '$lit': checker did not name it: $check_err"
+  fi
+}
+
+# An injection case must fail and the checker must name the document and phrase.
+injection_case() { # rel phrase
+  local rel=$1 phrase=$2 tree
+  cases=$((cases + 1))
+  tree="$work/case-$cases"
+  cp -a "$seed" "$tree"
+  printf '\n%s\n' "$phrase" >>"$tree/$rel"
+  run_checker "$tree"
+  if [ "$check_status" -eq 0 ]; then
+    fail_case "$rel with forbidden phrase '$phrase' passed the check"
+    return
+  fi
+  if ! grep -F -q -- "forbidden in $rel: $phrase" "$work/.err"; then
+    fail_case "$rel with '$phrase': checker did not name it: $check_err"
+  fi
 }
 
 # (a) The intact documents pass their own check.
@@ -108,46 +169,22 @@ elif [ "$(last_out_line)" != 'public-bridge-claim: ok' ]; then
   fail_case "intact documents did not end with 'public-bridge-claim: ok' (stdout: $check_out)"
 fi
 
-# (b) Removing one required literal's exact text from one document must fail,
-# and the checker must name that document and literal.
-for rel in "${doc_rels[@]}"; do
-  for lit in "${required[@]}"; do
-    cases=$((cases + 1))
-    tree="$work/case-$cases"
-    cp -a "$seed" "$tree"
-    remove_exact_text "$tree/$rel" "$lit" "$work/.mutated"
-    mv "$work/.mutated" "$tree/$rel"
-    if grep -F -q -- "$lit" "$tree/$rel"; then
-      fail_case "$rel: fixture still carries '$lit' after removing its text"
-      continue
-    fi
-    run_checker "$tree"
-    if [ "$check_status" -eq 0 ]; then
-      fail_case "$rel without '$lit' passed the check"
-      continue
-    fi
-    if ! printf '%s\n' "$check_err" | grep -F -q -- "missing in $rel: $lit"; then
-      fail_case "$rel without '$lit': checker did not name it: $check_err"
-    fi
+# (b) Removing one release literal from one release document must fail.
+for rel in "${release_docs[@]}"; do
+  for lit in "${required_release[@]}"; do
+    removal_case "$rel" "$lit"
   done
 done
 
-# (c) Injecting one forbidden phrase into one document must fail, and the
-# checker must name that document and phrase.
-for rel in "${doc_rels[@]}"; do
+# (c) Removing one handoff literal from the handoff must fail.
+for lit in "${required_handoff[@]}"; do
+  removal_case "$handoff_doc" "$lit"
+done
+
+# (d) Injecting one forbidden phrase into one document must fail.
+for rel in "${docs[@]}"; do
   for phrase in "${forbidden[@]}"; do
-    cases=$((cases + 1))
-    tree="$work/case-$cases"
-    cp -a "$seed" "$tree"
-    printf '\n%s\n' "$phrase" >>"$tree/$rel"
-    run_checker "$tree"
-    if [ "$check_status" -eq 0 ]; then
-      fail_case "$rel with forbidden phrase '$phrase' passed the check"
-      continue
-    fi
-    if ! printf '%s\n' "$check_err" | grep -F -q -- "forbidden in $rel: $phrase"; then
-      fail_case "$rel with '$phrase': checker did not name it: $check_err"
-    fi
+    injection_case "$rel" "$phrase"
   done
 done
 
