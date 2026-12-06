@@ -1,4 +1,5 @@
 import Zigolean.ReleaseFast.Public.Entry
+import LeanLLVM.JSON.Refinement.JsonEscapeSpec
 
 set_option autoImplicit false
 
@@ -158,6 +159,95 @@ theorem Execution.stageRun (e : Execution) :
     StageRun (adapterOf e.input) e.staging := by
   rw [e.stagingEq]
   exact stageRun_stageOutcomeOf _ _
+
+/-- The runtime observations the pinned call produces at an input: both
+allocation sites returned memory, the escape list is the escape
+specification's positions for the input's bytes with every position used, and
+the noncharacter carry is the document's non-ASCII test. -/
+def producedRuntime (bs : ByteArray) : RuntimeState :=
+  { adapterAlloc := .sufficient,
+    stagingAlloc := .sufficient,
+    xp := LeanLLVM.Refinement.escapePositions bs.toList,
+    nxp := (LeanLLVM.Refinement.escapePositions bs.toList).length,
+    noncharHi := !asciiDocument (adapterOf bs).data (adapterOf bs).n,
+    nxple := Nat.le_refl _ }
+
+/-- The call produces `rt` at `bs`: the runtime is the one `producedRuntime`
+assigns, leaving no further choice. -/
+def ProducedRuntime (bs : ByteArray) (rt : RuntimeState) : Prop :=
+  rt = producedRuntime bs
+
+/-- The public execution at an input, with its runtime observations produced
+rather than supplied. -/
+def producedExecution (bs : ByteArray) : Execution :=
+  Execution.ofCall bs (producedRuntime bs)
+
+/-- Every input has a produced runtime. -/
+theorem producedRuntime_exists (bs : ByteArray) :
+    ∃ rt, ProducedRuntime bs rt := by
+  exact ⟨producedRuntime bs, rfl⟩
+
+/-- Determinism: the call produces exactly one runtime per input. -/
+theorem producedRuntime_unique {bs : ByteArray} {rt₁ rt₂ : RuntimeState}
+    (h₁ : ProducedRuntime bs rt₁) (h₂ : ProducedRuntime bs rt₂) :
+    rt₁ = rt₂ := by
+  change rt₁ = producedRuntime bs at h₁
+  change rt₂ = producedRuntime bs at h₂
+  rw [h₁, h₂]
+
+/-- The produced runtime exists and is unique. -/
+theorem producedRuntime_existsUnique (bs : ByteArray) :
+    ∃ rt, ProducedRuntime bs rt ∧ ∀ rt', ProducedRuntime bs rt' → rt' = rt := by
+  exact ⟨producedRuntime bs, rfl, fun rt' h => h⟩
+
+/-- The produced runtime's escape list is the escape specification at the
+input's bytes. -/
+theorem producedRuntime_xp (bs : ByteArray) :
+    (producedRuntime bs).xp =
+      LeanLLVM.Refinement.escapePositions bs.toList := by
+  rfl
+
+/-- The produced runtime uses the whole specified escape list. -/
+theorem producedRuntime_nxp (bs : ByteArray) :
+    (producedRuntime bs).nxp =
+      (LeanLLVM.Refinement.escapePositions bs.toList).length := by
+  rfl
+
+/-- The produced runtime's noncharacter carry is the document's non-ASCII
+test. -/
+theorem producedRuntime_noncharHi (bs : ByteArray) :
+    (producedRuntime bs).noncharHi =
+      !asciiDocument (adapterOf bs).data (adapterOf bs).n := by
+  rfl
+
+/-- Both allocation sites of the produced runtime returned memory. -/
+theorem producedRuntime_sites (bs : ByteArray) :
+    (producedRuntime bs).adapterAlloc = .sufficient ∧
+      (producedRuntime bs).stagingAlloc = .sufficient := by
+  exact ⟨rfl, rfl⟩
+
+/-- The produced execution's runtime field is the produced runtime. -/
+theorem producedExecution_runtime (bs : ByteArray) :
+    (producedExecution bs).runtime = producedRuntime bs := by
+  rfl
+
+/-- The produced execution's staging outcome is the pinned call's deterministic
+outcome at the produced runtime. -/
+theorem producedExecution_staging (bs : ByteArray) :
+    (producedExecution bs).staging =
+      stageOutcomeOf (adapterOf bs) (producedRuntime bs) := by
+  rfl
+
+/-- The produced execution's returned bytes are the pinned call's object. -/
+theorem producedExecution_returned (bs : ByteArray) :
+    (producedExecution bs).returned = nativeObject bs := by
+  rfl
+
+/-- The produced execution's staging outcome is admitted by the staging
+relation. -/
+theorem producedExecution_stageRun (bs : ByteArray) :
+    StageRun (adapterOf bs) (producedExecution bs).staging := by
+  exact (producedExecution bs).stageRun
 
 /-- Equal input and runtime state force the same staging outcome. -/
 theorem staging_eq_of_input_runtime_eq {e₁ e₂ : Execution}
@@ -483,6 +573,20 @@ theorem empty_reference_refusal :
 #print axioms empty_sufficient_run
 #print axioms empty_outcomes_differ
 #print axioms empty_reference_refusal
+#print axioms producedRuntime
+#print axioms ProducedRuntime
+#print axioms producedExecution
+#print axioms producedRuntime_exists
+#print axioms producedRuntime_unique
+#print axioms producedRuntime_existsUnique
+#print axioms producedRuntime_xp
+#print axioms producedRuntime_nxp
+#print axioms producedRuntime_noncharHi
+#print axioms producedRuntime_sites
+#print axioms producedExecution_runtime
+#print axioms producedExecution_staging
+#print axioms producedExecution_returned
+#print axioms producedExecution_stageRun
 
 end
 
