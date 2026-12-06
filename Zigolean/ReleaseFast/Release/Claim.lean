@@ -82,8 +82,8 @@ def coverageRows : List (BranchId × Disposition) :=
   , (.stagingWalkLimitDepth, .dischargedConditional "StagedBodySafe" "publicBoundary.limit")
   , (.stagingWalkLimitCapacity, .dischargedConditional "StagedBodySafe" "publicBoundary.limit")
   , (.stagingWalkAbortedRefusal,
-      .assumed "source abort channel not modelled; raw noncharacter divergence"
-        "R3 A4/A5; R6 named divergences")
+      .assumed "the composed walk's body step is the model body step on every arm; the policy abort is modelled at policyArmBody, not wired into walkFull"
+        "Policy/Adapter.lean policyArmBody; Boundary/Register.lean walkBodyStepWiring")
   , (.stagingWalkAbortedCapacity, .discharged "staged_abort_free; sink_abort_channel")
   , (.stagingWalkUnknown,
       .excluded "walk result set is {OK, INVALID, LIMIT, ABORTED}" "Pin.Entry branchRows target")
@@ -99,9 +99,11 @@ def coverageRows : List (BranchId × Disposition) :=
   , (.walkBodyValidateCall, .discharged "walkBody_contract")
   , (.walkBodyValidateReject, .discharged "walkBody_contract")
   , (.walkBodyPolicyScan,
-      .assumed "policy scan is native-only; the model does not consume any_hi"
-        "R3 A2; R6 RECORD limits")
-  , (.walkBodyPolicyAbort, .assumed "no model abort channel" "R3 A4/A5; R6 named divergences")
+      .assumed "policy scan is native-only in the released walkFull; model-side it is consumed by policyArmBody/policyBodyFull and the differential's policyFold, neither wired into walkFull"
+        "Policy/Adapter.lean policyArmBody; Boundary/Register.lean walkBodyStepWiring")
+  , (.walkBodyPolicyAbort,
+      .assumed "the policy abort is modelled at the boundary, not in walkFull"
+        "Policy/Refusal.lean policyBodyFull_of_noncharacter; Policy/Adapter.lean adapterOut_policyBodyFull; Boundary/Register.lean walkBodyStepWiring")
   , (.walkBodyDecodeExcluded,
       .excluded "validate_only=true in both scored instances" "Pin.Entry branchRows target")
   , (.walkPhaseIsWs, .discharged "isWs_contract")

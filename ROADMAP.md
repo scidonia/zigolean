@@ -38,9 +38,22 @@ premise, 1 semantics-preserving reduction, 5 excluded, 9 assumed with a
 recorded source), and the assumption register. It is
 conditional on `StagedBodySafe`, `AdapterPre` and the adapter reference replay.
 It is not a compiled-object, Zig-lowering, adapter-memory or benchmark-entry
-claim. The record pins the source identity and build configuration and
-reproduces the R6/R7 measured hashes as observations, without asserting
-equality with R1's recorded build hashes.
+claim. The record pins the source identity and build configuration, records the
+current differential identity and the superseded R6 run, and reproduces the R7
+measured hashes as observations, without asserting equality with R1's recorded
+build hashes.
+
+The policy milestone is recorded as progress, not as the public-entry close: the
+policy-arm noncharacter refusal is modelled and exposed at the boundary
+(`Policy.policyBodyFull_of_noncharacter`, `Policy.adapterOut_policyBodyFull`),
+the per-entry clean-or-refuse split is derived from `StagedBodyClean` and the
+named prefilter soundness, and the differential's
+three former raw-noncharacter divergences are required agreements. The composed
+walk's body step is still the existing model step (`walkFull` is not wired to
+the policy step), the public-entry connection (`Public/Staging.lean`,
+`Public/Walk.lean`, `Public/Output.lean`, `Public/Delivery.lean`) and the
+end-to-end benchmark are not done, and `publicTarget` remains stated, not
+proved.
 
 ## Build environment
 

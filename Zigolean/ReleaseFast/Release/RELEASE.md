@@ -3,10 +3,12 @@
 This is the release record for the ReleaseFast surface of the stock-Zig JSON
 parser. The claim it states is kernel-checked in
 `Zigolean/ReleaseFast/Release/Claim.lean` as `releaseClaim`; the record adds the
-prose, the pinned source and build identity, the R7 measured build identity,
-the R6 differential identity, and the rebuild instructions. It asserts nothing
-the Lean module does not, and the module carries no hash fact this record does
-not label as a recorded observation.
+prose, the pinned source and build identity, the current differential identity
+with the superseded R6 run, the R7 measured build identity, and the rebuild
+instructions. It states no proof the Lean module does not; every measured hash
+and differential result below is labelled as a recorded observation; the pinned
+source identity is a declaration the check compares with the pin; and the module
+carries no hash fact this record does not so label.
 
 ## Claim
 
@@ -30,14 +32,45 @@ body-safety premise `StagedBodySafe st`, plus the adapter replay premise
   `byteOrderMark` and bad UTF-8 is a reference invalid error with its `expose`
   image (`earlyRefusal`).
 
-The same claim bundles the 50-row branch disposition table
-(`coverageRows`, `coverage_ids`, `coverage_tally = ⟨29, 6, 1, 5, 9⟩`), the
-assumption register (`TrustedCore`), and the pinned build inputs
-(`PinnedBuild`), so the release claim is one statement.
+The same claim bundles the 50-row branch disposition table (`coverageRows`,
+`coverage_ids`, `coverage_tally = ⟨29, 6, 1, 5, 9⟩`), the assumption register
+(`TrustedCore`), and the pinned build inputs (`PinnedBuild`), so the release
+claim is one statement.
 
-The claim is conditional on `StagedBodySafe`, `AdapterPre` and the adapter
+`TrustedCore` also carries the two boundary surfaces the policy milestone added.
+
+- `narrowed`: `NarrowedBoundarySurface` (`Boundary/Split.lean`). Under
+  `AdapterPre`, `StageRun a (.staged st)`, the narrowed premise
+  `StagedBodyClean` (terminated raw spans and a per-body UTF-8 slice) and the
+  named prefilter soundness `StagedPrefilterSound`, each read entry's policy
+  body step is either the model body step with the reference verdict relation
+  holding, or refuses with the tape pair `(noncharacter, quote + 1 + at)` and
+  the separate internal `aborted/sinkAbort` offset `quote + 1`, while the
+  reference scan refuses the span; on the skipping path (`anyHi = false`) the
+  no-noncharacter fact is derived from the prefilter, and `PublicBoundary`
+  follows.
+- `composed`: `ComposedBoundarySurface` (`Boundary/Refusal.lean`). On the same
+  premises, the skipping path is the old `PublicBoundary`; on the scanning path
+  each refusal carries the exposed public pair
+  `adapterOut = some ⟨.invalid, .noncharacter, quote + 1 + at⟩`
+  (`PolicyRefusalBoundary`, `scanPath_refusal_exposed`), the internal abort and
+  the public invalid result stay distinct channels
+  (`policyRefusal_channels_distinct`), and the composed walk never aborts
+  (`stagedWalk_noAbort`).
+
+The policy step these surfaces cite is `Policy.policyBodyFull_of_noncharacter`:
+on an admitted span `RawSpanOk` whose model body verdict is `none`, a policy
+noncharacter makes the body step abort at `quote + 1 + at` with internal offset
+`quote + 1`; `policyBodyFull_of_invalid` fixes validation precedence, and
+`policyBodyFull_of_clean` makes the step inert on a clean body.
+`Policy.adapterOut_policyBodyFull` renders the abort as the public invalid
+result at the refusal offset.
+
+The claim remains conditional on `StagedBodySafe`, `AdapterPre` and the adapter
 reference replay. It is not a compiled-object, Zig-lowering, adapter-memory or
-benchmark-entry claim.
+benchmark-entry claim, and it does not wire the policy step into `walkFull`; the
+remaining body/staging premises, the walk wiring and the public-entry gap are
+named below.
 
 ## Pinned source identity
 
@@ -126,9 +159,79 @@ the object hashes belong to:
 - corpus manifest `890bda80e88f40e3b916591b31191e68978c7be3f804360042b406668163c3a2` (10 valid documents)
 - refusal table `1ebe601d1344a95a88c7f84eaca04836c41bb8fd6d81f0723490b9c3f1236031` (18 refusal documents)
 
-## R6 differential identity
+## Policy milestone: differential agreements
 
-From `Differential/RECORD.md`, "Recorded run identity":
+The differential's current recorded run reports
+
+```text
+compare: 38 agree, 0 divergences pinned, 4 stage-only
+coverage arms empty=14 nopol=12 pol=12 none=4
+coverage classes accept=16 reject=20 limit=2 stage=4
+```
+
+and no row carries a pin or a named divergence. The three cases formerly
+recorded as divergences are required agreements through the scored policy arm;
+the model-side composition is `policyFold` (`Differential/PolicyFold.lean`),
+which composes `Policy.policyScan` over the walk's tape on the compiled policy
+arm and exposes the refusal pair as the public invalid result:
+
+| case | fixture | native and model raw | native and model public |
+| --- | --- | --- | --- |
+| `raw-noncharacter-fffe` | `corpus/raw-noncharacter-fffe.json` (`22 EF BF BE 22`) | `aborted/sinkAbort/1`, `refusal=noncharacter,1` | `invalid/noncharacter/1` |
+| `raw-noncharacter-fdd0` | `corpus/raw-noncharacter-fdd0.json` (`22 EF B7 90 22`) | `aborted/sinkAbort/1`, `refusal=noncharacter,1` | `invalid/noncharacter/1` |
+| `raw-noncharacter-key` | `corpus/raw-noncharacter-key.json` (`7B 22 EF B7 90 22 3A 31 7D`) | `aborted/sinkAbort/2`, `refusal=noncharacter,2` | `invalid/noncharacter/2` |
+
+The corpus adds five cases: a multibyte prefix before a three-byte
+noncharacter (refusal offset 3), a supplementary-plane noncharacter, the same
+supplementary code point written as an escaped surrogate pair (body validation
+rejects it on the `nopol` arm), an ordinary string `["café·"]` that contains
+byte `0xB7` and activates the body-scan prefilter while passing, and a
+malformed escape before a raw noncharacter where the body verdict keeps
+precedence.
+
+These are recorded executable observations on the tracked corpus, one
+compiler, one target and one set of caller parameters; they are not a proof
+and not a kernel term.
+
+`Policy/Divergences.lean` records the three fixtures as the policy lemma's
+targets: the policy step aborts at the recorded pair while the existing model
+body step still accepts. That is the residual `walkFull` wiring below, not a
+contradiction of the differential agreement, which is measured on the composed
+`policyFold` exposure.
+
+The run compares the public C entry `leanllvm_json_tape_flat`, compiled with
+the record wrappers over the three scored Zig exports, against the model's
+`policyFold` exposure. It is not a Lean-entry execution: `nativeTapeRun` is an
+`opaque @[extern]` constant and the repository declares no `lean_exe`. The
+build is Zig 0.17.1, `x86_64-linux-gnu`, `x86_64_v3+pclmul`, `ReleaseFast`,
+with Lean 4.35.0, over the recorded corpus; the run identity is the metadata
+and six artifacts below.
+
+## Differential identity
+
+From `Differential/RECORD.md`, "Recorded run identity" — the current recorded
+run:
+
+| artifact | sha256 |
+| --- | --- |
+| tracked metadata (`expected/metadata.txt`) | `b1b3a7af79feb6353a5dc49d828d7d49401d3537ee1e0d37c8377096c7dbbeea` |
+| walk object (`walk_matched.o`) | `93979460fa89e1326c77fce78ad3b74408e8fbaee5b17797a95f75b42f2014c2` |
+| native driver (`r6-driver`) | `9e97b737de7ba69fadc2d807a408a8d2ccde55230835feec6477da0529b67cb0` |
+| native observation stream | `4ec009241a71263443285373e49bb57f4c67e214efff35b13cf5973bcaa01aa3` |
+| model observation stream | `b1189b757251029d33e867dabbd931497194a21ac5ca2228b73dda572fb28eac` |
+| staged-input dump | `495373c79a8db7334ee058b0201ce1c4fc8e247082af7acce9c8029e8a9ef083` |
+| comparison output | `b77165a30d49962d20b422de843d93b4945959d9896bfa200f8d114ac00f5b7f` |
+
+`checks/verify.sh` reproduces this run byte for byte on the pinned lane. The
+objects are build observations for that lane; the record makes no
+cross-environment object-equality claim, and the current objects are not
+byte-identical to the R6 run's.
+
+### Historical R6 run (superseded)
+
+The R6 run recorded a different corpus and object set. Its identity is kept as
+history, not as the current identity, and `Differential/RECORD.md` no longer
+pins it:
 
 | artifact | sha256 |
 | --- | --- |
@@ -139,18 +242,30 @@ From `Differential/RECORD.md`, "Recorded run identity":
 | staged-input dump | `9e508e40b269eb20a2d1691b54bb8a8a753bfaf9120a9b5dc40c3903a750da43` |
 | comparison output | `9de30ad6513182280676eee528c5befdfe8d6290f5cb066ac7a14e98d30221fb` |
 
-The tracked metadata is `expected/metadata.txt`, sha256 `d7dde3eb…`. The R6
-record pins three divergences, all a raw noncharacter inside a string body: the
-native `walkPol` policy scan aborts and the model accepts. They are
-`raw-noncharacter-fffe` (native `aborted/sinkAbort/1`, public
-`invalid/noncharacter/1`; model accepts one token), `raw-noncharacter-fdd0`
-(same native pair at offset 1), and `raw-noncharacter-key` (native
-`aborted/sinkAbort/2`, public `invalid/noncharacter/2`; model accepts five
-tokens). They are named divergences, not claimed agreements.
+The R6 tracked metadata was `expected/metadata.txt`, sha256 `d7dde3eb…`; it
+recorded three divergences and is superseded by the run above.
+
+## Remaining assumptions and owners
+
+| register row / obligation | premise | owner |
+| --- | --- | --- |
+| `bodySpanGeometry` (R3 A1) | `StagedBodySpan st`: per-read-span terminated geometry | E2 (`Public/Staging.lean`, `Public/Walk.lean`) |
+| `bodyUtf8Slice` (R3 A1b) | `StagedBodyUtf8 st`: per-read-body UTF-8 slice | E2 |
+| `prefilterSoundness` (R3 A2) | `StagedPrefilterSound st`: nopol/empty prefilter soundness | E2 |
+| `polNoRawNoncharacter` (R3 A3) | `StagedBodySafe.noncharacter`; the skip path derives it from the prefilter and `anyHi = false` | E2 |
+| `modelSourceNoncharacter` (R3 A4) | model/source alignment for raw noncharacters | E2/E3 |
+| `sourceAbortChannel` (R3 A5) | the compiled adapter's exposure of an aborted result is not identified with the model-side `adapterOut` rendering | E3 (`Public/Output.lean`) |
+| `escapeListRepresentation` (R3 A6) | escape-list representation beyond length | E2 |
+| `unterminatedBodySpans` (R3 A7) | unterminated string spans outside `StagedBodySpan` | E2 |
+| `walkBodyStepWiring` | the composed walk's body step is `stringCoreFull` on every arm; `policyArmBody` is not wired into `walkFull` | E2 |
+| `adapterRefusalReplay` | `AdapterReplay a expose` | E3 |
+| `safety` (`externBodyTrust`, `cMemoryAbiFidelity`, `stockZigTranscription`, `noFallback`, `writerContract`) | the five source-to-native items | E3 (`Public/Delivery.lean`) |
+| compiled bridge / compiled-object / Zig lowering | no theorem relates the model or the ABI record to a compiled object, and none relates the source to Zig lowering | E3; `Public/FREEZE.md` §8-9 |
+| lane-scoped benchmark identity | R7 numbers are harness walk-arm observations; ELF object hashes are lane observations; the R6 and R7 harnesses are separate objects | V2 |
 
 ## Rebuild instructions
 
-The R6 differential is re-run and checked with:
+The differential is re-run and checked with:
 
 ```bash
 bash Zigolean/ReleaseFast/Differential/run.sh
@@ -194,9 +309,9 @@ This record's own consistency check is:
 bash Zigolean/ReleaseFast/Release/checks/release-record.sh
 ```
 
-The R6 and R7 checks re-derive their own recorded bytes from their tracked
-inputs; they cannot recompute a compiled object's hash from prose, and this
-record does not claim they do.
+The differential and R7 checks re-derive their own recorded bytes from their
+tracked inputs; they cannot recompute a compiled object's hash from prose, and
+this record does not claim they do.
 
 ## What this is not
 
@@ -210,3 +325,20 @@ record does not claim they do.
 - R1's recorded archive `eb32c62dee2b37df64ac045d16d96124b648a3c324ba87b9d6fb7e4e6deecf89` is likewise not identified with any R6/R7 measured archive or artifact; `r1_r7_objects_differ` is the Lean statement of the walk-object non-identification.
 - No claim for a different compiler, target, source revision, or caller
   parameter.
+- The composed walk's body step is the existing model step on every arm; the
+  policy abort is modelled by `policyArmBody` and is not wired into `walkFull`
+  (`TrustedRow.walkBodyStepWiring`). No walk-level public refusal is claimed;
+  the per-entry refusal is at `policyArmBody`/`adapterOut`.
+- The public-entry release is not complete. `Public/Staging.lean`,
+  `Public/Walk.lean`, `Public/Output.lean` and `Public/Delivery.lean` are not
+  landed, `publicTarget` is stated, not proved, and it is not executable in
+  Lean (`nativeTapeRun` is an `opaque @[extern]`), so the differential does not
+  execute the Lean entry. The public-entry executable differential (V1) and the
+  end-to-end benchmark (V2) are not done; the R7 numbers are lane-scoped harness
+  walk-arm observations, not a Zig-through-public-Lean-entry ratio.
+- The policy refusal is not identified with the compiled adapter's opaque
+  `expose` (`TrustedRow.sourceAbortChannel`); `adapterOut` is the model-side
+  rendering.
+- No exact-diagnostic claim outside `TokenAligned` through `pinErrorFull`; the
+  policy arm's exposure is a separate boundary theorem, not a widening of
+  `publicExactRejection`.
