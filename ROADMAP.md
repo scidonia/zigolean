@@ -1632,6 +1632,110 @@ them.
         "ordered words decode to the reference token list with initialization, capacity, bounds, termination and framing",
         "`publicTarget` follows unconditionally from the proved contracts"
       ]
+    },
+    {
+      "id": "A2",
+      "title": "Model one actual public execution",
+      "outcome": "The pinned public call is modeled with its input, runtime state, allocator outcome, staging outcome and returned object. The execution induces the corresponding `StageRun`, and the observed bytes are proved to come from the same call.",
+      "dependsOn": [
+        "P1"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Public/Execution.lean"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "commit": "releasefast: model one public execution",
+      "evidence": [
+        "an execution record carries input, runtime, allocator, staging and returned object",
+        "the execution induces the corresponding StageRun",
+        "the observed bytes are proved to come from the same call"
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "State and use the allocation-sufficient precondition",
+      "outcome": "The JSON agreement target states sufficient allocation as a runtime precondition and derives exclusion of both allocation-failure branches for executions satisfying it. Allocation failure remains representable on other executions; any resource-failure API is specified separately.",
+      "dependsOn": [
+        "A2"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Public/Alloc.lean"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "commit": "releasefast: state the allocation precondition",
+      "evidence": [
+        "sufficient allocation is a runtime precondition of the public theorem",
+        "both allocation-failure branches are excluded for satisfying executions",
+        "allocation failure remains representable elsewhere",
+        "the chosen scope is recorded in the theorem and README"
+      ]
+    },
+    {
+      "id": "A4",
+      "title": "Derive status and output observations for the execution",
+      "outcome": "For the modeled execution, status agreement is derived covering over-limit, BOM/UTF-8, fallback, policy and ordinary paths with exact ParseError replay; success derives the object's `16 + 8 * count` extent and ordered words from the actual writes, using the packed-token inverse. Staging, bounds, termination and frame obligations are carried through.",
+      "dependsOn": [
+        "A2",
+        "A3"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Public/Observe.lean"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "commit": "releasefast: derive the execution observations",
+      "evidence": [
+        "status agreement covers over-limit, BOM/UTF-8, fallback, policy and ordinary paths",
+        "exact ParseError replay is derived",
+        "success derives the header extent and ordered packed words",
+        "staging, bounds, termination and frame obligations are carried"
+      ]
+    },
+    {
+      "id": "A5",
+      "title": "Compose the repaired public theorem",
+      "outcome": "The repaired all-execution public theorem is composed under the agreed trust boundary, with the explicit runtime/allocator precondition, stock-Zig and FFI/helper assumptions stated individually, and a transitive axiom report. The vacuous bridge is not used.",
+      "dependsOn": [
+        "A3",
+        "A4"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Public/Repaired.lean"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "commit": "releasefast: compose the repaired public theorem",
+      "evidence": [
+        "the all-execution theorem quantifies over permitted executions with the runtime/allocator precondition",
+        "the vacuous bridge is not used",
+        "trust-boundary assumptions are stated individually",
+        "the transitive axiom report is published"
+      ]
+    },
+    {
+      "id": "A6",
+      "title": "Republish the release record",
+      "outcome": "The checked repaired theorem, hypotheses, axiom report, link/build record and unchanged benchmark evidence are republished; the held correctness claim is replaced by the repaired statement; the revision to tag is identified.",
+      "dependsOn": [
+        "A5"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Release/",
+        "README.md",
+        "docs/zigolean-current-handoff.md",
+        "ROADMAP.md"
+      ],
+      "profile": "Standard",
+      "workflow": "build-first",
+      "commit": "releasefast: republish the repaired release record",
+      "evidence": [
+        "the repaired theorem and hypotheses are published",
+        "the axiom and build/link records are published",
+        "the benchmark evidence is not reattributed",
+        "the tag revision is identified"
+      ]
     }
   ]
 }
