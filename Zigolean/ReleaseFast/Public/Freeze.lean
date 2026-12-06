@@ -22,6 +22,7 @@ import Zigolean.ReleaseFast.Release.Claim
 import Zigolean.Externs.Basic
 import Zigolean.ParserProof.Stage1.Defs
 import LeanLLVM.JSON.Parse
+import Zigolean.ReleaseFast.Boundary.Split
 
 set_option autoImplicit false
 
@@ -389,6 +390,21 @@ def r8BoundarySurface : Prop :=
 /-- R8's composed boundary theorem holds. -/
 theorem r8BoundarySurface_holds : r8BoundarySurface :=
   fun hpre hrun hsafe => Zigolean.ReleaseFast.Boundary.publicBoundary hpre hrun hsafe
+
+/-! ## N2, consumed beside R8 -/
+
+/-- The narrowed boundary surface: `StagedBodyClean` and the named prefilter
+soundness replace `StagedBodySafe` as the premise, with the scanning path
+exposing the per-entry clean-or-refusal split. R8's `r8BoundarySurface` above
+is unchanged; this is the narrowed form N3 promotes. -/
+def r8BoundarySurfaceNarrowed : Prop :=
+  Zigolean.ReleaseFast.Boundary.NarrowedBoundarySurface
+
+/-- The narrowed boundary surface holds. -/
+theorem r8BoundarySurfaceNarrowed_holds : r8BoundarySurfaceNarrowed :=
+  Zigolean.ReleaseFast.Boundary.narrowedBoundarySurface
+
+#print axioms Zigolean.ReleaseFast.Public.r8BoundarySurfaceNarrowed_holds
 
 /-- R8's scored entry interface. -/
 def r8ScoredInterface : Zigolean.ReleaseFast.Pin.ScoredEntryInterface :=
