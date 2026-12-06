@@ -22,7 +22,12 @@ The parser result is conditional exactly where the Lean code says it is:
 - **Soundness**: an accepted run encodes a well-formed JSON value; `.invalid`
   rejection encodes none.
 - **String bodies**: the ASCII bridge is proved; the raw-byte span domain and
-  policy-scan bridge are proved, with raw model/reference divergences named.
+  policy-scan bridge are proved. At the model/reference body level, raw
+  surrogates and noncharacters are still accepted by the model and refused by
+  the reference; those model-level divergences remain named. The ReleaseFast
+  policy milestone composes `policyFold` over the compiled policy arm, where the
+  three raw-noncharacter cases are required differential agreements — an
+  agreement of the composed exposure, not of `walkFull`.
 - **Surface semantics**: kernel signatures and extern calls are denoted; signed
   `c_int` literals and comparisons cover the full 32-bit range, with the
   table-erasure identity that preserves positive-range behaviour.
@@ -38,8 +43,19 @@ The ReleaseFast result is recorded in
 `Zigolean/ReleaseFast/Release/RELEASE.md`: a public-boundary theorem over the
 derived staged entry, conditional on `StagedBodySafe`, `AdapterPre` and the
 adapter reference replay, with the 50-row branch disposition table and the
-assumption register. It is not a compiled-object, Zig-lowering, adapter-memory
-or benchmark-entry claim.
+assumption register. The record marks the raw-noncharacter policy milestone as
+progress: the policy-arm refusal is modelled and exposed at the boundary
+(`Policy.policyBodyFull_of_noncharacter`, `Policy.adapterOut_policyBodyFull`),
+the per-entry clean-or-refuse split is derived from `StagedBodyClean` and the
+named prefilter soundness, and the differential's
+three former raw-noncharacter divergences are required agreements. The
+public-entry release is not complete: the composed walk's body step is still
+the existing model step (`walkFull` is not wired to the policy step,
+`TrustedRow.walkBodyStepWiring`), `Public/Staging.lean`, `Public/Walk.lean`,
+`Public/Output.lean` and `Public/Delivery.lean` are not landed, and
+`publicTarget` is stated, not proved, and not executable in Lean. It is not a
+compiled-object, Zig-lowering, adapter-memory or benchmark-entry claim, and no
+end-to-end benchmark exists.
 
 ## What to trust
 
@@ -87,14 +103,20 @@ it does not resolve GitHub dependencies.
   noncharacter spans are proved outside that class and refute the unconditional
   form. No theorem composes `CoveredPre` alone into `BodyOracle`; agreement and
   soundness remain conditional.
-- **Raw string bodies.** The raw policy-scan bridge is proved, but at the
-  model/reference body level, raw surrogates and noncharacters are accepted by
-  the model and refused by the reference. Those cases are named divergences,
-  not claimed agreement.
+- **Raw string bodies.** The raw policy-scan bridge is proved, and the
+  ReleaseFast differential's composed `policyFold` exposure now agrees with the
+  reference on the three raw-noncharacter cases (`invalid/noncharacter/{1,1,2}`).
+  At the model/reference body level, raw surrogates and noncharacters are still
+  accepted by the model's `walkFull` body step and refused by the reference;
+  those model-level divergences remain named, not claimed agreement, because
+  `walkFull` is not wired to the policy step.
 - **Exact diagnostics.** On `TokenAligned`, `Diagnostics/Exact` proves the
   rejection reason and offset equal the pinned mapping, with three non-vacuous
   witnesses and the `quoteCtl` non-claim. Outside that domain the named
-  divergences remain non-claims; no exact-diagnostic claim is made there.
+  divergences remain non-claims; no exact-diagnostic claim is made there. The
+  policy arm's exposed refusal pair (`scanPath_refusal_exposed`,
+  `PolicyRefusalBoundary`) is a separate boundary theorem, not a widening of
+  `publicExactRejection`.
 - **Compiled bridge.** A `StateRel` to the stage-2 ABI argument record over a
   canonical flat memory is proved for the covered entry. There is no theorem
   relating that record or memory to a compiled C object, and none relating the
@@ -109,11 +131,18 @@ it does not resolve GitHub dependencies.
 - **ReleaseFast release claim is conditional.** The public-boundary theorem
   recorded in `Zigolean/ReleaseFast/Release/RELEASE.md` rests on
   `StagedBodySafe`, `AdapterPre` and the adapter reference replay; 9 of the 50
-  pinned branches remain assumed (the raw-noncharacter policy rows, fast-num and
-  the padded literal compare, the escape-list representation, the prefilter, and
-  the adapter header/entry-selection rows), each with its source named in the
-  branch table or the assumption register. The claim is not a compiled-object,
-  Zig-lowering, adapter-memory or benchmark-entry result.
+  pinned branches remain assumed (the walk body step and its policy
+  scan/abort rows, fast-num and the padded literal compare, the escape-list
+  representation, the prefilter, and the adapter header/entry-selection rows),
+  each with its source named in the branch table or the assumption register. The
+  policy milestone removes the three raw-noncharacter cases from the
+  differential divergence list but not from the model body step: `walkFull`
+  still runs `stringCoreFull`, the policy abort is modelled at `policyArmBody`
+  and is not wired in (`TrustedRow.walkBodyStepWiring`). The remaining premise
+  owners are E2 (staging, body and walk wiring), E3 (adapter exposure, replay,
+  safety and the compiled bridge), V1 (public-entry executable differential) and
+  V2 (end-to-end benchmark, whose identity is lane-scoped). The claim is not a
+  compiled-object, Zig-lowering, adapter-memory or benchmark-entry result.
 
 ## Performance
 
@@ -129,26 +158,41 @@ session or host.
 
 ## Sensible next work
 
-1. **Extend the body-oracle producer.** The exact conditions are now stated as
-   `RawBodySpan`; the open work is to show those conditions hold for the real
-   kernel inputs, or to extend the class without admitting the raw
-   surrogate/noncharacter cases. Treat those cases as divergences until the
-   model and reference are reconciled.
-2. **Extend exact diagnostics beyond `TokenAligned`.** The aligned domain is
+1. **Wire the policy step and land the public entry (E2/E3).** The policy-arm
+   refusal is modelled and exposed at the boundary, but `walkFull` still runs
+   `stringCoreFull` on every arm (`TrustedRow.walkBodyStepWiring`). Wire
+   `policyArmBody` in, then land `Public/Staging.lean`, `Public/Walk.lean`,
+   `Public/Output.lean` and `Public/Delivery.lean` and turn `publicTarget` into a
+   proved, executable entry. The public-entry release is not a corollary of the
+   policy lemma. The public-entry executable differential is V1 and the
+   end-to-end benchmark is V2; neither is done.
+2. **Discharge the staging and body premises (E2).** `StagedBodySpan`,
+   `StagedBodyUtf8`, `StagedPrefilterSound`, `StagedBodySafe.noncharacter`, the
+   escape-list representation and the unterminated-span premise are still
+   carried. The body-oracle producer's conditions are stated as `RawBodySpan`;
+   the open work is to show they hold for the real kernel inputs, or to extend
+   the class without admitting the raw surrogate/noncharacter cases. Treat those
+   model-level cases as divergences until `walkFull` is wired.
+3. **Extend exact diagnostics beyond `TokenAligned` (E3).** The aligned domain is
    now proved. The remaining work is the per-row exclusion theorems for the
    named divergences and any widening of the domain that keeps the mapping
-   true.
-3. **Compiled-object correspondence.** The model-to-ABI-state relation is
+   true. The policy arm's exposed refusal pair is a separate boundary theorem,
+   not a widening of `publicExactRejection`.
+4. **Compiled-object correspondence (E3).** The model-to-ABI-state relation is
    proved over a canonical flat memory. The remaining gap is a compiled C
    object's memory and register semantics, and, separately, the Zig compiler's
    lowering of the pinned source. `Compiled/Obligation.lean` states that
    remainder as an unproved parameter; it is a separate theorem, not a
    corollary.
-4. **Package the consumer.** `ParserProof.Consumer` now records a reproducible
+5. **End-to-end benchmark (V2).** The R7 numbers are lane-scoped harness
+   walk-arm observations, not a Zig-through-public-Lean-entry ratio, and the R6
+   and R7 harnesses are separate objects. Measuring the released public entry
+   end to end is still open.
+6. **Package the consumer.** `ParserProof.Consumer` now records a reproducible
    differential on the pinned kernel path. The remaining work is packaging that
    differential into the actual consumer build and CI, with the same pinned
    source and observation record.
-5. **Resume the compilation track** only with a new plan and a measured reason;
+7. **Resume the compilation track** only with a new plan and a measured reason;
    Z10–Z14 are paused by decision, not failed.
 
 ## Change discipline

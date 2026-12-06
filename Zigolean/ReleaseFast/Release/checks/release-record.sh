@@ -13,6 +13,9 @@ record="$root/Zigolean/ReleaseFast/Release/RELEASE.md"
 pin="$root/Zigolean/ReleaseFast/Pin/Entry.lean"
 r7="$root/Zigolean/ReleaseFast/Benchmark/RECORD.md"
 r6="$root/Zigolean/ReleaseFast/Differential/RECORD.md"
+policyRefusal="$root/Zigolean/ReleaseFast/Policy/Refusal.lean"
+policyAdapter="$root/Zigolean/ReleaseFast/Policy/Adapter.lean"
+register="$root/Zigolean/ReleaseFast/Boundary/Register.lean"
 
 status=0
 fail() { printf 'release-record: %s\n' "$*" >&2; status=1; }
@@ -27,7 +30,7 @@ line_count() { # file literal
   grep -F -c -- "$2" "$1" || true
 }
 
-for f in "$record" "$pin" "$r7" "$r6"; do
+for f in "$record" "$pin" "$r7" "$r6" "$policyRefusal" "$policyAdapter" "$register"; do
   if [ ! -f "$f" ]; then
     fail "not a file: ${f#"$root"/}"
   fi
@@ -77,11 +80,28 @@ db2aa8be4b9fb461dfcd35aed84c645ef919268275363ed4e6b671c58851b11f
 1ebe601d1344a95a88c7f84eaca04836c41bb8fd6d81f0723490b9c3f1236031
 LITERALS
 
-# The R6 recorded-run literals, in Differential/RECORD.md and the record.
+# The current recorded-run identity, in Differential/RECORD.md and the record.
 while IFS= read -r lit; do
   [ -n "$lit" ] || continue
-  require "$record" "$lit" "R6 recorded run"
-  require "$r6" "$lit" "R6 recorded run"
+  require "$record" "$lit" "current differential identity"
+  require "$r6" "$lit" "current differential identity"
+done <<'LITERALS'
+b1b3a7af79feb6353a5dc49d828d7d49401d3537ee1e0d37c8377096c7dbbeea
+93979460fa89e1326c77fce78ad3b74408e8fbaee5b17797a95f75b42f2014c2
+9e97b737de7ba69fadc2d807a408a8d2ccde55230835feec6477da0529b67cb0
+4ec009241a71263443285373e49bb57f4c67e214efff35b13cf5973bcaa01aa3
+b1189b757251029d33e867dabbd931497194a21ac5ca2228b73dda572fb28eac
+495373c79a8db7334ee058b0201ce1c4fc8e247082af7acce9c8029e8a9ef083
+b77165a30d49962d20b422de843d93b4945959d9896bfa200f8d114ac00f5b7f
+LITERALS
+
+# The superseded R6 run, kept only as labelled history in the record: the
+# heading and the old identity literals.  Differential/RECORD.md no longer
+# pins it, so this block must not require it there.
+require "$record" "### Historical R6 run (superseded)" "historical R6 heading"
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "historical R6 run"
 done <<'LITERALS'
 b7ca6eca9ce2ca73f00dfa268a2573d2d6975c52f3557b267b792cc7bee1b030
 96455864e3bd981cac94fb5d7212b0412c966f2fef362449bb54cdde8b31c293
@@ -90,6 +110,23 @@ b7ca6eca9ce2ca73f00dfa268a2573d2d6975c52f3557b267b792cc7bee1b030
 9e508e40b269eb20a2d1691b54bb8a8a753bfaf9120a9b5dc40c3903a750da43
 9de30ad6513182280676eee528c5befdfe8d6290f5cb066ac7a14e98d30221fb
 d7dde3eb
+LITERALS
+
+# The policy declarations the record cites exist in their owning modules.
+require "$policyRefusal" "policyBodyFull_of_noncharacter" "policy lemma (Policy/Refusal.lean)"
+require "$policyRefusal" "policyBodyFull_of_invalid" "policy validation precedence (Policy/Refusal.lean)"
+require "$policyRefusal" "policyBodyFull_of_clean" "policy inertness (Policy/Refusal.lean)"
+require "$policyAdapter" "adapterOut_policyBodyFull" "policy exposure (Policy/Adapter.lean)"
+require "$register" "inductive TrustedRow" "assumption register (Boundary/Register.lean)"
+require "$register" "walkBodyStepWiring" "walk body-step wiring (Boundary/Register.lean)"
+
+# The differential's recorded summary line, in both records.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "differential agreement"
+  require "$r6" "$lit" "differential agreement"
+done <<'LITERALS'
+compare: 38 agree, 0 divergences pinned, 4 stage-only
 LITERALS
 
 # R1's recorded build hashes: one line each, naming R1 and the non-identification.
