@@ -30,30 +30,48 @@ decision another produces; `.`-level adjacency is not an edge.
 
 ## ReleaseFast release record
 
-The ReleaseFast release claim is recorded in
-`Zigolean/ReleaseFast/Release/RELEASE.md`. It is a conditional public-boundary
-theorem over the derived staged entry, a disposition table for all 50 pinned
-branches (29 discharged by a landed theorem, 6 discharged under a named
-premise, 1 semantics-preserving reduction, 5 excluded, 9 assumed with a
-recorded source), and the assumption register. It is
-conditional on `StagedBodySafe`, `AdapterPre` and the adapter reference replay.
-It is not a compiled-object, Zig-lowering, adapter-memory or benchmark-entry
-claim. The record pins the source identity and build configuration, records the
-current differential identity and the superseded R6 run, and reproduces the R7
-measured hashes as observations, without asserting equality with R1's recorded
-build hashes.
+The ReleaseFast release record is
+`Zigolean/ReleaseFast/Release/RELEASE.md`. It states two kernel-checked parts.
+The first is the conditional public-boundary theorem over the derived staged
+entry, with a disposition table for all 50 pinned branches (29 discharged by a
+landed theorem, 6 discharged under a named premise, 1 semantics-preserving
+reduction, 5 excluded, 9 assumed with a recorded source) and the assumption
+register; it is conditional on `StagedBodySafe`, `AdapterPre` and the adapter
+reference replay. The second is the public-entry target `publicTarget`, checked
+in `Zigolean/ReleaseFast/Public/Entry.lean` conditional on the nine-field
+`NativeEntryBridge` and bundled with its contracts and pinned register by
+`BridgeDelivery` in `Zigolean/ReleaseFast/Public/Delivery.lean`. No inhabitant
+of the bridge is proved: its nine rows are the pin's external assumptions
+(`abiObjectLayout`, `externContracts`, `nativeDecisionAgreement`,
+`adapterRefusalReplay`), so the target is conditional, not unconditional. The
+record is not a compiled-object, Zig-lowering, adapter-memory or
+benchmark-entry theorem. It pins the source identity and build configuration,
+records the current differential identity and the superseded R6 run, and
+reproduces the R7 measured hashes as observations, without asserting equality
+with R1's recorded build hashes.
 
-The policy milestone is recorded as progress, not as the public-entry close: the
-policy-arm noncharacter refusal is modelled and exposed at the boundary
+The record also carries the measured public entry. The V1 differential reports
+45 rows agree, 0 divergences (observation stream `1200f77f…`), and records the
+V1 executable `7c1ac599…` as provenance; its timing was not measured. The V2
+measurement used a rebuilt release candidate, sha256 `69712c88…`, built from a
+clean `87e66e1` checkout under the configuration recorded in
+`Zigolean/ReleaseFast/Benchmark/expected-v2/metadata.txt` and
+`Zigolean/ReleaseFast/Benchmark/expected-v2/differential/metadata.txt`; it
+passed its 28-row equality gate and recorded medians of `1.003073` (`1003073`
+ppm) end-to-end and `0.948489` (`948489` ppm) on the walk gate. Those are
+measurements of named executables, not theorems.
+
+The policy milestone is recorded as progress: the policy-arm noncharacter
+refusal is modelled and exposed at the boundary
 (`Policy.policyBodyFull_of_noncharacter`, `Policy.adapterOut_policyBodyFull`),
 the per-entry clean-or-refuse split is derived from `StagedBodyClean` and the
-named prefilter soundness, and the differential's
-three former raw-noncharacter divergences are required agreements. The composed
-walk's body step is still the existing model step (`walkFull` is not wired to
-the policy step), the public-entry connection (`Public/Staging.lean`,
-`Public/Walk.lean`, `Public/Output.lean`, `Public/Delivery.lean`) and the
-end-to-end benchmark are not done, and `publicTarget` remains stated, not
-proved.
+named prefilter soundness, and the differential's three former
+raw-noncharacter divergences are required agreements. The composed walk's body
+step is still the existing model step (`walkFull` is not wired to the policy
+step). The revision to tag is the commit carrying this record on
+`dag/zigolean-subset`, based on `2fe4c84`; the measured artifact's source
+revision is `87e66e1`, and no byte-identity between the tag tree and that
+revision is claimed.
 
 ## Build environment
 

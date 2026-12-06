@@ -16,6 +16,10 @@ r6="$root/Zigolean/ReleaseFast/Differential/RECORD.md"
 policyRefusal="$root/Zigolean/ReleaseFast/Policy/Refusal.lean"
 policyAdapter="$root/Zigolean/ReleaseFast/Policy/Adapter.lean"
 register="$root/Zigolean/ReleaseFast/Boundary/Register.lean"
+publicEntry="$root/Zigolean/ReleaseFast/Public/Entry.lean"
+delivery="$root/Zigolean/ReleaseFast/Public/Delivery.lean"
+v2="$root/Zigolean/ReleaseFast/Benchmark/RECORD-V2.md"
+publicRecord="$root/Zigolean/ReleaseFast/Differential/PUBLIC-RECORD.md"
 
 status=0
 fail() { printf 'release-record: %s\n' "$*" >&2; status=1; }
@@ -30,7 +34,8 @@ line_count() { # file literal
   grep -F -c -- "$2" "$1" || true
 }
 
-for f in "$record" "$pin" "$r7" "$r6" "$policyRefusal" "$policyAdapter" "$register"; do
+for f in "$record" "$pin" "$r7" "$r6" "$policyRefusal" "$policyAdapter" "$register" \
+         "$publicEntry" "$delivery" "$v2" "$publicRecord"; do
   if [ ! -f "$f" ]; then
     fail "not a file: ${f#"$root"/}"
   fi
@@ -119,6 +124,83 @@ require "$policyRefusal" "policyBodyFull_of_clean" "policy inertness (Policy/Ref
 require "$policyAdapter" "adapterOut_policyBodyFull" "policy exposure (Policy/Adapter.lean)"
 require "$register" "inductive TrustedRow" "assumption register (Boundary/Register.lean)"
 require "$register" "walkBodyStepWiring" "walk body-step wiring (Boundary/Register.lean)"
+
+# The public-entry target, its nine bridge rows and the completeness/naming/
+# pinning theorems, in the record and in the declaring module.  A row is the
+# exact field-to-assumption pair, so a changed pairing fails on either side.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "public entry"
+  require "$publicEntry" "$lit" "public entry (Public/Entry.lean)"
+done <<'LITERALS'
+NativeEntryBridge
+nativeEntryContracts_of_bridge
+publicTarget_of_bridge
+bridgeFields_complete
+bridgeFields_named
+bridgeFields_pinned
+bridgeFields.length = 9
+| .overLimit => .abiObjectLayout
+| .run => .abiObjectLayout
+| .premises => .externContracts
+| .statusModel => .nativeDecisionAgreement
+| .statusEarly => .abiObjectLayout
+| .noAlloc => .abiObjectLayout
+| .utf8RefusalReplay => .adapterRefusalReplay
+| .layout => .abiObjectLayout
+| .polRefines => .nativeDecisionAgreement
+LITERALS
+
+# The delivery bundle that carries the target, in the record and in
+# Public/Delivery.lean.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "public entry delivery"
+  require "$delivery" "$lit" "public entry delivery (Public/Delivery.lean)"
+done <<'LITERALS'
+BridgeDelivery
+bridgeDelivery
+deliveryRecord_bridge
+LITERALS
+
+# The V1 public-entry differential identity, in Differential/PUBLIC-RECORD.md
+# and the record.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "V1 public-entry differential"
+  require "$publicRecord" "$lit" "V1 public-entry differential (PUBLIC-RECORD.md)"
+done <<'LITERALS'
+7c1ac599060422c81d804f4bd503630e045fcba02ae1844c401590411817306b
+16ac36bed290e61c029407756f21688d00ea9cf7fcfba318aa90e9612a1067a3
+1200f77f75bbe1405d0276d094c4b11f0e374f62f4df5006f7b80f16d245d59c
+45 rows agree, 0 divergences
+LITERALS
+
+# The V2 measured executable identity and timing provenance, in
+# Benchmark/RECORD-V2.md and the record.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "V2 measured identity"
+  require "$v2" "$lit" "V2 measured identity (RECORD-V2.md)"
+done <<'LITERALS'
+69712c88bac30d37b48292d5bebaeffaade0c006ff809780b43216f1229e00b2
+7aa3cfa700177e32190c562ac5441052111b4e18d18c2b8a0d362fb2c194f9e9
+87e66e1
+1.003073
+1003073
+0.948489
+948489
+LITERALS
+
+# The three superseded status claims must not return to the record.
+for stale in \
+  "The public-entry release is not complete" \
+  "is stated, not proved" \
+  'the repository declares no `lean_exe`'; do
+  if grep -F -q -- "$stale" "$record"; then
+    fail "stale claim: $stale"
+  fi
+done
 
 # The differential's recorded summary line, in both records.
 while IFS= read -r lit; do

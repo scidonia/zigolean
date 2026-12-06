@@ -40,22 +40,36 @@ relates it to the Zig compiler's lowering; that remainder is a named open
 obligation with no inhabitant and no consumer.
 
 The ReleaseFast result is recorded in
-`Zigolean/ReleaseFast/Release/RELEASE.md`: a public-boundary theorem over the
-derived staged entry, conditional on `StagedBodySafe`, `AdapterPre` and the
-adapter reference replay, with the 50-row branch disposition table and the
-assumption register. The record marks the raw-noncharacter policy milestone as
-progress: the policy-arm refusal is modelled and exposed at the boundary
+`Zigolean/ReleaseFast/Release/RELEASE.md`. It states the `releaseClaim` bundle —
+a public-boundary theorem over the derived staged entry, conditional on
+`StagedBodySafe`, `AdapterPre` and the adapter reference replay, with the
+50-row branch disposition table and the assumption register — and, separately,
+the public-entry target `publicTarget`, kernel-checked in `Public/Entry.lean`
+conditional on the nine-field `NativeEntryBridge` and bundled by
+`BridgeDelivery` in `Public/Delivery.lean`. No inhabitant of the bridge is
+proved: its nine rows are the pin's external assumptions (`abiObjectLayout`,
+`externContracts`, `nativeDecisionAgreement`, `adapterRefusalReplay`), so
+`publicTarget` is conditional, not unconditional.
+
+The record marks the raw-noncharacter policy milestone as progress: the
+policy-arm refusal is modelled and exposed at the boundary
 (`Policy.policyBodyFull_of_noncharacter`, `Policy.adapterOut_policyBodyFull`),
 the per-entry clean-or-refuse split is derived from `StagedBodyClean` and the
-named prefilter soundness, and the differential's
-three former raw-noncharacter divergences are required agreements. The
-public-entry release is not complete: the composed walk's body step is still
-the existing model step (`walkFull` is not wired to the policy step,
-`TrustedRow.walkBodyStepWiring`), `Public/Staging.lean`, `Public/Walk.lean`,
-`Public/Output.lean` and `Public/Delivery.lean` are not landed, and
-`publicTarget` is stated, not proved, and not executable in Lean. It is not a
-compiled-object, Zig-lowering, adapter-memory or benchmark-entry claim, and no
-end-to-end benchmark exists.
+named prefilter soundness, and the differential's three former raw-noncharacter
+divergences are required agreements. The composed walk's body step is still the
+existing model step (`walkFull` is not wired to the policy step,
+`TrustedRow.walkBodyStepWiring`), so no walk-level public refusal is claimed.
+
+The record also carries the measured public entry: the V1 differential at 45
+rows agree, 0 divergences (observation stream `1200f77f…`), with the V1
+executable `7c1ac599…` recorded as provenance and its timing not measured; and
+the V2 end-to-end measurement of the rebuilt candidate `69712c88…`, built from
+a clean `87e66e1` checkout, whose 28-row equality gate passes with medians
+`1.003073` (`1003073` ppm) end-to-end and `0.948489` (`948489` ppm) on the walk
+gate.
+Those are executable measurements of named artifacts, not theorems. The record
+is not a compiled-object, Zig-lowering, adapter-memory or benchmark-entry
+result.
 
 ## What to trust
 
@@ -72,6 +86,8 @@ end-to-end benchmark exists.
 | Writer demonstration | `Zigolean/JsonSurface/Writer`, `differential/` |
 | Compiled ABI state | `Zigolean/ParserProof/Compiled/ABI.lean`, `Reachable.lean` |
 | ReleaseFast release claim | `Zigolean/ReleaseFast/Release/RELEASE.md`, `Release/Claim.lean` |
+| Public entry contracts and target | `Zigolean/ReleaseFast/Public/Entry.lean` |
+| Public entry delivery bundle | `Zigolean/ReleaseFast/Public/Delivery.lean` |
 
 Every landed module is `sorry`-free. The only permitted axioms are `propext`,
 `Classical.choice` and `Quot.sound`; each module carries `#print axioms`
@@ -135,13 +151,17 @@ it does not resolve GitHub dependencies.
   scan/abort rows, fast-num and the padded literal compare, the escape-list
   representation, the prefilter, and the adapter header/entry-selection rows),
   each with its source named in the branch table or the assumption register. The
-  policy milestone removes the three raw-noncharacter cases from the
-  differential divergence list but not from the model body step: `walkFull`
-  still runs `stringCoreFull`, the policy abort is modelled at `policyArmBody`
-  and is not wired in (`TrustedRow.walkBodyStepWiring`). The remaining premise
-  owners are E2 (staging, body and walk wiring), E3 (adapter exposure, replay,
-  safety and the compiled bridge), V1 (public-entry executable differential) and
-  V2 (end-to-end benchmark, whose identity is lane-scoped). The claim is not a
+  public-entry target `publicTarget` is separate and conditional on the
+  nine-field `NativeEntryBridge`; no bridge inhabitant is proved, so the target
+  is not unconditional. The policy milestone removes the three raw-noncharacter
+  cases from the differential divergence list but not from the model body step:
+  `walkFull` still runs `stringCoreFull`, the policy abort is modelled at
+  `policyArmBody` and is not wired in (`TrustedRow.walkBodyStepWiring`). The V1
+  public-entry differential (45/0) and the V2 measurement of the rebuilt
+  candidate `69712c88…` are executable observations on one lane and one pinned
+  source, not theorems. The remaining premise owners are E2 (staging, body and
+  walk wiring), E3 (adapter exposure, replay, safety and the compiled bridge),
+  and V2 (re-measurement at the tag revision). The claim is not a
   compiled-object, Zig-lowering, adapter-memory or benchmark-entry result.
 
 ## Performance
@@ -158,14 +178,13 @@ session or host.
 
 ## Sensible next work
 
-1. **Wire the policy step and land the public entry (E2/E3).** The policy-arm
-   refusal is modelled and exposed at the boundary, but `walkFull` still runs
-   `stringCoreFull` on every arm (`TrustedRow.walkBodyStepWiring`). Wire
-   `policyArmBody` in, then land `Public/Staging.lean`, `Public/Walk.lean`,
-   `Public/Output.lean` and `Public/Delivery.lean` and turn `publicTarget` into a
-   proved, executable entry. The public-entry release is not a corollary of the
-   policy lemma. The public-entry executable differential is V1 and the
-   end-to-end benchmark is V2; neither is done.
+1. **Wire the policy step into `walkFull` and discharge the bridge (E2/E3).**
+   The policy-arm refusal is modelled and exposed at the boundary, but
+   `walkFull` still runs `stringCoreFull` on every arm
+   (`TrustedRow.walkBodyStepWiring`). Wire `policyArmBody` in, then discharge
+   the nine `BridgeField` rows — or otherwise inhabit `NativeEntryBridge` — so
+   `publicTarget` follows unconditionally. The public target is not a corollary
+   of the policy lemma.
 2. **Discharge the staging and body premises (E2).** `StagedBodySpan`,
    `StagedBodyUtf8`, `StagedPrefilterSound`, `StagedBodySafe.noncharacter`, the
    escape-list representation and the unterminated-span premise are still
@@ -184,10 +203,12 @@ session or host.
    lowering of the pinned source. `Compiled/Obligation.lean` states that
    remainder as an unproved parameter; it is a separate theorem, not a
    corollary.
-5. **End-to-end benchmark (V2).** The R7 numbers are lane-scoped harness
-   walk-arm observations, not a Zig-through-public-Lean-entry ratio, and the R6
-   and R7 harnesses are separate objects. Measuring the released public entry
-   end to end is still open.
+5. **Re-measure at the tag revision (V2).** The V1 differential and the V2
+   end-to-end measurement are recorded for the named executables built from
+   `87e66e1`. A rebuild at the tag revision is a separate measurement: do not
+   assume the executable hash is unchanged, and do not reuse the recorded
+   timings if it changes. The R7 numbers remain lane-scoped harness walk-arm
+   observations, not a Zig-through-public-Lean-entry ratio.
 6. **Package the consumer.** `ParserProof.Consumer` now records a reproducible
    differential on the pinned kernel path. The remaining work is packaging that
    differential into the actual consumer build and CI, with the same pinned
