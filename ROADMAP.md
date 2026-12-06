@@ -1574,7 +1574,8 @@ them.
       "outcome": "The release theorem and its entry assumptions, build and run commands, executable hash, regression results and timings are recorded. The public README is updated against those results and the revision to tag is identified. The policy milestone is reported as progress if it is the only part landed.",
       "dependsOn": [
         "V2",
-        "N5"
+        "N5",
+        "P1"
       ],
       "ownedPaths": [
         "Zigolean/ReleaseFast/Release/",
@@ -1590,6 +1591,28 @@ them.
         "build and run commands, executable hash, regression results and timings are recorded",
         "README is updated against the measured results",
         "the revision to tag is identified and any partial milestone is labelled progress"
+      ]
+    },
+    {
+      "id": "P1",
+      "title": "Prove the native entry contracts",
+      "outcome": "`NativeEntryContracts` is established for the pinned public entry under the declared trust assumptions: status is zero exactly when the reference accepts for every default-limit input, including early exits, policy refusal, fallback and `.inputTooLong`; on a reference success the native object has the exact header and `16 + 8 * count` extent, and its ordered words decode to the reference token list with stage/walk initialization, capacity, bounds, termination and framing carried in. `publicTarget_of_native` then yields the all-input public theorem.",
+      "dependsOn": [
+        "E3",
+        "V1"
+      ],
+      "ownedPaths": [
+        "Zigolean/ReleaseFast/Public/Entry.lean"
+      ],
+      "profile": "Assurance",
+      "workflow": "lean-proof",
+      "commit": "releasefast: prove the native entry contracts",
+      "evidence": [
+        "status is zero exactly when the reference accepts for every default-limit input",
+        "early exits, policy refusal, fallback and `.inputTooLong` are covered or proved unreachable under the theorem assumptions",
+        "successful output has the exact header and `16 + 8 * count` extent",
+        "ordered words decode to the reference token list with initialization, capacity, bounds, termination and framing",
+        "`publicTarget` follows unconditionally from the proved contracts"
       ]
     }
   ]
