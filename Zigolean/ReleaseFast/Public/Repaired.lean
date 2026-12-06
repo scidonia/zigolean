@@ -1,19 +1,32 @@
 /-
 # The repaired public target under the per-execution trust boundary
 
-For every permitted execution — an execution whose adapter and staging
-allocations both succeeded — the public target holds at its input once the
-nine per-execution facts of the compiled producer are supplied: the status
-word agrees with the reference's decision, a refusal replays the reference's
-`ParseError`, the scanning arm refines the model, and a reference success
-carries the packed object's `16 + 8 * count` extent and ordered records. The
-nine facts are separate hypotheses; the stock-Zig, FFI, ABI and helper trust is
-recorded separately by reusing the safety boundary and pin assumption
-registers. `publicTarget` and `allocationSufficientTarget` are both proved
-conditional on the nine universal hypotheses; neither is proved
-unconditionally, and `repairedTargetStatus` records that scope.
+For every input, the public target holds at that input once the eight
+per-execution facts of the compiled producer are supplied at the execution the
+pinned call produces for that input: the status word agrees with the
+reference's decision, a refusal replays the reference's `ParseError`, the
+scanning arm refines the model, and a reference success carries the packed
+object's `16 + 8 * count` extent and ordered records. The eight facts are
+separate hypotheses, read at `producedExecution bs` for each input; the ninth,
+prefilter soundness, is derived at every produced staging, so the public
+theorems do not take it as a hypothesis. The produced execution's adapter and
+staging allocations both succeed by construction, so the public theorems carry
+no separate allocation hypothesis.
+The stock-Zig, FFI, ABI and helper trust is recorded separately by reusing the
+safety boundary and pin assumption registers.
+The produced runtime's escape list is the vendored escape specification's
+positions and its noncharacter carry is the model's own non-ASCII test; the
+compiled escape-list builder and the C prefilter are not modeled, so the
+staging assumption `escapeListUnmodeled` and the trust row
+`prefilterSoundness` carry that trust.
+`publicTarget` and
+`allocationSufficientTarget` are both proved conditional on the eight universal
+hypotheses; neither is proved unconditionally, and `repairedTargetStatus`
+records that scope.
 -/
 
+import Zigolean.ReleaseFast.Public.Alloc
+import Zigolean.ReleaseFast.Public.Execution
 import Zigolean.ReleaseFast.Public.Observe
 import Zigolean.ReleaseFast.Safety.Boundary
 
@@ -172,56 +185,191 @@ theorem publicTargetAt_of_executionFacts (e : Execution)
   rw [e.returnedEq] at h
   exact h
 
-theorem allocationSufficientTarget_of_executionFacts
-    (overLimit : ∀ e : Execution,
-      Limits.default.maxInput < e.input.size → e.status ≠ 0)
-    (bomStatus : ∀ e : Execution, e.staging = .byteOrderMark → e.status ≠ 0)
-    (utf8Status : ∀ e : Execution, ∀ off,
-      e.staging = .badUtf8 off → e.status ≠ 0)
-    (utf8Refuses : ∀ e : Execution, ∀ off, e.staging = .badUtf8 off →
-      ∃ err : ParseError, parseBytes Limits.default e.input = .error err)
-    (stagedStatus : ∀ e : Execution, ∀ st, e.staging = .staged st →
-      (e.status = 0 ↔ ModelAccepts st))
-    (clean : ∀ e : Execution, ∀ st, e.staging = .staged st →
-      StagedBodyClean st)
-    (prefilter : ∀ e : Execution, ∀ st, e.staging = .staged st →
-      StagedPrefilterSound st)
-    (layout : ∀ e : Execution, ∀ st, e.staging = .staged st → e.status = 0 →
-      e.extent = 16 + 8 * (stagedWalk st).state.count ∧
-        e.records (stagedWalk st).state.count = (stagedWalk st).state.tape)
-    (polRefines : ∀ e : Execution, ∀ st, e.staging = .staged st →
-      st.anyHi = true →
-      (∃ rt : Tape, parseBytes Limits.default e.input = .ok rt) → ModelAccepts st) :
-    allocationSufficientTarget := by
-  intro e hAlloc
-  exact publicTargetAt_of_executionFacts e hAlloc
-    (overLimit e) (bomStatus e) (utf8Status e) (utf8Refuses e)
-    (stagedStatus e) (clean e) (prefilter e) (layout e) (polRefines e)
+/-- On a list whose bytes are all below `0x80` the policy scan enters no
+noncharacter branch, so it returns the incoming flag unchanged. -/
+theorem twScanFrom_nonchar_of_all_lt {bs : List Nat} {base : Nat}
+    {found : Bool} {nc : Nat} (h : ∀ b ∈ bs, b < 0x80) :
+    (twScanFrom bs base found nc).nonchar = found := by
+  induction bs generalizing base nc with
+  | nil => simp [twScanFrom_nil]
+  | cons b t ih =>
+      have hb : b < 0xED := by
+        have := h b (by simp)
+        omega
+      rw [twScanFrom_skip hb]
+      exact ih (base := base + 1) (nc := nc) (fun x hx => h x (by simp [hx]))
 
-theorem publicTarget_of_executionFacts
-    (overLimit : ∀ e : Execution,
-      Limits.default.maxInput < e.input.size → e.status ≠ 0)
-    (bomStatus : ∀ e : Execution, e.staging = .byteOrderMark → e.status ≠ 0)
-    (utf8Status : ∀ e : Execution, ∀ off,
-      e.staging = .badUtf8 off → e.status ≠ 0)
-    (utf8Refuses : ∀ e : Execution, ∀ off, e.staging = .badUtf8 off →
-      ∃ err : ParseError, parseBytes Limits.default e.input = .error err)
-    (stagedStatus : ∀ e : Execution, ∀ st, e.staging = .staged st →
-      (e.status = 0 ↔ ModelAccepts st))
-    (clean : ∀ e : Execution, ∀ st, e.staging = .staged st →
+/-- A body slice is a take of a drop of the document, so a document whose
+bytes are all below `0x80` has bodies whose bytes are all below `0x80`. -/
+theorem bodyList_all_lt {doc : List Nat} {q c : Nat}
+    (h : ∀ b ∈ doc, b < 0x80) :
+    ∀ b ∈ Zigolean.ParserProof.StringBody.bodyList doc q c, b < 0x80 := by
+  intro b hb
+  exact h b (List.mem_of_mem_drop (List.mem_of_mem_take hb))
+
+/-- Invert the staging outcome: a `.staged` result carries exactly the staged
+payload that `stagedOf` builds from the runtime observations. -/
+private theorem stagedOf_of_stageOutcomeOf_staged {a : AdapterInput}
+    {rt : RuntimeState} {st : Staged} (h : stageOutcomeOf a rt = .staged st) :
+    st = stagedOf a rt := by
+  unfold stageOutcomeOf at h
+  repeat' split at h
+  all_goals (try cases h)
+  all_goals rfl
+
+/-- At a produced staging the model's prefilter premise is a theorem: the
+produced `anyHi` is the document's non-ASCII test (`!asciiDocument`), so a
+false carry forces every read body below `0x80`, hence no noncharacter. -/
+theorem producedExecution_prefilterSound (bs : ByteArray) :
+    ∀ st, (producedExecution bs).staging = .staged st →
+      StagedPrefilterSound st := by
+  intro st hst
+  rw [producedExecution_staging] at hst
+  have hst' : st = stagedOf (adapterOf bs) (producedRuntime bs) :=
+    stagedOf_of_stageOutcomeOf_staged hst
+  subst hst'
+  intro hany
+  have had : asciiDocument (adapterOf bs).data (adapterOf bs).n = true := by
+    by_cases h : asciiDocument (adapterOf bs).data (adapterOf bs).n = true
+    · exact h
+    · exfalso
+      have hh : asciiDocument (adapterOf bs).data (adapterOf bs).n = false := by
+        cases h' : asciiDocument (adapterOf bs).data (adapterOf bs).n <;> simp_all
+      have htrue : (stagedOf (adapterOf bs) (producedRuntime bs)).anyHi = true := by
+        simp [stagedOf, producedRuntime, hh]
+      rw [hany] at htrue
+      cases htrue
+  have hdoc : ∀ b ∈ (stagedOf (adapterOf bs) (producedRuntime bs)).doc, b < 0x80 := by
+    intro b hb
+    have hb' : b ∈ (adapterOf bs).data.take (adapterOf bs).n := by
+      simpa [stagedOf] using hb
+    have hall : ∀ c ∈ (adapterOf bs).data.take (adapterOf bs).n, c < 0x80 := by
+      simpa [asciiDocument] using had
+    exact hall b hb'
+  intro k _ _ _
+  simpa [twBodyScan] using
+    (twScanFrom_nonchar_of_all_lt (base := 0) (found := false) (nc := 0)
+      (bodyList_all_lt (doc := (stagedOf (adapterOf bs) (producedRuntime bs)).doc)
+        hdoc))
+
+/-- The produced execution is allocation-sufficient: both produced allocation
+sites returned memory. -/
+theorem producedExecution_allocationSufficient (bs : ByteArray) :
+    (producedExecution bs).AllocationSufficient := by
+  change (producedRuntime bs).adapterAlloc = .sufficient ∧
+    (producedRuntime bs).stagingAlloc = .sufficient
+  exact producedRuntime_sites bs
+
+/-- The per-input public target at the produced execution, with prefilter
+soundness derived there rather than supplied. -/
+theorem publicTargetAt_of_producedExecutionFacts (bs : ByteArray)
+    (overLimit : Limits.default.maxInput < (producedExecution bs).input.size →
+      (producedExecution bs).status ≠ 0)
+    (bomStatus : (producedExecution bs).staging = .byteOrderMark →
+      (producedExecution bs).status ≠ 0)
+    (utf8Status : ∀ off, (producedExecution bs).staging = .badUtf8 off →
+      (producedExecution bs).status ≠ 0)
+    (utf8Refuses : ∀ off, (producedExecution bs).staging = .badUtf8 off →
+      ∃ err : ParseError,
+        parseBytes Limits.default (producedExecution bs).input = .error err)
+    (stagedStatus : ∀ st, (producedExecution bs).staging = .staged st →
+      ((producedExecution bs).status = 0 ↔ ModelAccepts st))
+    (clean : ∀ st, (producedExecution bs).staging = .staged st →
       StagedBodyClean st)
-    (prefilter : ∀ e : Execution, ∀ st, e.staging = .staged st →
-      StagedPrefilterSound st)
-    (layout : ∀ e : Execution, ∀ st, e.staging = .staged st → e.status = 0 →
-      e.extent = 16 + 8 * (stagedWalk st).state.count ∧
-        e.records (stagedWalk st).state.count = (stagedWalk st).state.tape)
-    (polRefines : ∀ e : Execution, ∀ st, e.staging = .staged st →
+    (layout : ∀ st, (producedExecution bs).staging = .staged st →
+      (producedExecution bs).status = 0 →
+      (producedExecution bs).extent = 16 + 8 * (stagedWalk st).state.count ∧
+        (producedExecution bs).records (stagedWalk st).state.count =
+          (stagedWalk st).state.tape)
+    (polRefines : ∀ st, (producedExecution bs).staging = .staged st →
       st.anyHi = true →
-      (∃ rt : Tape, parseBytes Limits.default e.input = .ok rt) → ModelAccepts st) :
+        (∃ rt : Tape,
+          parseBytes Limits.default (producedExecution bs).input = .ok rt) →
+          ModelAccepts st) :
+    publicTargetAt bs := by
+  have h := publicTargetAt_of_executionFacts (producedExecution bs)
+    (producedExecution_allocationSufficient bs) overLimit bomStatus utf8Status
+    utf8Refuses stagedStatus clean (producedExecution_prefilterSound bs) layout
+    polRefines
+  have hinput : (producedExecution bs).input = bs := rfl
+  rw [hinput] at h
+  exact h
+
+/-- The allocation-sufficient public target, conditional on the eight facts
+read at each input's produced execution. -/
+theorem allocationSufficientTarget_of_executionFacts
+    (overLimit : ∀ bs : ByteArray,
+      Limits.default.maxInput < (producedExecution bs).input.size →
+        (producedExecution bs).status ≠ 0)
+    (bomStatus : ∀ bs : ByteArray,
+      (producedExecution bs).staging = .byteOrderMark →
+        (producedExecution bs).status ≠ 0)
+    (utf8Status : ∀ (bs : ByteArray) (off : Nat),
+      (producedExecution bs).staging = .badUtf8 off →
+        (producedExecution bs).status ≠ 0)
+    (utf8Refuses : ∀ (bs : ByteArray) (off : Nat),
+      (producedExecution bs).staging = .badUtf8 off →
+        ∃ err : ParseError,
+          parseBytes Limits.default (producedExecution bs).input = .error err)
+    (stagedStatus : ∀ (bs : ByteArray) (st : Staged),
+      (producedExecution bs).staging = .staged st →
+        ((producedExecution bs).status = 0 ↔ ModelAccepts st))
+    (clean : ∀ (bs : ByteArray) (st : Staged),
+      (producedExecution bs).staging = .staged st → StagedBodyClean st)
+    (layout : ∀ (bs : ByteArray) (st : Staged),
+      (producedExecution bs).staging = .staged st →
+        (producedExecution bs).status = 0 →
+        (producedExecution bs).extent = 16 + 8 * (stagedWalk st).state.count ∧
+          (producedExecution bs).records (stagedWalk st).state.count =
+            (stagedWalk st).state.tape)
+    (polRefines : ∀ (bs : ByteArray) (st : Staged),
+      (producedExecution bs).staging = .staged st → st.anyHi = true →
+        (∃ rt : Tape,
+          parseBytes Limits.default (producedExecution bs).input = .ok rt) →
+          ModelAccepts st) :
+    allocationSufficientTarget := by
+  intro e _
+  exact publicTargetAt_of_producedExecutionFacts e.input
+    (overLimit e.input) (bomStatus e.input) (utf8Status e.input)
+    (utf8Refuses e.input) (stagedStatus e.input) (clean e.input)
+    (layout e.input) (polRefines e.input)
+
+/-- The public target, conditional on the eight facts read at each input's
+produced execution. -/
+theorem publicTarget_of_executionFacts
+    (overLimit : ∀ bs : ByteArray,
+      Limits.default.maxInput < (producedExecution bs).input.size →
+        (producedExecution bs).status ≠ 0)
+    (bomStatus : ∀ bs : ByteArray,
+      (producedExecution bs).staging = .byteOrderMark →
+        (producedExecution bs).status ≠ 0)
+    (utf8Status : ∀ (bs : ByteArray) (off : Nat),
+      (producedExecution bs).staging = .badUtf8 off →
+        (producedExecution bs).status ≠ 0)
+    (utf8Refuses : ∀ (bs : ByteArray) (off : Nat),
+      (producedExecution bs).staging = .badUtf8 off →
+        ∃ err : ParseError,
+          parseBytes Limits.default (producedExecution bs).input = .error err)
+    (stagedStatus : ∀ (bs : ByteArray) (st : Staged),
+      (producedExecution bs).staging = .staged st →
+        ((producedExecution bs).status = 0 ↔ ModelAccepts st))
+    (clean : ∀ (bs : ByteArray) (st : Staged),
+      (producedExecution bs).staging = .staged st → StagedBodyClean st)
+    (layout : ∀ (bs : ByteArray) (st : Staged),
+      (producedExecution bs).staging = .staged st →
+        (producedExecution bs).status = 0 →
+        (producedExecution bs).extent = 16 + 8 * (stagedWalk st).state.count ∧
+          (producedExecution bs).records (stagedWalk st).state.count =
+            (stagedWalk st).state.tape)
+    (polRefines : ∀ (bs : ByteArray) (st : Staged),
+      (producedExecution bs).staging = .staged st → st.anyHi = true →
+        (∃ rt : Tape,
+          parseBytes Limits.default (producedExecution bs).input = .ok rt) →
+          ModelAccepts st) :
     publicTarget := by
   exact allocationSufficientTarget_iff_publicTarget.mp
     (allocationSufficientTarget_of_executionFacts
-      overLimit bomStatus utf8Status utf8Refuses stagedStatus clean prefilter layout
+      overLimit bomStatus utf8Status utf8Refuses stagedStatus clean layout
       polRefines)
 
 theorem witness_executionFacts :
@@ -275,8 +423,68 @@ theorem witness_families :
   exact ⟨witness_executionFacts, witness_agreement.1, nativeOutput_witness,
     empty_sufficient_staged_and_sufficient.1⟩
 
+/-- The raw U+FDD0 input: valid UTF-8 and non-ASCII. -/
+def noncharBytes : ByteArray :=
+  ByteString.literal [0x22, 0xEF, 0xB7, 0x90, 0x22]
+
+/-- The pinned call never produces `sufficientRuntime` at `noncharBytes`: the
+noncharacter carries differ. -/
+theorem sufficientRuntime_not_producedRuntime_nonchar :
+    ¬ ProducedRuntime noncharBytes sufficientRuntime := by
+  intro h
+  change sufficientRuntime = producedRuntime noncharBytes at h
+  have hnc : (producedRuntime noncharBytes).noncharHi = true := by
+    with_unfolding_all decide
+  have hfalse : sufficientRuntime.noncharHi = false := rfl
+  have h' := congrArg RuntimeState.noncharHi h
+  rw [hfalse, hnc] at h'
+  cases h'
+
+/-- Every input has a produced runtime. -/
+theorem producedRuntime_exists_all_inputs :
+    ∀ bs : ByteArray, ∃ rt, ProducedRuntime bs rt := by
+  exact producedRuntime_exists
+
+/-- The lone-quote input: a one-byte document holding only the opening quote. -/
+def loneQuoteBytes : ByteArray :=
+  ByteString.literal [0x22]
+
+/-- The adapter view of `loneQuoteBytes` at the default limits. -/
+private def loneQuoteInput : AdapterInput :=
+  { data := [0x22], maxInput := Limits.default.maxInput,
+    maxDepth := Limits.default.maxDepth, maxTokens := Limits.default.maxTokens }
+
+/-- The adapter view of the lone-quote input is `loneQuoteInput`. -/
+private theorem loneQuote_adapter : adapterOf loneQuoteBytes = loneQuoteInput := by
+  simp [adapterOf, loneQuoteBytes, loneQuoteInput]
+
+/-- The staged payload the pinned call produces at the lone-quote input. -/
+noncomputable def loneQuoteStaged : Staged :=
+  stagedOf loneQuoteInput (producedRuntime loneQuoteBytes)
+
+/-- The lone-quote regression: the produced payload's span is not terminated, so
+`StagedBodyClean` is false there. -/
+theorem loneQuote_not_clean : ¬ StagedBodyClean loneQuoteStaged := by
+  intro hc
+  have hs := hc.span.spanOk 0 (by with_unfolding_all decide)
+    (by with_unfolding_all decide) (by with_unfolding_all decide)
+  have impossible := hs.2.2.1
+  exact (by with_unfolding_all decide :
+    ¬ (epAt (stagedBase loneQuoteStaged) (0+1) < loneQuoteStaged.n)) impossible
+
+/-- The pinned call stages the lone-quote input at `loneQuoteStaged`. -/
+theorem loneQuote_staged :
+    (producedExecution loneQuoteBytes).staging = .staged loneQuoteStaged := by
+  change stageOutcomeOf (adapterOf loneQuoteBytes)
+    (producedRuntime loneQuoteBytes) = _
+  rw [loneQuote_adapter]
+  apply stageOutcomeOf_staged <;>
+    (try simp only [adapterCheckPasses, capGuardPasses, fallbackPasses,
+      stagingCheckPasses, allocPasses]) <;>
+    with_unfolding_all decide
+
 def repairedTargetStatus : String :=
-  "publicTarget and allocationSufficientTarget are proved conditional on the nine universal per-execution fact hypotheses; no unconditional correctness is claimed"
+  "publicTarget and allocationSufficientTarget are proved conditional on eight universal per-execution fact hypotheses at the produced execution, with prefilter soundness derived there; no unconditional correctness is claimed"
 
 #print axioms ExecutionFactsField
 #print axioms ExecutionFactsField.statement
@@ -296,5 +504,17 @@ def repairedTargetStatus : String :=
 #print axioms witness_agreement
 #print axioms witness_families
 #print axioms repairedTargetStatus
+#print axioms noncharBytes
+#print axioms producedExecution_allocationSufficient
+#print axioms publicTargetAt_of_producedExecutionFacts
+#print axioms sufficientRuntime_not_producedRuntime_nonchar
+#print axioms producedRuntime_exists_all_inputs
+#print axioms twScanFrom_nonchar_of_all_lt
+#print axioms bodyList_all_lt
+#print axioms producedExecution_prefilterSound
+#print axioms loneQuoteBytes
+#print axioms loneQuoteStaged
+#print axioms loneQuote_not_clean
+#print axioms loneQuote_staged
 
 end Zigolean.ReleaseFast.Public
