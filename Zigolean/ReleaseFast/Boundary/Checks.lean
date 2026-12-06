@@ -9,6 +9,8 @@ import Zigolean.ReleaseFast.Boundary.Defs
 import Zigolean.ReleaseFast.Boundary.Entry
 import Zigolean.ReleaseFast.Boundary.Witnesses
 import Zigolean.ReleaseFast.Boundary.Register
+import Zigolean.ReleaseFast.Boundary.Split
+import Zigolean.ReleaseFast.Boundary.SplitWitnesses
 
 set_option autoImplicit false
 
@@ -59,5 +61,16 @@ namespace Zigolean.ReleaseFast.Boundary
 #print axioms benchmarkNonClaims_length
 #print axioms benchmarkNonClaims_statements
 #print axioms publicBoundary_of_trustedCore
+
+#print axioms publicBoundary_split
+#print axioms narrowedBoundarySurface
+#print axioms stBodyCtl_clean
+#print axioms stBodyCtl_agrees
+#print axioms stAbc_narrowed_skip
+#print axioms stNoncharacterPol_narrowed_scan
+#check Zigolean.ReleaseFast.Boundary.NarrowedBoundarySurface
+#check Zigolean.ReleaseFast.Body.StagedBodyClean
+#check Zigolean.ReleaseFast.Body.StagedBodyStepAgrees
+#check Zigolean.ReleaseFast.Body.StagedBodyStepRefuses
 
 end Zigolean.ReleaseFast.Boundary

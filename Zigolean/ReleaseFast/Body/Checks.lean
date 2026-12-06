@@ -11,6 +11,8 @@ import Zigolean.ReleaseFast.Body.Oracle
 import Zigolean.ReleaseFast.Body.Policy
 import Zigolean.ReleaseFast.Body.Branches
 import Zigolean.ReleaseFast.Body.Fixtures
+import Zigolean.ReleaseFast.Body.Split
+import Zigolean.ReleaseFast.Body.SplitWitnesses
 
 #print axioms Zigolean.ReleaseFast.Body.stagedBodySafe_of_prefilter
 #print axioms Zigolean.ReleaseFast.Body.twScanFrom_surrogate_false_of_utf8Ok
@@ -52,3 +54,24 @@ import Zigolean.ReleaseFast.Body.Fixtures
 #print axioms Zigolean.ReleaseFast.Body.noncharacter_pol_witness
 #print axioms Zigolean.ReleaseFast.Body.noncharacter_not_prefix_sound
 #print axioms Zigolean.ReleaseFast.Body.noncharacter_nopol_witness
+#print axioms Zigolean.ReleaseFast.Body.stagedBodySafe_of_stagedBodyClean
+#print axioms Zigolean.ReleaseFast.Body.stagedBodyNoNoncharacter_of_skip
+#print axioms Zigolean.ReleaseFast.Body.staged_dispatch_skip
+#print axioms Zigolean.ReleaseFast.Body.bodyVerdictAt_of_rawSpanOk_reject
+#print axioms Zigolean.ReleaseFast.Body.stagedBody_step_split
+#print axioms Zigolean.ReleaseFast.Body.stagedBody_pol_step
+#print axioms Zigolean.ReleaseFast.Body.stAbc_clean
+#print axioms Zigolean.ReleaseFast.Body.stAbc_noNonchar_of_skip
+#print axioms Zigolean.ReleaseFast.Body.stAbc_safe_of_clean
+#print axioms Zigolean.ReleaseFast.Body.stNoncharacterPol_clean
+#print axioms Zigolean.ReleaseFast.Body.stNoncharacterPol_refuses
+#print axioms Zigolean.ReleaseFast.Body.stNoncharacterPol_prefilterSound
+#print axioms Zigolean.ReleaseFast.Body.stNoncharacterNopol_clean
+#print axioms Zigolean.ReleaseFast.Body.stNoncharacterNopol_not_noNonchar
+#print axioms Zigolean.ReleaseFast.Body.stNoncharacterNopol_clean_not_safe
+#print axioms Zigolean.ReleaseFast.Body.stNoncharacterPol_split
+#check Zigolean.ReleaseFast.Body.StagedBodyClean
+#check Zigolean.ReleaseFast.Body.StagedBodyQuote
+#check Zigolean.ReleaseFast.Body.StagedBodyClose
+#check Zigolean.ReleaseFast.Body.StagedBodyStepAgrees
+#check Zigolean.ReleaseFast.Body.StagedBodyStepRefuses
