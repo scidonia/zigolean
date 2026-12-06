@@ -11,6 +11,7 @@
 #   bash Zigolean/ReleaseFast/Differential/compare.sh --control-status <case>
 #   bash Zigolean/ReleaseFast/Differential/compare.sh --control-arm <case>
 #   bash Zigolean/ReleaseFast/Differential/compare.sh --control-stage <case>
+#   bash Zigolean/ReleaseFast/Differential/compare.sh --control-public <case>
 #
 # Inputs default to the run's work directory and may be overridden:
 # R6_OUT, R6_NATIVE, R6_MODEL, R6_CASES, R6_STAGE, R6_COMPARE. A control first
@@ -43,7 +44,7 @@ while [ "$#" -gt 0 ]; do
       control=none
       shift
       ;;
-    --control-word|--control-count|--control-offset|--control-reason|--control-status|--control-arm|--control-stage|--control-refusal)
+    --control-word|--control-count|--control-offset|--control-reason|--control-status|--control-arm|--control-stage|--control-refusal|--control-public)
       [ -z "$control" ] && [ "$#" -ge 2 ] || die_setup "unknown or incomplete control"
       control=$1
       control_case=$2
@@ -73,7 +74,9 @@ rows=$row
 [ "$rows" -gt 0 ] || die_setup "empty case table"
 
 # --- the comparison table ----------------------------------------------------
-declare -A verdict=() layer=() pin=() seen_row=()
+declare -A verdict=() pin=() seen_row=()
+# The verdict vocabulary is `agree` and `stage-only`; the summary's
+# `divergences pinned` counter stays at zero for its consumers.
 divergences=0; staged=0; agree=0
 while IFS=$'\t' read -r name verdict_v layer_v pin_v extra; do
   [ -z "$name" ] && continue
@@ -84,11 +87,9 @@ while IFS=$'\t' read -r name verdict_v layer_v pin_v extra; do
   [ -z "${seen_row[$name]:-}" ] || die_setup "duplicate comparison row for $name"
   seen_row[$name]=1
   verdict[$name]=$verdict_v
-  layer[$name]=$layer_v
   pin[$name]=${pin_v:-}
   case $verdict_v in
     agree) agree=$((agree + 1)) ;;
-    named-divergence) divergences=$((divergences + 1)) ;;
     stage-only) staged=$((staged + 1)) ;;
     *) die_setup "unknown verdict $verdict_v for $name" ;;
   esac
@@ -107,8 +108,6 @@ words_count() { # words string -> number of words
   awk -F, '{ print NF }' <<< "$w"
 }
 
-words_sha() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
-
 is_public_status() {
   case $1 in ok|invalid|inputTooLong|depthExceeded|outOfCapacity|noMemory) return 0 ;; esac
   return 1
@@ -116,6 +115,10 @@ is_public_status() {
 is_public_reason() {
   case $1 in none|unexpectedEnd|unexpectedByte|badLiteral|badNumber|unterminatedString|badEscape|badUtf8|unpairedSurrogate|noncharacter|controlCharacter|expectedColon|expectedComma|expectedCloseBracket|expectedCloseBrace|trailingData|byteOrderMark) return 0 ;; esac
   return 1
+}
+is_exposed_status() {
+  case $1 in unstaged) return 0 ;; esac
+  is_public_status "$1"
 }
 is_walk_result() {
   case $1 in ok|invalid|limit|aborted|none) return 0 ;; esac
@@ -181,7 +184,7 @@ parse_native() {
 parse_model() {
   local line=$1
   IFS=$'\t' read -r -a p <<< "$line"
-  [ "${#p[@]}" -eq 13 ] || return 1
+  [ "${#p[@]}" -eq 16 ] || return 1
   [ "${p[0]}" = case ] || return 1
   M_NAME=${p[1]}
   M_CLASS=${p[2]#class=}
@@ -195,15 +198,23 @@ parse_model() {
   M_STAGE=${p[10]#stage=}
   M_STAGEFIRST=${p[11]#stagefirst=}
   M_CFG=${p[12]#cfg=}
+  M_PSTATUS=${p[13]#pstatus=}
+  M_PREASON=${p[14]#preason=}
+  M_POFFSET=${p[15]#poffset=}
   [[ ${p[2]} == class=* && ${p[3]} == arm=* && ${p[4]} == status=* &&
      ${p[5]} == reason=* && ${p[6]} == offset=* && ${p[7]} == count=* &&
      ${p[8]} == words=* && ${p[9]} == refusal=* && ${p[10]} == stage=* &&
-     ${p[11]} == stagefirst=* && ${p[12]} == cfg=* ]] || return 1
+     ${p[11]} == stagefirst=* && ${p[12]} == cfg=* &&
+     ${p[13]} == pstatus=* && ${p[14]} == preason=* &&
+     ${p[15]} == poffset=* ]] || return 1
   case $M_STATUS in
     ok|invalid|limit|aborted|unstaged) ;;
     *) return 1 ;;
   esac
-  [[ $M_OFFSET =~ ^[0-9]+$ && $M_COUNT =~ ^[0-9]+$ ]] || return 1
+  is_exposed_status "$M_PSTATUS" || return 1
+  is_public_reason "$M_PREASON" || return 1
+  [[ $M_OFFSET =~ ^[0-9]+$ && $M_COUNT =~ ^[0-9]+$ &&
+     $M_POFFSET =~ ^[0-9]+$ ]] || return 1
   [ -z "$M_WORDS" ] || [[ $M_WORDS =~ ^[0-9a-f]{16}(,[0-9a-f]{16})*$ ]] || return 1
   case $M_STAGE in agree|diverge|absent) ;; *) return 1 ;; esac
   return 0
@@ -263,6 +274,9 @@ compare_streams() {
       [ "$N_WSCRATCH" = n/a ] || { mismatch "$name" scratch || return 1; }
       [ "$N_PFOLD" = n/a ] || { mismatch "$name" pfold || return 1; }
       [ "$M_STATUS" = unstaged ] || { mismatch "$name" status || return 1; }
+      [ "$M_PSTATUS" = unstaged ] || { mismatch "$name" status || return 1; }
+      [ "$M_PREASON" = none ] || { mismatch "$name" reason || return 1; }
+      [ "$M_POFFSET" = 0 ] || { mismatch "$name" offset || return 1; }
       [ "${verdict[$name]}" = stage-only ] || { mismatch "$name" verdict || return 1; }
       local npin=${pin[$name]}
       local want=${npin#native=}
@@ -303,6 +317,9 @@ compare_streams() {
             [ "$N_WOFFSET" = 0 ] || { mismatch "$name" woffset || return 1; }
             [ "$M_REASON" = none ] || { mismatch "$name" reason || return 1; }
             [ "$M_OFFSET" = 0 ] || { mismatch "$name" offset || return 1; }
+            [ "$M_PSTATUS" = ok ] || { mismatch "$name" status || return 1; }
+            [ "$M_PREASON" = none ] || { mismatch "$name" reason || return 1; }
+            [ "$M_POFFSET" = 0 ] || { mismatch "$name" offset || return 1; }
             [ "$N_COUNT" = "$N_WCOUNT" ] || { mismatch "$name" count || return 1; }
             [ "$N_COUNT" = "$M_COUNT" ] || { mismatch "$name" count || return 1; }
             [ "$M_COUNT" = "$(words_count "$M_WORDS")" ] ||
@@ -313,12 +330,15 @@ compare_streams() {
             ;;
           reject)
             [ "$N_STATUS" = invalid ] || { mismatch "$name" status || return 1; }
-            [ "$M_STATUS" = invalid ] || { mismatch "$name" status || return 1; }
-            [ "$N_WRESULT" = invalid ] || { mismatch "$name" wresult || return 1; }
+            [ "$M_PSTATUS" = invalid ] || { mismatch "$name" status || return 1; }
+            [ "$M_PREASON" = "$N_REASON" ] || { mismatch "$name" reason || return 1; }
+            [ "$M_POFFSET" = "$N_OFFSET" ] || { mismatch "$name" offset || return 1; }
+            case $N_WRESULT in invalid|aborted) ;;
+              *) mismatch "$name" wresult || return 1 ;;
+            esac
+            [ "$M_STATUS" = "$N_WRESULT" ] || { mismatch "$name" status || return 1; }
             [ "$M_REASON" = "$N_WREASON" ] || { mismatch "$name" reason || return 1; }
             [ "$M_OFFSET" = "$N_WOFFSET" ] || { mismatch "$name" offset || return 1; }
-            [ "$N_OFFSET" = "$N_WOFFSET" ] || { mismatch "$name" offset || return 1; }
-            [ "$N_REASON" = "$N_WREASON" ] || { mismatch "$name" reason || return 1; }
             [ "$N_COUNT" = 0 ] || { mismatch "$name" count || return 1; }
             [ "$N_WCOUNT" = 0 ] || { mismatch "$name" count || return 1; }
             [ "$M_COUNT" = 0 ] || { mismatch "$name" count || return 1; }
@@ -332,39 +352,15 @@ compare_streams() {
             [ "$N_OFFSET" = "$N_WOFFSET" ] || { mismatch "$name" offset || return 1; }
             [ "$M_OFFSET" = "$N_WOFFSET" ] || { mismatch "$name" offset || return 1; }
             [ "$N_REASON" = none ] || { mismatch "$name" reason || return 1; }
+            [ "$M_PSTATUS" = depthExceeded ] || { mismatch "$name" status || return 1; }
+            [ "$M_PREASON" = none ] || { mismatch "$name" reason || return 1; }
+            [ "$M_POFFSET" = "$N_OFFSET" ] || { mismatch "$name" offset || return 1; }
             [ "$M_COUNT" = 0 ] || { mismatch "$name" count || return 1; }
             ;;
           *) mismatch "$name" class || return 1 ;;
         esac
         [ "$N_WREFUSE" = "$M_REFUSAL" ] ||
           { mismatch "$name" refusal || return 1; }
-        ;;
-      named-divergence)
-        local npin=${pin[$name]}
-        local want_native want_model want_wrefuse want_refusal
-        want_native=$(printf '%s\n' "$npin" | tr ';' '\n' | sed -n 's/^native=//p')
-        want_wrefuse=$(printf '%s\n' "$npin" | tr ';' '\n' | sed -n 's/^wrefuse=//p')
-        want_model=$(printf '%s\n' "$npin" | tr ';' '\n' | sed -n 's/^model=//p')
-        want_refusal=$(printf '%s\n' "$npin" | tr ';' '\n' | sed -n 's/^refusal=//p')
-        [ -n "$want_native" ] && [ -n "$want_model" ] &&
-          [ -n "$want_wrefuse" ] && [ -n "$want_refusal" ] ||
-          { mismatch "$name" pinned || return 1; }
-        [ "$N_STATUS/$N_REASON/$N_OFFSET" = "$want_native" ] ||
-          { mismatch "$name" pinned || return 1; }
-        [ "$N_WREFUSE" = "$want_wrefuse" ] ||
-          { mismatch "$name" refusal || return 1; }
-        [ "$M_REFUSAL" = "$want_refusal" ] ||
-          { mismatch "$name" refusal || return 1; }
-        local wm_status wm_count wm_sha
-        wm_status=$(printf '%s\n' "$want_model" | tr '/' '\n' | awk -F= '$1=="ok"||$1=="invalid"||$1=="limit"||$1=="aborted"{print $1; exit}')
-        wm_count=$(printf '%s\n' "$want_model" | tr '/' '\n' | awk -F= '$1=="count"{print $2; exit}')
-        wm_sha=$(printf '%s\n' "$want_model" | tr '/' '\n' | awk -F= '$1=="wordsha"{print $2; exit}')
-        [ -n "$wm_status" ] && [ -n "$wm_count" ] && [ -n "$wm_sha" ] ||
-          { mismatch "$name" pinned || return 1; }
-        [ "$M_STATUS" = "$wm_status" ] || { mismatch "$name" pinned || return 1; }
-        [ "$M_COUNT" = "$wm_count" ] || { mismatch "$name" pinned || return 1; }
-        [ "$(words_sha "$M_WORDS")" = "$wm_sha" ] ||
-          { mismatch "$name" pinned || return 1; }
         ;;
       *) mismatch "$name" verdict || return 1 ;;
     esac
@@ -394,7 +390,6 @@ compare_streams() {
     [ "$M_CFG" = "$expected_cfg" ] || { mismatch "$name" cfg || return 1; }
     case ${verdict[$name]} in
       agree) buffer+="agree case=$name class=$cls arm=$N_ARM"$'\n' ;;
-      named-divergence) buffer+="divergence case=$name class=$cls arm=$N_ARM layer=${layer[$name]} fixture=$(awk -F'\t' -v n="$name" '$1==n{print $2; exit}' "$table")"$'\n' ;;
     esac
   done
 
@@ -409,7 +404,9 @@ compare_streams() {
   for required in depth-128-accept depth-129-refuse depth-520-accept depth-521-refuse \
     utf8-plain utf8-anyhi-div escape-simple escape-unicode-bmp \
     escape-paired-surrogate refuse-unpaired-high refuse-unpaired-low \
-    refuse-escaped-noncharacter refuse-control-raw; do
+    refuse-escaped-noncharacter refuse-control-raw \
+    raw-noncharacter-multibyte-prefix raw-noncharacter-supplementary \
+    raw-noncharacter-escaped utf8-anyhi-clean raw-noncharacter-precedence; do
     awk -F'\t' -v n="$required" '$1==n{found=1} END{exit !found}' "$table" ||
       { mismatch "$required" coverage || return 1; }
   done
@@ -474,6 +471,11 @@ mutate_field() { # infile outfile kind want
           ;;
         status)
           p[4]="status=invalid"
+          ;;
+        public)
+          [ "${p[13]:-}" = "pstatus=ok" ] ||
+            die_setup "control-public case $want does not have pstatus=ok"
+          p[13]="pstatus=invalid"
           ;;
         refusal)
           [ "${p[9]:-}" = "refusal=none,0" ] ||
@@ -540,6 +542,11 @@ case $control in
     mutate_field "$model" "$tmp/model.obs" refusal "$control_case"
     mutated_model=$tmp/model.obs
     ;;
+  --control-public)
+    field=status
+    mutate_field "$model" "$tmp/model.obs" public "$control_case"
+    mutated_model=$tmp/model.obs
+    ;;
   --control-stage)
     field=stagefirst
     # Change the first staged entry of the case's dump line, then re-run the
@@ -580,7 +587,7 @@ esac
 
 # The mutation must have changed the intended stream.
 case $control in
-  --control-word|--control-refusal) changed=0; cmp -s "$model" "$mutated_model" || changed=1 ;;
+  --control-word|--control-refusal|--control-public) changed=0; cmp -s "$model" "$mutated_model" || changed=1 ;;
   --control-stage) changed=0; cmp -s "$stage" "$mutated_stage" || changed=1 ;;
   *) changed=0; cmp -s "$native" "$mutated_native" || changed=1 ;;
 esac

@@ -7,9 +7,9 @@ staging defines, captures the staged entry stream and escape list at the
 `FLAT_DUMP_IR` hook, calls the shipped public entry, then calls the recorded
 arm's stock-Zig export (`kernel/json/zig/walk_matched.zig`) directly with the
 same staged input. The Lean side consumes the captured staged input, runs
-`ModelFull.walkFull`, and compares its own `Stage1.entryArray` with the capture.
-The two observation streams are compared by `compare.sh` under the layered
-rules below.
+`ModelFull.walkFull` with `policyFold` composed over its tape, and compares its
+own `Stage1.entryArray` with the capture. The two observation streams are
+compared by `compare.sh` under the layered rules below.
 
 The differential makes no proof claim. It records executable observations on a
 fixed corpus, one compiler, one target and one set of caller parameters.
@@ -65,7 +65,9 @@ sha256. The runner and the driver both verify length and sha256 before any call.
 The arm is the observed dispatch (empty iff `nxp = 0` and `any_hi = 0`; else pol
 iff `any_hi`; else nopol); `n/nep/nxp` are the staged document length, real
 entry count and escape-list count; `cfg` and the runtime policy are the intended
-walk configuration recorded for the arm. `walkFull` ignores `cfg`.
+walk configuration recorded for the arm. `walkFull` itself ignores `cfg`;
+`policyFold` reads it, and the staged `any_hi`, to select the compiled policy
+arm.
 
 | case | class | depth | bytes | sha256 | arm | n/nep/nxp | any_hi | export | public outcome |
 | --- | --- | ---: | ---: | --- | --- | --- | ---: | --- | --- |
@@ -103,25 +105,32 @@ walk configuration recorded for the arm. `walkFull` ignores `cfg`.
 | `stage-raw-surrogate` | stage | 128 | 5 | `ee4a76500d4d714ca691afe56c1fd9e0a5fbcb42d6c8f8d7178aae4ddb683cf7` | none | 5/0/0 | 0 | `none` | invalid/badUtf8/5 |
 | `stage-lone-continuation` | stage | 128 | 3 | `0fd123b00f85e9b35ca0addf705a2f45e2b0b4a9944fe66457daeee1d4d16ca8` | none | 3/0/0 | 0 | `none` | invalid/badUtf8/3 |
 | `stage-truncated-utf8` | stage | 128 | 3 | `228354b2bc70ffaf27934195ff14a6ec9f460c97d29e46c6ebe42a451eaa372c` | none | 3/0/0 | 0 | `none` | invalid/badUtf8/3 |
-| `raw-noncharacter-fffe` | reject | 128 | 5 | `a967623f44b2e95aef4cc06b2e60b07738e8e582181199a497e2b4e2cecf54ca` | pol | 5/2/0 | 1 | `leanllvm_json_zig_walk_val_pol` | **divergence**: invalid/noncharacter/1 |
-| `raw-noncharacter-fdd0` | reject | 128 | 5 | `f6e6f275c4eb06885c78152147d2eafe8e0802bfa40cb78efa67dc2967bd7a47` | pol | 5/2/0 | 1 | `leanllvm_json_zig_walk_val_pol` | **divergence**: invalid/noncharacter/1 |
-| `raw-noncharacter-key` | reject | 128 | 9 | `6cbbc1225641b7f60e74b68aaa072fe51d9baedc9c24f26961f937b2ad62ce81` | pol | 9/6/0 | 1 | `leanllvm_json_zig_walk_val_pol` | **divergence**: invalid/noncharacter/2 |
+| `raw-noncharacter-fffe` | reject | 128 | 5 | `a967623f44b2e95aef4cc06b2e60b07738e8e582181199a497e2b4e2cecf54ca` | pol | 5/2/0 | 1 | `leanllvm_json_zig_walk_val_pol` | invalid/noncharacter/1 |
+| `raw-noncharacter-fdd0` | reject | 128 | 5 | `f6e6f275c4eb06885c78152147d2eafe8e0802bfa40cb78efa67dc2967bd7a47` | pol | 5/2/0 | 1 | `leanllvm_json_zig_walk_val_pol` | invalid/noncharacter/1 |
+| `raw-noncharacter-key` | reject | 128 | 9 | `6cbbc1225641b7f60e74b68aaa072fe51d9baedc9c24f26961f937b2ad62ce81` | pol | 9/6/0 | 1 | `leanllvm_json_zig_walk_val_pol` | invalid/noncharacter/2 |
+| `raw-noncharacter-multibyte-prefix` | reject | 128 | 7 | `6b27056d985e6aca285461681896e77d902c4155308457d424e0c8af30ac3b9d` | pol | 7/2/0 | 1 | `leanllvm_json_zig_walk_val_pol` | invalid/noncharacter/3 |
+| `raw-noncharacter-supplementary` | reject | 128 | 6 | `2be1e47bc91587b585fa16b9718e4dbc6b4e412f8e3cf852b72fe0675b0147be` | pol | 6/2/0 | 1 | `leanllvm_json_zig_walk_val_pol` | invalid/noncharacter/1 |
+| `raw-noncharacter-escaped` | reject | 128 | 14 | `cfcb05b10cf936f7a4f4c0fd7cd7b3f42f5e16b3fa198933730a02689dc35f95` | nopol | 14/2/2 | 0 | `leanllvm_json_zig_walk_val_nopol` | invalid/noncharacter/1 |
+| `utf8-anyhi-clean` | accept | 128 | 11 | `31f6980a0c9aa12fb8ff3347d175b1e088929531c62c8587b708921089fbad62` | pol | 11/4/0 | 1 | `leanllvm_json_zig_walk_val_pol` | ok/none/0 |
+| `raw-noncharacter-precedence` | reject | 128 | 8 | `06c7f9c1d61e3da6c9cf44ac699d561621a565ac6e37ee2b2b1c827fd999fc74` | pol | 8/2/1 | 1 | `leanllvm_json_zig_walk_val_pol` | invalid/badEscape/2 |
 
 Observed summary (from `expected/metadata.txt` and `compare.txt`):
 
 ```text
-compare: 30 agree, 3 divergences pinned, 4 stage-only
-coverage arms empty=14 nopol=11 pol=8 none=4
-coverage classes accept=15 reject=16 limit=2 stage=4
+compare: 38 agree, 0 divergences pinned, 4 stage-only
+coverage arms empty=14 nopol=12 pol=12 none=4
+coverage classes accept=16 reject=20 limit=2 stage=4
 ```
 
 Every arm covers at least one acceptance and one rejection; the pol arm also
-holds the raw-noncharacter abort divergence. The corpus includes raw UTF-8, `any_hi`-only
-UTF-8, escaped simple/BMP/paired-surrogate/unpaired-surrogate/escaped
-noncharacter/raw control bodies, raw noncharacter bodies, BOM and invalid-UTF-8
-staging refusals, the 128 and 520 depth boundaries with a 600-requested clamp,
-and the number fast/grammar boundary (`-1`, `1.5e3`, `12345678901234567890`,
-`[01]`).
+holds the raw-noncharacter policy aborts, which are required agreements. The
+corpus includes raw UTF-8, `any_hi`-only UTF-8, escaped
+simple/BMP/paired-surrogate/unpaired-surrogate/escaped
+noncharacter/raw control bodies, raw noncharacter bodies (three-byte,
+supplementary-plane and multibyte-prefixed), a clean body that still activates
+the `0xB7`/`0xBF` body-scan prefilter, BOM and invalid-UTF-8 staging refusals,
+the 128 and 520 depth boundaries with a 600-requested clamp, and the number
+fast/grammar boundary (`-1`, `1.5e3`, `12345678901234567890`, `[01]`).
 
 ## Layers compared
 
@@ -129,18 +138,19 @@ and the number fast/grammar boundary (`-1`, `1.5e3`, `12345678901234567890`,
    `Stage1.entryArray doc n` equals the captured padding
    `ep[0..nep+8) ++ replicate (n-nep) n`, which is exactly `n+8` slots. A
    difference reports the first index (and both values on stderr) and fails.
-2. **Walk.** The native walk result, reason, offset and count are compared with
-   the model's result, reason, offset and count; on acceptance the ordered tape
-   words are compared element for element. The abort refusal pair is compared
-   too: the direct walk's `wrefuse` against the model's `refusal`, on every
-   agreeing row, and both pairs are pinned exactly on a named divergence.
-   Reasons are compared by name (`LOADS_REASON_*` names against the model
-   constructors), never by number.
+2. **Raw walk.** The native direct walk's result, reason, offset, count and
+   ordered words are compared with the model's raw fields
+   (`status/reason/offset/count/words`), and the abort refusal pair — the
+   direct walk's `wrefuse` against the model's `refusal` — on every agreeing
+   row. A reject row's raw result is `invalid` or the policy arm's `aborted`;
+   the model's `policyFold` records which. Reasons are compared by name
+   (`LOADS_REASON_*` names against the model constructors), never by number.
 3. **Public outcome.** The driver recomputes the pinned fold
    (`tape_flat.c:557-586`) from the direct walk observation and requires it to
    equal the public call's status, reason, found, lit, offset, count and ordered
-   words. The comparator then checks the public outcome against the walk
-   projection and the declared class.
+   words. The comparator then checks the model's exposed public pair
+   (`pstatus/preason/poffset`, the same fold mirrored model-side) against the
+   native public outcome and the declared class.
 4. **Memory.** The public and direct tape buffers are followed by an eight-word
    canary region; on acceptance every slot in `[count, cap)` must be untouched.
    The direct call's scratch (filled with `0xCC`) must be unchanged. On a
@@ -151,23 +161,32 @@ and the number fast/grammar boundary (`-1`, `1.5e3`, `12345678901234567890`,
    captured `nxp/any_hi`, the recorded export and runtime policy must be that
    arm's, and the model's `cfg` echo must be the arm's.
 
-## Named divergences
+## Raw noncharacter agreements
 
-All three are the pinned policy scan at a raw noncharacter inside a string body.
-The model's `walkFull` body is a source scan and accepts the body; the pinned
-`walkPol` scan aborts with the refusal pair `(TAPE_REJECT_NONCHARACTER, offset)`.
-Both sides are pinned exactly in `expected/comparisons.tsv`; no other row
-diverges.
+All three previously recorded divergences are the pinned policy scan at a raw
+noncharacter inside a string body. `walkFull`'s body is a source scan and
+accepts the body; the pinned `walkPol` scan aborts with the refusal pair
+`(TAPE_REJECT_NONCHARACTER, offset)`. `policyFold` now composes N1's
+`policyScan` over the walk's tape on the compiled policy arm
+(`validateOnly && policy && anyHi`): it scans the first `TAG_STRING` record's
+source body and aborts at the pinned pair, so the model records the same raw
+abort and exposes the same public pair. Both halves are compared element for
+element in `compare.sh`; no row carries a pin or a named divergence.
 
-| case | fixture | native | model |
+| case | fixture | native and model raw | native and model public |
 | --- | --- | --- | --- |
-| `raw-noncharacter-fffe` | `corpus/raw-noncharacter-fffe.json` (`22 EF BF BE 22`) | `wresult=aborted`, `wreason=sinkAbort`, `woffset=1`, `wrefuse=noncharacter,1`, public `invalid/noncharacter/1` | `ok`, count 1, word `000000140000000a` |
-| `raw-noncharacter-fdd0` | `corpus/raw-noncharacter-fdd0.json` (`22 EF B7 90 22`) | `aborted/sinkAbort/1`, `wrefuse=noncharacter,1`, public `invalid/noncharacter/1` | `ok`, count 1, word `000000140000000a` |
-| `raw-noncharacter-key` | `corpus/raw-noncharacter-key.json` (`7B 22 EF B7 90 22 3A 31 7D`) | `aborted/sinkAbort/2`, `wrefuse=noncharacter,2`, public `invalid/noncharacter/2` | `ok`, count 5, words `0000000400000002,000000180000001a,0000001c00000065,0000002000000079,0000002400000083` |
+| `raw-noncharacter-fffe` | `corpus/raw-noncharacter-fffe.json` (`22 EF BF BE 22`) | `aborted/sinkAbort/1`, `refusal=noncharacter,1` | `invalid/noncharacter/1` |
+| `raw-noncharacter-fdd0` | `corpus/raw-noncharacter-fdd0.json` (`22 EF B7 90 22`) | `aborted/sinkAbort/1`, `refusal=noncharacter,1` | `invalid/noncharacter/1` |
+| `raw-noncharacter-key` | `corpus/raw-noncharacter-key.json` (`7B 22 EF B7 90 22 3A 31 7D`) | `aborted/sinkAbort/2`, `refusal=noncharacter,2` | `invalid/noncharacter/2` |
 
-All three native rows pass `pfold=agree` and the memory checks; their model
-side is an accepting tape, pinned by count and the sha256 of the comma-joined
-words in `expected/comparisons.tsv`.
+All three native rows pass `pfold=agree` and the memory checks. The corpus adds
+five related cases: a multibyte prefix before a three-byte noncharacter
+(`c3 a9 ef bf be`, refusal offset 3), a supplementary-plane noncharacter
+(`f0 9f bf be`), the same supplementary code point written as an escaped
+surrogate pair (body validation rejects it, `nopol` arm), an ordinary string
+`["café·"]` that contains byte `0xB7` and so activates the body-scan prefilter
+while passing, and a malformed escape before a raw noncharacter where the body
+verdict keeps precedence.
 
 ## Commands
 
@@ -182,8 +201,8 @@ Zig object and the C units, runs the driver and the model, compares, and writes
 re-runs it, gates the recorded bytes and metadata, checks the undefined
 symbols, and runs every control: `--control-word`, `--control-count`,
 `--control-offset`, `--control-reason`, `--control-status`, `--control-arm`,
-`--control-refusal`, `--control-stage`, the no-op `--control-none`, and the
-driver's
+`--control-refusal`, `--control-stage`, `--control-public`, the no-op
+`--control-none`, and the driver's
 `--control-canary`, each required to fail (or pass, for the no-op) for its named
 field.
 
@@ -196,22 +215,45 @@ reports `lit=0` for both, fails the control.
 
 ## Recorded run identity
 
-The tracked record is `expected/metadata.txt` (sha256 `d7dde3eb…`); the
-observation streams are pinned by `expected/observations.sha256`. The recorded
-lane observed:
+The tracked record is `expected/metadata.txt` (sha256
+`b1b3a7af79feb6353a5dc49d828d7d49401d3537ee1e0d37c8377096c7dbbeea`); the
+observation streams are pinned by `expected/observations.sha256`. Every
+identity below is recorded from the green run that regenerates `expected/` on
+the pinned lane; the ELF hashes are build observations for that lane, not fixed
+constants. In particular the recorded `walk_matched.o` `93979460…` and
+`r6-driver` `9e97b737…` are **not byte-identical to the R6 build**
+(`b7ca6eca…` / `96455864…`); this record makes no cross-environment
+object-equality claim and does not rebuild R6's objects. Compared with
+`bd5d236`, the run's metadata records one source-root difference outside the
+compiled units, `source.manifest.outside_tree LeanLLVM/JSON/TapePacked.lean,`;
+it is named as an input difference and is not offered as the attribution of the
+`walk_matched.o`/`r6-driver` hash changes.
 
 | artifact | sha256 |
 | --- | --- |
-| walk object (`walk_matched.o`) | `b7ca6eca9ce2ca73f00dfa268a2573d2d6975c52f3557b267b792cc7bee1b030` |
-| native driver (`r6-driver`) | `96455864e3bd981cac94fb5d7212b0412c966f2fef362449bb54cdde8b31c293` |
-| native observation stream | `720106de0a6908594cbc75083a2fb3e8282c90f8a806c92b595d3796ed3366a2` |
-| model observation stream | `2ba8f8aaa8217c2ef1b64919b148bd2842c34a479bdf4a057863a77fe5dcd281` |
-| staged-input dump | `9e508e40b269eb20a2d1691b54bb8a8a753bfaf9120a9b5dc40c3903a750da43` |
-| comparison output | `9de30ad6513182280676eee528c5befdfe8d6290f5cb066ac7a14e98d30221fb` |
+| walk object (`walk_matched.o`) | `93979460fa89e1326c77fce78ad3b74408e8fbaee5b17797a95f75b42f2014c2` |
+| native driver (`r6-driver`) | `9e97b737de7ba69fadc2d807a408a8d2ccde55230835feec6477da0529b67cb0` |
+| native observation stream | `4ec009241a71263443285373e49bb57f4c67e214efff35b13cf5973bcaa01aa3` |
+| model observation stream | `b1189b757251029d33e867dabbd931497194a21ac5ca2228b73dda572fb28eac` |
+| staged-input dump | `495373c79a8db7334ee058b0201ce1c4fc8e247082af7acce9c8029e8a9ef083` |
+| comparison output | `b77165a30d49962d20b422de843d93b4945959d9896bfa200f8d114ac00f5b7f` |
 
 `checks/verify.sh` reproduces this run byte for byte on the pinned lane: the
-metadata diff, the observation hashes, all eight mutating controls, the literal
+metadata diff, the observation hashes, all nine mutating controls, the literal
 control, the no-op control and the canary control pass.
+
+## Public Lean entry gap
+
+`parseBytesNativeTape` is not executable at this base. `nativeTapeRun` is an
+`opaque @[extern]` constant
+(`vendor/leanllvm-json/LeanLLVM/JSON/ParseNative.lean:117`), and E1's
+`Public/Target.lean:62-63` records the public target as stated, not proved, and
+not executable in Lean; the repository declares no `lean_exe`
+(`lakefile.toml`). The differential therefore compares the public C entry
+`leanllvm_json_tape_flat` — compiled with the record wrappers over the three
+scored Zig exports — and the model's `policyFold` exposure. No Lean-entry
+execution is claimed, and its `decodeNativeOut` replay path remains a named
+gap rather than a faked comparison.
 
 ## Limits
 
@@ -225,11 +267,19 @@ control, the no-op control and the canary control pass.
   walk; its selection is pinned by R1 and covered by the existing consumer
   check.
 - The model consumes `ep/xp/nxp/any_hi` as input but `walkFull` is a source-scan
-  body model: it does not consume the escape list or `any_hi`, so the
-  escape-list-driven validator and the policy scan are native-only and the
-  corpus agreement there is observed, not modelled.
+  body model: it does not consume the escape list, so the escape-list-driven
+  validator remains native-only and the corpus agreement there is observed, not
+  modelled.
+- `policyFold` composes the policy scan model-side. The composition assumes a
+  `TAG_STRING` record exists only after the body verdict accepted and the
+  guarded push succeeded (`Policy/Defs.lean:34-44`, N1), and that the tape is
+  in document order; it scans the record's source span `[start, stop-1)` for
+  the first noncharacter and is gated on `validateOnly && policy && anyHi`, the
+  compiled arm's condition. It is executable model composition over N1's
+  lemmas, not a theorem about the compiled adapter.
 - `walkFull` ignores `cfg`; `validateOnly/empty/policy/paddedBase/fastNum` are
-  recorded as the intended mode, not as model distinctions.
+  recorded as the intended mode, and `policyFold` reads only
+  `validateOnly/policy` from it plus the staged `any_hi`.
 - The scratch observation is one-sided: the native direct call's scratch is
   required unchanged, the model's scratch is empty and no model branch writes
   it. There is no byte comparison of scratch between the two sides.

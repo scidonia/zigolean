@@ -2,11 +2,11 @@
 # observation. Every row here is captured from the same green run as
 # expected/observations.sha256 and expected/metadata.txt.
 #
-# `agree` runs the full layered comparison. `named-divergence` requires the
-# observed native and model fields to equal the pinned string exactly; the
-# model's accepting side is pinned by its count and the sha256 of its
-# comma-joined ordered words. `stage-only` requires the native public outcome
-# to equal the pin and the model line to be `status=unstaged`.
+# `agree` runs the full layered comparison: the raw walk fields against the
+# native walk, and the model's exposed public pair against the native public
+# outcome. `stage-only` requires the native public outcome to equal the pin and
+# the model line to be `status=unstaged`. The verdict vocabulary is exactly
+# `agree` and `stage-only`.
 case	verdict	layer	pinned
 empty-object	agree	-	-
 empty-array	agree	-	-
@@ -42,6 +42,11 @@ stage-bom	stage-only	staging	native=invalid/byteOrderMark/0
 stage-raw-surrogate	stage-only	staging	native=invalid/badUtf8/5
 stage-lone-continuation	stage-only	staging	native=invalid/badUtf8/3
 stage-truncated-utf8	stage-only	staging	native=invalid/badUtf8/3
-raw-noncharacter-fffe	named-divergence	walk-policy	native=invalid/noncharacter/1;wrefuse=noncharacter,1;model=ok/count=1/wordsha=2c001da5bd10a3961e335fab367577ac99355825fbd0d8b7695984eff138a331;refusal=none,0
-raw-noncharacter-fdd0	named-divergence	walk-policy	native=invalid/noncharacter/1;wrefuse=noncharacter,1;model=ok/count=1/wordsha=2c001da5bd10a3961e335fab367577ac99355825fbd0d8b7695984eff138a331;refusal=none,0
-raw-noncharacter-key	named-divergence	walk-policy	native=invalid/noncharacter/2;wrefuse=noncharacter,2;model=ok/count=5/wordsha=b67eca66c26b4e97d1863cef279bd839ecc07553ef649420ac0186f11fd4f5a3;refusal=none,0
+raw-noncharacter-fffe	agree	-	-
+raw-noncharacter-fdd0	agree	-	-
+raw-noncharacter-key	agree	-	-
+raw-noncharacter-multibyte-prefix	agree	-	-
+raw-noncharacter-supplementary	agree	-	-
+raw-noncharacter-escaped	agree	-	-
+utf8-anyhi-clean	agree	-	-
+raw-noncharacter-precedence	agree	-	-
