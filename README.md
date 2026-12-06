@@ -13,6 +13,8 @@ semantics and parser verification. The design is in
 [`docs/zigolean-stock-zig-pivot.md`](docs/zigolean-stock-zig-pivot.md), and the
 work plan in [`ROADMAP.md`](ROADMAP.md). The current state, limits and next
 steps are in [`docs/zigolean-current-handoff.md`](docs/zigolean-current-handoff.md).
+The active release-decision handoff is
+[`docs/zigolean-json-proof-handoff-cd76e29.md`](docs/zigolean-json-proof-handoff-cd76e29.md).
 
 ## Verified results
 
@@ -50,19 +52,28 @@ The ReleaseFast release record is
 [`Zigolean/ReleaseFast/Release/RELEASE.md`](Zigolean/ReleaseFast/Release/RELEASE.md).
 It states the `releaseClaim` bundle — the conditional public-boundary theorem,
 the 50-row branch table, the assumption register and the pinned build inputs —
-and, separately, the repaired public-entry theorem. Both `publicTarget` and
-`allocationSufficientTarget` are proved conditional on the nine universal
-per-execution `ExecutionFacts` hypotheses in
-[`Zigolean/ReleaseFast/Public/Repaired.lean`](Zigolean/ReleaseFast/Public/Repaired.lean),
-by `publicTarget_of_executionFacts` through
-`allocationSufficientTarget_of_executionFacts`; the per-execution form is
-`publicTargetAt_of_executionFacts`. The nine facts are separate hypotheses
-carried by the pin's `abiObjectLayout`, `externContracts`,
+and, separately, the repaired public-entry theorem. The theorem
+`publicTarget_of_executionFacts` and its allocation form
+`allocationSufficientTarget_of_executionFacts` in
+[`Zigolean/ReleaseFast/Public/Repaired.lean`](Zigolean/ReleaseFast/Public/Repaired.lean)
+are conditional on the nine universal `ExecutionFacts` hypotheses; the
+per-execution form is `publicTargetAt_of_executionFacts`. The nine facts are
+separate hypotheses carried by the pin's `abiObjectLayout`, `externContracts`,
 `nativeDecisionAgreement` and `adapterRefusalReplay` assumptions, and the five
 source-to-native obstacles are recorded by the safety register's
-`BoundaryItem` rows. `repairedTargetStatus` records the scope verbatim:
+`BoundaryItem` rows. `repairedTargetStatus` remains the historical A6 scope
+string, superseded by the audit; the held-claim text below is the release
+decision, not that constant's value. The audit module
+[`Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`](Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean),
+built as `Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample`, proves
+`noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and
+`noUniversalPrefilterEvenWithAllocation`: the universal `clean` and `prefilter`
+facts are refuted even with sufficient allocation by the lone quote and the
+quoted raw U+FDD0.
 
-> publicTarget and allocationSufficientTarget are proved conditional on the nine universal per-execution fact hypotheses; no unconditional correctness is claimed
+> the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
+
+> the three next obligations are the execution relation, the branch distinctions, and the status and output derivation
 
 The 18-line transitive axiom report is the census at
 `Zigolean/ReleaseFast/Public/Repaired.lean:281-298`; every line reports only
@@ -198,15 +209,22 @@ archived source on the host; Lake then copies each pinned package into
   relates it to the Zig compiler's lowering; that compiled-state remainder is
   a named open obligation (`Compiled/Obligation.lean`), with no inhabitant and
   no consumer.
-- **ReleaseFast release is conditional.** `publicTarget` and
-  `allocationSufficientTarget` are proved conditional on the nine universal
-  per-execution `ExecutionFacts` hypotheses by
+- **ReleaseFast release is conditional.** The repaired public-entry theorem
   `publicTarget_of_executionFacts` in
-  `Zigolean/ReleaseFast/Public/Repaired.lean`; `repairedTargetStatus` is the
-  scope sentence. No unconditional correctness is claimed. The earlier bridge
-  `NativeEntryBridge` is uninhabited (`noNativeEntryBridge`), so
-  `publicTarget_of_bridge` is vacuous; that route is history, and the failure
-  is in the bridge specification, not the executable.
+  `Zigolean/ReleaseFast/Public/Repaired.lean` is conditional on the nine
+  universal `ExecutionFacts` hypotheses; `repairedTargetStatus` remains the historical A6
+  scope string, superseded by the audit; the held-claim sentence in this record
+  is the release decision, not that constant's value. The all-input correctness
+  claim is held. The universal `clean`
+  and `prefilter` facts are refuted even with sufficient allocation by the lone
+  quote and the quoted raw U+FDD0, proved in
+  `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`
+  (`Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample`) as
+  `noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and
+  `noUniversalPrefilterEvenWithAllocation`; the conditional theorem is not
+  usable as correctness. The earlier bridge `NativeEntryBridge` is uninhabited
+  (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous; that route is
+  history, and the failure is in the bridge specification, not the executable.
   The benchmark and the executable differential are unaffected.
   The public-entry differential (45 rows agree, 0 divergences) and the V2
   end-to-end numbers are executable measurements of the named executables, not

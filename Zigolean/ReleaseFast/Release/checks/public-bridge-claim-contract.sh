@@ -2,14 +2,15 @@
 # Behavior contract for the public-entry bridge claim check.
 #
 # A maintainer runs `bash Zigolean/ReleaseFast/Release/checks/public-bridge-claim.sh`
-# at the repository root.  This scenario copies the real checker and the three
-# released documents into a temporary tree, then checks the two-sided binding:
+# at the repository root.  This scenario copies the real checker and the four
+# release documents into a temporary tree, then checks the two-sided binding:
 # the intact documents pass; removing one required literal from one document
 # fails and names that literal; injecting one forbidden phrase into one
 # document fails and names that phrase.  The matrix is:
 #   1 intact case;
-#   33 required-literal removals (3 documents x 11 literals);
-#   21 forbidden-phrase injections (3 documents x 7 phrases).
+#   64 required-literal removals (4 documents x 16 literals);
+#   32 forbidden-phrase injections (4 documents x 8 phrases);
+#   97 cases in total.
 #
 # Only bash, coreutils and grep are used; the checker is invoked as a process
 # and never an internal function.
@@ -22,6 +23,7 @@ doc_rels=(
   "Zigolean/ReleaseFast/Release/RELEASE.md"
   "README.md"
   "docs/zigolean-current-handoff.md"
+  "docs/zigolean-json-proof-handoff-cd76e29.md"
 )
 required=(
   'noNativeEntryBridge'
@@ -33,11 +35,17 @@ required=(
   'publicTarget_of_executionFacts'
   'allocationSufficientTarget_of_executionFacts'
   'publicTargetAt_of_executionFacts'
-  'publicTarget and allocationSufficientTarget are proved conditional on the nine universal per-execution fact hypotheses; no unconditional correctness is claimed'
+  'the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness'
+  'the three next obligations are the execution relation, the branch distinctions, and the status and output derivation'
   'benchmark and the executable differential are unaffected'
+  'Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample'
+  'noUniversalExecutionFacts'
+  'noUniversalCleanEvenWithAllocation'
+  'noUniversalPrefilterEvenWithAllocation'
 )
 forbidden=(
-  'held, not established'
+  'proved conditional on the nine universal per-execution'
+  'no unconditional correctness is claimed'
   'active plan is the native-entry repair handoff'
   'follows unconditionally'
   'proved correct on all inputs'

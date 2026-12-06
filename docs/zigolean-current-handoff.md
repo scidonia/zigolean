@@ -1,11 +1,13 @@
 # Zigolean — current handoff
 
-**5 December 2026 · branch `dag/zigolean-subset`**
+**6 December 2026 · branch `dag/zigolean-subset`**
 
 This replaces the original lowered-LLVM handoff as the description of what is
 actually proved today. The original design remains in
 [`zig-theory-handoff.md`](../zig-theory-handoff.md); the active direction is in
-[`zigolean-stock-zig-pivot.md`](zigolean-stock-zig-pivot.md).
+[`zigolean-stock-zig-pivot.md`](zigolean-stock-zig-pivot.md), and the active
+release-decision handoff is
+[`zigolean-json-proof-handoff-cd76e29.md`](zigolean-json-proof-handoff-cd76e29.md).
 
 ## Status
 
@@ -44,15 +46,22 @@ The ReleaseFast result is recorded in
 a public-boundary theorem over the derived staged entry, conditional on
 `StagedBodySafe`, `AdapterPre` and the adapter reference replay, with the
 50-row branch disposition table and the assumption register — and the repaired
-public-entry theorem in `Zigolean/ReleaseFast/Public/Repaired.lean`:
-`publicTarget` and `allocationSufficientTarget` are proved conditional on the
-nine universal per-execution `ExecutionFacts` hypotheses by
+public-entry theorem in `Zigolean/ReleaseFast/Public/Repaired.lean`.
 `publicTarget_of_executionFacts` through
-`allocationSufficientTarget_of_executionFacts`, with the per-execution form
-`publicTargetAt_of_executionFacts`. `repairedTargetStatus` records the scope
-verbatim:
+`allocationSufficientTarget_of_executionFacts` is conditional on the nine
+universal `ExecutionFacts` hypotheses, with the per-execution form
+`publicTargetAt_of_executionFacts`. `repairedTargetStatus` remains the
+historical A6 scope string, superseded by the audit; the held-claim text below
+is the release decision, not that constant's value. The audit module
+`Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean` (built as
+`Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample`) proves
+`noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and
+`noUniversalPrefilterEvenWithAllocation`.
 
-> publicTarget and allocationSufficientTarget are proved conditional on the nine universal per-execution fact hypotheses; no unconditional correctness is claimed
+> the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
+
+> the three next obligations are the execution relation, the branch distinctions, and the status and output derivation
+
 
 The nine facts are separate hypotheses carried by the pin's `abiObjectLayout`,
 `externContracts`, `nativeDecisionAgreement` and `adapterRefusalReplay`
@@ -98,14 +107,14 @@ result.
 | Acceptance soundness | `Zigolean/ParserProof/Soundness/Tape.lean` |
 | ASCII and raw string bodies | `Zigolean/ParserProof/StringBody`, `StringBytes` |
 | Stage-1 entry model | `Zigolean/ParserProof/Stage1` |
-| Extern contracts and consumption | `Zigolean/ParserProof/Externs`, `Consume`, `SourceModel` |
+| Extern contracts and consumption | `Zigolean/Externs`, `Zigolean/ParserProof/Consume`, `Zigolean/ParserProof/SourceModel` |
 | Provenance and call identity | `Zigolean/ParserProof/Provenance` |
 | Surface denotation | `Zigolean/JsonSurface/Denote`, `DenoteExt`, `DenoteKernel` |
 | Signed `c_int` | `Zigolean/JsonSurface/DenoteSigned` |
 | Writer demonstration | `Zigolean/JsonSurface/Writer`, `differential/` |
 | Compiled ABI state | `Zigolean/ParserProof/Compiled/ABI.lean`, `Reachable.lean` |
 | ReleaseFast release claim | `Zigolean/ReleaseFast/Release/RELEASE.md`, `Release/Claim.lean` |
-| Repaired public target | `Zigolean/ReleaseFast/Public/Repaired.lean` |
+| Repaired public target (conditional; two universal facts refuted) | `Zigolean/ReleaseFast/Public/Repaired.lean`, `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean` |
 | Bridge entry contracts (refuted history) | `Zigolean/ReleaseFast/Public/Entry.lean` |
 | Public entry delivery bundle | `Zigolean/ReleaseFast/Public/Delivery.lean` |
 
@@ -172,10 +181,17 @@ it does not resolve GitHub dependencies.
   representation, the prefilter, and the adapter header/entry-selection rows),
   each with its source named in the branch table or the assumption register. The
   public-entry claim is the separate repaired theorem in
-  `Zigolean/ReleaseFast/Public/Repaired.lean`: `publicTarget` and
-  `allocationSufficientTarget` are proved conditional on the nine universal
-  per-execution `ExecutionFacts` hypotheses, and `repairedTargetStatus` records
-  that scope. The earlier bridge `NativeEntryBridge` is uninhabited
+  `Zigolean/ReleaseFast/Public/Repaired.lean`: it is conditional on the nine
+  universal `ExecutionFacts` hypotheses, and `repairedTargetStatus` remains the historical
+  A6 scope string, superseded by the audit; the held-claim sentence in this
+  record is the release decision, not that constant's value. The universal
+  `clean` and `prefilter` facts are refuted even with
+  sufficient allocation by `noUniversalExecutionFacts`,
+  `noUniversalCleanEvenWithAllocation` and
+  `noUniversalPrefilterEvenWithAllocation` in
+  `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`, so the
+  all-input correctness claim is held and the conditional theorem is not usable
+  as correctness. The earlier bridge `NativeEntryBridge` is uninhabited
   (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous; that route
   is history, not the current claim. The policy milestone removes the three raw-noncharacter
   cases from the differential divergence list but not from the model body step:
@@ -208,8 +224,7 @@ session or host.
    What remains open is the model body step: `walkFull` still runs
    `stringCoreFull` on every arm (`TrustedRow.walkBodyStepWiring`), so the
    policy-arm refusal is modelled and exposed at the boundary but not wired
-   into the walk. Discharging the nine facts at real executions, and wiring the
-   policy step, are the remaining work.
+   into the walk. What remains: the three next obligations are the execution relation, the branch distinctions, and the status and output derivation.
 2. **Discharge the staging and body premises (E2).** `StagedBodySpan`,
    `StagedBodyUtf8`, `StagedPrefilterSound`, `StagedBodySafe.noncharacter`, the
    escape-list representation and the unterminated-span premise are still

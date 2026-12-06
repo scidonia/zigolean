@@ -32,27 +32,39 @@ decision another produces; `.`-level adjacency is not an edge.
 
 The ReleaseFast release record is
 `Zigolean/ReleaseFast/Release/RELEASE.md`. It states three kernel-checked
-parts. The first is the conditional public-boundary theorem over the derived
+parts and the counterexample audit. The first is the conditional public-boundary theorem over the derived
 staged entry, with a disposition table for all 50 pinned branches (29
 discharged by a landed theorem, 6 discharged under a named premise, 1
 semantics-preserving reduction, 5 excluded, 9 assumed with a recorded source)
 and the assumption register; it is conditional on `StagedBodySafe`,
 `AdapterPre` and the adapter reference replay. The second is the repaired
 public-entry theorem, checked in
-`Zigolean/ReleaseFast/Public/Repaired.lean`: `publicTarget` and
-`allocationSufficientTarget` are proved conditional on the nine universal
-per-execution `ExecutionFacts` hypotheses by `publicTarget_of_executionFacts`
-through `allocationSufficientTarget_of_executionFacts`, with the per-execution
-form `publicTargetAt_of_executionFacts`. The nine facts are separate
-hypotheses carried by the pin's external assumptions, and the five
-source-to-native obstacles are the safety register's `BoundaryItem` items. The
-18-line transitive axiom report is the census at
+`Zigolean/ReleaseFast/Public/Repaired.lean`: `publicTarget_of_executionFacts`
+through `allocationSufficientTarget_of_executionFacts` is conditional on the
+nine universal `ExecutionFacts` hypotheses, with the per-execution form
+`publicTargetAt_of_executionFacts`, and `repairedTargetStatus` remains the
+historical A6 scope string, superseded by the audit; the held-claim text below
+is the release decision, not that constant's value. The audit module
+`Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean` proves
+`noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and
+`noUniversalPrefilterEvenWithAllocation`: the universal `clean` and `prefilter`
+facts are refuted even with sufficient allocation by the lone quote and the
+quoted raw U+FDD0.
+
+> the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
+
+> the three next obligations are the execution relation, the branch distinctions, and the status and output derivation
+
+The benchmark and the executable differential are unaffected. The nine
+facts are separate hypotheses carried by the pin's external assumptions, and
+the five source-to-native obstacles are the safety register's `BoundaryItem`
+items. The 18-line transitive axiom report is the census at
 `Zigolean/ReleaseFast/Public/Repaired.lean:281-298`; no declaration depends on
 an axiom outside `propext`, `Classical.choice` and `Quot.sound`. The third
 part is the earlier bridge route, kept as refuted history:
 `Zigolean/ReleaseFast/Public/Entry.lean` proves `publicTarget_of_bridge` from a
-nine-field `NativeEntryBridge`, and `noNativeEntryBridge` proves the bridge
-uninhabited, so that route is vacuous. The record is not a compiled-object,
+nine-field `NativeEntryBridge`, and `noNativeEntryBridge` proves
+`NativeEntryBridge` is uninhabited, so that route is vacuous. The record is not a compiled-object,
 Zig-lowering, adapter-memory or benchmark-entry theorem. It pins the source
 identity and build configuration, records the current differential identity and
 the superseded R6 run, and reproduces the R7 measured hashes as observations,
@@ -1722,7 +1734,7 @@ them.
     {
       "id": "A6",
       "title": "Republish the release record",
-      "outcome": "The checked repaired theorem, hypotheses, axiom report, link/build record and unchanged benchmark evidence are republished; the held correctness claim is replaced by the repaired statement; the revision to tag is identified.",
+      "outcome": "The checked repaired theorem, hypotheses, axiom report, link/build record and unchanged benchmark evidence are republished; the conditional theorem, the two refutations of the universal `clean` and `prefilter` facts, the held all-input correctness claim and the three next obligations are recorded; the revision to tag is identified.",
       "dependsOn": [
         "A5"
       ],
@@ -1738,6 +1750,7 @@ them.
       "evidence": [
         "the repaired theorem and hypotheses are published",
         "the axiom and build/link records are published",
+        "the all-input claim is held and the two refutations are recorded",
         "the benchmark evidence is not reattributed",
         "the tag revision is identified"
       ]
