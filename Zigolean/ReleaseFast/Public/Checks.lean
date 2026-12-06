@@ -8,6 +8,7 @@ declarations, no `sorry`, no `native_decide`.
 -/
 import Zigolean.ReleaseFast.Public.Freeze
 import Zigolean.ReleaseFast.Public.Target
+import Zigolean.ReleaseFast.Public.NativeBridgeCounterexample
 import Zigolean.ParserProof.Agreement.ContractEntry
 import Zigolean.ParserProof.Agreement.ContractLoops
 
@@ -148,6 +149,7 @@ namespace Zigolean.ReleaseFast.Public
 #check LeanLLVM.JSON.recordToken
 #check LeanLLVM.JSON.readWord
 #check LeanLLVM.JSON.recordOffset
+#check noNativeEntryBridge
 
 /- The producer's status word maps to `ParseError` as `producerRefusal` states:
 1 invalid (with the reason word), 2 inputTooLong, 3 depthExceeded, and every
@@ -183,6 +185,7 @@ other selector `null`. -/
 #print axioms Zigolean.ReleaseFast.Public.obligationMap_complete
 #print axioms Zigolean.ReleaseFast.Boundary.trustedCore
 #print axioms Zigolean.ReleaseFast.Release.releaseClaim
+#print axioms noNativeEntryBridge
 
 /-! ## Computed facts -/
 
