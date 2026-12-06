@@ -11,6 +11,8 @@ import Zigolean.ReleaseFast.Boundary.Witnesses
 import Zigolean.ReleaseFast.Boundary.Register
 import Zigolean.ReleaseFast.Boundary.Split
 import Zigolean.ReleaseFast.Boundary.SplitWitnesses
+import Zigolean.ReleaseFast.Boundary.Refusal
+import Zigolean.ReleaseFast.Boundary.RefusalWitnesses
 
 set_option autoImplicit false
 
@@ -72,5 +74,40 @@ namespace Zigolean.ReleaseFast.Boundary
 #check Zigolean.ReleaseFast.Body.StagedBodyClean
 #check Zigolean.ReleaseFast.Body.StagedBodyStepAgrees
 #check Zigolean.ReleaseFast.Body.StagedBodyStepRefuses
+
+/-! ## The composed public refusal -/
+
+#check @PolicyRefusalBoundary
+#check @PolicyRefusalBoundary.ncharAt
+#check @ComposedBoundarySurface
+#check @scanPath_refusal_exposed
+#check @adapterOut_eq_none_of_not_aborted
+#check @policyRefusal_channels_distinct
+#check @stagedWalk_noAbort
+#check @composedBoundary
+#check @stAtPosPolicy
+#check @stAtPosPolicy_clean
+#check @stAtPosPolicy_refuses
+#check @stAtPosPolicy_exposed
+#check @stAtPosPolicy_offsets
+#check @stNoncharacterPol_exposed
+#check @stAbc_composed_skip
+#check @stNoncharacterPol_composed_scan
+#check @stNoncharacterPol_scan
+
+#print axioms stringCoreFull_not_invalid_of_bodyVerdict_none
+#print axioms scanPath_refusal_exposed
+#print axioms adapterOut_eq_none_of_not_aborted
+#print axioms policyRefusal_channels_distinct
+#print axioms stagedWalk_noAbort
+#print axioms composedBoundary
+#print axioms stAtPosPolicy_clean
+#print axioms stAtPosPolicy_refuses
+#print axioms stAtPosPolicy_exposed
+#print axioms stAtPosPolicy_offsets
+#print axioms stNoncharacterPol_exposed
+#print axioms stAbc_composed_skip
+#print axioms stNoncharacterPol_composed_scan
+#print axioms stNoncharacterPol_scan
 
 end Zigolean.ReleaseFast.Boundary

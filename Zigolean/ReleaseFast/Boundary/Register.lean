@@ -7,6 +7,7 @@ source-to-native items, R1's relied-on assumptions, the H2 excluded rows, and
 R7's six benchmark non-claims.
 -/
 import Zigolean.ReleaseFast.Boundary.Entry
+import Zigolean.ReleaseFast.Boundary.Refusal
 import Zigolean.ReleaseFast.Safety.Boundary
 import Zigolean.ReleaseFast.Pin.Entry
 
@@ -36,6 +37,7 @@ inductive TrustedRow where
   | sourceAbortChannel        -- R3 A5
   | escapeListRepresentation  -- R3 A6
   | unterminatedBodySpans     -- R3 A7
+  | walkBodyStepWiring        -- the walk's body step vs the policy arm's abort
   | adapterRefusalReplay      -- the `AdapterReplay` premise
   | safety (b : BoundaryItem) -- the five source-to-native items
 deriving Repr, DecidableEq
@@ -52,11 +54,13 @@ def TrustedRow.statement : TrustedRow → String
   | .modelSourceNoncharacter =>
       "model/source alignment for raw noncharacters: not claimed"
   | .sourceAbortChannel =>
-      "source abort channel vs reference invalid error: not modeled"
+      "the compiled adapter's exposure of an aborted result is not identified with the model-side adapterOut rendering"
   | .escapeListRepresentation =>
       "escape-list representation: xp/nxp beyond length"
   | .unterminatedBodySpans =>
       "unterminated string spans: outside StagedBodySpan"
+  | .walkBodyStepWiring =>
+      "the composed walk's body step is the existing model step on every arm (walkFull runs stringCoreFull); the pol arm's abort is modelled at the boundary by policyArmBody but is not yet wired into walkFull"
   | .adapterRefusalReplay =>
       "on refusal the adapter replays `parseBytes` and returns its `ParseError`; `expose` is the compiled adapter's `ParseError → loads_error` conversion (R1 `.adapterRefusalReplay`)"
   | .safety b => b.statement
@@ -64,7 +68,7 @@ def TrustedRow.statement : TrustedRow → String
 def trustedRows : List TrustedRow :=
   [.bodySpanGeometry, .bodyUtf8Slice, .prefilterSoundness, .polNoRawNoncharacter,
    .modelSourceNoncharacter, .sourceAbortChannel, .escapeListRepresentation,
-   .unterminatedBodySpans, .adapterRefusalReplay,
+   .unterminatedBodySpans, .walkBodyStepWiring, .adapterRefusalReplay,
    .safety .externBodyTrust, .safety .cMemoryAbiFidelity,
    .safety .stockZigTranscription, .safety .noFallback,
    .safety .writerContract]
@@ -106,6 +110,7 @@ theorem trustedRows_complete : ∀ r : TrustedRow, r ∈ trustedRows := by
   | sourceAbortChannel => decide
   | escapeListRepresentation => decide
   | unterminatedBodySpans => decide
+  | walkBodyStepWiring => decide
   | adapterRefusalReplay => decide
   | safety b => cases b <;> decide
 
@@ -167,6 +172,8 @@ structure TrustedCore : Prop where
     , "no deployment or default-route result is claimed" ]
   boundary : ∀ {a : AdapterInput} {st : Staged}, AdapterPre a →
     StageRun a (.staged st) → StagedBodySafe st → PublicBoundary a st
+  narrowed : NarrowedBoundarySurface
+  composed : ComposedBoundarySurface
   exactRejection : ∀ {st : Staged} (cfg : WalkConfig),
     TokenAligned (stagedEntryInput cfgCovered st) (stagedState st) →
     (walkFull (stagedEntryInput cfg st) (stagedState st)).res = .invalid →
@@ -195,6 +202,8 @@ theorem trustedCore : TrustedCore :=
     excludedNamed := excludedRows_named
     nonClaimsPinned := benchmarkNonClaims_statements
     boundary := fun hpre hrun hsafe => publicBoundary hpre hrun hsafe
+    narrowed := narrowedBoundarySurface
+    composed := composedBoundary
     exactRejection := fun cfg h hinv => publicExactRejection cfg h hinv
     early := fun {a : AdapterInput} (hpre : AdapterPre a)
       (expose : ParseError → Option LoadsError) (hreplay : AdapterReplay a expose)
