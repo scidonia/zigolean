@@ -13,6 +13,7 @@ is not related, measured or claimed.
 import Zigolean.ReleaseFast.Public.Target
 import Zigolean.ReleaseFast.Public.Freeze
 import Zigolean.ReleaseFast.Public.Output
+import Zigolean.ReleaseFast.Public.Entry
 import Zigolean.ReleaseFast.Release.Claim
 import Zigolean.ReleaseFast.Safety.Boundary
 import Zigolean.ReleaseFast.Pin.Entry
@@ -329,8 +330,30 @@ not. -/
 theorem deliveryNonClaims_openItems :
     .noEndToEndBenchmark ∈ deliveryNonClaims := by decide
 
+/-! ## The bridge on the delivery path -/
+
+/-- The entry contracts, the public target and the bridge's pinned register,
+bundled so the target is reachable through the delivery record rather than only
+by importing the entry module. -/
+structure BridgeDelivery : Prop where
+  contracts : NativeEntryContracts
+  target : publicTarget
+  pinned : bridgeFields.all (fun f => decide (f.assumption ∈ externalAssumptions)) = true
+
+/-- The bridge's delivery bundle. -/
+theorem bridgeDelivery (B : NativeEntryBridge) : BridgeDelivery :=
+  { contracts := nativeEntryContracts_of_bridge B
+    target := publicTarget_of_bridge B
+    pinned := bridgeFields_pinned }
+
+/-- The public target through the delivery record and the bridge's contracts. -/
+theorem deliveryRecord_bridge (d : DeliveryRecord) (B : NativeEntryBridge) : publicTarget :=
+  d.targetOfContracts (nativeEntryContracts_of_bridge B)
+
 /-! ## Axiom census -/
 
+#print axioms bridgeDelivery
+#print axioms deliveryRecord_bridge
 #print axioms testedExecutable
 #print axioms testedExecutable_reachesPinned
 #print axioms testedExecutable_compilerFidelity
