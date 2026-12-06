@@ -58,9 +58,11 @@ is the release decision, not that constant's value. The audit module
 `noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and
 `noUniversalPrefilterEvenWithAllocation`.
 
+The JSON proof North Star is termination, soundness and bounded completeness for the public entry.
+
 > the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
 
-> the three next obligations are the execution relation, the branch distinctions, and the status and output derivation
+> the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation, followed by the two model corollaries
 
 
 The nine facts are separate hypotheses carried by the pin's `abiObjectLayout`,
@@ -224,7 +226,7 @@ session or host.
    What remains open is the model body step: `walkFull` still runs
    `stringCoreFull` on every arm (`TrustedRow.walkBodyStepWiring`), so the
    policy-arm refusal is modelled and exposed at the boundary but not wired
-   into the walk. What remains: the three next obligations are the execution relation, the branch distinctions, and the status and output derivation.
+   into the walk. What remains: the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation, followed by the two model corollaries.
 2. **Discharge the staging and body premises (E2).** `StagedBodySpan`,
    `StagedBodyUtf8`, `StagedPrefilterSound`, `StagedBodySafe.noncharacter`, the
    escape-list representation and the unterminated-span premise are still

@@ -2,44 +2,36 @@
 
 **6 December 2026 · `dag/zigolean-subset` · `cd76e29` · Lean 4.35.0**
 
-**Release decision.** The performance gate passed. Hold the all-input correctness claim. The allocation repair successfully distinguishes resource-sufficient executions from exhausted ones. The new public theorem, `publicTarget_of_executionFacts`, still requires two universal statements that Lean refutes independently. Both counterexamples use a runtime with sufficient allocation. They establish defects in the proof assumptions and leave the observed behavior of the executable intact. [Public theorem](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Repaired.lean#L201) · [Allocation repair](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Alloc.lean#L77)
+## North Star
 
-The canonical release decision reads: the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness.
+Prove that the public Zig entry `parseBytesNativeTape` terminates and implements the existing JSON model on every permitted resource-sufficient execution at default limits. The model defines `ValidDocument bs v` as `RfcText bs v ∧ Policy v`. The shipped parser must satisfy both directions. [JSON model](https://github.com/scidonia/lean-llvm/blob/dcfcb07/LeanLLVM/JSON/Spec.lean#L486)
 
-> the three next obligations are the execution relation, the branch distinctions, and the status and output derivation
+- **Soundness.** For every input `bs`, if the entry succeeds, the returned tape carries `bs` and decodes to some `v` satisfying `ValidDocument bs v`.
+- **Bounded completeness.** For every `bs` and `v` satisfying `ValidDocument bs v`, if the input length, value depth and token count fit the default limits, the entry succeeds and its returned tape decodes to that same `v`.
 
-The refutations are kernel-checked in
-`Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`, built as
-`Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample`:
-`noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and
-`noUniversalPrefilterEvenWithAllocation`. The conditional theorem is
-`publicTarget_of_executionFacts` in
-`Zigolean/ReleaseFast/Public/Repaired.lean`, with its allocation form
-`allocationSufficientTarget_of_executionFacts` and per-execution form
-`publicTargetAt_of_executionFacts`; `repairedTargetStatus` remains the
-historical A6 scope string, superseded by the audit; the held-claim sentence in
-this record is the release decision, not that constant's value. The earlier
-bridge `NativeEntryBridge` is uninhabited (`noNativeEntryBridge`),
-so `publicTarget_of_bridge` is vacuous; the failure is in the bridge
-specification, not the executable.
-The benchmark and the executable differential are unaffected.
+Prove the public entry agrees with `parseBytes`, then compose that result with `decodeTape_correct` and `parseRef_complete`. This reuses the existing JSON proofs. The public API additionally promises the reference token order, the exact returned extent of `16 + 8 * count` bytes on success, and the same public `ParseError` on refusal. [Reference soundness](https://github.com/scidonia/lean-llvm/blob/dcfcb07/LeanLLVM/JSON/Correct.lean#L4126) · [Reference completeness](https://github.com/scidonia/lean-llvm/blob/dcfcb07/LeanLLVM/JSON/Correct.lean#L4074) · [Public target](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Target.lean#L44)
 
-## First merge: three calls through the same public entry
+## Where the proof stands at `cd76e29`
 
-| Input | What the audit established | What the next proof must derive |
-|---|---|---|
-| A lone double quote, byte `22` in hex | Staging succeeds. At the opening quote, `clean` demands a closing position strictly inside the one-byte document. There is none. | Follow the unterminated-string branch to refusal and prove that the public error, including its offset, agrees with the reference. Require a closing position only on the branch that finds one. |
-| Quoted raw U+FDD0, bytes `22 EF B7 90 22` | `sufficientRuntime` permits `noncharHi = false` on these bytes. The model skips the policy scan and requires absence of a noncharacter from a body that contains one. | Derive the carry from the pinned staging computation, follow the policy path, and prove that its refusal reaches the public caller. Prove skip-path soundness for every carry that computation can produce. |
-| `true`, bytes `74 72 75 65` | The success witness proves agreement for the fixture buffer `adapterOutTrue`. The execution carrying the full `ExecutionFacts` witness is a separate, exhausted empty call. | For one resource-sufficient call on `true`, derive status zero and the returned object's 24-byte extent. Read its one ordered record from that object and prove it decodes to the reference token. |
+The modeled walk already has general acceptance equivalence and tape agreement under `CoveredPre` and `BodyOracle`. The public theorem still assumes facts about staging, status and returned bytes. Two of its universal premises, `clean` and `prefilter`, have kernel-checked counterexamples even with sufficient allocation. The release claim remains open. The measured candidate passed the performance gate. [Walk agreement](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ParserProof/ReferenceFull/Agreement.lean#L44) · [Public proof obligations](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Repaired.lean#L201)
 
-The first two rows are kernel-checked counterexamples. The third is a missing positive proof. Use the same execution semantics for all three and retain the established allocator split. [Body-span requirement](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Body/Basic.lean#L46) · [Runtime and staging](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Execution.lean#L31) · [Current witnesses](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Repaired.lean#L227)
+## Release status
 
-## Implementation order
+> the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
 
-1. **Tie staging observations and returned bytes to the same call.** Today `Execution.ofCall bs rt` takes a supplied runtime, computes staging from it, and sets the return value to `nativeObject bs`. Construct the runtime observations from the pinned source execution, or give an execution relation that proves which observations that call can produce. Establish existence and termination for each permitted input and runtime. An existential choice of a favorable trace would leave the other permitted executions uncovered. [Execution definition](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Execution.lean#L139)
-2. **Prove the two branch distinctions.** For string scanning, derive either a delimited span or the appropriate refusal. For noncharacter filtering, prove the property of the carry on reachable states, including both scan and skip paths. Keep malformed JSON in the theorem's input domain. The counterexamples above should become regression cases for the new semantics. [Current obligations](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Observe.lean#L38)
-3. **Prove status and output from execution.** Generalize the successful `true` call to arbitrary accepted documents. Relate each emitted word and the final count to the actual returned allocation, then reuse the existing packed-token inverse. For refusals, cover the input limit, BOM, invalid UTF-8, malformed syntax, policy and parser limits. Derive fallback unreachability wherever the build relies on it. Carry bounds and memory preservation through the writes. [Packed-token inverse](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Entry.lean#L421)
-4. **Apply the public theorem and inspect its hypotheses.** The finish line is termination and reference agreement for every input at default limits on every permitted resource-sufficient execution. Success must give the reference tokens in order, the correct count, and exactly `16 + 8 * count` returned bytes. Refusal must give the same public `ParseError`. Keep compiler fidelity, ABI, runtime allocation and helper contracts explicit. Parser status, policy decisions and tape contents must follow from the source semantics. Publish the theorem type and transitive axiom report together. [Public specification](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Target.lean#L44)
+The audit module `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`, built as `Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample`, proves `noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and `noUniversalPrefilterEvenWithAllocation`. The benchmark and the executable differential are unaffected.
+
+## Next merge
+
+**Derive prefilter skip soundness from the actual staging computation.** For arbitrary input and every reachable staged execution, prove that when its computed flag selects the skip path, the raw noncharacter scan would find nothing requiring refusal. Today `Execution.ofCall` admits a carry supplied by the runtime. Tie that carry to the pinned source computation and show that the resulting execution relation covers every permitted call. Use the lemma to remove `prefilter` from the public theorem's premises. Check the resulting theorem type for an equivalent assumption hidden in a record or reachability predicate. [Execution model](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Execution.lean#L139) · [Prefilter obligation](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Observe.lean#L38)
+
+## Remaining proof work
+
+1. **String scanning.** For every reachable opening position, derive the branch the source takes. A delimited scan yields the required span evidence. An unterminated scan yields the corresponding refusal. Use this branch theorem to replace the universally quantified `clean` premise. [Span obligation](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Body/Basic.lean#L46)
+2. **Public status and returned bytes.** Connect staging, dispatch and output to the same execution. Derive acceptance and each refusal, including limits, BOM, invalid UTF-8, malformed syntax and policy refusal. Account for fallback reachability. On success prove a write invariant over arbitrary record indices, then derive the final count, ordered words and extent from the returned allocation. Reuse the packed-token inverse. [Public obligations](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Repaired.lean#L201) · [Packed-token inverse](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Entry.lean#L421)
+3. **Publish the two model-level corollaries for the public entry.** Check termination and coverage for every permitted input and execution. Inspect the final theorem types and transitive axiom reports. State the trusted stock-Zig compiler, ABI and resource assumptions explicitly. Derive parser decisions and output contents from source semantics. Keep differential testing as evidence for semantic fidelity.
+
+For each proof merge, identify the universal lemma, the public obligation it discharges or weakens, and the remaining hypotheses. Keep the lone quote and quoted raw U+FDD0 as regressions for the two refuted premises. The existing `true` tape fixture checks a particular layout. All three are useful diagnostics. The proof milestones above quantify over inputs, positions or record indices. [Audit witnesses](https://github.com/scidonia/zigolean/blob/cd76e29/Zigolean/ReleaseFast/Public/Repaired.lean#L227)
 
 ## Reproduce the audit
 

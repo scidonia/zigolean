@@ -71,9 +71,11 @@ built as `Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample`, proves
 facts are refuted even with sufficient allocation by the lone quote and the
 quoted raw U+FDD0.
 
+The JSON proof North Star is termination, soundness and bounded completeness for the public entry.
+
 > the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
 
-> the three next obligations are the execution relation, the branch distinctions, and the status and output derivation
+> the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation, followed by the two model corollaries
 
 The 18-line transitive axiom report is the census at
 `Zigolean/ReleaseFast/Public/Repaired.lean:281-298`; every line reports only

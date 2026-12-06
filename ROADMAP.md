@@ -45,15 +45,18 @@ nine universal `ExecutionFacts` hypotheses, with the per-execution form
 `publicTargetAt_of_executionFacts`, and `repairedTargetStatus` remains the
 historical A6 scope string, superseded by the audit; the held-claim text below
 is the release decision, not that constant's value. The audit module
-`Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean` proves
+`Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`, built as
+`Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample`, proves
 `noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and
 `noUniversalPrefilterEvenWithAllocation`: the universal `clean` and `prefilter`
 facts are refuted even with sufficient allocation by the lone quote and the
 quoted raw U+FDD0.
 
+The JSON proof North Star is termination, soundness and bounded completeness for the public entry.
+
 > the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
 
-> the three next obligations are the execution relation, the branch distinctions, and the status and output derivation
+> the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation, followed by the two model corollaries
 
 The benchmark and the executable differential are unaffected. The nine
 facts are separate hypotheses carried by the pin's external assumptions, and
@@ -1631,7 +1634,7 @@ them.
     {
       "id": "P1",
       "title": "Prove the native entry contracts",
-      "outcome": "`NativeEntryContracts` is established for the pinned public entry under the declared trust assumptions: status is zero exactly when the reference accepts for every default-limit input, including early exits, policy refusal, fallback and `.inputTooLong`; on a reference success the native object has the exact header and `16 + 8 * count` extent, and its ordered words decode to the reference token list with stage/walk initialization, capacity, bounds, termination and framing carried in. `publicTarget_of_native` then yields the all-input public theorem.",
+      "outcome": "`NativeEntryContracts` is established for the pinned public entry under the declared trust assumptions: status is zero exactly when the reference accepts for every default-limit input, including early exits, policy refusal, fallback and `.inputTooLong`; on a reference success the native object has the exact header and `16 + 8 * count` extent, and its ordered words decode to the reference token list with stage/walk initialization, capacity, bounds, termination and framing carried in. `publicTarget_of_native` then yields the all-input public theorem. Superseded: `NativeEntryContracts` is not established — the only route to it is `nativeEntryContracts_of_bridge` on the uninhabited `NativeEntryBridge`, so `publicTarget_of_native` yields nothing; the audit module `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean` refutes the universal `clean` and `prefilter` facts, and the held all-input correctness claim in the release section above is the current release decision.",
       "dependsOn": [
         "E3",
         "V1"
@@ -1647,7 +1650,7 @@ them.
         "early exits, policy refusal, fallback and `.inputTooLong` are covered or proved unreachable under the theorem assumptions",
         "successful output has the exact header and `16 + 8 * count` extent",
         "ordered words decode to the reference token list with initialization, capacity, bounds, termination and framing",
-        "`publicTarget` follows unconditionally from the proved contracts"
+        "`publicTarget` requires the nine `ExecutionFacts` hypotheses; the audit refutes the universal `clean` and `prefilter` facts"
       ]
     },
     {
