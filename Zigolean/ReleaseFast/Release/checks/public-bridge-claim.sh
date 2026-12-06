@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Consistency check for the public-entry bridge claim in the released docs.
+# Consistency check for the public-entry claim in the released docs.
 #
-# `NativeEntryBridge` has no inhabitant: `noNativeEntryBridge` refutes it on the
-# empty input, so `publicTarget_of_bridge` is vacuous and the public correctness
-# claim is held, not established.  This check requires each of the three
-# released documents to carry that caveat, the unaffected benchmark and
-# differential evidence, and the active repair handoff, and forbids the stale
-# unconditional claims from returning.  Only literal (grep -F) matching is
-# used: a missing required literal or a present forbidden phrase is a failure.
+# The repaired public-entry theorems live in
+# `Zigolean/ReleaseFast/Public/Repaired.lean`: `publicTarget` and
+# `allocationSufficientTarget` are proved conditional on the nine universal
+# per-execution `ExecutionFacts` hypotheses.  The bridge `NativeEntryBridge` is
+# uninhabited, so `publicTarget_of_bridge` is vacuous history.  This check
+# requires each of the three released documents to carry the repaired scope
+# string, the theorem names, the bridge refutation and the unaffected benchmark
+# evidence, and forbids the retired claim and the unconditional wording from
+# returning.  Only literal (grep -F) matching is used: a missing required
+# literal or a present forbidden phrase is a failure.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
@@ -22,12 +25,19 @@ required=(
   'noNativeEntryBridge'
   '`NativeEntryBridge` is uninhabited'
   'publicTarget_of_bridge'
-  'is vacuous'
+  'Zigolean/ReleaseFast/Public/Repaired.lean'
+  'ExecutionFacts'
+  'repairedTargetStatus'
+  'publicTarget_of_executionFacts'
+  'allocationSufficientTarget_of_executionFacts'
+  'publicTargetAt_of_executionFacts'
+  'publicTarget and allocationSufficientTarget are proved conditional on the nine universal per-execution fact hypotheses; no unconditional correctness is claimed'
   'benchmark and the executable differential are unaffected'
-  'active plan is the native-entry repair handoff'
 )
 
 forbidden=(
+  'held, not established'
+  'active plan is the native-entry repair handoff'
   'follows unconditionally'
   'proved correct on all inputs'
   'publicTarget is proved'

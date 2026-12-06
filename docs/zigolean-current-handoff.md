@@ -43,20 +43,32 @@ The ReleaseFast result is recorded in
 `Zigolean/ReleaseFast/Release/RELEASE.md`. It states the `releaseClaim` bundle —
 a public-boundary theorem over the derived staged entry, conditional on
 `StagedBodySafe`, `AdapterPre` and the adapter reference replay, with the
-50-row branch disposition table and the assumption register — and, separately,
-the public-entry target `publicTarget`, kernel-checked in `Public/Entry.lean`
-conditional on the nine-field `NativeEntryBridge` and bundled by
-`BridgeDelivery` in `Public/Delivery.lean`. The bridge `NativeEntryBridge` is
-uninhabited: `Public/NativeBridgeCounterexample.lean` proves
+50-row branch disposition table and the assumption register — and the repaired
+public-entry theorem in `Zigolean/ReleaseFast/Public/Repaired.lean`:
+`publicTarget` and `allocationSufficientTarget` are proved conditional on the
+nine universal per-execution `ExecutionFacts` hypotheses by
+`publicTarget_of_executionFacts` through
+`allocationSufficientTarget_of_executionFacts`, with the per-execution form
+`publicTargetAt_of_executionFacts`. `repairedTargetStatus` records the scope
+verbatim:
+
+> publicTarget and allocationSufficientTarget are proved conditional on the nine universal per-execution fact hypotheses; no unconditional correctness is claimed
+
+The nine facts are separate hypotheses carried by the pin's `abiObjectLayout`,
+`externContracts`, `nativeDecisionAgreement` and `adapterRefusalReplay`
+assumptions; the five source-to-native obstacles are the safety register's
+`BoundaryItem` rows; and the 18-line transitive axiom report is the census at
+`Zigolean/ReleaseFast/Public/Repaired.lean:281-298`, whose lines report only
+`propext`, `Classical.choice` and `Quot.sound`.
+The earlier bridge `NativeEntryBridge` is uninhabited:
+`Public/NativeBridgeCounterexample.lean` proves
 `noNativeEntryBridge : ¬ NativeEntryBridge`, because on the empty input both
 guards pass and the staging relation admits `.adapterNoMemory` while the
 bridge's universal `noAlloc` field excludes it. `publicTarget_of_bridge` is
-vacuous, so `publicTarget` is held, not established; the failure is in the
-bridge specification, not the executable.
+vacuous; that route is kept as history, the failure is in the bridge
+specification rather than the executable, and the repaired theorem does not use
+the bridge.
 The benchmark and the executable differential are unaffected.
-The active plan is the native-entry repair handoff
-`docs/zigolean-native-entry-repair-handoff-0d968cd.md`, whose first
-implementation step makes one execution the subject of the theorem.
 
 The record marks the raw-noncharacter policy milestone as progress: the
 policy-arm refusal is modelled and exposed at the boundary
@@ -93,7 +105,8 @@ result.
 | Writer demonstration | `Zigolean/JsonSurface/Writer`, `differential/` |
 | Compiled ABI state | `Zigolean/ParserProof/Compiled/ABI.lean`, `Reachable.lean` |
 | ReleaseFast release claim | `Zigolean/ReleaseFast/Release/RELEASE.md`, `Release/Claim.lean` |
-| Public entry contracts and target | `Zigolean/ReleaseFast/Public/Entry.lean` |
+| Repaired public target | `Zigolean/ReleaseFast/Public/Repaired.lean` |
+| Bridge entry contracts (refuted history) | `Zigolean/ReleaseFast/Public/Entry.lean` |
 | Public entry delivery bundle | `Zigolean/ReleaseFast/Public/Delivery.lean` |
 
 Every landed module is `sorry`-free. The only permitted axioms are `propext`,
@@ -158,10 +171,13 @@ it does not resolve GitHub dependencies.
   scan/abort rows, fast-num and the padded literal compare, the escape-list
   representation, the prefilter, and the adapter header/entry-selection rows),
   each with its source named in the branch table or the assumption register. The
-  public-entry target `publicTarget` is separate and conditional on the
-  nine-field `NativeEntryBridge`; the bridge `NativeEntryBridge` is uninhabited
-  (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous and the target
-  is held, not established. The policy milestone removes the three raw-noncharacter
+  public-entry claim is the separate repaired theorem in
+  `Zigolean/ReleaseFast/Public/Repaired.lean`: `publicTarget` and
+  `allocationSufficientTarget` are proved conditional on the nine universal
+  per-execution `ExecutionFacts` hypotheses, and `repairedTargetStatus` records
+  that scope. The earlier bridge `NativeEntryBridge` is uninhabited
+  (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous; that route
+  is history, not the current claim. The policy milestone removes the three raw-noncharacter
   cases from the differential divergence list but not from the model body step:
   `walkFull` still runs `stringCoreFull`, the policy abort is modelled at
   `policyArmBody` and is not wired in (`TrustedRow.walkBodyStepWiring`). The V1
@@ -186,16 +202,14 @@ session or host.
 
 ## Sensible next work
 
-1. **Repair the public theorem by making one execution its subject (E2/E3).**
-   The policy-arm refusal is modelled and exposed at the boundary, but
-   `walkFull` still runs `stringCoreFull` on every arm
-   (`TrustedRow.walkBodyStepWiring`). The bridge `NativeEntryBridge` is
-   uninhabited (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous
-   and the target cannot be reached by discharging the nine `BridgeField` rows:
-   the public target is not a corollary of the policy lemma. The active plan is
-   the native-entry repair handoff
-   `docs/zigolean-native-entry-repair-handoff-0d968cd.md`, whose first
-   implementation step makes one execution the subject of the theorem.
+1. **Wire the policy step into `walkFull` (E2).** The public theorem is now
+   conditional on the nine per-execution `ExecutionFacts` hypotheses
+   (`Zigolean/ReleaseFast/Public/Repaired.lean`), not on the refuted bridge.
+   What remains open is the model body step: `walkFull` still runs
+   `stringCoreFull` on every arm (`TrustedRow.walkBodyStepWiring`), so the
+   policy-arm refusal is modelled and exposed at the boundary but not wired
+   into the walk. Discharging the nine facts at real executions, and wiring the
+   policy step, are the remaining work.
 2. **Discharge the staging and body premises (E2).** `StagedBodySpan`,
    `StagedBodyUtf8`, `StagedPrefilterSound`, `StagedBodySafe.noncharacter`, the
    escape-list representation and the unterminated-span premise are still

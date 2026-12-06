@@ -8,8 +8,8 @@
 # fails and names that literal; injecting one forbidden phrase into one
 # document fails and names that phrase.  The matrix is:
 #   1 intact case;
-#   18 required-literal removals (3 documents x 6 literals);
-#   15 forbidden-phrase injections (3 documents x 5 phrases).
+#   33 required-literal removals (3 documents x 11 literals);
+#   21 forbidden-phrase injections (3 documents x 7 phrases).
 #
 # Only bash, coreutils and grep are used; the checker is invoked as a process
 # and never an internal function.
@@ -27,11 +27,18 @@ required=(
   'noNativeEntryBridge'
   '`NativeEntryBridge` is uninhabited'
   'publicTarget_of_bridge'
-  'is vacuous'
+  'Zigolean/ReleaseFast/Public/Repaired.lean'
+  'ExecutionFacts'
+  'repairedTargetStatus'
+  'publicTarget_of_executionFacts'
+  'allocationSufficientTarget_of_executionFacts'
+  'publicTargetAt_of_executionFacts'
+  'publicTarget and allocationSufficientTarget are proved conditional on the nine universal per-execution fact hypotheses; no unconditional correctness is claimed'
   'benchmark and the executable differential are unaffected'
-  'active plan is the native-entry repair handoff'
 )
 forbidden=(
+  'held, not established'
+  'active plan is the native-entry repair handoff'
   'follows unconditionally'
   'proved correct on all inputs'
   'publicTarget is proved'
