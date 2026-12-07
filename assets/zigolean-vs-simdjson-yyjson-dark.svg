@@ -107,31 +107,24 @@
 
   <!-- Right panel -->
   <rect x="1092" y="316" width="444" height="574" rx="22" fill="url(#panel)" stroke="#24303d"/>
-  <text x="1124" y="358" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#d7e0ea">How to read the ratios</text>
-
-  <rect x="1124" y="380" width="380" height="94" rx="14" fill="#0b1016" stroke="#202c39"/>
-  <text x="1144" y="408" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">ratio =</text>
-  <text x="1144" y="432" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#d7e0ea">Zigolean time ÷ competitor time</text>
-  <text x="1144" y="456" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#67e8f9">&lt; 1.00 faster · = 1.00 parity · &gt; 1.00 slower</text>
-
-  <text x="1124" y="512" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#8090a2" letter-spacing="1.4">WHY THIS IS NOT ONE RATIO</text>
+  <text x="1124" y="372" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#8090a2" letter-spacing="1.4">WHY THIS IS NOT ONE RATIO</text>
   <g font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#c9d4df">
-    <text x="1124" y="544">parse-only builds no summary at all.</text>
-    <text x="1124" y="574">parse+digest builds a DOM, walks it, folds</text>
-    <text x="1124" y="594">one 64-bit FNV digest.</text>
-    <text x="1124" y="624">Zigolean validates and emits ordered</text>
-    <text x="1124" y="644">tokens, spans, count and a packed tape.</text>
+    <text x="1124" y="408">parse-only builds no summary at all.</text>
+    <text x="1124" y="438">parse+digest builds a DOM, walks it, folds</text>
+    <text x="1124" y="458">one 64-bit FNV digest.</text>
+    <text x="1124" y="488">Zigolean validates and emits ordered</text>
+    <text x="1124" y="508">tokens, spans, count and a packed tape.</text>
   </g>
-  <text x="1124" y="684" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#f0b85d">The output bytes differ, so the parse+digest</text>
-  <text x="1124" y="704" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#f0b85d">ratios are the closest available comparison,</text>
-  <text x="1124" y="724" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#f0b85d">not a matched-output claim.</text>
+  <text x="1124" y="548" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#f0b85d">The output bytes differ, so the parse+digest</text>
+  <text x="1124" y="568" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#f0b85d">ratios are the closest available comparison,</text>
+  <text x="1124" y="588" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#f0b85d">not a matched-output claim.</text>
 
-  <line x1="1124" y1="750" x2="1504" y2="750" stroke="#26313d"/>
-  <text x="1124" y="780" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#8090a2" letter-spacing="1.4">WHAT ZIGOLEAN EMITS</text>
+  <line x1="1124" y1="620" x2="1504" y2="620" stroke="#26313d"/>
+  <text x="1124" y="652" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#8090a2" letter-spacing="1.4">WHAT ZIGOLEAN EMITS</text>
   <g font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#c9d4df">
-    <text x="1124" y="806">input bytes · ordered tokens · count</text>
-    <text x="1124" y="826">exact extent 16 + 8 × count on success</text>
-    <text x="1124" y="846">reference ParseError on refusal</text>
+    <text x="1124" y="680">input bytes · ordered tokens · count</text>
+    <text x="1124" y="700">exact extent 16 + 8 × count on success</text>
+    <text x="1124" y="720">reference ParseError on refusal</text>
   </g>
 
   <!-- Footer -->
