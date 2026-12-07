@@ -4,8 +4,8 @@
 For the pinned call's produced execution at an input, the public status word is
 the source's status word at that same execution under the writer/ABI image
 `NativeObjectImage`: nonzero on the early refusal branches and on a staged
-refusal, and zero exactly when the model accepts the staged payload under the
-`walkAccepts` row. A refusal replays the reference parser's `ParseError`
+refusal, and zero exactly when the model accepts the staged payload: the pinned
+walk's acceptance is the model's acceptance and conversely. A refusal replays the reference parser's `ParseError`
 verbatim; on a reference success the returned object carries the
 `16 + 8 * count` extent and the ordered packed records. The status, refusal,
 layout and output facts are all read at `producedExecution`, derived from
@@ -20,6 +20,9 @@ import Zigolean.ReleaseFast.Public.Write
 import Zigolean.ReleaseFast.Public.TermBranch
 import Zigolean.ReleaseFast.Public.Utf8Body
 import Zigolean.ReleaseFast.Public.Utf8Refusal
+import Zigolean.ReleaseFast.Public.WalkEntailment
+import Zigolean.ReleaseFast.Public.WalkComplete
+import Zigolean.ReleaseFast.Public.WalkShape
 
 set_option autoImplicit false
 
@@ -43,13 +46,11 @@ namespace Zigolean.ReleaseFast.Public
 noncomputable section
 
 /-- The branch/refinement rows the public-theorem composition still supplies at
-the produced execution: the writer/ABI image of the returned object, the
-source-status-to-model-acceptance direction, and the scanning arm's
-reference-to-model direction. -/
+the produced execution: the writer/ABI image of the returned object and the
+scanning arm's reference-to-model direction. The source status, the repaired
+walk's acceptance and the walk's soundness are derived, not carried. -/
 structure ProducedPremises (bs : ByteArray) : Prop where
   image : NativeObjectImage bs
-  walkAccepts : ∀ st, (producedExecution bs).staging = .staged st →
-    ((stagedWalk st).res = .ok → ModelAccepts st)
   polRefines : ∀ st, (producedExecution bs).staging = .staged st → st.anyHi = true →
     (∃ rt : Tape, parseBytes Limits.default bs = .ok rt) → ModelAccepts st
 
@@ -91,10 +92,10 @@ private theorem adapterPre_of_producedStaged {bs : ByteArray} {st : Staged}
       exact adapterPre_adapterOf (by
         simpa [adapterOf, AdapterInput.n, ByteString.toList_length] using h1.1)
 
-/-- The source status word is zero exactly on an accepting staged walk. -/
+/-- The source status word is zero exactly on an accepting pinned walk. -/
 theorem sourceStatus_eq_zero_iff {bs : ByteArray} {st : Staged}
     (hst : (producedExecution bs).staging = StageOutcome.staged st) :
-    sourceStatus bs = 0 ↔ (stagedWalk st).res = LoadsResult.ok := by
+    sourceStatus bs = 0 ↔ (pinnedWalk st).res = LoadsResult.ok := by
   rw [sourceStatus_staged hst]
   exact stagedSourceStatus_eq_zero_iff st
 
@@ -126,7 +127,20 @@ theorem producedStagedStatus_iff {bs : ByteArray} (hP : ProducedPremises bs)
     ((readWord (nativeObject bs) 0 &&& 0xFF).toNat = 0 ↔ ModelAccepts st) := by
   have hstatus := (producedExecution_sourceWrite bs hP.image).status
   rw [hstatus, sourceStatus_eq_zero_iff hst]
-  exact ⟨hP.walkAccepts st hst, fun hacc => hacc.1⟩
+  constructor
+  · intro h
+    have hrun := producedStagedRun hst
+    have hpre := adapterPre_of_producedStaged hst
+    have hwf := stagedWellFormed_of_staged hpre hrun
+    have hutf := producedExecution_utf8 bs
+    have hpref := producedExecution_prefilterSound bs hutf
+    exact pinnedWalk_modelAccepts hwf (hpref st hst) h
+  · intro hacc
+    have hrun := producedStagedRun hst
+    have hpre := adapterPre_of_producedStaged hst
+    have hwf := stagedWellFormed_of_staged hpre hrun
+    have hbranch := stagedBodySpanBranch hpre hrun
+    exact ModelAccepts_pinned_ok hwf hbranch hacc
 
 theorem producedExecution_outcomes (bs : ByteArray) :
     (producedExecution bs).staging ≠ .adapterCapGuard ∧
@@ -184,7 +198,7 @@ theorem sourceStatus_reachable (bs : ByteArray) :
   obtain ⟨hcap, hmem, hfall, hstg, hovf, hfail, -⟩ := producedExecution_outcomes bs
   cases h : (producedExecution bs).staging with
   | staged st =>
-      cases hr : (stagedWalk st).res with
+      cases hr : (pinnedWalk st).res with
       | ok =>
           exact Or.inl (by rw [sourceStatus_staged h]; exact stagedSourceStatus_ok hr)
       | invalid =>
@@ -194,7 +208,12 @@ theorem sourceStatus_reachable (bs : ByteArray) :
           exact Or.inr (Or.inr (Or.inr (by
             rw [sourceStatus_staged h]; exact stagedSourceStatus_limit hr)))
       | aborted =>
-          exact absurd hr (stagedWalk_not_aborted_of_produced h)
+          obtain ⟨off, href⟩ := pinnedWalk_abort_refusal hr
+          exact Or.inr (Or.inl (by
+            rw [sourceStatus_staged h]
+            unfold stagedSourceStatus
+            rw [hr, href]
+            simp [Zigolean.ParserProof.Core.TAPE_REJECT_NONCHARACTER]))
   | adapterInputTooLong off =>
       exact Or.inr (Or.inr (Or.inl (sourceStatus_adapterInputTooLong h)))
   | adapterCapGuard => exact absurd h hcap
@@ -233,11 +252,11 @@ theorem producedStatusAgrees {bs : ByteArray} (hP : ProducedPremises bs) :
       constructor
       · intro h0
         have hma : ModelAccepts st := hstat.mp h0
-        obtain ⟨rt, hp⟩ :=
-          modelAccepts_refOk_branch hpre hrun (hutf st hst) (hpref st hst) hma
-        refine ⟨rt, ?_⟩
-        rw [docBytes_staged_eq hrun, bytesOf_adapterOf] at hp
-        exact hp
+        have hwf := stagedWellFormed_of_staged hpre hrun
+        have hbranch := stagedBodySpanBranch hpre hrun
+        have hpin : (pinnedWalk st).res = LoadsResult.ok :=
+          ModelAccepts_pinned_ok hwf hbranch hma
+        exact walkSound bs st hst hpin
       · rintro ⟨rt, hp⟩
         apply hstat.mpr
         by_cases hany : st.anyHi = true
@@ -541,10 +560,22 @@ theorem producedSuccess_layout {bs : ByteArray} (hP : ProducedPremises bs) {st :
           (stagedWalk st).state.tape.getD i 0) := by
   obtain ⟨rt, href, hwalkTape, hwalkCount, -⟩ := producedWalkSuccess bs hst hacc
   have hobs := producedExecution_sourceWrite bs hP.image
+  have hrunL := producedStagedRun hst
+  have hpreL := adapterPre_of_producedStaged hst
+  have hwfL := stagedWellFormed_of_staged hpreL hrunL
+  have hbranchL := stagedBodySpanBranch hpreL hrunL
+  have hpinL : (pinnedWalk st).res = LoadsResult.ok :=
+    ModelAccepts_pinned_ok hwfL hbranchL hacc
+  have hpEqL : pinnedWalk st = stagedWalk st :=
+    pinnedWalk_eq_stagedWalk_of_not_aborted (by rw [hpinL]; simp)
   have hrecords : sourceRecords bs = (stagedWalk st).state.tape := by
-    simp [sourceRecords, hst, hacc.1]
+    have hpr : sourceRecords bs = (pinnedWalk st).state.tape := by
+      simp [sourceRecords, hst, hpinL]
+    rw [hpr, hpEqL]
   have hcount : sourceCount bs = (stagedWalk st).state.count := by
-    simp [sourceCount, hst, hacc.1]
+    have hpn : sourceCount bs = (pinnedWalk st).state.count := by
+      simp [sourceCount, hst, hpinL]
+    rw [hpn, hpEqL]
   have hcountTape : (stagedWalk st).state.count =
       (stagedWalk st).state.tape.length := by
     rw [hwalkCount, hwalkTape]

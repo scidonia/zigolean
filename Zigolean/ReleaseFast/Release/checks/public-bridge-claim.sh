@@ -4,8 +4,8 @@
 #
 # The current release claim is the per-input composition in
 # `Zigolean/ReleaseFast/Public/Composition.lean`: `publicTargetAt_of_releasePremises`
-# holds for each input under the four-field `ReleasePremises` bundle
-# (`image`, `replay`, `walkAccepts`, `polRefines`). The per-body UTF-8 form,
+# holds for each input under the two-field `ReleasePremises` bundle
+# (`image`, `polRefines`). The per-body UTF-8 form,
 # prefilter soundness, body branch and bad-UTF-8 refusal are discharged at every
 # produced staging; `polRefines` is the remaining mathematical residual and
 # `image` the writer/ABI trust row. Compiled-entry termination is the
@@ -52,8 +52,8 @@ required_release=(
   'North Star is termination, soundness and bounded completeness'
   'Zigolean/ReleaseFast/Public/Composition.lean'
   'publicTargetAt_of_releasePremises'
-  'The four `ReleasePremises` fields are `image`, `replay`, `walkAccepts` and `polRefines`'
-  'Public correctness is per-input under exactly `{image, replay, walkAccepts, polRefines}`'
+  'The two `ReleasePremises` fields are `image` and `polRefines`'
+  'Public correctness is per-input under exactly `{image, polRefines}`'
   '`utf8`, `term`, `prefilter` and `utf8Refuses` are discharged'
   'no all-input theorem'
   '`polRefines` is the remaining mathematical residual'
@@ -62,10 +62,9 @@ required_release=(
   'compiled-entry termination is the `ExternalAssumption.zigCompilerFidelity` trust row, not a theorem'
   '`nativeTapeRun` is opaque'
   'NativeObjectImage'
-  'AdapterReplay'
-  'walkAccepts'
+    'WalkSound'
   'polRefines'
-  'noncharBytes_not_releasePremises'
+  'noncharBytes_pinnedWalk_aborted'
   'producedExecution_terminates'
   'releasePremises_residual_holds_at_empty'
 )
@@ -84,8 +83,8 @@ required_handoff=(
   'benchmark and the executable differential are unaffected'
   'Zigolean/ReleaseFast/Public/Composition.lean'
   'publicTargetAt_of_releasePremises'
-  'The four `ReleasePremises` fields are `image`, `replay`, `walkAccepts` and `polRefines`'
-  'Public correctness is per-input under exactly `{image, replay, walkAccepts, polRefines}`'
+  'The two `ReleasePremises` fields are `image` and `polRefines`'
+  'Public correctness is per-input under exactly `{image, polRefines}`'
   '`utf8`, `term`, `prefilter` and `utf8Refuses` are discharged'
   'no all-input theorem'
   '`polRefines` is the remaining mathematical residual'
@@ -94,15 +93,19 @@ required_handoff=(
   'compiled-entry termination is the `ExternalAssumption.zigCompilerFidelity` trust row, not a theorem'
   '`nativeTapeRun` is opaque'
   'NativeObjectImage'
-  'AdapterReplay'
-  'walkAccepts'
+    'WalkSound'
   'polRefines'
-  'noncharBytes_not_releasePremises'
+  'noncharBytes_pinnedWalk_aborted'
   'producedExecution_terminates'
   'releasePremises_residual_holds_at_empty'
 )
 
 forbidden=(
+  'walkAccepts'
+  'AdapterReplay'
+  'noncharBytes_not_releasePremises'
+  'No walk-level public refusal is claimed'
+  'no walk-level public refusal is claimed'
   'proved conditional on the nine universal per-execution'
   'no unconditional correctness is claimed'
   'active plan is the native-entry repair handoff'

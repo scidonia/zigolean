@@ -32,7 +32,7 @@ with the pin; and the modules carry no hash fact this record does not so label.
 Over the derived staged entry — an input satisfying `AdapterPre`, a
 `StageRun a (.staged st)` into the pin's staged geometry, and the named
 body-safety premise `StagedBodySafe st`, plus the adapter replay premise
-`AdapterReplay a expose` for the early-refusal clause — the dispatched walk:
+`the adapter bad-UTF-8 refusal replay a expose` for the early-refusal clause — the dispatched walk:
 
 - accepts exactly when the pinned reference `parseBytes` accepts, and on an
   accepting reference parse the tape is the staged tape plus `packedTokens`, the
@@ -85,8 +85,9 @@ result at the refusal offset.
 
 The claim remains conditional on `StagedBodySafe`, `AdapterPre` and the adapter
 reference replay. It is not a compiled-object, Zig-lowering, adapter-memory or
-benchmark-entry claim, and it does not wire the policy step into `walkFull`; the
-remaining body/staging premises and the walk wiring are named below.
+benchmark-entry claim; the public source walk is `pinnedWalk`, which uses the
+policy-aware body step, and the remaining body/staging premises and the `image`
+realization are named below.
 
 ### Public entry
 
@@ -109,7 +110,7 @@ The JSON proof North Star is termination, soundness and bounded completeness for
 
 > the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
 
-The per-input composition is `Zigolean/ReleaseFast/Public/Composition.lean`, which proves `publicTargetAt_of_releasePremises`: under `ReleasePremises bs`, `publicTargetAt bs` holds. The four `ReleasePremises` fields are `image`, `replay`, `walkAccepts` and `polRefines`. Public correctness is per-input under exactly `{image, replay, walkAccepts, polRefines}`: `image` is the writer/ABI object layout (`NativeObjectImage`), `replay` is the adapter's bad-UTF-8 refusal replay (`AdapterReplay`), `walkAccepts` is the zero-status-to-acceptance direction, and `polRefines` is the scanning arm's reference-to-model direction. `utf8`, `term`, `prefilter` and `utf8Refuses` are discharged as theorems at every produced staging, not bundle fields. The bundle is conditional per input and is not universal: `noncharBytes_not_releasePremises` refutes it at the raw U+FDD0 document, where the produced walk accepts while the policy body step refuses, so `walkAccepts` is a real decision row; there is no all-input theorem, no `∀ bs` form and no unconditional `publicTarget` corollary. `polRefines` is the remaining mathematical residual, and `image` remains the writer/ABI trust row. The mathematical rows of the bundle are inhabited at `emptyBytes` (`releasePremises_residual_holds_at_empty`).
+The per-input composition is `Zigolean/ReleaseFast/Public/Composition.lean`, which proves `publicTargetAt_of_releasePremises`: under `ReleasePremises bs`, `publicTargetAt bs` holds. The two `ReleasePremises` fields are `image` and `polRefines`. Public correctness is per-input under exactly `{image, polRefines}`: `image` is the writer/ABI object layout (`NativeObjectImage`) and `polRefines` is the scanning arm's reference-to-model direction; the repaired walk's soundness is the proposition `WalkSound`, proved by `walkSound`, and `noncharBytes_pinnedWalk_aborted` records the raw U+FDD0 refusal. `utf8`, `term`, `prefilter` and `utf8Refuses` are discharged as theorems at every produced staging, not bundle fields. The bundle is conditional per input: the repaired `pinnedWalk` refuses the raw U+FDD0 document (`noncharBytes_pinnedWalk_aborted`), and the old staged-walk counterexample is historical; there is no all-input theorem, no `∀ bs` form and no unconditional `publicTarget` corollary. `polRefines` is the remaining mathematical residual, and `image` remains the writer/ABI trust row. The mathematical rows of the bundle are inhabited at `emptyBytes` (`releasePremises_residual_holds_at_empty`).
 
 Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`; `producedExecution_terminates` covers the modeled produced execution, while compiled-entry termination is the `ExternalAssumption.zigCompilerFidelity` trust row, not a theorem. `nativeTapeRun` is opaque and its progress rests on the pinned compiler.
 
@@ -347,10 +348,10 @@ compiler, one target and one set of caller parameters; they are not a proof
 and not a kernel term.
 
 `Policy/Divergences.lean` records the three fixtures as the policy lemma's
-targets: the policy step aborts at the recorded pair while the existing model
-body step still accepts. That is the residual `walkFull` wiring below, not a
-contradiction of the differential agreement, which is measured on the composed
-`policyFold` exposure.
+targets: the policy step aborts at the recorded pair while the old model body step
+still accepted. That old `walkFull` divergence is historical: the public source
+walk is `pinnedWalk`, which runs the policy-aware body step. The differential
+agreement is measured on the composed `policyFold` exposure.
 
 The run compares the public C entry `leanllvm_json_tape_flat`, compiled with
 the record wrappers over the three scored Zig exports, against the model's
@@ -467,8 +468,8 @@ claimed.
 | `sourceAbortChannel` (R3 A5) | the compiled adapter's exposure of an aborted result is not identified with the model-side `adapterOut` rendering | E3 (`Public/Output.lean`) |
 | `escapeListRepresentation` (R3 A6) | escape-list representation beyond length | E2 |
 | `unterminatedBodySpans` (R3 A7) | unterminated string spans outside `StagedBodySpan` | E2 |
-| `walkBodyStepWiring` | the composed walk's body step is `stringCoreFull` on every arm; `policyArmBody` is not wired into `walkFull` | E2 |
-| `adapterRefusalReplay` | `AdapterReplay a expose` | E3 |
+| `walkBodyStepWiring` | the public source walk is `pinnedWalk`; it runs the arm-selected body step and records compiled agreement through the image/status realization | E2 |
+| `adapterRefusalReplay` | `the adapter bad-UTF-8 refusal replay a expose` | E3 |
 | public entry (`publicTarget`, `allocationSufficientTarget`) | the nine universal `ExecutionFacts` hypotheses (`overLimit`, `bomStatus`, `utf8Status`, `utf8Refuses`, `stagedStatus`, `clean`, `prefilter`, `layout`, `polRefines`), carried by the pin's `abiObjectLayout`, `externContracts`, `nativeDecisionAgreement` and `adapterRefusalReplay` assumptions; the universal `clean` and `prefilter` facts are refuted by `noUniversalCleanEvenWithAllocation` and `noUniversalPrefilterEvenWithAllocation`, so the conditional theorem is not usable as correctness; the earlier bridge route is refuted history (`noNativeEntryBridge`), not the current claim | E3 (`Public/Repaired.lean`) |
 | `safety` (`externBodyTrust`, `cMemoryAbiFidelity`, `stockZigTranscription`, `noFallback`, `writerContract`) | the five source-to-native items | E3 (`Public/Delivery.lean`) |
 | compiled bridge / compiled-object / Zig lowering | no theorem relates the model or the ABI record to a compiled object, and none relates the source to Zig lowering | E3; `Public/FREEZE.md` §8-9 |
@@ -540,10 +541,10 @@ this record does not claim they do.
 - R1's recorded archive `eb32c62dee2b37df64ac045d16d96124b648a3c324ba87b9d6fb7e4e6deecf89` is likewise not identified with any R6/R7 measured archive or artifact; `r1_r7_objects_differ` is the Lean statement of the walk-object non-identification.
 - No claim for a different compiler, target, source revision, or caller
   parameter.
-- The composed walk's body step is the existing model step on every arm; the
-  policy abort is modelled by `policyArmBody` and is not wired into `walkFull`
-  (`TrustedRow.walkBodyStepWiring`). No walk-level public refusal is claimed;
-  the per-entry refusal is at `policyArmBody`/`adapterOut`.
+- The public source walk is `pinnedWalk`: it runs the arm-selected body step,
+  and its raw U+FDD0 refusal is `noncharBytes_pinnedWalk_aborted`. Compiled
+  agreement is recorded through the image/status realization
+  (`NativeObjectImage`/`SourceWriteObservation`), not through `walkFull`.
 - The public target is conditional. `publicTarget` and
   `allocationSufficientTarget` rest on the nine universal `ExecutionFacts`
   hypotheses, and `repairedTargetStatus` remains the historical A6 scope
@@ -557,7 +558,7 @@ this record does not claim they do.
   usable as correctness. The per-input composition
   `publicTargetAt_of_releasePremises` in
   `Zigolean/ReleaseFast/Public/Composition.lean` states the result per input
-  under the four `ReleasePremises` fields; there is no all-input theorem.
+  under the two `ReleasePremises` fields; there is no all-input theorem.
   The earlier bridge `NativeEntryBridge` is uninhabited
   (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous; that route is
   history, and the failure is in the bridge specification, not the executable.

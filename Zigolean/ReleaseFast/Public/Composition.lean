@@ -21,26 +21,22 @@ progress is the pin's stock-compiler obligation
 (`ExternalAssumption.zigCompilerFidelity`), not a kernel-reduced fact. What the
 kernel checks is the modeled produced execution (`producedExecution_terminates`).
 
-The hypothesis is the reduced bundle `ReleasePremises bs`, three rows: `image` is
-the writer/ABI object layout at the produced execution; `walkAccepts` states that
-an accepting walk means model acceptance; and `polRefines` is the scanning arm's
-reference-success-to-model-acceptance direction. The per-body UTF-8 form
+The hypothesis is the reduced bundle `ReleasePremises bs`, two rows: `image` is
+the writer/ABI object layout at the produced execution, and `polRefines` is the
+scanning arm's reference-success-to-model-acceptance direction. The repaired
+walk's soundness is the theorem `walkSound`, not a bundle row. The per-body UTF-8 form
 (`producedExecution_utf8`), its prefilter soundness, the derived body branch and
 the bad-UTF-8 refusal are theorems at every produced staging, not bundle fields.
 
-The trust rows are the writer/ABI object layout (`image`, the
-`writerContract`/`abiObjectLayout` register row: the producer is `opaque`) and
-the compiled decision's agreement with the model (`walkAccepts` and
-`polRefines`, the `walkBodyStepWiring`/`nativeDecisionAgreement` rows).
-
-The bundle is conditional per input and is not universal. At `noncharBytes`, the
-raw U+FDD0 document, the produced walk accepts while the policy body step
-refuses, so `noncharBytes_not_releasePremises` refutes `ReleasePremises` there;
-`walkAccepts` is therefore a real decision row rather than a tautology. No
-`∀ bs, ReleasePremises bs → …` form and no unconditional `publicTarget`
-corollary is stated. The mathematical rows of the bundle are nevertheless
-inhabited at `emptyBytes` (`releasePremises_residual_holds_at_empty`), the
-writer/ABI row excepted.
+The trust row left is the writer/ABI object layout (`image`, the
+`writerContract`/`abiObjectLayout` register row: the producer is `opaque`); the
+compiled decision's agreement with the model is now the `polRefines` row plus the
+proved repaired-walk soundness. No `∀ bs, ReleasePremises bs → …` form and no
+unconditional `publicTarget` corollary is stated. The scanning-arm row of the
+bundle is inhabited at `emptyBytes`
+(`releasePremises_residual_holds_at_empty`), the writer/ABI row excepted. The bundle is conditional per input; `WalkSound`
+derives the repaired walk's soundness, and `noncharBytes_pinnedWalk_aborted`
+records the raw U+FDD0 refusal.
 -/
 
 import Zigolean.ReleaseFast.Public.Repaired
@@ -86,14 +82,12 @@ namespace Zigolean.ReleaseFast.Public
 
 noncomputable section
 
-/-- The reduced premise bundle at one input: the writer/ABI object image, the
-zero-status-to-acceptance direction, and the scanning arm's reference-to-model
-direction. The per-body UTF-8 form, prefilter soundness, the body branch and the
-bad-UTF-8 refusal are derived, not carried. -/
+/-- The reduced premise bundle at one input: the writer/ABI object image and the
+scanning arm's reference-to-model direction. The per-body UTF-8 form, prefilter
+soundness, the body branch, the bad-UTF-8 refusal, and the walk's agreement with
+the model are derived, not carried. -/
 structure ReleasePremises (bs : ByteArray) : Prop where
   image : NativeObjectImage bs
-  walkAccepts : ∀ st, (producedExecution bs).staging = .staged st →
-    ((stagedWalk st).res = .ok → ModelAccepts st)
   polRefines : ∀ st, (producedExecution bs).staging = .staged st → st.anyHi = true →
     (∃ rt : Tape, parseBytes Limits.default bs = .ok rt) → ModelAccepts st
 
@@ -101,7 +95,6 @@ structure ReleasePremises (bs : ByteArray) : Prop where
 theorem ReleasePremises.toProducedPremises {bs : ByteArray}
     (h : ReleasePremises bs) : ProducedPremises bs :=
   { image := h.image
-    walkAccepts := h.walkAccepts
     polRefines := h.polRefines }
 
 /-- At every produced staged outcome the instrumented walk performs at most
@@ -287,37 +280,21 @@ private theorem stagedOf_empty_eq {st : Staged}
   cases h
   rfl
 
-/-- The mathematical rows of the bundle hold at the empty input: the zero-status
-and scanning-arm rows hold because the walk accepts the empty document and the
-dispatch flag is false. -/
+/-- The scanning-arm row of the bundle holds at the empty input: the dispatch
+flag is false, so the antecedent is vacuous. -/
 theorem releasePremises_residual_holds_at_empty :
-    (∀ st, (producedExecution emptyBytes).staging = .staged st →
-      ((stagedWalk st).res = .ok → ModelAccepts st)) ∧
     (∀ st, (producedExecution emptyBytes).staging = .staged st → st.anyHi = true →
       (∃ rt : Tape, parseBytes Limits.default emptyBytes = .ok rt) → ModelAccepts st) := by
-  have hdocEmpty : (adapterOf emptyBytes).data.take (adapterOf emptyBytes).n = [] := by
-    simp [adapterOf, emptyBytes]
-  refine ⟨?_, ?_⟩
-  · intro st hst hok
-    have hstEq : st = stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes) :=
-      stagedOf_empty_eq hst
-    subst st
-    refine ⟨hok, ?_⟩
-    intro k hk hcarry hquote
-    exfalso
-    simp only [stagedOf] at hquote
-    rw [hdocEmpty] at hquote
-    simp at hquote
-  · intro st hst hany href
-    have hstEq : st = stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes) :=
-      stagedOf_empty_eq hst
-    subst st
-    exfalso
-    have hany' :
-        (stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes)).anyHi = false := by
-      simp [stagedOf, adapterOf, emptyBytes, asciiDocument]
-    rw [hany'] at hany
-    cases hany
+  intro st hst hany href
+  have hstEq : st = stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes) :=
+    stagedOf_empty_eq hst
+  subst st
+  exfalso
+  have hany' :
+      (stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes)).anyHi = false := by
+    simp [stagedOf, adapterOf, emptyBytes, asciiDocument]
+  rw [hany'] at hany
+  cases hany
 
 /-- The lone-quote input refutes the no-unterminated-read residual. -/
 theorem loneQuote_not_term : ¬ StagedNoUnterminatedRead loneQuoteStaged := by
@@ -433,19 +410,6 @@ theorem noncharBytes_not_modelAccepts :
   · exact hne hag.1
   · exact absurd href (hacc.2 0 hk hcarry hquote)
 
-/-- The raw U+FDD0 input is outside the bundle: the produced walk accepts while
-the model does not, so `walkAccepts` fails there. -/
-theorem noncharBytes_not_releasePremises : ¬ ReleasePremises noncharBytes := by
-  intro h
-  have hst : (producedExecution noncharBytes).staging =
-      .staged (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) :=
-    noncharBytes_staged
-  have hacc : ModelAccepts
-      (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) :=
-    h.walkAccepts (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes))
-      hst noncharBytes_stagedWalk_ok
-  exact noncharBytes_not_modelAccepts hacc
-
 #print axioms ReleasePremises
 #print axioms ReleasePremises.toProducedPremises
 #print axioms producedWalk_terminates
@@ -459,7 +423,6 @@ theorem noncharBytes_not_releasePremises : ¬ ReleasePremises noncharBytes := by
 #print axioms loneQuote_not_term
 #print axioms noncharBytes_stagedWalk_ok
 #print axioms noncharBytes_not_modelAccepts
-#print axioms noncharBytes_not_releasePremises
 
 end
 

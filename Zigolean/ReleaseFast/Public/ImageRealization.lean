@@ -16,9 +16,8 @@ adapter's ABI. The realization says nothing about the reference parser —
 acceptance remains a separate theorem.
 
 `stagedSourceStatus`, `sourceStatus`, `sourceRecords` and `sourceCount` in
-`Write` read `stagedWalk`. When the repaired walk's definition is pinned, those
-four definitions are the exact rebase point: the image lemmas below quantify over
-the write model and do not otherwise mention the walk.
+`Write` read `pinnedWalk`. The image lemmas below quantify over the write model
+and do not otherwise mention the walk.
 -/
 import Zigolean.ReleaseFast.Public.Write
 
@@ -45,18 +44,18 @@ noncomputable section
 header's low byte. -/
 theorem stagedSourceStatus_lt_256 (st : Staged) : stagedSourceStatus st < 256 := by
   unfold stagedSourceStatus
-  cases h : (stagedWalk st).res with
+  cases h : (pinnedWalk st).res with
   | ok => simp [h]
   | invalid => simp [h]
   | limit =>
-      cases he : (stagedWalk st).state.error with
+      cases he : (pinnedWalk st).state.error with
       | none => simp [h, he]
       | some e =>
           by_cases hd : e.reason = LoadsReason.depthExceeded
           · simp [h, he, hd]
           · simp [h, he, hd]
   | aborted =>
-      cases hr : (stagedWalk st).state.refusal with
+      cases hr : (pinnedWalk st).state.refusal with
       | none => simp [h, hr]
       | some r =>
           by_cases hz : r.reason = 0
