@@ -12,9 +12,7 @@ no premise
 `ParseError` (`produced_native_refuses`); a native success decodes to a
 `ValidDocument` over the caller's bytes (`produced_native_sound`); and every
 valid document within the default input, depth and token limits is accepted and
-decodes to itself (`produced_native_complete`). Those facts also discharge the
-eight per-execution premises of the existing public target theorem
-(`producedExecutionFacts_of_releasePremises`); the status and output
+decodes to itself (`produced_native_complete`). The status and output
 derivations yield `publicTargetAt bs` (`publicTargetAt_of_releasePremises`).
 
 Termination of the compiled entry is not a theorem here: `parseBytesNativeTape`
@@ -23,35 +21,33 @@ progress is the pin's stock-compiler obligation
 (`ExternalAssumption.zigCompilerFidelity`), not a kernel-reduced fact. What the
 kernel checks is the modeled produced execution (`producedExecution_terminates`).
 
-The hypothesis is the reduced bundle `ReleasePremises bs`. It retains the
-writer/ABI observation `write` and four residual mathematical facts: the
-per-body UTF-8 form of the staging gate (`utf8`), the absence of an
-unterminated read (`term`), the scanning arm's reference-success-to-model-
-acceptance direction (`polRefines`), and the bad-UTF-8 refusal replay
-(`utf8Refuses`). The staged prefilter-soundness slot is not a premise: it is a
-theorem at every produced staging, so `ReleasePremises.toProducedPremises`
-fills it from `producedExecution_prefilterSound`.
+The hypothesis is the reduced bundle `ReleasePremises bs`, four rows: `image` is
+the writer/ABI object layout at the produced execution; `replay` is the
+registered adapter bad-UTF-8 refusal replay; `walkAccepts` states that an
+accepting walk means model acceptance; and `polRefines` is the scanning arm's
+reference-success-to-model-acceptance direction. The per-body UTF-8 form
+(`producedExecution_utf8`), its prefilter soundness, the derived body branch and
+the bad-UTF-8 refusal are theorems at every produced staging, not bundle fields.
 
-The trust rows the bundle still consumes are the writer/ABI object layout
-(`write`, the `writerContract`/`abiObjectLayout` register row: the producer is
-`opaque`, so no equation about its returned bytes is a kernel reduction), the
-policy scan's refinement of the model (`polRefines`), and the agreement between
-the staging `utf8Ok` gate and the reference scanner's `.badUTF8` refusal
-(`utf8Refuses`). The `utf8` and `term` fields are unproved mathematical
-obligations, not compiler-trust rows.
+The trust rows are the writer/ABI object layout (`image`, the
+`writerContract`/`abiObjectLayout` register row: the producer is `opaque`), the
+adapter refusal replay (`replay`, the `adapterRefusalReplay` row), and the
+compiled decision's agreement with the model (`walkAccepts` and `polRefines`,
+the `walkBodyStepWiring`/`nativeDecisionAgreement` rows).
 
-The bundle is conditional per input and is not universal. At `loneQuoteBytes`,
-the one-byte document holding only an opening quote, the produced staged
-payload takes the derived span branch's unterminated arm: `loneQuote_not_term`
-refutes `term` there, and `loneQuote_not_releasePremises` therefore refutes
-`ReleasePremises loneQuoteBytes`. No `∀ bs, ReleasePremises bs → …` form and no
-unconditional `publicTarget` corollary is stated. The mathematical content of
-the bundle is nevertheless inhabited at `emptyBytes`
-(`releasePremises_residual_holds_at_empty`), the writer row excepted.
+The bundle is conditional per input and is not universal. At `noncharBytes`, the
+raw U+FDD0 document, the produced walk accepts while the policy body step
+refuses, so `noncharBytes_not_releasePremises` refutes `ReleasePremises` there;
+`walkAccepts` is therefore a real decision row rather than a tautology. No
+`∀ bs, ReleasePremises bs → …` form and no unconditional `publicTarget`
+corollary is stated. The mathematical rows of the bundle are nevertheless
+inhabited at `emptyBytes` (`releasePremises_residual_holds_at_empty`), the
+writer/ABI row excepted.
 -/
 
 import Zigolean.ReleaseFast.Public.Repaired
 import Zigolean.ReleaseFast.Public.StatusOutput
+import Zigolean.ReleaseFast.Public.TermBranch
 import Zigolean.ReleaseFast.Public.Walk
 import Zigolean.ReleaseFast.Public.Output
 import Zigolean.ReleaseFast.Public.Entry
@@ -74,46 +70,45 @@ open LeanLLVM
 open LeanLLVM.JSON
 open Zigolean.ParserProof
 open Zigolean.ParserProof.Core
+open Zigolean.ParserProof.Stage1
 open Zigolean.ParserProof.Agreement
 open Zigolean.ParserProof.ReferenceFull
 open Zigolean.ParserProof.ModelFull
+open Zigolean.ParserProof.StringBody
 open Zigolean.ParserProof.StringBytes
 open Zigolean.ParserProof.Safety
 open Zigolean.Semantics.Model
 open Zigolean.ReleaseFast.Staging
 open Zigolean.ReleaseFast.Pin
 open Zigolean.ReleaseFast.Body
+open Zigolean.ReleaseFast.Policy
 open Zigolean.ReleaseFast.Boundary
 
 namespace Zigolean.ReleaseFast.Public
 
 noncomputable section
 
-/-- The reduced premise bundle at one input: the writer/ABI observation, the
-per-body UTF-8 form, the absence of an unterminated read, the scanning arm's
-reference-to-model direction, and bad-UTF-8 refusal replay. Staged prefilter
-soundness and the status/output, layout and clean facts are derived, not
+/-- The reduced premise bundle at one input: the writer/ABI object image, the
+adapter's bad-UTF-8 refusal replay, the zero-status-to-acceptance direction, and
+the scanning arm's reference-to-model direction. The per-body UTF-8 form,
+prefilter soundness, the body branch and the bad-UTF-8 refusal are derived, not
 carried. -/
 structure ReleasePremises (bs : ByteArray) : Prop where
-  write : WriteObservation bs
-  utf8 : ∀ st, (producedExecution bs).staging = .staged st → StagedBodyUtf8 st
-  term : ∀ st, (producedExecution bs).staging = .staged st →
-    StagedNoUnterminatedRead st
+  image : NativeObjectImage bs
+  replay : ∃ expose : ParseError → Option LoadsError,
+    AdapterReplay (adapterOf bs) expose
+  walkAccepts : ∀ st, (producedExecution bs).staging = .staged st →
+    ((stagedWalk st).res = .ok → ModelAccepts st)
   polRefines : ∀ st, (producedExecution bs).staging = .staged st → st.anyHi = true →
     (∃ rt : Tape, parseBytes Limits.default bs = .ok rt) → ModelAccepts st
-  utf8Refuses : ∀ off, (producedExecution bs).staging = .badUtf8 off →
-    ∃ err : ParseError, parseBytes Limits.default bs = .error err
 
-/-- The bundle discharges the produced premises, with staged prefilter
-soundness derived at every produced staging rather than assumed. -/
+/-- The bundle is the module bundle `ProducedPremises`, field for field. -/
 theorem ReleasePremises.toProducedPremises {bs : ByteArray}
-    (h : ReleasePremises bs) : ProducedPremises bs := by
-  exact
-    { utf8 := h.utf8
-      term := h.term
-      prefilter := producedExecution_prefilterSound bs h.utf8
-      polRefines := h.polRefines
-      utf8Refuses := h.utf8Refuses }
+    (h : ReleasePremises bs) : ProducedPremises bs :=
+  { image := h.image
+    replay := h.replay
+    walkAccepts := h.walkAccepts
+    polRefines := h.polRefines }
 
 /-- At every produced staged outcome the instrumented walk performs at most
 `2 * st.n + 6` steps, its run exists, and the shipped full walk is the
@@ -184,7 +179,7 @@ theorem producedExecution_terminates (bs : ByteArray) :
 execution. -/
 theorem producedStatusOutput_of_releasePremises (bs : ByteArray)
     (h : ReleasePremises bs) : ProducedStatusOutput bs := by
-  exact producedStatusOutput bs h.write h.toProducedPremises
+  exact producedStatusOutput bs h.toProducedPremises
 
 /-- Refusal soundness: a native refusal reports the reference parser's own
 `ParseError` for the same bytes. -/
@@ -194,7 +189,7 @@ theorem produced_native_refuses {bs : ByteArray} (h : ReleasePremises bs)
     parseBytes Limits.default bs = .error e := by
   have hP := h.toProducedPremises
   have hstatus : StatusAgreesAt bs (nativeObject bs) :=
-    producedStatusAgrees h.write hP
+    producedStatusAgrees hP
   have hdec : decodeNativeOut Limits.default bs (nativeObject bs) = .error e := by
     simpa [parseBytesNativeTape, nativeObject] using hbad
   have hreff := (decodeRefuses_iff_refRefuses (bs := bs) (out := nativeObject bs)
@@ -215,13 +210,13 @@ theorem produced_native_sound {bs : ByteArray} (h : ReleasePremises bs) {t : Nat
       ValidDocument bs v := by
   have hP := h.toProducedPremises
   have hstatus : StatusAgreesAt bs (nativeObject bs) :=
-    producedStatusAgrees h.write hP
+    producedStatusAgrees hP
   have hok' : decodeNativeOut Limits.default bs (nativeObject bs) = .ok t := by
     simpa [parseBytesNativeTape, nativeObject] using hok
   obtain ⟨hzero, ht⟩ := decodeNativeOut_ok_decompose hok'
   obtain ⟨rt, href⟩ := hstatus.mp hzero
   have hout : NativeTapeOutput (nativeObject bs) rt :=
-    producedNativeTapeOutput h.write hP href
+    producedNativeTapeOutput hP href
   obtain ⟨hrin, htin, htok, hcnt, hext⟩ := nativeSuccess_of_entry hok href hout
   obtain ⟨v, hdec, -, hvalid⟩ := decodeTape_correct Limits.default bs rt href
   have hbuf : t.buffer = nativeObject bs := by rw [ht]
@@ -248,7 +243,7 @@ theorem produced_native_complete {bs : ByteArray} (h : ReleasePremises bs)
   obtain ⟨rt, href, hrin, hdec⟩ := parseRef_complete Limits.default bs v hvalid
     (by simpa [ByteString.length_eq_size] using hinput) hdepth htokens
   have hstatus : StatusAgreesAt bs (nativeObject bs) :=
-    producedStatusAgrees h.write hP
+    producedStatusAgrees hP
   have hzero : (readWord (nativeObject bs) 0 &&& 0xFF).toNat = 0 :=
     hstatus.mpr ⟨rt, href⟩
   have hok : parseBytesNativeTape Limits.default bs =
@@ -258,7 +253,7 @@ theorem produced_native_complete {bs : ByteArray} (h : ReleasePremises bs)
       (decodeNativeOut_ok_of_status (l := Limits.default) (input := bs)
         (out := nativeObject bs) hzero)
   have hout : NativeTapeOutput (nativeObject bs) rt :=
-    producedNativeTapeOutput h.write hP href
+    producedNativeTapeOutput hP href
   obtain ⟨-, htin, htok, -, -⟩ := nativeSuccess_of_entry hok href hout
   let nt : NativeTape := { input := bs, buffer := nativeObject bs,
                            count := ((nativeObject bs).size - 16) / 8 }
@@ -273,62 +268,13 @@ theorem produced_native_complete {bs : ByteArray} (h : ReleasePremises bs)
     rw [htapeeq]
     exact hdec
 
-/-- The bundle derives the eight per-execution facts the existing public target
-theorem takes at the produced execution. -/
-theorem producedExecutionFacts_of_releasePremises (bs : ByteArray)
-    (h : ReleasePremises bs) :
-    (Limits.default.maxInput < (producedExecution bs).input.size →
-        (producedExecution bs).status ≠ 0) ∧
-      ((producedExecution bs).staging = .byteOrderMark →
-        (producedExecution bs).status ≠ 0) ∧
-      (∀ off, (producedExecution bs).staging = .badUtf8 off →
-        (producedExecution bs).status ≠ 0) ∧
-      (∀ off, (producedExecution bs).staging = .badUtf8 off →
-        ∃ err : ParseError,
-          parseBytes Limits.default (producedExecution bs).input = .error err) ∧
-      (∀ st, (producedExecution bs).staging = .staged st →
-        ((producedExecution bs).status = 0 ↔ ModelAccepts st)) ∧
-      (∀ st, (producedExecution bs).staging = .staged st → StagedBodyClean st) ∧
-      (∀ st, (producedExecution bs).staging = .staged st →
-        (producedExecution bs).status = 0 →
-        (producedExecution bs).extent = 16 + 8 * (stagedWalk st).state.count ∧
-          (producedExecution bs).records (stagedWalk st).state.count =
-            (stagedWalk st).state.tape) ∧
-      (∀ st, (producedExecution bs).staging = .staged st → st.anyHi = true →
-        (∃ rt : Tape,
-          parseBytes Limits.default (producedExecution bs).input = .ok rt) →
-          ModelAccepts st) := by
-  have hP := h.toProducedPremises
-  have PSO := producedStatusOutput bs h.write hP
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro hlt
-    rw [Execution.status_eq_call]
-    exact PSO.early.1 hlt
-  · intro hb
-    rw [Execution.status_eq_call]
-    exact PSO.early.2.1 hb
-  · intro off ho
-    rw [Execution.status_eq_call]
-    exact PSO.early.2.2 off ho
-  · intro off ho
-    exact hP.utf8Refuses off ho
-  · intro st hst
-    rw [Execution.status_eq_call]
-    exact PSO.staged st hst
-  · intro st hst
-    exact PSO.clean st hst
-  · intro st hst h0
-    rw [Execution.status_eq_call] at h0
-    exact PSO.layout st hst h0
-  · intro st hst hany href
-    exact h.polRefines st hst hany href
-
 /-- The per-input public target under the reduced bundle. -/
 theorem publicTargetAt_of_releasePremises (bs : ByteArray) (h : ReleasePremises bs) :
     publicTargetAt bs := by
+  have hP := h.toProducedPremises
   exact publicTargetAt_of_status_output
-    (producedStatusAgrees h.write h.toProducedPremises)
-    (fun _ href => producedNativeTapeOutput h.write h.toProducedPremises href)
+    (producedStatusAgrees hP)
+    (fun _ href => producedNativeTapeOutput hP href)
 
 /-- The produced staging at the empty input is the empty staged payload. -/
 private theorem producedEmpty_staged :
@@ -347,31 +293,29 @@ private theorem stagedOf_empty_eq {st : Staged}
   cases h
   rfl
 
-/-- The four non-`write` fields of the bundle hold at the empty input. -/
+/-- The mathematical rows of the bundle hold at the empty input: the adapter
+replay is vacuous, and the zero-status and scanning-arm rows hold because the
+walk accepts the empty document and the dispatch flag is false. -/
 theorem releasePremises_residual_holds_at_empty :
-    (∀ st, (producedExecution emptyBytes).staging = .staged st → StagedBodyUtf8 st) ∧
-      (∀ st, (producedExecution emptyBytes).staging = .staged st →
-        StagedNoUnterminatedRead st) ∧
-      (∀ st, (producedExecution emptyBytes).staging = .staged st → st.anyHi = true →
-        (∃ rt : Tape, parseBytes Limits.default emptyBytes = .ok rt) → ModelAccepts st) ∧
-      (∀ off, (producedExecution emptyBytes).staging = .badUtf8 off →
-        ∃ err : ParseError, parseBytes Limits.default emptyBytes = .error err) := by
+    (∃ expose : ParseError → Option LoadsError,
+      AdapterReplay (adapterOf emptyBytes) expose) ∧
+    (∀ st, (producedExecution emptyBytes).staging = .staged st →
+      ((stagedWalk st).res = .ok → ModelAccepts st)) ∧
+    (∀ st, (producedExecution emptyBytes).staging = .staged st → st.anyHi = true →
+      (∃ rt : Tape, parseBytes Limits.default emptyBytes = .ok rt) → ModelAccepts st) := by
   have hdocEmpty : (adapterOf emptyBytes).data.take (adapterOf emptyBytes).n = [] := by
     simp [adapterOf, emptyBytes]
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro st hst
+  refine ⟨⟨fun _ => none, ?_⟩, ?_, ?_⟩
+  · intro off hrun
+    cases hrun with
+    | badUtf8 h1 h2 h3 h4 h5 h6 h7 =>
+        rw [hdocEmpty] at h7
+        exact absurd h7 (by simp)
+  · intro st hst hok
     have hstEq : st = stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes) :=
       stagedOf_empty_eq hst
     subst st
-    intro k hk hcarry hquote
-    exfalso
-    simp only [stagedOf] at hquote
-    rw [hdocEmpty] at hquote
-    simp at hquote
-  · intro st hst
-    have hstEq : st = stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes) :=
-      stagedOf_empty_eq hst
-    subst st
+    refine ⟨hok, ?_⟩
     intro k hk hcarry hquote
     exfalso
     simp only [stagedOf] at hquote
@@ -387,9 +331,6 @@ theorem releasePremises_residual_holds_at_empty :
       simp [stagedOf, adapterOf, emptyBytes, asciiDocument]
     rw [hany'] at hany
     cases hany
-  · intro off hoff
-    rw [producedEmpty_staged] at hoff
-    cases hoff
 
 /-- The lone-quote input refutes the no-unterminated-read residual. -/
 theorem loneQuote_not_term : ¬ StagedNoUnterminatedRead loneQuoteStaged := by
@@ -422,11 +363,101 @@ theorem loneQuote_not_term : ¬ StagedNoUnterminatedRead loneQuoteStaged := by
     rfl
   exact (hterm 0 hk hcarry hquote) hc1
 
-/-- The lone-quote input is outside the bundle: the antecedent of the composed
-target theorem is unsatisfiable there. -/
-theorem loneQuote_not_releasePremises : ¬ ReleasePremises loneQuoteBytes := by
+/-- The produced staged payload at the raw U+FDD0 document accepts in the walk:
+the policy refusal does not abort the model walk. -/
+theorem noncharBytes_stagedWalk_ok :
+    (stagedWalk (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes))).res =
+      LoadsResult.ok := by
+  with_unfolding_all decide
+
+/-- The produced staged payload at the raw U+FDD0 document is not a model
+acceptance: the policy body step refuses the noncharacter, so the walk's `ok`
+does not imply model acceptance. -/
+theorem noncharBytes_not_modelAccepts :
+    ¬ ModelAccepts (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) := by
+  intro hacc
+  have hst : (producedExecution noncharBytes).staging =
+      .staged (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) :=
+    noncharBytes_staged
+  have hrun : StageRun (adapterOf noncharBytes)
+      (.staged (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes))) := by
+    rw [← hst]
+    exact (producedExecution noncharBytes).stageRun
+  have hpre : AdapterPre (adapterOf noncharBytes) := by
+    apply adapterPre_adapterOf
+    with_unfolding_all decide
+  have hk : 0 < (stagedOf (adapterOf noncharBytes)
+      (producedRuntime noncharBytes)).ep.length := by
+    with_unfolding_all decide
+  have hcarry :
+      (alignCarry
+        (docU8 (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)).doc
+          (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)).n)
+        (StagedBodyQuote
+          (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) 0)).inside =
+        false := by
+    with_unfolding_all decide
+  have hquote :
+      (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)).doc.getD
+        (StagedBodyQuote
+          (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) 0) 0 =
+        0x22 := by
+    with_unfolding_all decide
+  have hclose :
+      StagedBodyClose
+        (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) 0 ≠
+        (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)).n := by
+    with_unfolding_all decide
+  have hspan : RawSpanOk
+      (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)).doc
+      (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)).n
+      (StagedBodyQuote
+        (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) 0)
+      (StagedBodyClose
+        (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) 0) := by
+    rcases (stagedBodySpanScan hpre hrun).1 0 hk hcarry hquote with hraw | ⟨hc, -⟩
+    · exact hraw
+    · exact absurd hc hclose
+  have hutf : utf8Ok (bodyList
+      (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)).doc
+      (StagedBodyQuote
+        (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) 0)
+      (StagedBodyClose
+        (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) 0)) = true :=
+    producedExecution_utf8 noncharBytes
+      (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) hst
+      0 hk hcarry hquote
+  have hne : policyBodyFull
+      (stagedBase (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)))
+      (StagedBodyQuote
+        (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) 0)
+      (StagedBodyClose
+        (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) 0) 0
+      (stagedState (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes))) ≠
+      stringCoreFull
+      (stagedBase (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)))
+      (StagedBodyQuote
+        (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) 0)
+      (StagedBodyClose
+        (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) 0) 0
+      (stagedState (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes))) := by
+    with_unfolding_all decide
+  rcases stagedBody_step_split_at hspan hutf with hag | href
+  · exact hne hag.1
+  · exact absurd href (hacc.2 0 hk hcarry hquote)
+
+/-- The raw U+FDD0 input is outside the bundle: the produced walk accepts while
+the model does not, so `walkAccepts` fails there. -/
+theorem noncharBytes_not_releasePremises : ¬ ReleasePremises noncharBytes := by
   intro h
-  exact loneQuote_not_term (h.term loneQuoteStaged loneQuote_staged)
+  have hst : (producedExecution noncharBytes).staging =
+      .staged (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) :=
+    noncharBytes_staged
+  have hacc : ModelAccepts
+      (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) :=
+    h.walkAccepts (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes))
+      hst noncharBytes_stagedWalk_ok
+  exact noncharBytes_not_modelAccepts hacc
 
 #print axioms ReleasePremises
 #print axioms ReleasePremises.toProducedPremises
@@ -436,11 +467,12 @@ theorem loneQuote_not_releasePremises : ¬ ReleasePremises loneQuoteBytes := by
 #print axioms produced_native_refuses
 #print axioms produced_native_sound
 #print axioms produced_native_complete
-#print axioms producedExecutionFacts_of_releasePremises
 #print axioms publicTargetAt_of_releasePremises
 #print axioms releasePremises_residual_holds_at_empty
 #print axioms loneQuote_not_term
-#print axioms loneQuote_not_releasePremises
+#print axioms noncharBytes_stagedWalk_ok
+#print axioms noncharBytes_not_modelAccepts
+#print axioms noncharBytes_not_releasePremises
 
 end
 
