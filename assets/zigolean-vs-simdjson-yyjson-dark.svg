@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200" role="img" aria-labelledby="title desc">
-  <title id="title">Zigolean ReleaseFast JSON workloads versus simdjson and yyjson parse+digest</title>
-  <desc id="desc">Dark-mode infographic: ten per-workload ratios of Zigolean walk time to simdjson 5.0.5 and yyjson 0.13.0 parse+digest time. Geometric means are 0.675x and 0.704x. Lower is faster; outputs differ, so this is not a matched-output comparison.</desc>
+  <title id="title">Zigolean ReleaseFast JSON performance versus simdjson and yyjson</title>
+  <desc id="desc">Dark-mode infographic: two stacked geometric-mean summary bubbles (simdjson 0.675x, yyjson 0.704x) and ten per-workload parse+digest ratios. Lower is faster; outputs differ, so this is not a matched-output comparison.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#080a0e"/>
@@ -27,7 +27,7 @@
 
   <rect width="1600" height="1200" fill="url(#bg)"/>
   <g opacity="0.055" stroke="#9fb3c8" stroke-width="1">
-    <path d="M0 180h1600M0 290h1600M0 500h1600M0 800h1600M0 1110h1600M0 1150h1600"/>
+    <path d="M0 180h1600M0 314h1600M0 430h1600M0 700h1600M0 1000h1600M0 1110h1600"/>
     <path d="M160 0v1200M400 0v1200M640 0v1200M880 0v1200M1120 0v1200M1360 0v1200"/>
   </g>
 
@@ -48,115 +48,96 @@
   <text x="64" y="282" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="16" fill="#9aa8b8">Parse+digest arms · median elapsed-time ratio per workload · lower is faster · 1.00× is parity.</text>
 
   <rect x="64" y="314" width="1472" height="796" rx="22" fill="url(#panel)" stroke="#24303d"/>
-  <text x="96" y="354" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#d7e0ea">Zigolean walk time ÷ competitor parse+digest median</text>
-  <text x="96" y="376" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">bars start at 0.00× · dashed line is 1.00× parity · outputs differ</text>
 
-  <!-- Geometric mean cards -->
-  <rect x="96" y="398" width="650" height="88" rx="14" fill="#0b1118" stroke="#1e3a46"/>
-  <rect x="96" y="398" width="5" height="88" rx="2.5" fill="#22d3ee"/>
-  <text x="118" y="426" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">simdjson 5.0.5 · geometric mean of 10 workloads</text>
-  <text x="118" y="466" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="31" font-weight="700" fill="#f4f6f8">0.675×</text>
-  <text x="270" y="462" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#67e8f9">≈32.5% faster</text>
-  <text x="270" y="480" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#8090a2">Zigolean time ÷ simdjson time</text>
+  <!-- Stacked general-result bubbles -->
+  <text x="96" y="356" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#d7e0ea">General result</text>
+  <text x="96" y="378" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">10-workload geometric mean</text>
 
-  <rect x="766" y="398" width="650" height="88" rx="14" fill="#0b1118" stroke="#30234d"/>
-  <rect x="766" y="398" width="5" height="88" rx="2.5" fill="#a78bfa"/>
-  <text x="788" y="426" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">yyjson 0.13.0 · geometric mean of 10 workloads</text>
-  <text x="788" y="466" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="31" font-weight="700" fill="#f4f6f8">0.704×</text>
-  <text x="940" y="462" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#c4b5fd">≈29.6% faster</text>
-  <text x="940" y="480" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#8090a2">Zigolean time ÷ yyjson time</text>
+  <rect x="96" y="404" width="330" height="156" rx="22" fill="#0b1118" stroke="#1e3a46"/>
+  <rect x="96" y="404" width="6" height="156" rx="3" fill="#22d3ee"/>
+  <text x="122" y="438" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#9fe9f5">simdjson 5.0.5</text>
+  <text x="122" y="484" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="38" font-weight="700" fill="#f4f6f8">0.675×</text>
+  <text x="122" y="512" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#67e8f9">≈32.5% faster</text>
+  <text x="122" y="536" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#8090a2">Zigolean time ÷ simdjson time</text>
 
-  <!-- Legend -->
-  <rect x="96" y="506" width="12" height="12" rx="3" fill="#22d3ee"/><text x="116" y="517" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#c9d4df">simdjson</text>
-  <rect x="206" y="506" width="12" height="12" rx="3" fill="#a78bfa"/><text x="226" y="517" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#c9d4df">yyjson</text>
-  <line x1="1130" y1="420" x2="1130" y2="1048" stroke="#f7a41d" stroke-opacity="0.55" stroke-dasharray="5 6"/>
+  <rect x="96" y="578" width="330" height="156" rx="22" fill="#0b1118" stroke="#30234d"/>
+  <rect x="96" y="578" width="6" height="156" rx="3" fill="#a78bfa"/>
+  <text x="122" y="612" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#c4b5fd">yyjson 0.13.0</text>
+  <text x="122" y="658" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="38" font-weight="700" fill="#f4f6f8">0.704×</text>
+  <text x="122" y="686" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#c4b5fd">≈29.6% faster</text>
+  <text x="122" y="710" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#8090a2">Zigolean time ÷ yyjson time</text>
 
-  <!-- Axis baseline and ticks -->
-  <line x1="400" y1="454" x2="400" y2="1080" stroke="#2a3644"/>
-  <line x1="400" y1="1080" x2="1460" y2="1080" stroke="#3a4a5c"/>
+  <text x="96" y="770" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#718196">Lower is faster · 1.00× is parity</text>
+
+  <!-- Right chart -->
+  <text x="470" y="356" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#d7e0ea">Per-workload ratio · parse+digest</text>
+  <text x="470" y="378" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">bars start at 0.00× · dashed line is 1.00× parity</text>
+  <rect x="470" y="396" width="12" height="12" rx="3" fill="#22d3ee"/><text x="490" y="407" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#c9d4df">simdjson</text>
+  <rect x="580" y="396" width="12" height="12" rx="3" fill="#a78bfa"/><text x="600" y="407" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#c9d4df">yyjson</text>
+
+  <line x1="640" y1="426" x2="640" y2="1030" stroke="#2a3644"/>
+  <line x1="640" y1="1030" x2="1480" y2="1030" stroke="#3a4a5c"/>
   <g font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#8090a2" text-anchor="middle">
-    <line x1="400" y1="1080" x2="400" y2="1086" stroke="#3a4a5c"/><text x="400" y="1104">0.00×</text>
-    <line x1="694" y1="1080" x2="694" y2="1086" stroke="#3a4a5c"/><text x="694" y="1104">0.50×</text>
-    <line x1="989" y1="1080" x2="989" y2="1086" stroke="#f7a41d"/><text x="989" y="1104" fill="#f0b85d">1.00×</text>
-    <line x1="1283" y1="1080" x2="1283" y2="1086" stroke="#3a4a5c"/><text x="1283" y="1104">1.50×</text>
-    <line x1="1460" y1="1080" x2="1460" y2="1086" stroke="#3a4a5c"/><text x="1460" y="1104">1.80×</text>
+    <line x1="640" y1="1030" x2="640" y2="1036" stroke="#3a4a5c"/><text x="640" y="1054">0.00×</text>
+    <line x1="873" y1="1030" x2="873" y2="1036" stroke="#3a4a5c"/><text x="873" y="1054">0.50×</text>
+    <line x1="1107" y1="1030" x2="1107" y2="1036" stroke="#f7a41d"/><text x="1107" y="1054" fill="#f0b85d">1.00×</text>
+    <line x1="1340" y1="1030" x2="1340" y2="1036" stroke="#3a4a5c"/><text x="1340" y="1054">1.50×</text>
+    <line x1="1480" y1="1030" x2="1480" y2="1036" stroke="#3a4a5c"/><text x="1480" y="1054">1.80×</text>
   </g>
-  <line x1="989" y1="430" x2="989" y2="1080" stroke="#f7a41d" stroke-opacity="0.55" stroke-dasharray="5 6"/>
+  <line x1="1107" y1="426" x2="1107" y2="1030" stroke="#f7a41d" stroke-opacity="0.55" stroke-dasharray="5 6"/>
 
-  <!-- Workload rows: two bars each, x = 400 + ratio*(1060/1.8) -->
   <g font-family="Inter, ui-sans-serif, system-ui, sans-serif">
     <!-- api-64k -->
-    <text x="96" y="548" font-size="13" fill="#d7e0ea">api-64k.json</text>
-    <rect x="400" y="530" width="347" height="14" rx="5" fill="url(#cyanBar)"/>
-    <text x="755" y="541" font-size="10.5" fill="#9fe9f5">0.589×</text>
-    <rect x="400" y="548" width="301" height="14" rx="5" fill="url(#violetBar)"/>
-    <text x="709" y="559" font-size="10.5" fill="#c4b5fd">0.511×</text>
+    <text x="470" y="476" font-size="13" fill="#d7e0ea">api-64k.json</text>
+    <rect x="640" y="460" width="275" height="14" rx="5" fill="url(#cyanBar)"/><text x="921" y="471" font-size="10.5" fill="#9fe9f5">0.589×</text>
+    <rect x="640" y="478" width="238" height="14" rx="5" fill="url(#violetBar)"/><text x="884" y="489" font-size="10.5" fill="#c4b5fd">0.511×</text>
 
     <!-- config-16k -->
-    <text x="96" y="604" font-size="13" fill="#d7e0ea">config-16k.json</text>
-    <rect x="400" y="586" width="277" height="14" rx="5" fill="url(#cyanBar)"/>
-    <text x="685" y="597" font-size="10.5" fill="#9fe9f5">0.470×</text>
-    <rect x="400" y="604" width="399" height="14" rx="5" fill="url(#violetBar)"/>
-    <text x="807" y="615" font-size="10.5" fill="#c4b5fd">0.677×</text>
+    <text x="470" y="532" font-size="13" fill="#d7e0ea">config-16k.json</text>
+    <rect x="640" y="516" width="219" height="14" rx="5" fill="url(#cyanBar)"/><text x="865" y="527" font-size="10.5" fill="#9fe9f5">0.470×</text>
+    <rect x="640" y="534" width="316" height="14" rx="5" fill="url(#violetBar)"/><text x="962" y="545" font-size="10.5" fill="#c4b5fd">0.677×</text>
 
     <!-- escaped-32k -->
-    <text x="96" y="660" font-size="13" fill="#d7e0ea">escaped-32k.json</text>
-    <rect x="400" y="642" width="537" height="14" rx="5" fill="url(#cyanBar)"/>
-    <text x="945" y="653" font-size="10.5" fill="#9fe9f5">0.913×</text>
-    <rect x="400" y="660" width="597" height="14" rx="5" fill="url(#violetBar)"/>
-    <text x="1005" y="671" font-size="10.5" fill="#c4b5fd">1.014×</text>
+    <text x="470" y="588" font-size="13" fill="#d7e0ea">escaped-32k.json</text>
+    <rect x="640" y="572" width="426" height="14" rx="5" fill="url(#cyanBar)"/><text x="1072" y="583" font-size="10.5" fill="#9fe9f5">0.913×</text>
+    <rect x="640" y="590" width="473" height="14" rx="5" fill="url(#violetBar)"/><text x="1119" y="601" font-size="10.5" fill="#c4b5fd">1.014×</text>
 
     <!-- geo-64k -->
-    <text x="96" y="716" font-size="13" fill="#d7e0ea">geo-64k.json</text>
-    <rect x="400" y="698" width="512" height="14" rx="5" fill="url(#cyanBar)"/>
-    <text x="920" y="709" font-size="10.5" fill="#9fe9f5">0.870×</text>
-    <rect x="400" y="716" width="611" height="14" rx="5" fill="url(#violetBar)"/>
-    <text x="1019" y="727" font-size="10.5" fill="#c4b5fd">1.037×</text>
+    <text x="470" y="644" font-size="13" fill="#d7e0ea">geo-64k.json</text>
+    <rect x="640" y="628" width="406" height="14" rx="5" fill="url(#cyanBar)"/><text x="1052" y="639" font-size="10.5" fill="#9fe9f5">0.870×</text>
+    <rect x="640" y="646" width="484" height="14" rx="5" fill="url(#violetBar)"/><text x="1130" y="657" font-size="10.5" fill="#c4b5fd">1.037×</text>
 
     <!-- log-64k -->
-    <text x="96" y="772" font-size="13" fill="#d7e0ea">log-64k.json</text>
-    <rect x="400" y="754" width="427" height="14" rx="5" fill="url(#cyanBar)"/>
-    <text x="835" y="765" font-size="10.5" fill="#9fe9f5">0.725×</text>
-    <rect x="400" y="772" width="326" height="14" rx="5" fill="url(#violetBar)"/>
-    <text x="734" y="783" font-size="10.5" fill="#c4b5fd">0.554×</text>
+    <text x="470" y="700" font-size="13" fill="#d7e0ea">log-64k.json</text>
+    <rect x="640" y="684" width="338" height="14" rx="5" fill="url(#cyanBar)"/><text x="984" y="695" font-size="10.5" fill="#9fe9f5">0.725×</text>
+    <rect x="640" y="702" width="259" height="14" rx="5" fill="url(#violetBar)"/><text x="905" y="713" font-size="10.5" fill="#c4b5fd">0.554×</text>
 
     <!-- unicode-32k -->
-    <text x="96" y="828" font-size="13" fill="#d7e0ea">unicode-32k.json</text>
-    <rect x="400" y="810" width="542" height="14" rx="5" fill="url(#cyanBar)"/>
-    <text x="950" y="821" font-size="10.5" fill="#9fe9f5">0.920×</text>
-    <rect x="400" y="828" width="421" height="14" rx="5" fill="url(#violetBar)"/>
-    <text x="829" y="839" font-size="10.5" fill="#c4b5fd">0.714×</text>
+    <text x="470" y="756" font-size="13" fill="#d7e0ea">unicode-32k.json</text>
+    <rect x="640" y="740" width="429" height="14" rx="5" fill="url(#cyanBar)"/><text x="1075" y="751" font-size="10.5" fill="#9fe9f5">0.920×</text>
+    <rect x="640" y="758" width="333" height="14" rx="5" fill="url(#violetBar)"/><text x="979" y="769" font-size="10.5" fill="#c4b5fd">0.714×</text>
 
     <!-- dense-1m -->
-    <text x="96" y="884" font-size="13" fill="#d7e0ea">dense-1m.json</text>
-    <rect x="400" y="866" width="379" height="14" rx="5" fill="url(#cyanBar)"/>
-    <text x="787" y="877" font-size="10.5" fill="#9fe9f5">0.644×</text>
-    <rect x="400" y="884" width="532" height="14" rx="5" fill="url(#violetBar)"/>
-    <text x="940" y="895" font-size="10.5" fill="#c4b5fd">0.903×</text>
+    <text x="470" y="812" font-size="13" fill="#d7e0ea">dense-1m.json</text>
+    <rect x="640" y="796" width="301" height="14" rx="5" fill="url(#cyanBar)"/><text x="947" y="807" font-size="10.5" fill="#9fe9f5">0.644×</text>
+    <rect x="640" y="814" width="421" height="14" rx="5" fill="url(#violetBar)"/><text x="1067" y="825" font-size="10.5" fill="#c4b5fd">0.903×</text>
 
     <!-- escaped-1m -->
-    <text x="96" y="940" font-size="13" fill="#d7e0ea">escaped-1m.json</text>
-    <rect x="400" y="922" width="598" height="14" rx="5" fill="url(#cyanBar)"/>
-    <text x="1006" y="933" font-size="10.5" fill="#9fe9f5">1.015×</text>
-    <rect x="400" y="940" width="502" height="14" rx="5" fill="url(#violetBar)"/>
-    <text x="910" y="951" font-size="10.5" fill="#c4b5fd">0.852×</text>
+    <text x="470" y="868" font-size="13" fill="#d7e0ea">escaped-1m.json</text>
+    <rect x="640" y="852" width="474" height="14" rx="5" fill="url(#cyanBar)"/><text x="1120" y="863" font-size="10.5" fill="#9fe9f5">1.015×</text>
+    <rect x="640" y="870" width="398" height="14" rx="5" fill="url(#violetBar)"/><text x="1044" y="881" font-size="10.5" fill="#c4b5fd">0.852×</text>
 
     <!-- nested-1m -->
-    <text x="96" y="996" font-size="13" fill="#d7e0ea">nested-1m.json</text>
-    <rect x="400" y="978" width="216" height="14" rx="5" fill="url(#cyanBar)"/>
-    <text x="624" y="989" font-size="10.5" fill="#9fe9f5">0.366×</text>
-    <rect x="400" y="996" width="236" height="14" rx="5" fill="url(#violetBar)"/>
-    <text x="644" y="1007" font-size="10.5" fill="#c4b5fd">0.401×</text>
+    <text x="470" y="924" font-size="13" fill="#d7e0ea">nested-1m.json</text>
+    <rect x="640" y="908" width="171" height="14" rx="5" fill="url(#cyanBar)"/><text x="817" y="919" font-size="10.5" fill="#9fe9f5">0.366×</text>
+    <rect x="640" y="926" width="187" height="14" rx="5" fill="url(#violetBar)"/><text x="833" y="937" font-size="10.5" fill="#c4b5fd">0.401×</text>
 
     <!-- numeric-1m -->
-    <text x="96" y="1052" font-size="13" fill="#d7e0ea">numeric-1m.json</text>
-    <rect x="400" y="1034" width="328" height="14" rx="5" fill="url(#cyanBar)"/>
-    <text x="736" y="1045" font-size="10.5" fill="#9fe9f5">0.557×</text>
-    <rect x="400" y="1052" width="399" height="14" rx="5" fill="url(#violetBar)"/>
-    <text x="807" y="1063" font-size="10.5" fill="#c4b5fd">0.677×</text>
+    <text x="470" y="980" font-size="13" fill="#d7e0ea">numeric-1m.json</text>
+    <rect x="640" y="964" width="260" height="14" rx="5" fill="url(#cyanBar)"/><text x="906" y="975" font-size="10.5" fill="#9fe9f5">0.557×</text>
+    <rect x="640" y="982" width="316" height="14" rx="5" fill="url(#violetBar)"/><text x="962" y="993" font-size="10.5" fill="#c4b5fd">0.677×</text>
   </g>
 
-  <!-- Footer / caveat -->
   <text x="64" y="1146" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">Geometric mean of ten per-workload ratios from COMPETITORS.md. parse-only arms omitted (no summary).</text>
   <text x="64" y="1168" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#f0b85d">parse+digest builds a DOM and folds a 64-bit digest; Zigolean emits a packed tape with spans. Outputs differ — not matched output.</text>
   <text x="64" y="1190" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#718196">Same host and corpus · not one paired process · performance only · no correctness claim · keys ordered, duplicates retained.</text>
