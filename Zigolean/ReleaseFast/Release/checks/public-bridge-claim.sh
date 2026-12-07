@@ -12,13 +12,14 @@
 # uninhabited, so `publicTarget_of_bridge` is vacuous history.  The JSON proof
 # North Star is termination, soundness and bounded completeness for the public
 # entry.  This check is split by document: the four release documents must
-# carry the 17 release literals (held claim, North Star, obligation order,
-# theorem names, audit refutations, bridge refutation and the unaffected
-# benchmark evidence); the handoff must carry its 10 literals (North Star,
-# soundness, bounded completeness, the three next obligations, the held claim,
-# the audit module and the benchmark sentence); and all five documents are
-# scanned for the 9 retired phrases.  On the final tree that is 78 required
-# checks (68 release + 10 handoff) and 45 forbidden checks.  Only literal
+# carry the 27 release literals (held claim, North Star, theorem names, audit
+# refutations, bridge refutation, per-input composition, conditional outcomes,
+# the trust row, the remaining work and the unaffected benchmark evidence);
+# the handoff must carry its 18 literals (North Star, soundness, bounded
+# completeness, the remaining-work headings, the held claim, the audit module,
+# the per-input composition and the benchmark sentence); and all five documents
+# are scanned for the 17 forbidden phrases.  On the final tree that is 126
+# required checks (108 release + 18 handoff) and 85 forbidden checks.  Only literal
 # (grep -F) matching is used: a missing required literal or a present forbidden
 # phrase is a failure.  A forbidden claim reworded away from its exact literal
 # is not detected: only the written phrase is matched, not its paraphrase.
@@ -44,13 +45,23 @@ required_release=(
   'allocationSufficientTarget_of_executionFacts'
   'publicTargetAt_of_executionFacts'
   'the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness'
-  'the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation, followed by the two model corollaries'
   'benchmark and the executable differential are unaffected'
   'Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample'
   'noUniversalExecutionFacts'
   'noUniversalCleanEvenWithAllocation'
   'noUniversalPrefilterEvenWithAllocation'
   'North Star is termination, soundness and bounded completeness'
+  'Zigolean/ReleaseFast/Public/Composition.lean'
+  'publicTargetAt_of_releasePremises'
+  'The five `ReleasePremises` fields are `write`, `utf8`, `term`, `polRefines` and `utf8Refuses`'
+  '`term` is false at the lone quote, so there is no all-input theorem'
+  'Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`'
+  'no compiled-entry termination theorem is proved'
+  '`nativeTapeRun` is opaque and its progress is the `ExternalAssumption.zigCompilerFidelity` trust row'
+  'The remaining work is all-input branch derivation (`term`/`utf8`), UTF-8 refusal alignment, policy/string refinement (`polRefines`) and the `write`/ABI trust row'
+  'loneQuote_not_term'
+  'loneQuote_not_releasePremises'
+  'producedExecution_terminates'
 )
 
 handoff_doc="docs/zigolean-json-proof-handoff-cd76e29.md"
@@ -60,12 +71,20 @@ required_handoff=(
   'terminates and implements the existing JSON model'
   '**Soundness.**'
   '**Bounded completeness.**'
-  '**Derive prefilter skip soundness from the actual staging computation.**'
   '**String scanning.**'
   '**Public status and returned bytes.**'
   'the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness'
   'Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample'
   'benchmark and the executable differential are unaffected'
+  'Zigolean/ReleaseFast/Public/Composition.lean'
+  'publicTargetAt_of_releasePremises'
+  'The five `ReleasePremises` fields are `write`, `utf8`, `term`, `polRefines` and `utf8Refuses`'
+  '`term` is false at the lone quote, so there is no all-input theorem'
+  'Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`'
+  'no compiled-entry termination theorem is proved'
+  '`nativeTapeRun` is opaque and its progress is the `ExternalAssumption.zigCompilerFidelity` trust row'
+  'The remaining work is all-input branch derivation (`term`/`utf8`), UTF-8 refusal alignment, policy/string refinement (`polRefines`) and the `write`/ABI trust row'
+  'loneQuote_not_releasePremises'
 )
 
 forbidden=(
@@ -78,6 +97,14 @@ forbidden=(
   'bridge is inhabited'
   'otherwise inhabit'
   'the three next obligations are the execution relation, the branch distinctions, and the status and output derivation'
+  'the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation'
+  'all-input theorem is proved'
+  'all-input `publicTarget` theorem'
+  'unconditional correctness'
+  'termination of the compiled entry is proved'
+  'compiled-entry termination is proved'
+  'public termination is proved'
+  '`publicTarget` is unconditional'
 )
 
 status=0

@@ -62,7 +62,11 @@ The JSON proof North Star is termination, soundness and bounded completeness for
 
 > the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
 
-> the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation, followed by the two model corollaries
+The per-input composition is `Zigolean/ReleaseFast/Public/Composition.lean`, which proves `publicTargetAt_of_releasePremises`: under `ReleasePremises bs`, `publicTargetAt bs` holds. The five `ReleasePremises` fields are `write`, `utf8`, `term`, `polRefines` and `utf8Refuses`. The bundle is conditional per input and is not universal: `loneQuote_not_term` refutes `term` and `loneQuote_not_releasePremises` refutes the bundle at the lone quote; `term` is false at the lone quote, so there is no all-input theorem, and no `∀ bs` form or unconditional `publicTarget` corollary is stated.
+
+Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`; `producedExecution_terminates` covers the modeled produced execution, and no compiled-entry termination theorem is proved. `nativeTapeRun` is opaque and its progress is the `ExternalAssumption.zigCompilerFidelity` trust row.
+
+The remaining work is all-input branch derivation (`term`/`utf8`), UTF-8 refusal alignment, policy/string refinement (`polRefines`) and the `write`/ABI trust row.
 
 
 The nine facts are separate hypotheses carried by the pin's `abiObjectLayout`,
@@ -117,6 +121,7 @@ result.
 | Compiled ABI state | `Zigolean/ParserProof/Compiled/ABI.lean`, `Reachable.lean` |
 | ReleaseFast release claim | `Zigolean/ReleaseFast/Release/RELEASE.md`, `Release/Claim.lean` |
 | Repaired public target (conditional; two universal facts refuted) | `Zigolean/ReleaseFast/Public/Repaired.lean`, `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean` |
+| Per-input public target (`ReleasePremises bs`) | `Zigolean/ReleaseFast/Public/Composition.lean`, `publicTargetAt_of_releasePremises` |
 | Bridge entry contracts (refuted history) | `Zigolean/ReleaseFast/Public/Entry.lean` |
 | Public entry delivery bundle | `Zigolean/ReleaseFast/Public/Delivery.lean` |
 
@@ -193,7 +198,11 @@ it does not resolve GitHub dependencies.
   `noUniversalPrefilterEvenWithAllocation` in
   `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`, so the
   all-input correctness claim is held and the conditional theorem is not usable
-  as correctness. The earlier bridge `NativeEntryBridge` is uninhabited
+  as correctness. The per-input composition
+  `publicTargetAt_of_releasePremises` in
+  `Zigolean/ReleaseFast/Public/Composition.lean` states the result per input
+  under the five-field `ReleasePremises bs`; there is no all-input theorem.
+  The earlier bridge `NativeEntryBridge` is uninhabited
   (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous; that route
   is history, not the current claim. The policy milestone removes the three raw-noncharacter
   cases from the differential divergence list but not from the model body step:
@@ -220,17 +229,14 @@ session or host.
 
 ## Sensible next work
 
-1. **Wire the policy step into `walkFull` (E2).** The public theorem is now
-   conditional on the nine per-execution `ExecutionFacts` hypotheses
-   (`Zigolean/ReleaseFast/Public/Repaired.lean`), not on the refuted bridge.
-   What remains open is the model body step: `walkFull` still runs
-   `stringCoreFull` on every arm (`TrustedRow.walkBodyStepWiring`), so the
-   policy-arm refusal is modelled and exposed at the boundary but not wired
-   into the walk. What remains: the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation, followed by the two model corollaries.
+1. **Wire the policy step into `walkFull` (E2).** The per-input composition
+   `publicTargetAt_of_releasePremises` under `ReleasePremises` is the current
+   public result. `walkFull` still runs `stringCoreFull` on every arm
+   (`TrustedRow.walkBodyStepWiring`), so the policy-arm refusal is modelled and
+   exposed at the boundary but not wired into the walk. The remaining work is all-input branch derivation (`term`/`utf8`), UTF-8 refusal alignment (`utf8Refuses`), policy/string refinement (`polRefines`) and the `write`/ABI trust row.
 2. **Discharge the staging and body premises (E2).** `StagedBodySpan`,
-   `StagedBodyUtf8`, `StagedPrefilterSound`, `StagedBodySafe.noncharacter`, the
-   escape-list representation and the unterminated-span premise are still
-   carried. The body-oracle producer's conditions are stated as `RawBodySpan`;
+   `StagedBodyUtf8`, the escape-list representation and the unterminated-span
+   premise are still residual work. The body-oracle producer's conditions are stated as `RawBodySpan`;
    the open work is to show they hold for the real kernel inputs, or to extend
    the class without admitting the raw surrogate/noncharacter cases. Treat those
    model-level cases as divergences until `walkFull` is wired.

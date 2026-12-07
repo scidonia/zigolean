@@ -8,10 +8,10 @@
 # fails and names that literal; injecting one forbidden phrase into one
 # document fails and names that phrase.  The matrix is:
 #   1 intact case;
-#   68 release-literal removals (4 release documents x 17 literals);
-#   10 handoff-literal removals (1 handoff x 10 literals);
-#   45 forbidden-phrase injections (5 documents x 9 phrases);
-#   124 cases in total.
+#   4 x 27 = 108 release-literal removals;
+#   1 x 18 = 18 handoff-literal removals;
+#   5 x 17 = 85 forbidden-phrase injections;
+#   212 cases in total.
 #
 # Only bash, coreutils and grep are used; the checker is invoked as a process
 # and never an internal function.
@@ -39,13 +39,23 @@ required_release=(
   'allocationSufficientTarget_of_executionFacts'
   'publicTargetAt_of_executionFacts'
   'the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness'
-  'the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation, followed by the two model corollaries'
   'benchmark and the executable differential are unaffected'
   'Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample'
   'noUniversalExecutionFacts'
   'noUniversalCleanEvenWithAllocation'
   'noUniversalPrefilterEvenWithAllocation'
   'North Star is termination, soundness and bounded completeness'
+  'Zigolean/ReleaseFast/Public/Composition.lean'
+  'publicTargetAt_of_releasePremises'
+  'The five `ReleasePremises` fields are `write`, `utf8`, `term`, `polRefines` and `utf8Refuses`'
+  '`term` is false at the lone quote, so there is no all-input theorem'
+  'Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`'
+  'no compiled-entry termination theorem is proved'
+  '`nativeTapeRun` is opaque and its progress is the `ExternalAssumption.zigCompilerFidelity` trust row'
+  'The remaining work is all-input branch derivation (`term`/`utf8`), UTF-8 refusal alignment, policy/string refinement (`polRefines`) and the `write`/ABI trust row'
+  'loneQuote_not_term'
+  'loneQuote_not_releasePremises'
+  'producedExecution_terminates'
 )
 
 handoff_doc="docs/zigolean-json-proof-handoff-cd76e29.md"
@@ -55,12 +65,20 @@ required_handoff=(
   'terminates and implements the existing JSON model'
   '**Soundness.**'
   '**Bounded completeness.**'
-  '**Derive prefilter skip soundness from the actual staging computation.**'
   '**String scanning.**'
   '**Public status and returned bytes.**'
   'the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness'
   'Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample'
   'benchmark and the executable differential are unaffected'
+  'Zigolean/ReleaseFast/Public/Composition.lean'
+  'publicTargetAt_of_releasePremises'
+  'The five `ReleasePremises` fields are `write`, `utf8`, `term`, `polRefines` and `utf8Refuses`'
+  '`term` is false at the lone quote, so there is no all-input theorem'
+  'Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`'
+  'no compiled-entry termination theorem is proved'
+  '`nativeTapeRun` is opaque and its progress is the `ExternalAssumption.zigCompilerFidelity` trust row'
+  'The remaining work is all-input branch derivation (`term`/`utf8`), UTF-8 refusal alignment, policy/string refinement (`polRefines`) and the `write`/ABI trust row'
+  'loneQuote_not_releasePremises'
 )
 
 forbidden=(
@@ -73,6 +91,14 @@ forbidden=(
   'bridge is inhabited'
   'otherwise inhabit'
   'the three next obligations are the execution relation, the branch distinctions, and the status and output derivation'
+  'the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation'
+  'all-input theorem is proved'
+  'all-input `publicTarget` theorem'
+  'unconditional correctness'
+  'termination of the compiled entry is proved'
+  'compiled-entry termination is proved'
+  'public termination is proved'
+  '`publicTarget` is unconditional'
 )
 
 docs=(

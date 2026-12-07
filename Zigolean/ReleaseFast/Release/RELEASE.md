@@ -101,11 +101,19 @@ theorem is conditional; it is not a correctness result. `repairedTargetStatus`
 remains the historical A6 scope string, superseded by the audit; the
 held-claim text below is the release decision, not that constant's value.
 
+| declaration | type | module |
+| --- | --- | --- |
+| `publicTargetAt_of_releasePremises` | `(bs : ByteArray) → ReleasePremises bs → publicTargetAt bs` (per input) | `Zigolean/ReleaseFast/Public/Composition.lean` |
+
 The JSON proof North Star is termination, soundness and bounded completeness for the public entry.
 
 > the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
 
-> the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation, followed by the two model corollaries
+The per-input composition is `Zigolean/ReleaseFast/Public/Composition.lean`, which proves `publicTargetAt_of_releasePremises`: under `ReleasePremises bs`, `publicTargetAt bs` holds. The five `ReleasePremises` fields are `write`, `utf8`, `term`, `polRefines` and `utf8Refuses`. The bundle is conditional per input and is not universal: `loneQuote_not_term` refutes `term` and `loneQuote_not_releasePremises` refutes the bundle at the lone quote; `term` is false at the lone quote, so there is no all-input theorem, and no `∀ bs` form or unconditional `publicTarget` corollary is stated.
+
+Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`; `producedExecution_terminates` covers the modeled produced execution, and no compiled-entry termination theorem is proved. `nativeTapeRun` is opaque and its progress is the `ExternalAssumption.zigCompilerFidelity` trust row.
+
+The remaining work is all-input branch derivation (`term`/`utf8`), UTF-8 refusal alignment, policy/string refinement (`polRefines`) and the `write`/ABI trust row.
 
 The refutations are kernel-checked in
 `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`, built as
@@ -244,6 +252,8 @@ itself.
 ## Build configuration
 
 Zig `0.17.1`, target `x86_64-linux-gnu`, CPU `x86_64_v3+pclmul`.
+
+Run-state limit: the remote build used a path-materialized scratch manifest; the scratch manifest is a run-state artifact, not a pinned input, and the pinned identity remains `lake-manifest.json` at the recorded revision.
 
 The R1 recorded flags (`scoredWalkFlags`, `scoredCFlags`, `scoredAdapterFlags`
 in `Pin/Entry.lean`) are:
@@ -544,7 +554,11 @@ this record does not claim they do.
   `noUniversalPrefilterEvenWithAllocation` in
   `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`, so the
   all-input correctness claim is held and the conditional theorem is not
-  usable as correctness. The earlier bridge `NativeEntryBridge` is uninhabited
+  usable as correctness. The per-input composition
+  `publicTargetAt_of_releasePremises` in
+  `Zigolean/ReleaseFast/Public/Composition.lean` states the result per input
+  under the five-field `ReleasePremises bs`; there is no all-input theorem.
+  The earlier bridge `NativeEntryBridge` is uninhabited
   (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous; that route is
   history, and the failure is in the bridge specification, not the executable.
   The entry contracts are derived from a bridge inhabitant in

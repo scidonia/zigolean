@@ -75,7 +75,11 @@ The JSON proof North Star is termination, soundness and bounded completeness for
 
 > the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
 
-> the three next obligations are the prefilter skip soundness, the string-scan branch, and the status and output derivation, followed by the two model corollaries
+The per-input composition is `Zigolean/ReleaseFast/Public/Composition.lean`, which proves `publicTargetAt_of_releasePremises`: under `ReleasePremises bs`, `publicTargetAt bs` holds. The five `ReleasePremises` fields are `write`, `utf8`, `term`, `polRefines` and `utf8Refuses`. The bundle is conditional per input and is not universal: `loneQuote_not_term` refutes `term` and `loneQuote_not_releasePremises` refutes the bundle at the lone quote; `term` is false at the lone quote, so there is no all-input theorem, and no `∀ bs` form or unconditional `publicTarget` corollary is stated.
+
+Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`; `producedExecution_terminates` covers the modeled produced execution, and no compiled-entry termination theorem is proved. `nativeTapeRun` is opaque and its progress is the `ExternalAssumption.zigCompilerFidelity` trust row.
+
+The remaining work is all-input branch derivation (`term`/`utf8`), UTF-8 refusal alignment, policy/string refinement (`polRefines`) and the `write`/ABI trust row.
 
 The 18-line transitive axiom report is the census at
 `Zigolean/ReleaseFast/Public/Repaired.lean:281-298`; every line reports only
@@ -217,7 +221,9 @@ archived source on the host; Lake then copies each pinned package into
   universal `ExecutionFacts` hypotheses; `repairedTargetStatus` remains the historical A6
   scope string, superseded by the audit; the held-claim sentence in this record
   is the release decision, not that constant's value. The all-input correctness
-  claim is held. The universal `clean`
+  claim is held. The per-input composition `publicTargetAt_of_releasePremises`
+  in `Zigolean/ReleaseFast/Public/Composition.lean` states the result per input
+  under `ReleasePremises bs`; there is no all-input theorem. The universal `clean`
   and `prefilter` facts are refuted even with sufficient allocation by the lone
   quote and the quoted raw U+FDD0, proved in
   `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`

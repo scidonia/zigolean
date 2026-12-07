@@ -8,12 +8,14 @@
 # every literal the owning file must carry is removed from that owning file,
 # so neither side can satisfy the check alone.  The matrix is:
 #   1 intact record (exit 0, last line `release-record: ok`);
-#   30 record-literal removals;
+#   42 record-literal removals;
 #   16 Public/Entry.lean removals (7 names plus the 9 bridge rows);
 #   3 Public/Delivery.lean removals;
 #   7 Benchmark/RECORD-V2.md removals;
 #   4 Differential/PUBLIC-RECORD.md removals;
-#   3 stale-phrase injections into the record.
+#   9 Public/Composition.lean removals;
+#   3 stale-phrase injections into the record;
+#   85 cases in total.
 #
 # Only the target literal's exact text is removed, not the whole line, so any
 # literals co-located on that line stay present and the checker must name the
@@ -29,6 +31,7 @@ public_entry_rel="Zigolean/ReleaseFast/Public/Entry.lean"
 delivery_rel="Zigolean/ReleaseFast/Public/Delivery.lean"
 v2_rel="Zigolean/ReleaseFast/Benchmark/RECORD-V2.md"
 public_record_rel="Zigolean/ReleaseFast/Differential/PUBLIC-RECORD.md"
+composition_rel="Zigolean/ReleaseFast/Public/Composition.lean"
 
 # The checker at its repository-relative path and every file it reads.
 files=(
@@ -44,6 +47,7 @@ files=(
   "Zigolean/ReleaseFast/Boundary/Register.lean"
   "$public_entry_rel"
   "$delivery_rel"
+  "$composition_rel"
 )
 
 # The literals each file must keep, as the checker requires them.
@@ -85,11 +89,29 @@ v2_literals=(
   '0.948489'
   '948489'
 )
+composition_literals=(
+  'publicTargetAt_of_releasePremises'
+  'ReleasePremises'
+  'loneQuote_not_term'
+  'loneQuote_not_releasePremises'
+  'producedExecution_terminates'
+  'nativeTapeRun'
+  'ExternalAssumption.zigCompilerFidelity'
+  'conditional per input'
+  'unconditional `publicTarget` corollary'
+)
+composition_record_literals=(
+  'Zigolean/ReleaseFast/Public/Composition.lean'
+  'The five `ReleasePremises` fields are `write`, `utf8`, `term`, `polRefines` and `utf8Refuses`'
+  'path-materialized scratch manifest'
+)
 record_literals=(
   "${public_entry_literals[@]}"
   "${delivery_literals[@]}"
   "${v1_literals[@]}"
   "${v2_literals[@]}"
+  "${composition_literals[@]}"
+  "${composition_record_literals[@]}"
 )
 stale_claims=(
   'The public-entry release is not complete'
@@ -182,6 +204,7 @@ run_removal_group "$public_entry_rel" "Public/Entry.lean" public_entry_literals
 run_removal_group "$delivery_rel" "Public/Delivery.lean" delivery_literals
 run_removal_group "$v2_rel" "Benchmark/RECORD-V2.md" v2_literals
 run_removal_group "$public_record_rel" "Differential/PUBLIC-RECORD.md" v1_literals
+run_removal_group "$composition_rel" "Public/Composition.lean" composition_literals
 
 # (g) Restating a superseded status claim must fail, naming the phrase.
 for phrase in "${stale_claims[@]}"; do
