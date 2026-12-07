@@ -4,7 +4,7 @@
 
 This replaces the original lowered-LLVM handoff as the description of what is
 actually proved today. The original design remains in
-[`zig-theory-handoff.md`](../zig-theory-handoff.md); the active direction is in
+[`zig-theory-handoff.md`](zig-theory-handoff.md); the active direction is in
 [`zigolean-stock-zig-pivot.md`](zigolean-stock-zig-pivot.md), and the active
 release-decision handoff is
 [`zigolean-json-proof-handoff-cd76e29.md`](zigolean-json-proof-handoff-cd76e29.md).
@@ -143,7 +143,7 @@ bash tests/checks/z7-compare.sh
 and the Lean/Zig versions. `z7` compares the Lean interpreter and the pinned
 stock-Zig driver on the admitted fixtures and rejection classes.
 
-The remote-host procedure is in [`README.md`](../README.md#remote-build). A
+The remote-host procedure is in [`README.md`](../../README.md#remote-build). A
 remote host needs either the archived flake closure or the same package cache;
 it does not resolve GitHub dependencies.
 

@@ -907,7 +907,7 @@ if git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
         Zigolean/ReleaseFast/Public/Staging.lean \
         Zigolean/ReleaseFast/Public/Walk.lean \
         Zigolean/ReleaseFast/Release \
-        lakefile.toml ROADMAP.md README.md docs perf source-verification ||
+        lakefile.toml docs/planning/ROADMAP.md README.md docs perf source-verification ||
         fail "a frozen path is not byte-identical under git"
 else
     printf 'verify-e2e: note: not a git checkout; skipped the frozen-path diff\n'

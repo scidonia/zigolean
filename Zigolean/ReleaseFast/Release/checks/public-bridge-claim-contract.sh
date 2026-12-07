@@ -23,9 +23,8 @@ checker_rel="Zigolean/ReleaseFast/Release/checks/public-bridge-claim.sh"
 
 release_docs=(
   "Zigolean/ReleaseFast/Release/RELEASE.md"
-  "README.md"
-  "ROADMAP.md"
-  "docs/zigolean-current-handoff.md"
+  "docs/planning/ROADMAP.md"
+  "docs/planning/zigolean-current-handoff.md"
 )
 
 required_release=(
@@ -66,7 +65,7 @@ required_release=(
   'noncharBytes_pinnedWalk_aborted'
 )
 
-handoff_doc="docs/zigolean-json-proof-handoff-cd76e29.md"
+handoff_doc="docs/planning/zigolean-json-proof-handoff-cd76e29.md"
 
 required_handoff=(
   "${required_release[@]}"

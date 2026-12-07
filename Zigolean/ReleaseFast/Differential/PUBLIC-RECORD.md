@@ -265,6 +265,6 @@ link selection, reruns every control, and inspects the Delivery axiom census.
 
 `Public/Target.lean:62-63` and `Public/FREEZE.md:175-176` still state that the
 entry is not executable in Lean; `Release/RELEASE.md:205,334` and
-`docs/zigolean-current-handoff.md:56` still say the V1 differential is not done.
+`docs/planning/zigolean-current-handoff.md:56` still say the V1 differential is not done.
 Those files are outside this lane's owned paths and were not edited. They are
 recorded here as known stale statements for the item that owns those surfaces.

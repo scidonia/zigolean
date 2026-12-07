@@ -3,7 +3,7 @@
 A verified lowering from a small, real Zig surface to the LLVM AST of
 [Lean-LLVM](https://github.com/scidonia/lean-llvm/tree/dcfcb07491d200cde9179b59e044a0f49a3db722)
 (`dcfcb07`). The design is the repository's [theory handoff](zig-theory-handoff.md), extended by the
-[refinement handoff](docs/zigolean-lean-llvm-refinement-handoff.md); this file is the plan
+[refinement handoff](zigolean-lean-llvm-refinement-handoff.md); this file is the plan
 of record for how it is built.
 
 The plan is a dependency graph of independently deliverable work items, not a linear
@@ -26,7 +26,7 @@ decision another produces; `.`-level adjacency is not an edge.
 - **North Star pivot (3 December 2026)**: the active goal is a Zig surface semantics
   with a denotation covering the fragment the JSON kernel uses, not certified
   compilation. Certified-compilation items are paused, not deleted. Phase L carries
-  the pivot; see `docs/zigolean-surface-semantics-pivot.md`.
+  the pivot; see `docs/planning/zigolean-surface-semantics-pivot.md`.
 
 ## ReleaseFast release record
 
@@ -1470,7 +1470,7 @@ them.
       ],
       "ownedPaths": [
         "Zigolean/ReleaseFast/Release/",
-        "docs/zigolean-current-handoff.md",
+        "docs/planning/zigolean-current-handoff.md",
         "ROADMAP.md"
       ],
       "profile": "Standard",
@@ -1746,7 +1746,7 @@ them.
       "ownedPaths": [
         "Zigolean/ReleaseFast/Release/",
         "README.md",
-        "docs/zigolean-current-handoff.md",
+        "docs/planning/zigolean-current-handoff.md",
         "ROADMAP.md"
       ],
       "profile": "Standard",

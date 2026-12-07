@@ -261,9 +261,9 @@ run.
 | T4 fast median / worst | `0.960415` / `1.114931` | `perf/expected/summary.tsv:2,12`; `perf/README.md:125` |
 | T4 safe median / worst | `1.050195` / `1.148362` | `perf/expected/summary.tsv:16,26`; `perf/README.md:144` |
 | T4 host and date | digest `4259977f…`, `2026-12-04` | `perf/README.md:3-6` |
-| earlier matched medians | `0.963632` / `1.046668` | `docs/zigolean-json-performance-decision.md:117` |
-| intermediate J6 medians | `0.964474` / `1.068547` | `docs/zigolean-json-performance-decision.md:93-95` |
-| final nested / parity | `0.854687`, `1.023223`, `0.737735`, `0.754142` | `docs/zigolean-json-performance-decision.md:116-118` |
+| earlier matched medians | `0.963632` / `1.046668` | `docs/planning/zigolean-json-performance-decision.md:117` |
+| intermediate J6 medians | `0.964474` / `1.068547` | `docs/planning/zigolean-json-performance-decision.md:93-95` |
+| final nested / parity | `0.854687`, `1.023223`, `0.737735`, `0.754142` | `docs/planning/zigolean-json-performance-decision.md:116-118` |
 | producer vs simdjson 5.0.5, held-out six | `0.910` | pinned tree `docs/json-competitor-remeasure.md` at `89250da` (base `f01a4a0`) |
 | producer vs yyjson 0.13.0, held-out six | `0.895` | pinned tree `docs/json-competitor-remeasure.md` at `89250da` (base `f01a4a0`) |
 | producer vs simdjson, four shapes | `0.718` | pinned tree `docs/json-competitor-remeasure.md` at `89250da` (base `f01a4a0`) |

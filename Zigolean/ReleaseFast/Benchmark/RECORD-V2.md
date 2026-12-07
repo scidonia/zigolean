@@ -340,13 +340,13 @@ edited here.
 
 | surface | statement today | disposition |
 |---|---|---|
-| `Zigolean/ReleaseFast/Public/Delivery.lean:304` | `noEndToEndBenchmark`: "no end-to-end benchmark of the public Lean call is measured" | stale for the E3 surface owner (`ROADMAP.md:1516`); not edited |
+| `Zigolean/ReleaseFast/Public/Delivery.lean:304` | `noEndToEndBenchmark`: "no end-to-end benchmark of the public Lean call is measured" | stale for the E3 surface owner (`docs/planning/ROADMAP.md:1516`); not edited |
 | `Zigolean/ReleaseFast/Differential/contracts/public-delivery.sh:69,122` | asserts the Delivery non-claim string and its prose | unchanged; stays true of the unedited module; its owner must revise it when Delivery is retired |
 | `Zigolean/ReleaseFast/Release/Claim.lean:8` and `Release/RELEASE.md:71` | the release claim makes no benchmark-entry assertion | unchanged; still true of that claim |
 | `Zigolean/ReleaseFast/Release/RELEASE.md:264,322,337` | says the end-to-end benchmark is not done and R7 is lane-scoped | stale after V2; owned by V3 |
-| `ROADMAP.md:40,55` | summary says the end-to-end benchmark is not done | stale after V2; V3 owns `ROADMAP.md` |
-| `docs/zigolean-current-handoff.md:57-58,144-145,168,187` | says no end-to-end benchmark exists | stale after V2; V3 owns `docs/` |
-| `docs/zigolean-json-performance-decision.md:58` | historical decision: no timing claim beyond the producer-only walk | historical at its date; not rewritten |
+| `docs/planning/ROADMAP.md:40,55` | summary says the end-to-end benchmark is not done | stale after V2; V3 owns `docs/planning/ROADMAP.md` |
+| `docs/planning/zigolean-current-handoff.md:57-58,144-145,168,187` | says no end-to-end benchmark exists | stale after V2; V3 owns `docs/` |
+| `docs/planning/zigolean-json-performance-decision.md:58` | historical decision: no timing claim beyond the producer-only walk | historical at its date; not rewritten |
 
 ## Verification
 

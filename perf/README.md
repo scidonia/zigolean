@@ -172,7 +172,7 @@ re-run is made to change it.
 | Safe | 1.046668 | escaped-32k 1.137539 | 1.050195 | escaped-32k 1.148362 |
 
 The prior medians are recorded in
-`docs/zigolean-json-performance-decision.md`; the prior worst row and the
+`docs/planning/zigolean-json-performance-decision.md`; the prior worst row and the
 per-row values — four Safe rows above 1.10 (`api` 1.113805, `config` 1.110970,
 `escaped-32k` 1.137539, `dense` 1.115045) and one Fast row (`escaped-32k`
 1.104108) — come from the prior matched capture recorded in the J7 run. The two

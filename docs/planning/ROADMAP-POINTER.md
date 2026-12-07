@@ -1,7 +1,7 @@
 # Zigolean roadmap — representation predicates and verified pointer lowering
 
 A second delivery over the first one, built from the
-[pointer-refinement handoff](docs/zigolean-pointer-refinement-handoff.md). The first
+[pointer-refinement handoff](zigolean-pointer-refinement-handoff.md). The first
 delivery's theory, lowering, placement relation, and loop simulation are already on
 `main`; this plan finishes the byte-slice vertical slice and adds an in-place linked-list
 reversal with a proved consumer.
@@ -13,7 +13,7 @@ only where one item consumes a declaration, module, or decision another produces
 ## Status: paused
 
 The active North Star moved on 3 December 2026 to a Zig surface semantics with a
-denotation (`docs/zigolean-surface-semantics-pivot.md`). The items below remain
+denotation (`docs/planning/zigolean-surface-semantics-pivot.md`). The items below remain
 delivered evidence for the configurations they measured; no new certified-compilation
 item is started.
 
@@ -306,7 +306,7 @@ resource algebra than lowercase `star` over footprints. The hand-authored LLVM
       "title": "Supersession record",
       "outcome": "The blocked P4 attempt is recorded as superseded: its measured shapes (58.7 GiB rfl failure, 9.9 GiB simp step cap, 32 GiB compositional oom) and the design reason are stated where the next reader meets the roadmap, and no blocked bytes land.",
       "dependsOn": [],
-      "ownedPaths": ["docs/pointer-refinement-supersession.md"],
+      "ownedPaths": ["docs/planning/pointer-refinement-supersession.md"],
       "profile": "Standard",
       "workflow": "build-first",
       "evidence": [

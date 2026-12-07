@@ -189,7 +189,7 @@ info: Zigolean/ReleaseFast/Public/Repaired.lean:298:0: 'Zigolean.ReleaseFast.Pub
 No line names an axiom outside `propext`, `choice` (`Classical.choice`) and
 `Quot.sound`, the repository's allowed set; seven declarations depend on no
 axiom; and no line reports `sorryAx`. `README.md` and
-`docs/zigolean-current-handoff.md` cite this block by
+`docs/planning/zigolean-current-handoff.md` cite this block by
 `Zigolean/ReleaseFast/Public/Repaired.lean:281-298` rather than duplicating it.
 
 The earlier bridge route is retained as history. The bridge `NativeEntryBridge` is uninhabited.
