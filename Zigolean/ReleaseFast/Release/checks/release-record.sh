@@ -20,6 +20,7 @@ publicEntry="$root/Zigolean/ReleaseFast/Public/Entry.lean"
 delivery="$root/Zigolean/ReleaseFast/Public/Delivery.lean"
 v2="$root/Zigolean/ReleaseFast/Benchmark/RECORD-V2.md"
 publicRecord="$root/Zigolean/ReleaseFast/Differential/PUBLIC-RECORD.md"
+composition="$root/Zigolean/ReleaseFast/Public/Composition.lean"
 
 status=0
 fail() { printf 'release-record: %s\n' "$*" >&2; status=1; }
@@ -35,7 +36,7 @@ line_count() { # file literal
 }
 
 for f in "$record" "$pin" "$r7" "$r6" "$policyRefusal" "$policyAdapter" "$register" \
-         "$publicEntry" "$delivery" "$v2" "$publicRecord"; do
+         "$publicEntry" "$delivery" "$v2" "$publicRecord" "$composition"; do
   if [ ! -f "$f" ]; then
     fail "not a file: ${f#"$root"/}"
   fi
@@ -190,6 +191,33 @@ done <<'LITERALS'
 1003073
 0.948489
 948489
+LITERALS
+
+# The per-input composition theorem, in the record and in Composition.lean.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "per-input composition"
+  require "$composition" "$lit" "per-input composition (Public/Composition.lean)"
+done <<'LITERALS'
+publicTargetAt_of_releasePremises
+ReleasePremises
+loneQuote_not_term
+loneQuote_not_releasePremises
+producedExecution_terminates
+nativeTapeRun
+ExternalAssumption.zigCompilerFidelity
+conditional per input
+unconditional `publicTarget` corollary
+LITERALS
+
+# Record-only composition and run-state literals.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "per-input composition record"
+done <<'LITERALS'
+Zigolean/ReleaseFast/Public/Composition.lean
+The five `ReleasePremises` fields are `write`, `utf8`, `term`, `polRefines` and `utf8Refuses`
+path-materialized scratch manifest
 LITERALS
 
 # The three superseded status claims must not return to the record.
