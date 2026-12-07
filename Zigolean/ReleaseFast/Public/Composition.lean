@@ -21,20 +21,23 @@ progress is the pin's stock-compiler obligation
 (`ExternalAssumption.zigCompilerFidelity`), not a kernel-reduced fact. What the
 kernel checks is the modeled produced execution (`producedExecution_terminates`).
 
-The hypothesis is the reduced bundle `ReleasePremises bs`, two rows: `image` is
-the writer/ABI object layout at the produced execution, and `polRefines` is the
-scanning arm's reference-success-to-model-acceptance direction. The repaired
-walk's soundness is the theorem `walkSound`, not a bundle row. The per-body UTF-8 form
+The hypothesis is the reduced bundle `ReleasePremises bs`, one row: `image` is
+the writer/ABI object layout at the produced execution. The scanning arm's
+reference-success-to-model-acceptance direction is the theorem
+`producedPremises_polRefines` (and `PolicyWalkComplete`), not a bundle row. The
+repaired walk's soundness is the theorem `walkSound`, not a bundle row. The
+per-body UTF-8 form
 (`producedExecution_utf8`), its prefilter soundness, the derived body branch and
 the bad-UTF-8 refusal are theorems at every produced staging, not bundle fields.
 
 The trust row left is the writer/ABI object layout (`image`, the
 `writerContract`/`abiObjectLayout` register row: the producer is `opaque`); the
-compiled decision's agreement with the model is now the `polRefines` row plus the
-proved repaired-walk soundness. No `∀ bs, ReleasePremises bs → …` form and no
-unconditional `publicTarget` corollary is stated. The scanning-arm row of the
-bundle is inhabited at `emptyBytes`
-(`releasePremises_residual_holds_at_empty`), the writer/ABI row excepted. The bundle is conditional per input; `WalkSound`
+compiled decision's agreement with the model is now the theorem
+`producedPremises_polRefines` plus the proved repaired-walk soundness. No
+`∀ bs, ReleasePremises bs → …` form and no unconditional `publicTarget`
+corollary is stated. The scanning-arm refinement (the derived theorem) is
+inhabited at `emptyBytes` (`releasePremises_residual_holds_at_empty`), the
+writer/ABI row excepted. The bundle is conditional per input; `WalkSound`
 derives the repaired walk's soundness, and `noncharBytes_pinnedWalk_aborted`
 records the raw U+FDD0 refusal.
 -/
@@ -82,20 +85,18 @@ namespace Zigolean.ReleaseFast.Public
 
 noncomputable section
 
-/-- The reduced premise bundle at one input: the writer/ABI object image and the
-scanning arm's reference-to-model direction. The per-body UTF-8 form, prefilter
-soundness, the body branch, the bad-UTF-8 refusal, and the walk's agreement with
-the model are derived, not carried. -/
+/-- The reduced premise bundle at one input: the writer/ABI object image. The
+scanning-arm refinement is the theorem `producedPremises_polRefines` (and
+`PolicyWalkComplete`); the per-body UTF-8 form, prefilter soundness, the body
+branch, the bad-UTF-8 refusal, and the walk's agreement with the model are
+derived, not carried. -/
 structure ReleasePremises (bs : ByteArray) : Prop where
   image : NativeObjectImage bs
-  polRefines : ∀ st, (producedExecution bs).staging = .staged st → st.anyHi = true →
-    (∃ rt : Tape, parseBytes Limits.default bs = .ok rt) → ModelAccepts st
 
 /-- The bundle is the module bundle `ProducedPremises`, field for field. -/
 theorem ReleasePremises.toProducedPremises {bs : ByteArray}
     (h : ReleasePremises bs) : ProducedPremises bs :=
-  { image := h.image
-    polRefines := h.polRefines }
+  { image := h.image }
 
 /-- At every produced staged outcome the instrumented walk performs at most
 `2 * st.n + 6` steps, its run exists, and the shipped full walk is the
@@ -263,38 +264,13 @@ theorem publicTargetAt_of_releasePremises (bs : ByteArray) (h : ReleasePremises 
     (producedStatusAgrees hP)
     (fun _ href => producedNativeTapeOutput hP href)
 
-/-- The produced staging at the empty input is the empty staged payload. -/
-private theorem producedEmpty_staged :
-    (producedExecution emptyBytes).staging =
-      .staged (stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes)) := by
-  change stageOutcomeOf (adapterOf emptyBytes) (producedRuntime emptyBytes) =
-    StageOutcome.staged (stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes))
-  exact stageOutcomeOf_staged empty_adapterCheck empty_capGuard (by decide)
-    empty_fallback empty_stagingCheck empty_bom empty_allocPasses (by decide) empty_utf8
-
-/-- A staged produced outcome at the empty input is that staged payload. -/
-private theorem stagedOf_empty_eq {st : Staged}
-    (h : (producedExecution emptyBytes).staging = .staged st) :
-    st = stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes) := by
-  rw [producedEmpty_staged] at h
-  cases h
-  rfl
-
-/-- The scanning-arm row of the bundle holds at the empty input: the dispatch
-flag is false, so the antecedent is vacuous. -/
+/-- The scanning-arm refinement (now the derived theorem
+`producedPremises_polRefines`) holds at the empty input. -/
 theorem releasePremises_residual_holds_at_empty :
     (∀ st, (producedExecution emptyBytes).staging = .staged st → st.anyHi = true →
       (∃ rt : Tape, parseBytes Limits.default emptyBytes = .ok rt) → ModelAccepts st) := by
   intro st hst hany href
-  have hstEq : st = stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes) :=
-    stagedOf_empty_eq hst
-  subst st
-  exfalso
-  have hany' :
-      (stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes)).anyHi = false := by
-    simp [stagedOf, adapterOf, emptyBytes, asciiDocument]
-  rw [hany'] at hany
-  cases hany
+  exact producedPremises_polRefines hst hany href
 
 /-- The lone-quote input refutes the no-unterminated-read residual. -/
 theorem loneQuote_not_term : ¬ StagedNoUnterminatedRead loneQuoteStaged := by

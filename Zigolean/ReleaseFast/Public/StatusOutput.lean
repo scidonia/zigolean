@@ -8,10 +8,11 @@ refusal, and zero exactly when the model accepts the staged payload: the pinned
 walk's acceptance is the model's acceptance and conversely. A refusal replays the reference parser's `ParseError`
 verbatim; on a reference success the returned object carries the
 `16 + 8 * count` extent and the ordered packed records. The status, refusal,
-layout and output facts are all read at `producedExecution`, derived from
-`ProducedPremises` and the derived body branch (`stagedBodySpanScan`), with no
-`WriteObservation` premise and no `StagedBodyClean` fact. The composition of
-these facts into `publicTargetAt` is left to the caller.
+layout and output facts are all read at `producedExecution`, derived from the
+one-row `image` bundle, the theorem `producedPremises_polRefines`, and the
+derived body branch (`stagedBodySpanScan`), with no `WriteObservation` premise
+and no `StagedBodyClean` fact. The composition of these facts into
+`publicTargetAt` is left to the caller.
 -/
 
 import Zigolean.ReleaseFast.Public.Observe
@@ -22,6 +23,7 @@ import Zigolean.ReleaseFast.Public.Utf8Body
 import Zigolean.ReleaseFast.Public.Utf8Refusal
 import Zigolean.ReleaseFast.Public.WalkEntailment
 import Zigolean.ReleaseFast.Public.WalkComplete
+import Zigolean.ReleaseFast.Public.PolicyWalkComplete
 import Zigolean.ReleaseFast.Public.WalkShape
 
 set_option autoImplicit false
@@ -45,14 +47,13 @@ namespace Zigolean.ReleaseFast.Public
 
 noncomputable section
 
-/-- The branch/refinement rows the public-theorem composition still supplies at
-the produced execution: the writer/ABI image of the returned object and the
-scanning arm's reference-to-model direction. The source status, the repaired
-walk's acceptance and the walk's soundness are derived, not carried. -/
+/-- The branch/refinement row the public-theorem composition still supplies at
+the produced execution: the writer/ABI image of the returned object. The source
+status, the repaired walk's acceptance and its soundness, and the scanning arm's
+reference-to-model direction (the theorem `producedPremises_polRefines`) are
+derived, not carried. -/
 structure ProducedPremises (bs : ByteArray) : Prop where
   image : NativeObjectImage bs
-  polRefines : ∀ st, (producedExecution bs).staging = .staged st → st.anyHi = true →
-    (∃ rt : Tape, parseBytes Limits.default bs = .ok rt) → ModelAccepts st
 
 /-- The produced execution is allocation-sufficient: both produced allocation
 sites returned memory. -/
@@ -260,7 +261,7 @@ theorem producedStatusAgrees {bs : ByteArray} (hP : ProducedPremises bs) :
       · rintro ⟨rt, hp⟩
         apply hstat.mpr
         by_cases hany : st.anyHi = true
-        · exact hP.polRefines st hst hany ⟨rt, hp⟩
+        · exact producedPremises_polRefines hst hany ⟨rt, hp⟩
         · have hfalse : st.anyHi = false := by
             cases h : st.anyHi with
             | false => rfl
@@ -369,7 +370,7 @@ theorem producedRefusal_staged {bs : ByteArray} (hP : ProducedPremises bs) {st :
   have hnr : ¬ ∃ rt : Tape, parseBytes Limits.default bs = .ok rt := by
     rintro ⟨rt, hok⟩
     by_cases hany : st.anyHi = true
-    · exact hnacc (hP.polRefines st hst hany ⟨rt, hok⟩)
+    · exact hnacc (producedPremises_polRefines hst hany ⟨rt, hok⟩)
     · have hfalse : st.anyHi = false := by
         cases h : st.anyHi with
         | false => rfl
@@ -643,7 +644,7 @@ theorem producedNativeTapeOutput {bs : ByteArray} (hP : ProducedPremises bs) {rt
     · have hrun := producedStagedRun hst
       have hacc : ModelAccepts st := by
         by_cases hany : st.anyHi = true
-        · exact hP.polRefines st hst hany ⟨rt, href⟩
+        · exact producedPremises_polRefines hst hany ⟨rt, href⟩
         · have hfalse : st.anyHi = false := by
             cases h : st.anyHi with
             | false => rfl
