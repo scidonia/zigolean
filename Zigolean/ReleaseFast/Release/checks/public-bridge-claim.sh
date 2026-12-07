@@ -2,27 +2,26 @@
 # Consistency check for the public-entry claim and the JSON proof North Star in
 # the five release documents.
 #
-# The repaired public-entry theorem lives in
-# `Zigolean/ReleaseFast/Public/Repaired.lean`: `publicTarget` and
-# `allocationSufficientTarget` are conditional on the nine universal
-# `ExecutionFacts` hypotheses, but the universal `clean` and `prefilter` facts
-# are refuted even with sufficient allocation by the lone quote and the quoted
-# raw U+FDD0, so the conditional theorem is not usable as correctness.  The
-# all-input correctness claim is held.  The bridge `NativeEntryBridge` is
-# uninhabited, so `publicTarget_of_bridge` is vacuous history.  The JSON proof
-# North Star is termination, soundness and bounded completeness for the public
-# entry.  This check is split by document: the four release documents must
-# carry the 27 release literals (held claim, North Star, theorem names, audit
-# refutations, bridge refutation, per-input composition, conditional outcomes,
-# the trust row, the remaining work and the unaffected benchmark evidence);
-# the handoff must carry its 18 literals (North Star, soundness, bounded
-# completeness, the remaining-work headings, the held claim, the audit module,
-# the per-input composition and the benchmark sentence); and all five documents
-# are scanned for the 17 forbidden phrases.  On the final tree that is 126
-# required checks (108 release + 18 handoff) and 85 forbidden checks.  Only literal
-# (grep -F) matching is used: a missing required literal or a present forbidden
-# phrase is a failure.  A forbidden claim reworded away from its exact literal
-# is not detected: only the written phrase is matched, not its paraphrase.
+# The current release claim is the per-input composition in
+# `Zigolean/ReleaseFast/Public/Composition.lean`: `publicTargetAt_of_releasePremises`
+# holds for each input under the four-field `ReleasePremises` bundle
+# (`image`, `replay`, `walkAccepts`, `polRefines`). The per-body UTF-8 form,
+# prefilter soundness, body branch and bad-UTF-8 refusal are discharged at every
+# produced staging; `polRefines` is the remaining mathematical residual and
+# `image` the writer/ABI trust row. Compiled-entry termination is the
+# `zigCompilerFidelity` trust row, not a theorem. The earlier repaired
+# `ExecutionFacts` theorem and the bridge route are kept as audit history: the
+# universal `clean` and `prefilter` facts are refuted and `NativeEntryBridge` is
+# uninhabited, so neither is a current correctness claim.
+# The JSON proof North Star is termination, soundness and bounded completeness
+# for the public entry. This check is split by document: the four release
+# documents must carry the 34 release literals and the handoff must carry its
+# 27 literals; all five documents are scanned for the 28 forbidden phrases. On
+# the final tree that is 163 required checks (136 release + 27 handoff) and 140
+# forbidden checks. Only literal (grep -F) matching is used: a missing required
+# literal or a present forbidden phrase is a failure. A forbidden claim reworded
+# away from its exact literal is not detected: only the written phrase is
+# matched, not its paraphrase.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
@@ -53,15 +52,22 @@ required_release=(
   'North Star is termination, soundness and bounded completeness'
   'Zigolean/ReleaseFast/Public/Composition.lean'
   'publicTargetAt_of_releasePremises'
-  'The five `ReleasePremises` fields are `write`, `utf8`, `term`, `polRefines` and `utf8Refuses`'
-  '`term` is false at the lone quote, so there is no all-input theorem'
+  'The four `ReleasePremises` fields are `image`, `replay`, `walkAccepts` and `polRefines`'
+  'Public correctness is per-input under exactly `{image, replay, walkAccepts, polRefines}`'
+  '`utf8`, `term`, `prefilter` and `utf8Refuses` are discharged'
+  'no all-input theorem'
+  '`polRefines` is the remaining mathematical residual'
+  'The remaining work is the `polRefines` mathematical residual and the `image` writer/ABI trust row'
   'Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`'
-  'no compiled-entry termination theorem is proved'
-  '`nativeTapeRun` is opaque and its progress is the `ExternalAssumption.zigCompilerFidelity` trust row'
-  'The remaining work is all-input branch derivation (`term`/`utf8`), UTF-8 refusal alignment, policy/string refinement (`polRefines`) and the `write`/ABI trust row'
-  'loneQuote_not_term'
-  'loneQuote_not_releasePremises'
+  'compiled-entry termination is the `ExternalAssumption.zigCompilerFidelity` trust row, not a theorem'
+  '`nativeTapeRun` is opaque'
+  'NativeObjectImage'
+  'AdapterReplay'
+  'walkAccepts'
+  'polRefines'
+  'noncharBytes_not_releasePremises'
   'producedExecution_terminates'
+  'releasePremises_residual_holds_at_empty'
 )
 
 handoff_doc="docs/zigolean-json-proof-handoff-cd76e29.md"
@@ -71,20 +77,29 @@ required_handoff=(
   'terminates and implements the existing JSON model'
   '**Soundness.**'
   '**Bounded completeness.**'
-  '**String scanning.**'
-  '**Public status and returned bytes.**'
+  '**Policy/string refinement.**'
+  '**Writer/ABI trust row.**'
   'the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness'
   'Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample'
   'benchmark and the executable differential are unaffected'
   'Zigolean/ReleaseFast/Public/Composition.lean'
   'publicTargetAt_of_releasePremises'
-  'The five `ReleasePremises` fields are `write`, `utf8`, `term`, `polRefines` and `utf8Refuses`'
-  '`term` is false at the lone quote, so there is no all-input theorem'
+  'The four `ReleasePremises` fields are `image`, `replay`, `walkAccepts` and `polRefines`'
+  'Public correctness is per-input under exactly `{image, replay, walkAccepts, polRefines}`'
+  '`utf8`, `term`, `prefilter` and `utf8Refuses` are discharged'
+  'no all-input theorem'
+  '`polRefines` is the remaining mathematical residual'
+  'The remaining work is the `polRefines` mathematical residual and the `image` writer/ABI trust row'
   'Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`'
-  'no compiled-entry termination theorem is proved'
-  '`nativeTapeRun` is opaque and its progress is the `ExternalAssumption.zigCompilerFidelity` trust row'
-  'The remaining work is all-input branch derivation (`term`/`utf8`), UTF-8 refusal alignment, policy/string refinement (`polRefines`) and the `write`/ABI trust row'
-  'loneQuote_not_releasePremises'
+  'compiled-entry termination is the `ExternalAssumption.zigCompilerFidelity` trust row, not a theorem'
+  '`nativeTapeRun` is opaque'
+  'NativeObjectImage'
+  'AdapterReplay'
+  'walkAccepts'
+  'polRefines'
+  'noncharBytes_not_releasePremises'
+  'producedExecution_terminates'
+  'releasePremises_residual_holds_at_empty'
 )
 
 forbidden=(
@@ -105,6 +120,17 @@ forbidden=(
   'compiled-entry termination is proved'
   'public termination is proved'
   '`publicTarget` is unconditional'
+  'five `ReleasePremises` fields'
+  'five-field `ReleasePremises`'
+  '`term` is false at the lone quote'
+  'loneQuote_not_releasePremises'
+  'all-input branch derivation'
+  'UTF-8 refusal alignment'
+  'unconditionally correct'
+  'the compiled entry terminates'
+  'compiled termination is proved'
+  'all-input correctness is proved'
+  'the public entry terminates on every input'
 )
 
 status=0
