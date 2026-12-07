@@ -23,6 +23,15 @@
       <feGaussianBlur stdDeviation="10" result="b"/>
       <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
+    <linearGradient id="flame" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#ffd479"/>
+      <stop offset=".45" stop-color="#ff923d"/>
+      <stop offset="1" stop-color="#d94a36"/>
+    </linearGradient>
+    <linearGradient id="stone" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#a96c54"/>
+      <stop offset="1" stop-color="#513747"/>
+    </linearGradient>
   </defs>
 
   <rect width="1600" height="1200" fill="url(#bg)"/>
@@ -31,8 +40,22 @@
     <path d="M160 0v1200M400 0v1200M640 0v1200M880 0v1200M1120 0v1200M1360 0v1200"/>
   </g>
 
-  <g transform="translate(64 42) scale(2.55)" fill="#f7a41d" filter="url(#softGlow)">
-    <path d="m23.53 1.02-7.686 3.45h-7.06l-2.98 3.452h7.173L.47 22.98l7.681-3.607h7.065v-.002l2.978-3.45-7.148-.001 12.482-14.9zM0 4.47v14.901h1.883l2.98-3.45H3.451v-8h.942l2.824-3.45zm22.117 0-2.98 3.608h1.412v7.844h-.942l-2.98 3.45H24V4.47z"/>
+  <g transform="translate(64 40) scale(0.25) translate(-27 -32)">
+    <circle cx="142" cy="147" r="115" fill="#36252e" stroke="#67404a" stroke-width="3"/>
+    <path d="M37 193a115 115 0 0 1 11-113m183 7a115 115 0 0 1 18 105" fill="none" stroke="#966055" stroke-width="2" opacity=".52"/>
+    <path fill="url(#flame)" d="M82 205c-20-20-20-42-9-67 3 12 9 19 16 21-1-18 17-28 17-50 7 11 9 20 8 31 16-8 12-28 24-43 13-16 13-31 6-51 26 15 37 35 33 63-1 9-5 19 0 26 9-8 15-20 15-32 19 21 18 42 13 55 12-7 18-21 16-33 20 29 18 57 1 80z"/>
+    <path fill="#ffb751" d="M103 199c-10-19 0-28 9-45 0 8 3 14 7 17 10-14 3-24 17-37 14-14 21-25 24-40 12 21 0 36 4 54 1 7 5 13 13 16 8-7 12-14 13-24 10 14 9 26 7 37 9-3 15-10 18-19 3 17-3 29-11 41z"/>
+    <path fill="#ffe092" d="M127 172c-4-10 0-21 10-31 6-6 10-12 13-21 3 13-3 19-4 30-2 9 1 19 8 29z"/>
+    <path fill="#ffbb65" d="m99 87 5-11 3 9-5 8zm89 0 4-13 6 8-5 9zm-45-52 3-10 4 6-3 9zm77 78 4-10 4 7-5 8z"/>
+    <circle cx="71" cy="118" r="2" fill="#e97348"/><circle cx="207" cy="97" r="2.1" fill="#f69753"/><circle cx="124" cy="69" r="1.8" fill="#e97348"/>
+    <path d="M47 246h19v-28h18v-26h18v-25h20v-24h40v24h20v25h18v26h18v28h19v14H47z" fill="#201922" stroke="#201922" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M47 246h19v-28h18v-26h18v-25h20v-24h40v24h20v25h18v26h18v28h19v14H47z" fill="url(#stone)" stroke="#e9a47b" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M124 147h36v6h-36zm-20 23h76v6h-76zm-18 25h112v6H86zm-18 26h148v6H68zm-19 28h186v5H49z" fill="#f1b287" opacity=".8"/>
+    <path d="M136 167v-11a6 6 0 0 1 12 0v11z" fill="#2c2029"/>
+    <path d="M135 175h14l26 73h-66z" fill="#332631" stroke="#e49a74" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M132 190h20m-23 9h26m-29 9h32m-36 9h40m-43 9h46m-50 9h54m-57 9h60" fill="none" stroke="#dc916e" stroke-width="2" stroke-linecap="round"/>
+    <path d="M112 180h12m34 0h13M95 207h22m50 0h22M77 233h27m76 0h27" fill="none" stroke="#e5a181" stroke-width="1.7" stroke-linecap="round" opacity=".62"/>
+    <path d="M46 271h192m-169 8h146" fill="none" stroke="#805348" stroke-width="1.5" stroke-linecap="round"/>
   </g>
   <text x="142" y="82" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="34" font-weight="700" fill="#f4f6f8" letter-spacing="-0.6">Zigolean</text>
   <text x="142" y="108" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="14" fill="#9aa8b8" letter-spacing="0.4">ReleaseFast JSON parser · Zig 0.17.1</text>
@@ -46,6 +69,7 @@
   <text x="64" y="192" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="45" font-weight="700" fill="#f4f6f8" letter-spacing="-1.2">JSON workloads, one ratio at a time.</text>
   <text x="64" y="242" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="45" font-weight="700" fill="#f4f6f8" letter-spacing="-1.2">Zigolean against <tspan fill="#f7a41d">simdjson</tspan> &amp; <tspan fill="#f7a41d">yyjson</tspan>.</text>
   <text x="64" y="282" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="16" fill="#9aa8b8">Parse+digest arms · median elapsed-time ratio per workload · lower is faster · 1.00× is parity.</text>
+  <text x="1536" y="214" text-anchor="end" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="25" font-weight="600" fill="#f7a41d" letter-spacing="-0.4">Smaller is faster — better.</text>
 
   <rect x="64" y="314" width="1472" height="796" rx="22" fill="url(#panel)" stroke="#24303d"/>
 
