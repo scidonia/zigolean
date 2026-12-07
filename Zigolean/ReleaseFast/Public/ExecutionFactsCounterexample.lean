@@ -58,16 +58,16 @@ theorem noUniversalCleanEvenWithAllocation :
 #print axioms noUniversalCleanEvenWithAllocation
 
 /-- A quoted raw U+FDD0. The supplied runtime allows the prefilter carry to be false. -/
-private def noncharBytes := ByteString.literal [34, 239, 183, 144, 34]
+private def auditNoncharBytes := ByteString.literal [34, 239, 183, 144, 34]
 private def noncharInput : AdapterInput :=
   { data := [34, 239, 183, 144, 34], maxInput := Limits.default.maxInput, maxDepth := Limits.default.maxDepth,
     maxTokens := Limits.default.maxTokens }
-private theorem nonchar_adapter : adapterOf noncharBytes = noncharInput := by
-  simp [adapterOf, noncharBytes, noncharInput]
-private noncomputable def noncharExecution := Execution.ofCall noncharBytes sufficientRuntime
+private theorem nonchar_adapter : adapterOf auditNoncharBytes = noncharInput := by
+  simp [adapterOf, auditNoncharBytes, noncharInput]
+private noncomputable def noncharExecution := Execution.ofCall auditNoncharBytes sufficientRuntime
 private noncomputable def noncharState := stagedOf noncharInput sufficientRuntime
 private theorem nonchar_staged : noncharExecution.staging = .staged noncharState := by
-  change stageOutcomeOf (adapterOf noncharBytes) sufficientRuntime = _
+  change stageOutcomeOf (adapterOf auditNoncharBytes) sufficientRuntime = _
   rw [nonchar_adapter]
   apply stageOutcomeOf_staged <;>
     (try simp only [adapterCheckPasses, capGuardPasses, fallbackPasses, stagingCheckPasses, allocPasses]) <;>
