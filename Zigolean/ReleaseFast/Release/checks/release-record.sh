@@ -201,13 +201,16 @@ while IFS= read -r lit; do
 done <<'LITERALS'
 publicTargetAt_of_releasePremises
 ReleasePremises
-loneQuote_not_term
-loneQuote_not_releasePremises
+noncharBytes_not_releasePremises
 producedExecution_terminates
 nativeTapeRun
 ExternalAssumption.zigCompilerFidelity
 conditional per input
-unconditional `publicTarget` corollary
+NativeObjectImage
+AdapterReplay
+walkAccepts
+polRefines
+releasePremises_residual_holds_at_empty
 LITERALS
 
 # Record-only composition and run-state literals.
@@ -216,7 +219,8 @@ while IFS= read -r lit; do
   require "$record" "$lit" "per-input composition record"
 done <<'LITERALS'
 Zigolean/ReleaseFast/Public/Composition.lean
-The five `ReleasePremises` fields are `write`, `utf8`, `term`, `polRefines` and `utf8Refuses`
+The four `ReleasePremises` fields are `image`, `replay`, `walkAccepts` and `polRefines`
+The remaining work is the `polRefines` mathematical residual and the `image` writer/ABI trust row
 path-materialized scratch manifest
 LITERALS
 
