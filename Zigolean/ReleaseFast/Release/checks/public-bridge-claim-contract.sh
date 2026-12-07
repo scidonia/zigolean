@@ -8,10 +8,10 @@
 # fails and names that literal; injecting one forbidden phrase into one
 # document fails and names that phrase.  The matrix is:
 #   1 intact case;
-#   4 x 34 = 136 release-literal removals;
-#   1 x 27 = 27 handoff-literal removals;
-#   5 x 28 = 140 forbidden-phrase injections;
-#   304 cases in total.
+#   4 x 36 = 144 release-literal removals;
+#   1 x 29 = 29 handoff-literal removals;
+#   5 x 35 = 175 forbidden-phrase injections;
+#   349 cases in total.
 #
 # Only bash, coreutils and grep are used; the checker is invoked as a process
 # and never an internal function.
@@ -47,13 +47,16 @@ required_release=(
   'North Star is termination, soundness and bounded completeness'
   'Zigolean/ReleaseFast/Public/Composition.lean'
   'publicTargetAt_of_releasePremises'
-  'The two `ReleasePremises` fields are `image` and `polRefines`'
-  'Public correctness is per-input under exactly `{image, polRefines}`'
+  '`ReleasePremises` has one field, `image`'
   '`utf8`, `term`, `prefilter` and `utf8Refuses` are discharged'
-  'no all-input theorem'
-  '`polRefines` is the remaining mathematical residual'
-  'The remaining work is the `polRefines` mathematical residual and the `image` writer/ABI trust row'
+  'The all-input form is `publicTarget_of_realization : NativeObjectRealization → publicTarget`'
+  '`producedPremises_polRefines`'
+  'The remaining work is the `image` writer/ABI trust row'
   'Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`'
+  'theorem `pinnedWalk_terminates`'
+  '`producedCall_returns`'
+  '`CompilerProgressTransfer` is a hypothesis with no Lean witness'
+  '`PublicBoundary.notAborted` is over `stagedWalk`'
   'compiled-entry termination is the `ExternalAssumption.zigCompilerFidelity` trust row, not a theorem'
   '`nativeTapeRun` is opaque'
   'NativeObjectImage'
@@ -78,13 +81,16 @@ required_handoff=(
   'benchmark and the executable differential are unaffected'
   'Zigolean/ReleaseFast/Public/Composition.lean'
   'publicTargetAt_of_releasePremises'
-  'The two `ReleasePremises` fields are `image` and `polRefines`'
-  'Public correctness is per-input under exactly `{image, polRefines}`'
+  '`ReleasePremises` has one field, `image`'
   '`utf8`, `term`, `prefilter` and `utf8Refuses` are discharged'
-  'no all-input theorem'
-  '`polRefines` is the remaining mathematical residual'
-  'The remaining work is the `polRefines` mathematical residual and the `image` writer/ABI trust row'
+  'The all-input form is `publicTarget_of_realization : NativeObjectRealization → publicTarget`'
+  '`producedPremises_polRefines`'
+  'The remaining work is the `image` writer/ABI trust row'
   'Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`'
+  'theorem `pinnedWalk_terminates`'
+  '`producedCall_returns`'
+  '`CompilerProgressTransfer` is a hypothesis with no Lean witness'
+  '`PublicBoundary.notAborted` is over `stagedWalk`'
   'compiled-entry termination is the `ExternalAssumption.zigCompilerFidelity` trust row, not a theorem'
   '`nativeTapeRun` is opaque'
   'NativeObjectImage'
@@ -129,6 +135,8 @@ forbidden=(
   'compiled termination is proved'
   'all-input correctness is proved'
   'the public entry terminates on every input'
+  'two `ReleasePremises` fields'
+  '`polRefines` is the remaining mathematical residual'
 )
 
 docs=(
