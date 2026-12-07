@@ -1,4 +1,5 @@
 import Zigolean.ReleaseFast.Public.Entry
+import Zigolean.ReleaseFast.Body.NoncharByte
 import LeanLLVM.JSON.Refinement.JsonEscapeSpec
 
 set_option autoImplicit false
@@ -12,6 +13,7 @@ open Zigolean.ParserProof.Stage1
 open Zigolean.ParserProof.StringBytes
 open Zigolean.ReleaseFast.Staging
 open Zigolean.ReleaseFast.Pin
+open Zigolean.ReleaseFast.Body
 
 namespace Zigolean.ReleaseFast.Public
 
@@ -28,7 +30,8 @@ deriving Repr, DecidableEq
 `stagingAlloc` are the two allocation sites of `StageRun`; `xp`/`nxp` are the
 escape list and its used prefix (constrained only by `nxple`, since the
 compiled escape-list build is not modeled); `noncharHi` is the noncharacter
-prefilter carry, which has no byte-level meaning. -/
+prefilter carry: at a produced runtime it is the modeled candidate-byte helper,
+while an arbitrary runtime may carry any value. -/
 structure RuntimeState where
   adapterAlloc : AllocOutcome
   stagingAlloc : AllocOutcome
@@ -163,13 +166,14 @@ theorem Execution.stageRun (e : Execution) :
 /-- The runtime observations the pinned call produces at an input: both
 allocation sites returned memory, the escape list is the escape
 specification's positions for the input's bytes with every position used, and
-the noncharacter carry is the document's non-ASCII test. -/
+the noncharacter carry is the modeled candidate-byte helper on the document's
+logical bytes. -/
 def producedRuntime (bs : ByteArray) : RuntimeState :=
   { adapterAlloc := .sufficient,
     stagingAlloc := .sufficient,
     xp := LeanLLVM.Refinement.escapePositions bs.toList,
     nxp := (LeanLLVM.Refinement.escapePositions bs.toList).length,
-    noncharHi := !asciiDocument (adapterOf bs).data (adapterOf bs).n,
+    noncharHi := twHasNoncharByte ((adapterOf bs).data.take (adapterOf bs).n),
     nxple := Nat.le_refl _ }
 
 /-- The call produces `rt` at `bs`: the runtime is the one `producedRuntime`
@@ -213,11 +217,27 @@ theorem producedRuntime_nxp (bs : ByteArray) :
       (LeanLLVM.Refinement.escapePositions bs.toList).length := by
   rfl
 
-/-- The produced runtime's noncharacter carry is the document's non-ASCII
-test. -/
+/-- The produced runtime's noncharacter carry is the modeled candidate-byte
+helper on the document's logical bytes. -/
 theorem producedRuntime_noncharHi (bs : ByteArray) :
     (producedRuntime bs).noncharHi =
-      !asciiDocument (adapterOf bs).data (adapterOf bs).n := by
+      twHasNoncharByte ((adapterOf bs).data.take (adapterOf bs).n) := by
+  rfl
+
+/-- The adapter's logical length is its whole byte list, so the helper's
+`take n` is the full adapter data. -/
+theorem adapterOf_take_n (bs : ByteArray) :
+    (adapterOf bs).data.take (adapterOf bs).n = (adapterOf bs).data := by
+  simp only [adapterOf, AdapterInput.n]
+  exact List.take_length
+
+/-- The produced staged payload's dispatch flag is the pinned expression
+`!ascii_doc && tw_has_nonchar_byte(data, n)`, with `ascii_doc` modeled by
+`asciiDocument` and the helper by `twHasNoncharByte`. -/
+theorem producedStaged_anyHi (bs : ByteArray) :
+    (stagedOf (adapterOf bs) (producedRuntime bs)).anyHi =
+      (!asciiDocument (adapterOf bs).data (adapterOf bs).n &&
+        twHasNoncharByte ((adapterOf bs).data.take (adapterOf bs).n)) := by
   rfl
 
 /-- Both allocation sites of the produced runtime returned memory. -/
@@ -582,6 +602,8 @@ theorem empty_reference_refusal :
 #print axioms producedRuntime_xp
 #print axioms producedRuntime_nxp
 #print axioms producedRuntime_noncharHi
+#print axioms adapterOf_take_n
+#print axioms producedStaged_anyHi
 #print axioms producedRuntime_sites
 #print axioms producedExecution_runtime
 #print axioms producedExecution_staging

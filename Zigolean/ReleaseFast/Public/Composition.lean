@@ -111,7 +111,7 @@ theorem ReleasePremises.toProducedPremises {bs : ByteArray}
   exact
     { utf8 := h.utf8
       term := h.term
-      prefilter := producedExecution_prefilterSound bs
+      prefilter := producedExecution_prefilterSound bs h.utf8
       polRefines := h.polRefines
       utf8Refuses := h.utf8Refuses }
 
