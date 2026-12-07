@@ -44,12 +44,10 @@ noncomputable section
 
 /-- The branch/refinement rows the public-theorem composition still supplies at
 the produced execution: the writer/ABI image of the returned object, the
-adapter's bad-UTF-8 refusal replay, the source-status-to-model-acceptance
-direction, and the scanning arm's reference-to-model direction. -/
+source-status-to-model-acceptance direction, and the scanning arm's
+reference-to-model direction. -/
 structure ProducedPremises (bs : ByteArray) : Prop where
   image : NativeObjectImage bs
-  replay : ∃ expose : ParseError → Option LoadsError,
-    AdapterReplay (adapterOf bs) expose
   walkAccepts : ∀ st, (producedExecution bs).staging = .staged st →
     ((stagedWalk st).res = .ok → ModelAccepts st)
   polRefines : ∀ st, (producedExecution bs).staging = .staged st → st.anyHi = true →
@@ -211,7 +209,6 @@ theorem sourceStatus_reachable (bs : ByteArray) :
 /-- The status word is zero exactly when the reference accepts. -/
 theorem producedStatusAgrees {bs : ByteArray} (hP : ProducedPremises bs) :
     StatusAgreesAt bs (nativeObject bs) := by
-  obtain ⟨expose, hreplay⟩ := hP.replay
   have hutf := producedExecution_utf8 bs
   have hpref := producedExecution_prefilterSound bs hutf
   have hne := producedEarlyStatus_ne hP.image
@@ -267,7 +264,7 @@ theorem producedStatusAgrees {bs : ByteArray} (hP : ProducedPremises bs) :
         rw [hpar] at hok
         cases hok
     · have hz := (producedEarlyStatus_ne hP.image).2.2 off hoff
-      obtain ⟨err, hpar⟩ := utf8Refuses_of_adapterReplay expose hreplay off hoff
+      obtain ⟨err, hpar⟩ := utf8Refuses hoff
       constructor
       · intro h0
         exact absurd h0 hz
@@ -331,8 +328,7 @@ theorem producedRefusal_badUtf8 {bs : ByteArray} (hP : ProducedPremises bs) {off
       ∃ err : ParseError,
         parseBytes Limits.default bs = .error err ∧
           parseBytesNativeTape Limits.default bs = .error err := by
-  obtain ⟨expose, hreplay⟩ := hP.replay
-  obtain ⟨err, hpar⟩ := utf8Refuses_of_adapterReplay expose hreplay off ho
+  obtain ⟨err, hpar⟩ := utf8Refuses ho
   obtain ⟨hne, hnat⟩ := producedRefusalReplay hP err hpar
   exact ⟨hne, err, hpar, hnat⟩
 
@@ -601,7 +597,6 @@ theorem producedSuccess_layout {bs : ByteArray} (hP : ProducedPremises bs) {st :
 theorem producedNativeTapeOutput {bs : ByteArray} (hP : ProducedPremises bs) {rt : Tape}
     (href : parseBytes Limits.default bs = .ok rt) :
     NativeTapeOutput (nativeObject bs) rt := by
-  obtain ⟨expose, hreplay⟩ := hP.replay
   by_cases hlt : Limits.default.maxInput < bs.size
   · have he : parseBytes Limits.default bs = .error .inputTooLong :=
       parseRef_inputTooLong Limits.default bs (by simpa using hlt)
@@ -658,7 +653,7 @@ theorem producedNativeTapeOutput {bs : ByteArray} (hP : ProducedPremises bs) {rt
         exact h
       rw [hpar] at href
       cases href
-    · obtain ⟨err, hpar⟩ := utf8Refuses_of_adapterReplay expose hreplay off hoff
+    · obtain ⟨err, hpar⟩ := utf8Refuses hoff
       rw [hpar] at href
       cases href
 
