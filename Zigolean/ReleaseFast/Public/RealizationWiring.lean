@@ -5,10 +5,11 @@
 producer returns the source adapter's allocation-and-write image at every input.
 This module derives its per-input consequence `NativeObjectImage bs`, builds the
 reduced `ProducedPremises` and `ReleasePremises` rows from the realization, and
-derives the status/output record and the per-input public target without an
-image or policy hypothesis. The policy row is the theorem
-`producedPremises_polRefines`; the consumers `producedStatusOutput` and
-`publicTargetAt_of_releasePremises` discharge it internally.
+derives the status/output record and the per-input public target without a
+separate per-input image or policy hypothesis beyond the realization. The
+policy row is the theorem `producedPremises_polRefines`; the consumers
+`producedStatusOutput` and `publicTargetAt_of_releasePremises` discharge it
+internally.
 -/
 
 import Zigolean.ReleaseFast.Public.ImageRealization

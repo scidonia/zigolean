@@ -11,7 +11,7 @@ theorems locate its string body.
 `eAcuteBytes` is the non-ASCII `"é"` payload of the skip arm. Its dispatch flag
 is false (the body has no candidate byte), which is recorded at
 `eAcute_anyHi_false` rather than assumed; the guarded-entry theorems are
-instantiated at its one entry.
+instantiated at entry index 0 (the entry array has `n + 8` slots).
 -/
 import Zigolean.ReleaseFast.Public.PolicyWalkComplete
 import Zigolean.ReleaseFast.Public.WalkWitnesses
@@ -45,7 +45,7 @@ but its body carries no candidate byte. -/
 theorem eAcute_anyHi_false : eAcuteStaged.anyHi = false :=
   eAcute_produced_anyHi
 
-/-- The payload's only stage-1 entry is an opening quote outside a string. -/
+/-- At entry index 0 the payload has an opening quote outside a string. -/
 theorem eAcute_guarded : StagedGuarded eAcuteStaged 0 := by
   refine ⟨by with_unfolding_all decide, ?_, by with_unfolding_all decide⟩
   show (alignCarry (docU8 eAcuteStaged.doc eAcuteStaged.n)
@@ -107,7 +107,7 @@ theorem div_policyWalkComplete : (pinnedWalk divStaged).res = .ok :=
 theorem div_policyRefines : ModelAccepts divStaged :=
   producedPremises_polRefines div_staged div_anyHi div_refOk
 
-/-- The payload's only stage-1 entry is an opening quote outside a string. -/
+/-- At entry index 0 the payload has an opening quote outside a string. -/
 theorem div_guarded : StagedGuarded divStaged 0 := by
   refine ⟨by with_unfolding_all decide, ?_, by with_unfolding_all decide⟩
   show (alignCarry (docU8 divStaged.doc divStaged.n)
