@@ -8,17 +8,20 @@ reference's decision, a refusal replays the reference's `ParseError`, the
 scanning arm refines the model, and a reference success carries the packed
 object's `16 + 8 * count` extent and ordered records. The eight facts are
 separate hypotheses, read at `producedExecution bs` for each input; the ninth,
-prefilter soundness, is derived at every produced staging, so the public
-theorems do not take it as a hypothesis. The produced execution's adapter and
-staging allocations both succeed by construction, so the public theorems carry
-no separate allocation hypothesis.
+prefilter soundness, is derived at every produced staging from the carried
+per-body UTF-8 premise, so the public theorems do not take it as a hypothesis.
+The produced execution's adapter and staging allocations both succeed by
+construction, so the public theorems carry no separate allocation hypothesis.
 The stock-Zig, FFI, ABI and helper trust is recorded separately by reusing the
 safety boundary and pin assumption registers.
 The produced runtime's escape list is the vendored escape specification's
-positions and its noncharacter carry is the model's own non-ASCII test; the
-compiled escape-list builder and the C prefilter are not modeled, so the
-staging assumption `escapeListUnmodeled` and the trust row
-`prefilterSoundness` carry that trust.
+positions and its noncharacter carry is the modeled candidate-byte helper
+`twHasNoncharByte` on the document's logical bytes; the compiled escape-list
+builder is not modeled, so the staging assumption `escapeListUnmodeled`
+carries that trust. Prefilter soundness is derived at every produced staging
+from that carry and the carried per-body UTF-8 form, so the trust row
+`prefilterSoundness` remains about the abstract boundary rather than the
+produced execution.
 `publicTarget` and
 `allocationSufficientTarget` are both proved conditional on the eight universal
 hypotheses; neither is proved unconditionally, and `repairedTargetStatus`
@@ -185,28 +188,6 @@ theorem publicTargetAt_of_executionFacts (e : Execution)
   rw [e.returnedEq] at h
   exact h
 
-/-- On a list whose bytes are all below `0x80` the policy scan enters no
-noncharacter branch, so it returns the incoming flag unchanged. -/
-theorem twScanFrom_nonchar_of_all_lt {bs : List Nat} {base : Nat}
-    {found : Bool} {nc : Nat} (h : ∀ b ∈ bs, b < 0x80) :
-    (twScanFrom bs base found nc).nonchar = found := by
-  induction bs generalizing base nc with
-  | nil => simp [twScanFrom_nil]
-  | cons b t ih =>
-      have hb : b < 0xED := by
-        have := h b (by simp)
-        omega
-      rw [twScanFrom_skip hb]
-      exact ih (base := base + 1) (nc := nc) (fun x hx => h x (by simp [hx]))
-
-/-- A body slice is a take of a drop of the document, so a document whose
-bytes are all below `0x80` has bodies whose bytes are all below `0x80`. -/
-theorem bodyList_all_lt {doc : List Nat} {q c : Nat}
-    (h : ∀ b ∈ doc, b < 0x80) :
-    ∀ b ∈ Zigolean.ParserProof.StringBody.bodyList doc q c, b < 0x80 := by
-  intro b hb
-  exact h b (List.mem_of_mem_drop (List.mem_of_mem_take hb))
-
 /-- Invert the staging outcome: a `.staged` result carries exactly the staged
 payload that `stagedOf` builds from the runtime observations. -/
 private theorem stagedOf_of_stageOutcomeOf_staged {a : AdapterInput}
@@ -217,10 +198,12 @@ private theorem stagedOf_of_stageOutcomeOf_staged {a : AdapterInput}
   all_goals (try cases h)
   all_goals rfl
 
-/-- At a produced staging the model's prefilter premise is a theorem: the
-produced `anyHi` is the document's non-ASCII test (`!asciiDocument`), so a
-false carry forces every read body below `0x80`, hence no noncharacter. -/
-theorem producedExecution_prefilterSound (bs : ByteArray) :
+/-- At a produced staging the model's prefilter premise is a theorem,
+conditional on the carried per-body UTF-8 form: a false dispatch flag
+`!asciiDocument && twHasNoncharByte` forces the candidate helper false, and a
+UTF-8-valid, candidate-free body carries no policy noncharacter. -/
+theorem producedExecution_prefilterSound (bs : ByteArray)
+    (hutf : ∀ st, (producedExecution bs).staging = .staged st → StagedBodyUtf8 st) :
     ∀ st, (producedExecution bs).staging = .staged st →
       StagedPrefilterSound st := by
   intro st hst
@@ -229,28 +212,31 @@ theorem producedExecution_prefilterSound (bs : ByteArray) :
     stagedOf_of_stageOutcomeOf_staged hst
   subst hst'
   intro hany
-  have had : asciiDocument (adapterOf bs).data (adapterOf bs).n = true := by
-    by_cases h : asciiDocument (adapterOf bs).data (adapterOf bs).n = true
-    · exact h
+  have hhelper : twHasNoncharByte ((adapterOf bs).data.take (adapterOf bs).n) = false := by
+    by_cases hh : twHasNoncharByte ((adapterOf bs).data.take (adapterOf bs).n) = true
     · exfalso
-      have hh : asciiDocument (adapterOf bs).data (adapterOf bs).n = false := by
-        cases h' : asciiDocument (adapterOf bs).data (adapterOf bs).n <;> simp_all
-      have htrue : (stagedOf (adapterOf bs) (producedRuntime bs)).anyHi = true := by
-        simp [stagedOf, producedRuntime, hh]
-      rw [hany] at htrue
-      cases htrue
-  have hdoc : ∀ b ∈ (stagedOf (adapterOf bs) (producedRuntime bs)).doc, b < 0x80 := by
-    intro b hb
-    have hb' : b ∈ (adapterOf bs).data.take (adapterOf bs).n := by
-      simpa [stagedOf] using hb
-    have hall : ∀ c ∈ (adapterOf bs).data.take (adapterOf bs).n, c < 0x80 := by
-      simpa [asciiDocument] using had
-    exact hall b hb'
-  intro k _ _ _
-  simpa [twBodyScan] using
-    (twScanFrom_nonchar_of_all_lt (base := 0) (found := false) (nc := 0)
-      (bodyList_all_lt (doc := (stagedOf (adapterOf bs) (producedRuntime bs)).doc)
-        hdoc))
+      have had : asciiDocument (adapterOf bs).data (adapterOf bs).n = true := by
+        by_cases h : asciiDocument (adapterOf bs).data (adapterOf bs).n = true
+        · exact h
+        · exfalso
+          have hf : asciiDocument (adapterOf bs).data (adapterOf bs).n = false := by
+            cases h' : asciiDocument (adapterOf bs).data (adapterOf bs).n <;> simp_all
+          have htrue : (stagedOf (adapterOf bs) (producedRuntime bs)).anyHi = true := by
+            simp [stagedOf, producedRuntime, hf, hh]
+          rw [hany] at htrue
+          cases htrue
+      have hall : ∀ b ∈ (adapterOf bs).data.take (adapterOf bs).n, b < 0x80 := by
+        simpa [asciiDocument] using had
+      have hfalse := twHasNoncharByte_eq_false_of_all_lt hall
+      rw [hh] at hfalse
+      cases hfalse
+    · cases h' : twHasNoncharByte ((adapterOf bs).data.take (adapterOf bs).n) with
+      | false => rfl
+      | true => exact absurd h' hh
+  intro k hk hcarry hquote
+  exact twBodyScan_nonchar_false_of_utf8Ok_of_noCandidate _
+    (hutf _ hst k hk hcarry hquote)
+    (twHasNoncharByte_eq_false_of_bodyList hhelper)
 
 /-- The produced execution is allocation-sufficient: both produced allocation
 sites returned memory. -/
@@ -289,7 +275,8 @@ theorem publicTargetAt_of_producedExecutionFacts (bs : ByteArray)
     publicTargetAt bs := by
   have h := publicTargetAt_of_executionFacts (producedExecution bs)
     (producedExecution_allocationSufficient bs) overLimit bomStatus utf8Status
-    utf8Refuses stagedStatus clean (producedExecution_prefilterSound bs) layout
+    utf8Refuses stagedStatus clean
+    (producedExecution_prefilterSound bs (fun st hst => (clean st hst).utf8)) layout
     polRefines
   have hinput : (producedExecution bs).input = bs := rfl
   rw [hinput] at h
@@ -434,11 +421,90 @@ theorem sufficientRuntime_not_producedRuntime_nonchar :
   intro h
   change sufficientRuntime = producedRuntime noncharBytes at h
   have hnc : (producedRuntime noncharBytes).noncharHi = true := by
+    rw [producedRuntime_noncharHi, twHasNoncharByte_eq_any]
     with_unfolding_all decide
   have hfalse : sufficientRuntime.noncharHi = false := rfl
   have h' := congrArg RuntimeState.noncharHi h
   rw [hfalse, hnc] at h'
   cases h'
+
+/-- The `"é"` document: a valid two-byte UTF-8 body inside a JSON string. -/
+def eAcuteBytes : ByteArray := ByteString.literal [0x22, 0xC3, 0xA9, 0x22]
+
+/-- The pinned dispatch flag is false on `"é"`: the document is not ASCII, but
+its logical bytes carry no candidate byte. -/
+theorem eAcute_pin_anyHi :
+    (!asciiDocument (adapterOf eAcuteBytes).data (adapterOf eAcuteBytes).n &&
+      twHasNoncharByte
+        ((adapterOf eAcuteBytes).data.take (adapterOf eAcuteBytes).n)) = false := by
+  rw [twHasNoncharByte_eq_any]
+  with_unfolding_all decide
+
+/-- The produced staged payload's dispatch flag is false on `"é"`. -/
+theorem eAcute_produced_anyHi :
+    (stagedOf (adapterOf eAcuteBytes) (producedRuntime eAcuteBytes)).anyHi = false := by
+  rw [producedStaged_anyHi]
+  exact eAcute_pin_anyHi
+
+/-- The pinned call stages `"é"`. -/
+theorem eAcute_staged :
+    (producedExecution eAcuteBytes).staging =
+      .staged (stagedOf (adapterOf eAcuteBytes) (producedRuntime eAcuteBytes)) := by
+  change stageOutcomeOf (adapterOf eAcuteBytes) (producedRuntime eAcuteBytes) = _
+  apply stageOutcomeOf_staged <;>
+    (try simp only [adapterCheckPasses, capGuardPasses, fallbackPasses,
+      stagingCheckPasses, allocPasses]) <;>
+    with_unfolding_all decide
+
+/-- The `"é"` document selects the empty arm: no escape list and a false
+dispatch flag. -/
+theorem eAcute_arm :
+    (producedExecution eAcuteBytes).arm? = some .empty := by
+  have hsome : (producedExecution eAcuteBytes).staged? =
+      some (stagedOf (adapterOf eAcuteBytes) (producedRuntime eAcuteBytes)) := by
+    rw [Execution.staged?_eq_some_iff]
+    exact eAcute_staged
+  rw [Execution.arm?_eq _ hsome]
+  have hnxp : (stagedOf (adapterOf eAcuteBytes) (producedRuntime eAcuteBytes)).nxp = 0 := by
+    with_unfolding_all decide
+  rw [hnxp, eAcute_produced_anyHi, dispatchArm_false_zero]
+
+/-- The produced staged payload's dispatch flag is true on raw U+FDD0: the
+candidate byte `0xB7` occurs in the document. -/
+theorem noncharBytes_produced_anyHi :
+    (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)).anyHi = true := by
+  rw [producedStaged_anyHi]
+  have hnot : asciiDocument (adapterOf noncharBytes).data
+      (adapterOf noncharBytes).n = false := by
+    with_unfolding_all decide
+  have hcand : twHasNoncharByte
+      ((adapterOf noncharBytes).data.take (adapterOf noncharBytes).n) = true := by
+    rw [twHasNoncharByte_eq_any]
+    with_unfolding_all decide
+  rw [hnot, hcand]
+  rfl
+
+/-- The pinned call stages raw U+FDD0. -/
+theorem noncharBytes_staged :
+    (producedExecution noncharBytes).staging =
+      .staged (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) := by
+  change stageOutcomeOf (adapterOf noncharBytes) (producedRuntime noncharBytes) = _
+  apply stageOutcomeOf_staged <;>
+    (try simp only [adapterCheckPasses, capGuardPasses, fallbackPasses,
+      stagingCheckPasses, allocPasses]) <;>
+    with_unfolding_all decide
+
+/-- The raw U+FDD0 document selects the scanning arm. -/
+theorem noncharBytes_arm :
+    (producedExecution noncharBytes).arm? = some .pol := by
+  have hsome : (producedExecution noncharBytes).staged? =
+      some (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)) := by
+    rw [Execution.staged?_eq_some_iff]
+    exact noncharBytes_staged
+  rw [Execution.arm?_eq _ hsome]
+  have hnxp : (stagedOf (adapterOf noncharBytes) (producedRuntime noncharBytes)).nxp = 0 := by
+    with_unfolding_all decide
+  rw [hnxp, noncharBytes_produced_anyHi, dispatchArm_true]
 
 /-- Every input has a produced runtime. -/
 theorem producedRuntime_exists_all_inputs :
@@ -509,9 +575,15 @@ def repairedTargetStatus : String :=
 #print axioms publicTargetAt_of_producedExecutionFacts
 #print axioms sufficientRuntime_not_producedRuntime_nonchar
 #print axioms producedRuntime_exists_all_inputs
-#print axioms twScanFrom_nonchar_of_all_lt
-#print axioms bodyList_all_lt
 #print axioms producedExecution_prefilterSound
+#print axioms eAcuteBytes
+#print axioms eAcute_pin_anyHi
+#print axioms eAcute_produced_anyHi
+#print axioms eAcute_staged
+#print axioms eAcute_arm
+#print axioms noncharBytes_produced_anyHi
+#print axioms noncharBytes_staged
+#print axioms noncharBytes_arm
 #print axioms loneQuoteBytes
 #print axioms loneQuoteStaged
 #print axioms loneQuote_not_clean
