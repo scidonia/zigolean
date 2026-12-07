@@ -8,14 +8,17 @@
 # every literal the owning file must carry is removed from that owning file,
 # so neither side can satisfy the check alone.  The matrix is:
 #   1 intact record (exit 0, last line `release-record: ok`);
-#   51 record-literal removals;
+#   68 record-literal removals;
 #   16 Public/Entry.lean removals (7 names plus the 9 bridge rows);
 #   3 Public/Delivery.lean removals;
 #   7 Benchmark/RECORD-V2.md removals;
 #   4 Differential/PUBLIC-RECORD.md removals;
-#   11 Public/Composition.lean removals;
-#   5 stale-phrase injections into the record;
-#   98 cases in total.
+#   14 Public/Composition.lean removals;
+#   5 Public/RealizationWiring.lean removals;
+#   4 Public/WalkTermination.lean removals;
+#   2 Public/RealizationAudit.lean removals;
+#   7 stale-phrase injections into the record;
+#   131 cases in total.
 #
 # Only the target literal's exact text is removed, not the whole line, so any
 # literals co-located on that line stay present and the checker must name the
@@ -32,6 +35,9 @@ delivery_rel="Zigolean/ReleaseFast/Public/Delivery.lean"
 v2_rel="Zigolean/ReleaseFast/Benchmark/RECORD-V2.md"
 public_record_rel="Zigolean/ReleaseFast/Differential/PUBLIC-RECORD.md"
 composition_rel="Zigolean/ReleaseFast/Public/Composition.lean"
+realization_wiring_rel="Zigolean/ReleaseFast/Public/RealizationWiring.lean"
+walk_termination_rel="Zigolean/ReleaseFast/Public/WalkTermination.lean"
+realization_audit_rel="Zigolean/ReleaseFast/Public/RealizationAudit.lean"
 
 # The checker at its repository-relative path and every file it reads.
 files=(
@@ -48,6 +54,9 @@ files=(
   "$public_entry_rel"
   "$delivery_rel"
   "$composition_rel"
+  "$realization_wiring_rel"
+  "$walk_termination_rel"
+  "$realization_audit_rel"
 )
 
 # The literals each file must keep, as the checker requires them.
@@ -94,6 +103,9 @@ composition_literals=(
   'ReleasePremises'
   'noncharBytes_pinnedWalk_aborted'
   'producedExecution_terminates'
+  'produced_native_sound'
+  'produced_native_refuses'
+  'produced_native_complete'
   'nativeTapeRun'
   'ExternalAssumption.zigCompilerFidelity'
   'conditional per input'
@@ -101,6 +113,23 @@ composition_literals=(
     'WalkSound'
   'polRefines'
   'releasePremises_residual_holds_at_empty'
+)
+realization_literals=(
+  'publicTarget_of_realization'
+  'publicTargetAt_of_realization'
+  'producedPremises_of_realization'
+  'releasePremises_of_realization'
+  'NativeObjectRealization'
+)
+termination_literals=(
+  'pinnedWalk_terminates'
+  'producedCall_returns'
+  'CompilerProgressTransfer'
+  'compiledCall_progress'
+)
+audit_literals=(
+  'SourceWriteLink'
+  'sourceWriteLink_realization'
 )
 composition_record_literals=(
   'Zigolean/ReleaseFast/Public/Composition.lean'
@@ -111,7 +140,10 @@ composition_record_literals=(
   '`producedCall_returns`'
   '`CompilerProgressTransfer` is a hypothesis with no Lean witness'
   '`PublicBoundary.notAborted` is over `stagedWalk`'
-  'The remaining work is the `image` writer/ABI trust row'
+  '`publicTarget := ∀ bs, publicTargetAt bs`'
+  '`walkAccepts`, `replay`, `utf8`, `term`, `prefilter` and `utf8Refuses` are discharged'
+  '`SourceWriteLink` is not proved inhabited'
+  'Bounded completeness'
   'path-materialized scratch manifest'
 )
 record_literals=(
@@ -120,9 +152,14 @@ record_literals=(
   "${v1_literals[@]}"
   "${v2_literals[@]}"
   "${composition_literals[@]}"
+  "${realization_literals[@]}"
+  "${termination_literals[@]}"
+  "${audit_literals[@]}"
   "${composition_record_literals[@]}"
 )
 stale_claims=(
+  'the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness'
+  'The remaining work is the `image` writer/ABI trust row'
   'The public-entry release is not complete'
   'is stated, not proved'
   'the repository declares no `lean_exe`'
@@ -216,6 +253,9 @@ run_removal_group "$delivery_rel" "Public/Delivery.lean" delivery_literals
 run_removal_group "$v2_rel" "Benchmark/RECORD-V2.md" v2_literals
 run_removal_group "$public_record_rel" "Differential/PUBLIC-RECORD.md" v1_literals
 run_removal_group "$composition_rel" "Public/Composition.lean" composition_literals
+run_removal_group "$realization_wiring_rel" "Public/RealizationWiring.lean" realization_literals
+run_removal_group "$walk_termination_rel" "Public/WalkTermination.lean" termination_literals
+run_removal_group "$realization_audit_rel" "Public/RealizationAudit.lean" audit_literals
 
 # (g) Restating a superseded status claim must fail, naming the phrase.
 for phrase in "${stale_claims[@]}"; do

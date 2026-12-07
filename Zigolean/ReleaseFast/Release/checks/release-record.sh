@@ -21,6 +21,9 @@ delivery="$root/Zigolean/ReleaseFast/Public/Delivery.lean"
 v2="$root/Zigolean/ReleaseFast/Benchmark/RECORD-V2.md"
 publicRecord="$root/Zigolean/ReleaseFast/Differential/PUBLIC-RECORD.md"
 composition="$root/Zigolean/ReleaseFast/Public/Composition.lean"
+realizationWiring="$root/Zigolean/ReleaseFast/Public/RealizationWiring.lean"
+walkTermination="$root/Zigolean/ReleaseFast/Public/WalkTermination.lean"
+realizationAudit="$root/Zigolean/ReleaseFast/Public/RealizationAudit.lean"
 
 status=0
 fail() { printf 'release-record: %s\n' "$*" >&2; status=1; }
@@ -36,7 +39,8 @@ line_count() { # file literal
 }
 
 for f in "$record" "$pin" "$r7" "$r6" "$policyRefusal" "$policyAdapter" "$register" \
-         "$publicEntry" "$delivery" "$v2" "$publicRecord" "$composition"; do
+         "$publicEntry" "$delivery" "$v2" "$publicRecord" "$composition" \
+         "$realizationWiring" "$walkTermination" "$realizationAudit"; do
   if [ ! -f "$f" ]; then
     fail "not a file: ${f#"$root"/}"
   fi
@@ -203,6 +207,9 @@ publicTargetAt_of_releasePremises
 ReleasePremises
 noncharBytes_pinnedWalk_aborted
 producedExecution_terminates
+produced_native_sound
+produced_native_refuses
+produced_native_complete
 nativeTapeRun
 ExternalAssumption.zigCompilerFidelity
 conditional per input
@@ -210,6 +217,44 @@ NativeObjectImage
 WalkSound
 polRefines
 releasePremises_residual_holds_at_empty
+LITERALS
+
+# The all-input realization theorem, in the record and in
+# RealizationWiring.lean.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "all-input realization"
+  require "$realizationWiring" "$lit" "all-input realization (Public/RealizationWiring.lean)"
+done <<'LITERALS'
+publicTarget_of_realization
+publicTargetAt_of_realization
+producedPremises_of_realization
+releasePremises_of_realization
+NativeObjectRealization
+LITERALS
+
+# The source-walk termination and compiler-progress trust rows, in the record
+# and in WalkTermination.lean.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "walk termination trust"
+  require "$walkTermination" "$lit" "walk termination trust (Public/WalkTermination.lean)"
+done <<'LITERALS'
+pinnedWalk_terminates
+producedCall_returns
+CompilerProgressTransfer
+compiledCall_progress
+LITERALS
+
+# The realization audit's source-write link, in the record and in
+# RealizationAudit.lean.
+while IFS= read -r lit; do
+  [ -n "$lit" ] || continue
+  require "$record" "$lit" "realization audit"
+  require "$realizationAudit" "$lit" "realization audit (Public/RealizationAudit.lean)"
+done <<'LITERALS'
+SourceWriteLink
+sourceWriteLink_realization
 LITERALS
 
 # Record-only composition and run-state literals.
@@ -225,13 +270,17 @@ theorem `pinnedWalk_terminates`
 `producedCall_returns`
 `CompilerProgressTransfer` is a hypothesis with no Lean witness
 `PublicBoundary.notAborted` is over `stagedWalk`
-The remaining work is the `image` writer/ABI trust row
+`publicTarget := ∀ bs, publicTargetAt bs`
+`walkAccepts`, `replay`, `utf8`, `term`, `prefilter` and `utf8Refuses` are discharged
+`SourceWriteLink` is not proved inhabited
+Bounded completeness
 path-materialized scratch manifest
 LITERALS
 
 # The superseded status claims must not return to the record.
 for stale in \
-  "walkAccepts" \
+  "the all-input correctness claim is held: \`publicTarget_of_executionFacts\` is conditional on the nine universal \`ExecutionFacts\` hypotheses, and the universal \`clean\` and \`prefilter\` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness" \
+  "The remaining work is the \`image\` writer/ABI trust row" \
   "AdapterReplay" \
   "noncharBytes_not_releasePremises" \
   "No walk-level public refusal is claimed" \
