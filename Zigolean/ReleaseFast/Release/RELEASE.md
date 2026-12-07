@@ -1,22 +1,20 @@
 # ReleaseFast release record
 
 This is the release record for the ReleaseFast surface of the stock-Zig JSON
-parser. It states three kernel-checked parts and the counterexample audit. The `releaseClaim` bundle — the
-conditional public-boundary theorem, the 50-row branch disposition table, the
-assumption register and the pinned build inputs — is in
-`Zigolean/ReleaseFast/Release/Claim.lean`. The repaired public-entry theorem is
-`publicTarget_of_executionFacts` in
-`Zigolean/ReleaseFast/Public/Repaired.lean`: it is conditional on the nine
-universal `ExecutionFacts` hypotheses, and `repairedTargetStatus` remains the
-historical A6 scope string, superseded by the audit; the held-claim sentence
-in this record is the release decision, not that constant's value. The
-universal `clean` and `prefilter` facts are refuted by the audit
-module `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`
-(`Zigolean.ReleaseFast.Public.ExecutionFactsCounterexample`), through
-`noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and
-`noUniversalPrefilterEvenWithAllocation`, so the all-input correctness claim is
-held and the conditional theorem is not usable as correctness.
-The earlier bridge route,
+parser. The `releaseClaim` bundle — the conditional public-boundary theorem,
+the 50-row branch disposition table, the assumption register and the pinned
+build inputs — is in `Zigolean/ReleaseFast/Release/Claim.lean`. The public JSON
+guarantee is the all-input theorem `publicTarget_of_realization :
+NativeObjectRealization → publicTarget` in
+`Zigolean/ReleaseFast/Public/RealizationWiring.lean`, with the per-input
+composition `publicTargetAt_of_releasePremises` under the one-field
+`ReleasePremises bs` bundle (`image`) and the success, refusal and
+bounded-completeness corollaries `produced_native_sound`,
+`produced_native_refuses` and `produced_native_complete`. The earlier
+`ExecutionFacts` audit is historical: `noUniversalExecutionFacts`,
+`noUniversalCleanEvenWithAllocation` and
+`noUniversalPrefilterEvenWithAllocation` refute its universal `clean` and
+`prefilter` facts. The earlier bridge route,
 `publicTarget_of_bridge` conditional on the nine-field `NativeEntryBridge`, is
 kept as refuted history; its contracts and pinned register are bundled by
 `BridgeDelivery` in `Zigolean/ReleaseFast/Public/Delivery.lean`. The record adds the prose, the
@@ -93,16 +91,17 @@ realization are named below.
 
 ### Public entry
 
-The repaired public-entry theorem is `publicTarget_of_executionFacts` in
-`Zigolean/ReleaseFast/Public/Repaired.lean`. It concludes `publicTarget` from
-the nine universal `ExecutionFacts` hypotheses, through
-`allocationSufficientTarget_of_executionFacts` and the landed equivalence
-`allocationSufficientTarget_iff_publicTarget`. The per-execution form is
-`publicTargetAt_of_executionFacts`, which takes one `Execution`, its
-`AllocationSufficient` premise and the nine facts at that execution. The
-theorem is conditional; it is not a correctness result. `repairedTargetStatus`
-remains the historical A6 scope string, superseded by the audit; the
-held-claim text below is the release decision, not that constant's value.
+The current guarantee is the all-input theorem `publicTarget_of_realization`
+in `Zigolean/ReleaseFast/Public/RealizationWiring.lean`: from the environmental
+realization `NativeObjectRealization` it concludes `publicTarget`, where
+`publicTarget := ∀ bs, publicTargetAt bs`. The per-input composition is
+`publicTargetAt_of_releasePremises` under the one-field `ReleasePremises bs`
+bundle (`image`), and the success, refusal and bounded-completeness corollaries
+are `produced_native_sound`, `produced_native_refuses` and
+`produced_native_complete`. The earlier repaired `ExecutionFacts` theorem in
+`Zigolean/ReleaseFast/Public/Repaired.lean` is historical audit material: it
+was conditional on nine universal hypotheses, and the audit refuted two of
+them.
 
 | declaration | type | module |
 | --- | --- | --- |
@@ -111,13 +110,15 @@ held-claim text below is the release decision, not that constant's value.
 
 The JSON proof North Star is termination, soundness and bounded completeness for the public entry.
 
-> the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
+The current guarantee is the all-input theorem `publicTarget_of_realization : NativeObjectRealization → publicTarget`, where `publicTarget := ∀ bs, publicTargetAt bs`. For every input `bs`, a successful native call returns a tape whose input is `bs` and whose ordered tokens and count are the reference `parseBytes` tape's, with extent `16 + 8 * count`; `produced_native_sound` also decodes it to a `ValidDocument bs v`. A refusal returns the reference parser's exact `ParseError` (`produced_native_refuses`), and an over-limit input is covered by the target: both entries refuse it as `.inputTooLong`. Bounded completeness is the corollary `produced_native_complete`: for `ValidDocument bs v` within the default input, depth and token limits (`bs.size ≤ Limits.default.maxInput`, `v.depth ≤ Limits.default.maxDepth`, `v.tokenCount ≤ Limits.default.maxTokens`), the entry succeeds and decodes to that same `v`; it requires `ReleasePremises bs`, which `NativeObjectRealization` supplies at every input, so its realization scope is that same all-input assumption, not an unconditional theorem.
 
-The per-input composition is `Zigolean/ReleaseFast/Public/Composition.lean`, which proves `publicTargetAt_of_releasePremises`: under `ReleasePremises bs`, `publicTargetAt bs` holds. `ReleasePremises` has one field, `image`: `image` is the writer/ABI object layout (`NativeObjectImage`); the scanning arm's reference-to-model direction is the theorem `producedPremises_polRefines`; the repaired walk's soundness is the proposition `WalkSound`, proved by `walkSound`, and `noncharBytes_pinnedWalk_aborted` records the raw U+FDD0 refusal. `utf8`, `term`, `prefilter` and `utf8Refuses` are discharged as theorems at every produced staging, not bundle fields. The bundle is conditional per input: the repaired `pinnedWalk` refuses the raw U+FDD0 document (`noncharBytes_pinnedWalk_aborted`), and the old staged-walk counterexample is historical. The all-input form is `publicTarget_of_realization : NativeObjectRealization → publicTarget`: `NativeObjectRealization` supplies the writer/ABI object image at every input, so `image` is the only remaining trust row and the result stays conditional on that assumption. The mathematical rows of the bundle are inhabited at `emptyBytes` (`releasePremises_residual_holds_at_empty`).
+The earlier `ExecutionFacts` audit is historical: `noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and `noUniversalPrefilterEvenWithAllocation` refute its universal `clean` and `prefilter` facts. The bridge route is history as well: `publicTarget_of_bridge` is vacuous, and `noNativeEntryBridge` proves `NativeEntryBridge` is uninhabited.
+
+The per-input composition is `Zigolean/ReleaseFast/Public/Composition.lean`, which proves `publicTargetAt_of_releasePremises`: under `ReleasePremises bs`, `publicTargetAt bs` holds. `ReleasePremises` has one field, `image`: `image` is the writer/ABI object layout (`NativeObjectImage`); the scanning arm's reference-to-model direction is the theorem `producedPremises_polRefines`; the repaired walk's soundness is the proposition `WalkSound`, proved by `walkSound`, and `noncharBytes_pinnedWalk_aborted` records the raw U+FDD0 refusal. `walkAccepts`, `replay`, `utf8`, `term`, `prefilter` and `utf8Refuses` are discharged as theorems at every produced staging, not bundle fields. The bundle is conditional per input: the repaired `pinnedWalk` refuses the raw U+FDD0 document (`noncharBytes_pinnedWalk_aborted`), and the old staged-walk counterexample is historical. The all-input form is `publicTarget_of_realization : NativeObjectRealization → publicTarget`: `NativeObjectRealization` supplies the writer/ABI object image at every input, so `image` is the only remaining trust row and the result stays conditional on that assumption. The mathematical rows of the bundle are inhabited at `emptyBytes` (`releasePremises_residual_holds_at_empty`).
 
 Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`; `producedExecution_terminates` covers the modeled produced execution. The repaired source walk's termination is the theorem `pinnedWalk_terminates`: at every staged payload of a permitted, resource-sufficient execution the repaired walk either takes the policy-abort exit (`PinnedWalkAborts`) or is the bounded model walk (`PinnedWalkBounded`), and `producedCall_returns` proves the produced source call returns at every input within the default input limit. That model/source termination is not compiled-entry termination: compiled-entry termination is the `ExternalAssumption.zigCompilerFidelity` trust row, not a theorem, because `CompilerProgressTransfer` is a hypothesis with no Lean witness and `nativeTapeRun` is opaque. `PublicBoundary.notAborted` is over `stagedWalk`, the model walk, so it does not contradict the separate `pinnedWalk` policy-abort exit.
 
-The remaining work is the `image` writer/ABI trust row and the stock-compiler progress transfer (`CompilerProgressTransfer`).
+The trust rows are explicit: `NativeObjectRealization` is the environmental realization, the returned object equals the source image, and it derives `publicTargetAt_of_realization`, `producedPremises_of_realization` and `releasePremises_of_realization`; `SourceWriteLink` is not proved inhabited, though `sourceWriteLink_realization` would derive the realization from it; compiled-call progress is the assumed `CompilerProgressTransfer`, consumed through `compiledCall_progress`; and `zigCompilerFidelity` carries the stock-compiler obligation. No compiled-entry termination theorem is stated. The benchmark and the executable differential are unaffected.
 
 The refutations are kernel-checked in
 `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`, built as
@@ -473,7 +474,7 @@ claimed.
 | `unterminatedBodySpans` (R3 A7) | unterminated string spans outside `StagedBodySpan` | E2 |
 | `walkBodyStepWiring` | the public source walk is `pinnedWalk`; it runs the arm-selected body step and records compiled agreement through the image/status realization | E2 |
 | `adapterRefusalReplay` | `the adapter bad-UTF-8 refusal replay a expose` | E3 |
-| public entry (`publicTarget`, `allocationSufficientTarget`) | the nine universal `ExecutionFacts` hypotheses (`overLimit`, `bomStatus`, `utf8Status`, `utf8Refuses`, `stagedStatus`, `clean`, `prefilter`, `layout`, `polRefines`), carried by the pin's `abiObjectLayout`, `externContracts`, `nativeDecisionAgreement` and `adapterRefusalReplay` assumptions; the universal `clean` and `prefilter` facts are refuted by `noUniversalCleanEvenWithAllocation` and `noUniversalPrefilterEvenWithAllocation`, so the conditional theorem is not usable as correctness; the earlier bridge route is refuted history (`noNativeEntryBridge`), not the current claim | E3 (`Public/Repaired.lean`) |
+| public entry (`publicTarget`) | the all-input theorem `publicTarget_of_realization : NativeObjectRealization → publicTarget`; internally the one-field `ReleasePremises bs` bundle (`image`, `NativeObjectImage`), with `polRefines`, `walkAccepts`, `replay`, `utf8`, `term`, `prefilter` and `utf8Refuses` discharged at every produced staging; the trust rows are `NativeObjectRealization`, `SourceWriteLink` with no supplied inhabitant, the assumed `CompilerProgressTransfer`, and `zigCompilerFidelity`; the earlier `ExecutionFacts` audit is historical, with its universal `clean` and `prefilter` facts refuted, and the bridge route is refuted history (`noNativeEntryBridge`) | E3 (`Public/RealizationWiring.lean`) |
 | `safety` (`externBodyTrust`, `cMemoryAbiFidelity`, `stockZigTranscription`, `noFallback`, `writerContract`) | the five source-to-native items | E3 (`Public/Delivery.lean`) |
 | compiled bridge / compiled-object / Zig lowering | no theorem relates the model or the ABI record to a compiled object, and none relates the source to Zig lowering | E3; `Public/FREEZE.md` §8-9 |
 | lane-scoped benchmark identity | R7 numbers are harness walk-arm observations; ELF object hashes are lane observations; the R6 and R7 harnesses are separate objects | V2 |
@@ -548,22 +549,18 @@ this record does not claim they do.
   and its raw U+FDD0 refusal is `noncharBytes_pinnedWalk_aborted`. Compiled
   agreement is recorded through the image/status realization
   (`NativeObjectImage`/`SourceWriteObservation`), not through `walkFull`.
-- The public target is conditional. `publicTarget` and
-  `allocationSufficientTarget` rest on the nine universal `ExecutionFacts`
-  hypotheses, and `repairedTargetStatus` remains the historical A6 scope
-  string, superseded by the audit; the held-claim sentence in this record is the
-  release decision, not that constant's value. The universal
-  `clean` and `prefilter` facts are refuted even with sufficient allocation by
+- The public target is the all-input theorem
+  `publicTarget_of_realization : NativeObjectRealization → publicTarget`
+  under the `NativeObjectRealization` environmental realization, with the
+  per-input composition `publicTargetAt_of_releasePremises` in
+  `Zigolean/ReleaseFast/Public/Composition.lean` under the one `ReleasePremises`
+  field `image`. The trust rows are explicit: `NativeObjectRealization` (the
+  returned object equals the source image), `SourceWriteLink` with no supplied
+  inhabitant, the assumed `CompilerProgressTransfer`, and `zigCompilerFidelity`; no
+  compiled-entry termination theorem is stated. The earlier `ExecutionFacts`
+  audit is historical, its universal `clean` and `prefilter` facts refuted by
   `noUniversalExecutionFacts`, `noUniversalCleanEvenWithAllocation` and
-  `noUniversalPrefilterEvenWithAllocation` in
-  `Zigolean/ReleaseFast/Public/ExecutionFactsCounterexample.lean`, so the
-  all-input correctness claim is held and the conditional theorem is not
-  usable as correctness. The per-input composition
-  `publicTargetAt_of_releasePremises` in
-  `Zigolean/ReleaseFast/Public/Composition.lean` states the result per input
-  under the one `ReleasePremises` field `image`; the all-input form is
-  `publicTarget_of_realization : NativeObjectRealization → publicTarget`,
-  conditional on the `NativeObjectRealization` writer/ABI assumption.
+  `noUniversalPrefilterEvenWithAllocation`.
   The earlier bridge `NativeEntryBridge` is uninhabited
   (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous; that route is
   history, and the failure is in the bridge specification, not the executable.
