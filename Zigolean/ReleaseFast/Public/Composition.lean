@@ -21,19 +21,17 @@ progress is the pin's stock-compiler obligation
 (`ExternalAssumption.zigCompilerFidelity`), not a kernel-reduced fact. What the
 kernel checks is the modeled produced execution (`producedExecution_terminates`).
 
-The hypothesis is the reduced bundle `ReleasePremises bs`, four rows: `image` is
-the writer/ABI object layout at the produced execution; `replay` is the
-registered adapter bad-UTF-8 refusal replay; `walkAccepts` states that an
-accepting walk means model acceptance; and `polRefines` is the scanning arm's
+The hypothesis is the reduced bundle `ReleasePremises bs`, three rows: `image` is
+the writer/ABI object layout at the produced execution; `walkAccepts` states that
+an accepting walk means model acceptance; and `polRefines` is the scanning arm's
 reference-success-to-model-acceptance direction. The per-body UTF-8 form
 (`producedExecution_utf8`), its prefilter soundness, the derived body branch and
 the bad-UTF-8 refusal are theorems at every produced staging, not bundle fields.
 
 The trust rows are the writer/ABI object layout (`image`, the
-`writerContract`/`abiObjectLayout` register row: the producer is `opaque`), the
-adapter refusal replay (`replay`, the `adapterRefusalReplay` row), and the
-compiled decision's agreement with the model (`walkAccepts` and `polRefines`,
-the `walkBodyStepWiring`/`nativeDecisionAgreement` rows).
+`writerContract`/`abiObjectLayout` register row: the producer is `opaque`) and
+the compiled decision's agreement with the model (`walkAccepts` and
+`polRefines`, the `walkBodyStepWiring`/`nativeDecisionAgreement` rows).
 
 The bundle is conditional per input and is not universal. At `noncharBytes`, the
 raw U+FDD0 document, the produced walk accepts while the policy body step
@@ -89,14 +87,11 @@ namespace Zigolean.ReleaseFast.Public
 noncomputable section
 
 /-- The reduced premise bundle at one input: the writer/ABI object image, the
-adapter's bad-UTF-8 refusal replay, the zero-status-to-acceptance direction, and
-the scanning arm's reference-to-model direction. The per-body UTF-8 form,
-prefilter soundness, the body branch and the bad-UTF-8 refusal are derived, not
-carried. -/
+zero-status-to-acceptance direction, and the scanning arm's reference-to-model
+direction. The per-body UTF-8 form, prefilter soundness, the body branch and the
+bad-UTF-8 refusal are derived, not carried. -/
 structure ReleasePremises (bs : ByteArray) : Prop where
   image : NativeObjectImage bs
-  replay : ∃ expose : ParseError → Option LoadsError,
-    AdapterReplay (adapterOf bs) expose
   walkAccepts : ∀ st, (producedExecution bs).staging = .staged st →
     ((stagedWalk st).res = .ok → ModelAccepts st)
   polRefines : ∀ st, (producedExecution bs).staging = .staged st → st.anyHi = true →
@@ -106,7 +101,6 @@ structure ReleasePremises (bs : ByteArray) : Prop where
 theorem ReleasePremises.toProducedPremises {bs : ByteArray}
     (h : ReleasePremises bs) : ProducedPremises bs :=
   { image := h.image
-    replay := h.replay
     walkAccepts := h.walkAccepts
     polRefines := h.polRefines }
 
@@ -293,24 +287,17 @@ private theorem stagedOf_empty_eq {st : Staged}
   cases h
   rfl
 
-/-- The mathematical rows of the bundle hold at the empty input: the adapter
-replay is vacuous, and the zero-status and scanning-arm rows hold because the
-walk accepts the empty document and the dispatch flag is false. -/
+/-- The mathematical rows of the bundle hold at the empty input: the zero-status
+and scanning-arm rows hold because the walk accepts the empty document and the
+dispatch flag is false. -/
 theorem releasePremises_residual_holds_at_empty :
-    (∃ expose : ParseError → Option LoadsError,
-      AdapterReplay (adapterOf emptyBytes) expose) ∧
     (∀ st, (producedExecution emptyBytes).staging = .staged st →
       ((stagedWalk st).res = .ok → ModelAccepts st)) ∧
     (∀ st, (producedExecution emptyBytes).staging = .staged st → st.anyHi = true →
       (∃ rt : Tape, parseBytes Limits.default emptyBytes = .ok rt) → ModelAccepts st) := by
   have hdocEmpty : (adapterOf emptyBytes).data.take (adapterOf emptyBytes).n = [] := by
     simp [adapterOf, emptyBytes]
-  refine ⟨⟨fun _ => none, ?_⟩, ?_, ?_⟩
-  · intro off hrun
-    cases hrun with
-    | badUtf8 h1 h2 h3 h4 h5 h6 h7 =>
-        rw [hdocEmpty] at h7
-        exact absurd h7 (by simp)
+  refine ⟨?_, ?_⟩
   · intro st hst hok
     have hstEq : st = stagedOf (adapterOf emptyBytes) (producedRuntime emptyBytes) :=
       stagedOf_empty_eq hst
