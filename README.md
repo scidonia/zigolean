@@ -27,6 +27,8 @@ Against a parse-only comparator the Zig walk is slower, because it also emits th
 
 ![Zigolean ReleaseFast JSON performance against simdjson and yyjson](assets/zigolean-vs-simdjson-yyjson-dark.png)
 
+*Chart: geometric mean of the ten per-workload parse+digest ratios; parse-only arms are omitted because they emit no summary. Outputs differ, so this is not a matched-output claim.*
+
 ## What is proved today
 
 - **Zig semantics.** The supported source fragment elaborates into a typed core with an executable step semantics. The surface-to-core simulation lets Lean proofs use that model for the supported operations. [Surface fragment](json-surface/spec/zig-surface-json.md) · [Simulation](Zigolean/JsonSurface/DenoteExt/Simulation.lean)
