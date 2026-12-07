@@ -15,13 +15,18 @@ size write, the compiled walk's record write sequence agreeing with the model
 tape, and `lean_sarray_set_size`; it cannot be discharged while
 `nativeTapeRun` is opaque (`vendor/leanllvm-json/LeanLLVM/JSON/ParseNative.lean`).
 
-The old `WriteObservation.status` in `StatusOutput` equates the status byte with
-`producedStatus`, whose staged branch is `if ModelAccepts st then 0 else 1`.
-The source writes 3 at a depth-limit refusal, so the two expressions disagree at
-a reachable limit branch; this module proves the source branch's status and the
-disagreement rather than restating the old equality.
+This module also holds the old writer row `WriteObservation` and its two
+expressions `producedStatus` (whose staged branch is `if ModelAccepts st then 0
+else 1`) and `producedRecords`, moved here from `StatusOutput` so that
+`StatusOutput` can import this module for the write observation instead of the
+two modules importing each other. The source writes 3 at a depth-limit refusal,
+so `producedStatus` and the source branch's status disagree at a reachable limit
+branch; this module proves the source branch's status and the disagreement
+rather than restating the old equality. The source-side reachability fact
+`sourceStatus_reachable` lives in `StatusOutput`, the module that consumes the
+staging outcomes it is stated over.
 -/
-import Zigolean.ReleaseFast.Public.StatusOutput
+import Zigolean.ReleaseFast.Public.Execution
 import Zigolean.ParserProof.ModelFull.GapTrailing
 import Zigolean.ParserProof.ModelFull.Depth
 import Zigolean.ReleaseFast.Boundary.Refusal
@@ -48,6 +53,37 @@ open Zigolean.ReleaseFast.Boundary
 noncomputable section
 
 /-! ## Frozen definitions -/
+
+/-- The producer's public status word at an input, read from the same produced
+execution the returned object comes from. Every non-success branch is nonzero;
+the staged branch is zero exactly on model acceptance. -/
+noncomputable def producedStatus (bs : ByteArray) : Nat :=
+  match (producedExecution bs).staging with
+  | .adapterInputTooLong _ => 2
+  | .byteOrderMark => 1
+  | .badUtf8 _ => 1
+  | .staged st => if h : ModelAccepts st then 0 else 1
+  | _ => 1
+
+/-- The record words the produced object carries: the staged walk's tape on model
+acceptance, and none otherwise. -/
+noncomputable def producedRecords (bs : ByteArray) : List Nat :=
+  match (producedExecution bs).staging with
+  | .staged st => if h : ModelAccepts st then (stagedWalk st).state.tape else []
+  | _ => []
+
+/-- The single remaining writer/ABI trust at `bs`: the object's status word is
+`producedStatus`, a zero status sizes the object at one eight-byte record per
+`producedRecords` entry, and record `i` is the writer's `UInt64.ofNat` of the
+`i`-th entry. This is `BoundaryItem.writerContract` /
+`ExternalAssumption.abiObjectLayout`. -/
+structure WriteObservation (bs : ByteArray) : Prop where
+  status : (readWord (nativeObject bs) 0 &&& 0xFF).toNat = producedStatus bs
+  extent : producedStatus bs = 0 →
+    (nativeObject bs).size = 16 + 8 * (producedRecords bs).length
+  record : ∀ i, i < (producedRecords bs).length →
+    readWord (nativeObject bs) (recordOffset i) =
+      UInt64.ofNat ((producedRecords bs).getD i 0)
 
 /-- The pinned adapter's status word for a staged payload, read off the walk's
 result, error reason and refusal the way `tape_flat.c:557-590` writes it. -/
@@ -168,6 +204,17 @@ private theorem stagedSourceStatus_ne_zero {st : Staged}
   · omega
   · split at h0 <;> (try split at h0) <;> omega
   · split at h0 <;> (try split at h0) <;> omega
+
+/-- The staged status word is zero exactly on an accepting walk. -/
+theorem stagedSourceStatus_eq_zero_iff (st : Staged) :
+    stagedSourceStatus st = 0 ↔ (stagedWalk st).res = LoadsResult.ok := by
+  constructor
+  · intro h0
+    refine Classical.byContradiction ?_
+    intro h
+    exact stagedSourceStatus_ne_zero h h0
+  · intro h
+    exact stagedSourceStatus_ok h
 
 /-! ## F2 — the source status branches and non-zero status on refusal -/
 
@@ -517,7 +564,7 @@ theorem sourceWriteObservation_of_image {bs : ByteArray} {out : ByteArray}
   · intro i hi
     rw [hout, objectImage_readWord_record bs h0 h1 hi]
 
-/-! ## F8 — no abort and the reachable status set -/
+/-! ## F8 — no abort on a produced staged branch -/
 
 theorem stagedWalk_not_aborted_of_produced {bs : ByteArray} {st : Staged}
     (hst : (producedExecution bs).staging = StageOutcome.staged st) :
@@ -536,34 +583,6 @@ theorem stagedWalk_not_aborted_of_produced {bs : ByteArray} {st : Staged}
   have hsize : bs.size ≤ Limits.default.maxInput := by
     simpa [adapterOf, AdapterInput.n, ByteString.toList_length] using hcheck.1
   exact stagedWalk_noAbort (adapterPre_adapterOf hsize) hrun
-
-theorem sourceStatus_reachable (bs : ByteArray) :
-    sourceStatus bs = 0 ∨ sourceStatus bs = 1 ∨
-      sourceStatus bs = 2 ∨ sourceStatus bs = 3 := by
-  obtain ⟨hcap, hmem, hfall, hstg, hovf, hfail, -⟩ := producedExecution_outcomes bs
-  cases h : (producedExecution bs).staging with
-  | staged st =>
-      cases hr : (stagedWalk st).res with
-      | ok =>
-          exact Or.inl (by rw [sourceStatus_staged h]; exact stagedSourceStatus_ok hr)
-      | invalid =>
-          exact Or.inr (Or.inl (by
-            rw [sourceStatus_staged h]; exact stagedSourceStatus_invalid hr))
-      | limit =>
-          exact Or.inr (Or.inr (Or.inr (by
-            rw [sourceStatus_staged h]; exact stagedSourceStatus_limit hr)))
-      | aborted =>
-          exact absurd hr (stagedWalk_not_aborted_of_produced h)
-  | adapterInputTooLong off =>
-      exact Or.inr (Or.inr (Or.inl (sourceStatus_adapterInputTooLong h)))
-  | adapterCapGuard => exact absurd h hcap
-  | adapterNoMemory => exact absurd h hmem
-  | capacityFallback => exact absurd h hfall
-  | stagingInputTooLong off => exact absurd h (hstg off)
-  | byteOrderMark => exact Or.inr (Or.inl (sourceStatus_byteOrderMark h))
-  | badUtf8 off => exact Or.inr (Or.inl (sourceStatus_badUtf8 h))
-  | allocOverflow => exact absurd h hovf
-  | allocFail => exact absurd h hfail
 
 /-! ## F9 — the produced execution's observation (conditional on the row) -/
 
@@ -748,10 +767,19 @@ theorem bom_write_witness_fields :
   · rw [h.extent, hcnt]
 
 
+#check producedStatus
+#check producedRecords
+#check WriteObservation
+#check stagedSourceStatus_eq_zero_iff
+
 #print axioms stagedWalk_limit_error
 #print axioms stagedSourceStatus_ok
 #print axioms stagedSourceStatus_invalid
 #print axioms stagedSourceStatus_limit
+#print axioms stagedSourceStatus_eq_zero_iff
+#print axioms producedStatus
+#print axioms producedRecords
+#print axioms WriteObservation
 #print axioms sourceStatus_staged
 #print axioms sourceStatus_adapterInputTooLong
 #print axioms sourceStatus_byteOrderMark
@@ -773,7 +801,6 @@ theorem bom_write_witness_fields :
 #print axioms objectImage_readWord_record
 #print axioms sourceWriteObservation_of_image
 #print axioms stagedWalk_not_aborted_of_produced
-#print axioms sourceStatus_reachable
 #print axioms producedExecution_sourceWrite
 #print axioms producedExecution_status_eq
 #print axioms producedExecution_extent_eq

@@ -1,8 +1,8 @@
 /-
 # The derived body branch and the reference scan's refusal
 
-`ReleasePremises.term` carries a global no-unterminated-read premise. This
-module derives that content from the staged entry array: at an opening quote
+The public premise bundle carries no global no-unterminated-read premise. This
+module derives the scan refusal from the staged entry array: at an opening quote
 whose successor entry is the logical end, the reference scanner refuses the
 string body. The derived branch keeps the landed `StagedBodySpanBranch` and adds
 that refusal on its unterminated arm, so the body oracle and the reference/model

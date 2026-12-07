@@ -22,8 +22,8 @@ take none, so malformed input stays in the public execution's domain.
 
 On `.badUtf8 off` the staging run carries `utf8Ok = false` while `.staged st`
 carries `utf8Ok = true`; the outcomes are disjoint, so no staged payload exists
-there and no per-body UTF-8 claim is made on that arm. Its public obligation is
-the refusal path, `ReleasePremises.utf8Refuses`, untouched by this module.
+there and no per-body UTF-8 claim is made on that arm. The refusal path is
+stated separately in `Utf8Refusal.lean`.
 -/
 import Zigolean.ReleaseFast.Body.ScanBranch
 import Zigolean.ReleaseFast.Body.Fixtures
