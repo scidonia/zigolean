@@ -8,14 +8,14 @@
 # every literal the owning file must carry is removed from that owning file,
 # so neither side can satisfy the check alone.  The matrix is:
 #   1 intact record (exit 0, last line `release-record: ok`);
-#   46 record-literal removals;
+#   51 record-literal removals;
 #   16 Public/Entry.lean removals (7 names plus the 9 bridge rows);
 #   3 Public/Delivery.lean removals;
 #   7 Benchmark/RECORD-V2.md removals;
 #   4 Differential/PUBLIC-RECORD.md removals;
-#   12 Public/Composition.lean removals;
-#   3 stale-phrase injections into the record;
-#   92 cases in total.
+#   11 Public/Composition.lean removals;
+#   5 stale-phrase injections into the record;
+#   98 cases in total.
 #
 # Only the target literal's exact text is removed, not the whole line, so any
 # literals co-located on that line stay present and the checker must name the
@@ -104,8 +104,14 @@ composition_literals=(
 )
 composition_record_literals=(
   'Zigolean/ReleaseFast/Public/Composition.lean'
-  'The two `ReleasePremises` fields are `image` and `polRefines`'
-  'The remaining work is the `polRefines` mathematical residual and the `image` writer/ABI trust row'
+  '`ReleasePremises` has one field, `image`'
+  'The all-input form is `publicTarget_of_realization : NativeObjectRealization → publicTarget`'
+  '`producedPremises_polRefines`'
+  'theorem `pinnedWalk_terminates`'
+  '`producedCall_returns`'
+  '`CompilerProgressTransfer` is a hypothesis with no Lean witness'
+  '`PublicBoundary.notAborted` is over `stagedWalk`'
+  'The remaining work is the `image` writer/ABI trust row'
   'path-materialized scratch manifest'
 )
 record_literals=(
@@ -120,6 +126,8 @@ stale_claims=(
   'The public-entry release is not complete'
   'is stated, not proved'
   'the repository declares no `lean_exe`'
+  'two `ReleasePremises` fields'
+  '`polRefines` is the remaining mathematical residual'
 )
 
 work=$(mktemp -d)

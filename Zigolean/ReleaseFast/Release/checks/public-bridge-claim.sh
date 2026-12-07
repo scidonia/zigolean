@@ -4,20 +4,26 @@
 #
 # The current release claim is the per-input composition in
 # `Zigolean/ReleaseFast/Public/Composition.lean`: `publicTargetAt_of_releasePremises`
-# holds for each input under the two-field `ReleasePremises` bundle
-# (`image`, `polRefines`). The per-body UTF-8 form,
+# holds for each input under the one-field `ReleasePremises` bundle (`image`),
+# and its all-input form is `publicTarget_of_realization :
+# NativeObjectRealization → publicTarget` in
+# `Zigolean/ReleaseFast/Public/RealizationWiring.lean`. The per-body UTF-8 form,
 # prefilter soundness, body branch and bad-UTF-8 refusal are discharged at every
-# produced staging; `polRefines` is the remaining mathematical residual and
-# `image` the writer/ABI trust row. Compiled-entry termination is the
-# `zigCompilerFidelity` trust row, not a theorem. The earlier repaired
+# produced staging; `producedPremises_polRefines` derives the scanning-arm
+# refinement, and `image` is the writer/ABI trust row. The repaired source walk
+# terminates (`pinnedWalk_terminates`) and the produced source call returns
+# (`producedCall_returns`). Compiled-entry termination is still the
+# `zigCompilerFidelity` trust row, not a theorem: `CompilerProgressTransfer` is
+# a hypothesis with no Lean witness. `PublicBoundary.notAborted` is over
+# `stagedWalk`, not the policy-aware `pinnedWalk`. The earlier repaired
 # `ExecutionFacts` theorem and the bridge route are kept as audit history: the
 # universal `clean` and `prefilter` facts are refuted and `NativeEntryBridge` is
 # uninhabited, so neither is a current correctness claim.
 # The JSON proof North Star is termination, soundness and bounded completeness
 # for the public entry. This check is split by document: the four release
-# documents must carry the 34 release literals and the handoff must carry its
-# 27 literals; all five documents are scanned for the 28 forbidden phrases. On
-# the final tree that is 163 required checks (136 release + 27 handoff) and 140
+# documents must carry the 36 release literals and the handoff must carry its
+# 29 literals; all five documents are scanned for the 35 forbidden phrases. On
+# the final tree that is 173 required checks (144 release + 29 handoff) and 175
 # forbidden checks. Only literal (grep -F) matching is used: a missing required
 # literal or a present forbidden phrase is a failure. A forbidden claim reworded
 # away from its exact literal is not detected: only the written phrase is
@@ -52,13 +58,16 @@ required_release=(
   'North Star is termination, soundness and bounded completeness'
   'Zigolean/ReleaseFast/Public/Composition.lean'
   'publicTargetAt_of_releasePremises'
-  'The two `ReleasePremises` fields are `image` and `polRefines`'
-  'Public correctness is per-input under exactly `{image, polRefines}`'
+  '`ReleasePremises` has one field, `image`'
   '`utf8`, `term`, `prefilter` and `utf8Refuses` are discharged'
-  'no all-input theorem'
-  '`polRefines` is the remaining mathematical residual'
-  'The remaining work is the `polRefines` mathematical residual and the `image` writer/ABI trust row'
+  'The all-input form is `publicTarget_of_realization : NativeObjectRealization → publicTarget`'
+  '`producedPremises_polRefines`'
+  'The remaining work is the `image` writer/ABI trust row'
   'Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`'
+  'theorem `pinnedWalk_terminates`'
+  '`producedCall_returns`'
+  '`CompilerProgressTransfer` is a hypothesis with no Lean witness'
+  '`PublicBoundary.notAborted` is over `stagedWalk`'
   'compiled-entry termination is the `ExternalAssumption.zigCompilerFidelity` trust row, not a theorem'
   '`nativeTapeRun` is opaque'
   'NativeObjectImage'
@@ -83,13 +92,16 @@ required_handoff=(
   'benchmark and the executable differential are unaffected'
   'Zigolean/ReleaseFast/Public/Composition.lean'
   'publicTargetAt_of_releasePremises'
-  'The two `ReleasePremises` fields are `image` and `polRefines`'
-  'Public correctness is per-input under exactly `{image, polRefines}`'
+  '`ReleasePremises` has one field, `image`'
   '`utf8`, `term`, `prefilter` and `utf8Refuses` are discharged'
-  'no all-input theorem'
-  '`polRefines` is the remaining mathematical residual'
-  'The remaining work is the `polRefines` mathematical residual and the `image` writer/ABI trust row'
+  'The all-input form is `publicTarget_of_realization : NativeObjectRealization → publicTarget`'
+  '`producedPremises_polRefines`'
+  'The remaining work is the `image` writer/ABI trust row'
   'Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`'
+  'theorem `pinnedWalk_terminates`'
+  '`producedCall_returns`'
+  '`CompilerProgressTransfer` is a hypothesis with no Lean witness'
+  '`PublicBoundary.notAborted` is over `stagedWalk`'
   'compiled-entry termination is the `ExternalAssumption.zigCompilerFidelity` trust row, not a theorem'
   '`nativeTapeRun` is opaque'
   'NativeObjectImage'
@@ -134,6 +146,8 @@ forbidden=(
   'compiled termination is proved'
   'all-input correctness is proved'
   'the public entry terminates on every input'
+  'two `ReleasePremises` fields'
+  '`polRefines` is the remaining mathematical residual'
 )
 
 status=0

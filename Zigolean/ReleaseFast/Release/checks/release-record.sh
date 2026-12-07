@@ -218,12 +218,18 @@ while IFS= read -r lit; do
   require "$record" "$lit" "per-input composition record"
 done <<'LITERALS'
 Zigolean/ReleaseFast/Public/Composition.lean
-The two `ReleasePremises` fields are `image` and `polRefines`
-The remaining work is the `polRefines` mathematical residual and the `image` writer/ABI trust row
+`ReleasePremises` has one field, `image`
+The all-input form is `publicTarget_of_realization : NativeObjectRealization → publicTarget`
+`producedPremises_polRefines`
+theorem `pinnedWalk_terminates`
+`producedCall_returns`
+`CompilerProgressTransfer` is a hypothesis with no Lean witness
+`PublicBoundary.notAborted` is over `stagedWalk`
+The remaining work is the `image` writer/ABI trust row
 path-materialized scratch manifest
 LITERALS
 
-# The three superseded status claims must not return to the record.
+# The superseded status claims must not return to the record.
 for stale in \
   "walkAccepts" \
   "AdapterReplay" \
@@ -231,7 +237,9 @@ for stale in \
   "No walk-level public refusal is claimed" \
   "The public-entry release is not complete" \
   "is stated, not proved" \
-  'the repository declares no `lean_exe`'; do
+  'the repository declares no `lean_exe`' \
+  'two `ReleasePremises` fields' \
+  '`polRefines` is the remaining mathematical residual'; do
   if grep -F -q -- "$stale" "$record"; then
     fail "stale claim: $stale"
   fi
