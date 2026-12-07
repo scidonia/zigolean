@@ -60,7 +60,7 @@ def TrustedRow.statement : TrustedRow → String
   | .unterminatedBodySpans =>
       "unterminated string spans: outside StagedBodySpan"
   | .walkBodyStepWiring =>
-      "the composed walk's body step is the existing model step on every arm (walkFull runs stringCoreFull); the pol arm's abort is modelled at the boundary by policyArmBody but is not yet wired into walkFull"
+      "the public source walk is pinnedWalk; it runs the arm-selected body step, and its raw U+FDD0 refusal is noncharBytes_pinnedWalk_aborted; compiled agreement is recorded through the image/status realization"
   | .adapterRefusalReplay =>
       "on refusal the adapter replays `parseBytes` and returns its `ParseError`; `expose` is the compiled adapter's `ParseError → loads_error` conversion (R1 `.adapterRefusalReplay`)"
   | .safety b => b.statement

@@ -56,7 +56,7 @@ The JSON proof North Star is termination, soundness and bounded completeness for
 
 > the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
 
-The per-input composition is `Zigolean/ReleaseFast/Public/Composition.lean`, which proves `publicTargetAt_of_releasePremises`: under `ReleasePremises bs`, `publicTargetAt bs` holds. The four `ReleasePremises` fields are `image`, `replay`, `walkAccepts` and `polRefines`. Public correctness is per-input under exactly `{image, replay, walkAccepts, polRefines}`: `image` is the writer/ABI object layout (`NativeObjectImage`), `replay` is the adapter's bad-UTF-8 refusal replay (`AdapterReplay`), `walkAccepts` is the zero-status-to-acceptance direction, and `polRefines` is the scanning arm's reference-to-model direction. `utf8`, `term`, `prefilter` and `utf8Refuses` are discharged as theorems at every produced staging, not bundle fields. The bundle is conditional per input and is not universal: `noncharBytes_not_releasePremises` refutes it at the raw U+FDD0 document, where the produced walk accepts while the policy body step refuses, so `walkAccepts` is a real decision row; there is no all-input theorem, no `∀ bs` form and no unconditional `publicTarget` corollary. `polRefines` is the remaining mathematical residual, and `image` remains the writer/ABI trust row. The mathematical rows of the bundle are inhabited at `emptyBytes` (`releasePremises_residual_holds_at_empty`).
+The per-input composition is `Zigolean/ReleaseFast/Public/Composition.lean`, which proves `publicTargetAt_of_releasePremises`: under `ReleasePremises bs`, `publicTargetAt bs` holds. The two `ReleasePremises` fields are `image` and `polRefines`. Public correctness is per-input under exactly `{image, polRefines}`: `image` is the writer/ABI object layout (`NativeObjectImage`) and `polRefines` is the scanning arm's reference-to-model direction; the repaired walk's soundness is the proposition `WalkSound`, proved by `walkSound`, and `noncharBytes_pinnedWalk_aborted` records the raw U+FDD0 refusal. `utf8`, `term`, `prefilter` and `utf8Refuses` are discharged as theorems at every produced staging, not bundle fields. The bundle is conditional per input: the repaired `pinnedWalk` refuses the raw U+FDD0 document (`noncharBytes_pinnedWalk_aborted`), and the old staged-walk counterexample is historical; there is no all-input theorem, no `∀ bs` form and no unconditional `publicTarget` corollary. `polRefines` is the remaining mathematical residual, and `image` remains the writer/ABI trust row. The mathematical rows of the bundle are inhabited at `emptyBytes` (`releasePremises_residual_holds_at_empty`).
 
 Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`; `producedExecution_terminates` covers the modeled produced execution, while compiled-entry termination is the `ExternalAssumption.zigCompilerFidelity` trust row, not a theorem. `nativeTapeRun` is opaque and its progress rests on the pinned compiler.
 
@@ -93,9 +93,9 @@ refusal is modelled and exposed at the boundary
 (`Policy.policyBodyFull_of_noncharacter`, `Policy.adapterOut_policyBodyFull`),
 the per-entry clean-or-refuse split is derived from `StagedBodyClean` and the
 named prefilter soundness, and the differential's three former
-raw-noncharacter divergences are required agreements. The composed walk's body
-step is still the existing model step (`walkFull` is not wired to the policy
-step). The revision to tag is the commit carrying this record on
+raw-noncharacter divergences are required agreements. The public source walk is
+`pinnedWalk`, which uses the policy-aware body step; the old `walkFull` body-step
+divergence is historical. The revision to tag is the commit carrying this record on
 `dag/zigolean-subset`, based on `5f7352e`; the measured artifact's source
 revision is `87e66e1`, and no byte-identity between the tag tree and that
 revision is claimed.

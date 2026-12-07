@@ -82,7 +82,7 @@ def coverageRows : List (BranchId × Disposition) :=
   , (.stagingWalkLimitDepth, .dischargedConditional "StagedBodySafe" "publicBoundary.limit")
   , (.stagingWalkLimitCapacity, .dischargedConditional "StagedBodySafe" "publicBoundary.limit")
   , (.stagingWalkAbortedRefusal,
-      .assumed "the composed walk's body step is the model body step on every arm; the policy abort is modelled at policyArmBody, not wired into walkFull"
+      .assumed "the public source walk is pinnedWalk; it runs the arm-selected body step, and its refusal is noncharBytes_pinnedWalk_aborted"
         "Policy/Adapter.lean policyArmBody; Boundary/Register.lean walkBodyStepWiring")
   , (.stagingWalkAbortedCapacity, .discharged "staged_abort_free; sink_abort_channel")
   , (.stagingWalkUnknown,
@@ -99,10 +99,10 @@ def coverageRows : List (BranchId × Disposition) :=
   , (.walkBodyValidateCall, .discharged "walkBody_contract")
   , (.walkBodyValidateReject, .discharged "walkBody_contract")
   , (.walkBodyPolicyScan,
-      .assumed "policy scan is native-only in the released walkFull; model-side it is consumed by policyArmBody/policyBodyFull and the differential's policyFold, neither wired into walkFull"
+      .assumed "the policy scan is the arm-selected body step of pinnedWalk; the old walkFull-only sentence is historical"
         "Policy/Adapter.lean policyArmBody; Boundary/Register.lean walkBodyStepWiring")
   , (.walkBodyPolicyAbort,
-      .assumed "the policy abort is modelled at the boundary, not in walkFull"
+      .assumed "the policy abort is the pinnedWalk body step; noncharBytes_pinnedWalk_aborted records the U+FDD0 refusal"
         "Policy/Refusal.lean policyBodyFull_of_noncharacter; Policy/Adapter.lean adapterOut_policyBodyFull; Boundary/Register.lean walkBodyStepWiring")
   , (.walkBodyDecodeExcluded,
       .excluded "validate_only=true in both scored instances" "Pin.Entry branchRows target")

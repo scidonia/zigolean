@@ -201,14 +201,13 @@ while IFS= read -r lit; do
 done <<'LITERALS'
 publicTargetAt_of_releasePremises
 ReleasePremises
-noncharBytes_not_releasePremises
+noncharBytes_pinnedWalk_aborted
 producedExecution_terminates
 nativeTapeRun
 ExternalAssumption.zigCompilerFidelity
 conditional per input
 NativeObjectImage
-AdapterReplay
-walkAccepts
+WalkSound
 polRefines
 releasePremises_residual_holds_at_empty
 LITERALS
@@ -219,13 +218,17 @@ while IFS= read -r lit; do
   require "$record" "$lit" "per-input composition record"
 done <<'LITERALS'
 Zigolean/ReleaseFast/Public/Composition.lean
-The four `ReleasePremises` fields are `image`, `replay`, `walkAccepts` and `polRefines`
+The two `ReleasePremises` fields are `image` and `polRefines`
 The remaining work is the `polRefines` mathematical residual and the `image` writer/ABI trust row
 path-materialized scratch manifest
 LITERALS
 
 # The three superseded status claims must not return to the record.
 for stale in \
+  "walkAccepts" \
+  "AdapterReplay" \
+  "noncharBytes_not_releasePremises" \
+  "No walk-level public refusal is claimed" \
   "The public-entry release is not complete" \
   "is stated, not proved" \
   'the repository declares no `lean_exe`'; do

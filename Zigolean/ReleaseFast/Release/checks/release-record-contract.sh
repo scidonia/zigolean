@@ -92,20 +92,19 @@ v2_literals=(
 composition_literals=(
   'publicTargetAt_of_releasePremises'
   'ReleasePremises'
-  'noncharBytes_not_releasePremises'
+  'noncharBytes_pinnedWalk_aborted'
   'producedExecution_terminates'
   'nativeTapeRun'
   'ExternalAssumption.zigCompilerFidelity'
   'conditional per input'
   'NativeObjectImage'
-  'AdapterReplay'
-  'walkAccepts'
+    'WalkSound'
   'polRefines'
   'releasePremises_residual_holds_at_empty'
 )
 composition_record_literals=(
   'Zigolean/ReleaseFast/Public/Composition.lean'
-  'The four `ReleasePremises` fields are `image`, `replay`, `walkAccepts` and `polRefines`'
+  'The two `ReleasePremises` fields are `image` and `polRefines`'
   'The remaining work is the `polRefines` mathematical residual and the `image` writer/ABI trust row'
   'path-materialized scratch manifest'
 )

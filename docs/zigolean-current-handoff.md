@@ -62,7 +62,7 @@ The JSON proof North Star is termination, soundness and bounded completeness for
 
 > the all-input correctness claim is held: `publicTarget_of_executionFacts` is conditional on the nine universal `ExecutionFacts` hypotheses, and the universal `clean` and `prefilter` facts are refuted even with sufficient allocation by the lone quote and the quoted raw U+FDD0, so the conditional theorem is not usable as correctness
 
-The per-input composition is `Zigolean/ReleaseFast/Public/Composition.lean`, which proves `publicTargetAt_of_releasePremises`: under `ReleasePremises bs`, `publicTargetAt bs` holds. The four `ReleasePremises` fields are `image`, `replay`, `walkAccepts` and `polRefines`. Public correctness is per-input under exactly `{image, replay, walkAccepts, polRefines}`: `image` is the writer/ABI object layout (`NativeObjectImage`), `replay` is the adapter's bad-UTF-8 refusal replay (`AdapterReplay`), `walkAccepts` is the zero-status-to-acceptance direction, and `polRefines` is the scanning arm's reference-to-model direction. `utf8`, `term`, `prefilter` and `utf8Refuses` are discharged as theorems at every produced staging, not bundle fields. The bundle is conditional per input and is not universal: `noncharBytes_not_releasePremises` refutes it at the raw U+FDD0 document, where the produced walk accepts while the policy body step refuses, so `walkAccepts` is a real decision row; there is no all-input theorem, no `∀ bs` form and no unconditional `publicTarget` corollary. `polRefines` is the remaining mathematical residual, and `image` remains the writer/ABI trust row. The mathematical rows of the bundle are inhabited at `emptyBytes` (`releasePremises_residual_holds_at_empty`).
+The per-input composition is `Zigolean/ReleaseFast/Public/Composition.lean`, which proves `publicTargetAt_of_releasePremises`: under `ReleasePremises bs`, `publicTargetAt bs` holds. The two `ReleasePremises` fields are `image` and `polRefines`. Public correctness is per-input under exactly `{image, polRefines}`: `image` is the writer/ABI object layout (`NativeObjectImage`) and `polRefines` is the scanning arm's reference-to-model direction; the repaired walk's soundness is the proposition `WalkSound`, proved by `walkSound`, and `noncharBytes_pinnedWalk_aborted` records the raw U+FDD0 refusal. `utf8`, `term`, `prefilter` and `utf8Refuses` are discharged as theorems at every produced staging, not bundle fields. The bundle is conditional per input: the repaired `pinnedWalk` refuses the raw U+FDD0 document (`noncharBytes_pinnedWalk_aborted`), and the old staged-walk counterexample is historical; there is no all-input theorem, no `∀ bs` form and no unconditional `publicTarget` corollary. `polRefines` is the remaining mathematical residual, and `image` remains the writer/ABI trust row. The mathematical rows of the bundle are inhabited at `emptyBytes` (`releasePremises_residual_holds_at_empty`).
 
 Soundness, refusal and bounded completeness are conditional on `ReleasePremises bs`; `producedExecution_terminates` covers the modeled produced execution, while compiled-entry termination is the `ExternalAssumption.zigCompilerFidelity` trust row, not a theorem. `nativeTapeRun` is opaque and its progress rests on the pinned compiler.
 
@@ -90,9 +90,9 @@ policy-arm refusal is modelled and exposed at the boundary
 (`Policy.policyBodyFull_of_noncharacter`, `Policy.adapterOut_policyBodyFull`),
 the per-entry clean-or-refuse split is derived from `StagedBodyClean` and the
 named prefilter soundness, and the differential's three former raw-noncharacter
-divergences are required agreements. The composed walk's body step is still the
-existing model step (`walkFull` is not wired to the policy step,
-`TrustedRow.walkBodyStepWiring`), so no walk-level public refusal is claimed.
+divergences are required agreements. The public source walk is `pinnedWalk`;
+its raw U+FDD0 refusal is `noncharBytes_pinnedWalk_aborted`, and compiled
+agreement is recorded through the image/status realization.
 
 The record also carries the measured public entry: the V1 differential at 45
 rows agree, 0 divergences (observation stream `1200f77f…`), with the V1
@@ -159,9 +159,10 @@ it does not resolve GitHub dependencies.
   ReleaseFast differential's composed `policyFold` exposure now agrees with the
   reference on the three raw-noncharacter cases (`invalid/noncharacter/{1,1,2}`).
   At the model/reference body level, raw surrogates and noncharacters are still
-  accepted by the model's `walkFull` body step and refused by the reference;
-  those model-level divergences remain named, not claimed agreement, because
-  `walkFull` is not wired to the policy step.
+  accepted by the model's `walkFull` body step and refused by the reference. That
+  old divergence is historical: the public source walk is `pinnedWalk`, which
+  uses the policy-aware body step and proves the U+FDD0 refusal
+  (`noncharBytes_pinnedWalk_aborted`).
 - **Exact diagnostics.** On `TokenAligned`, `Diagnostics/Exact` proves the
   rejection reason and offset equal the pinned mapping, with three non-vacuous
   witnesses and the `quoteCtl` non-claim. Outside that domain the named
@@ -201,13 +202,14 @@ it does not resolve GitHub dependencies.
   as correctness. The per-input composition
   `publicTargetAt_of_releasePremises` in
   `Zigolean/ReleaseFast/Public/Composition.lean` states the result per input
-  under the four `ReleasePremises` fields; there is no all-input theorem.
+  under the two `ReleasePremises` fields; there is no all-input theorem.
   The earlier bridge `NativeEntryBridge` is uninhabited
   (`noNativeEntryBridge`), so `publicTarget_of_bridge` is vacuous; that route
   is history, not the current claim. The policy milestone removes the three raw-noncharacter
-  cases from the differential divergence list but not from the model body step:
-  `walkFull` still runs `stringCoreFull`, the policy abort is modelled at
-  `policyArmBody` and is not wired in (`TrustedRow.walkBodyStepWiring`). The V1
+  cases from the differential divergence list. The old model body step ran
+  `stringCoreFull`; the public source walk is `pinnedWalk`, which runs the
+  policy-aware body step and records the U+FDD0 refusal
+  (`noncharBytes_pinnedWalk_aborted`). The V1
   public-entry differential (45/0) and the V2 measurement of the rebuilt
   candidate `69712c88…` are executable observations on one lane and one pinned
   source, not theorems. The remaining premise owners are E2 (staging, body and
@@ -229,19 +231,18 @@ session or host.
 
 ## Sensible next work
 
-1. **Wire the policy step into `walkFull` (E2).** The per-input composition
+1. **Remaining residuals.** The per-input composition
    `publicTargetAt_of_releasePremises` under `ReleasePremises` is the current
-   public result. `walkFull` still runs `stringCoreFull` on every arm
-   (`TrustedRow.walkBodyStepWiring`), so the policy-arm refusal is modelled and
-   exposed at the boundary but not wired into the walk. The remaining work is the `polRefines` mathematical residual and the `image` writer/ABI trust row.
+   public result. The remaining work is the `polRefines` mathematical residual
+   and the `image` realization.
 2. **Carry the abstract public-boundary premises (E2).** The per-input
    composition discharges the per-body UTF-8, prefilter, body-branch and
    bad-UTF-8 refusal rows at every produced staging. The separate public-boundary
    claim still names its abstract `StagedBodySafe` premise, `AdapterPre` and the
    adapter replay for arbitrary staged entries; deriving that premise from the
-   entry for the abstract boundary is the remaining work there. Treat the
-   model-level raw surrogate/noncharacter cases as divergences until `walkFull`
-   is wired.
+   entry for the abstract boundary is the remaining work there. The old
+   `walkFull` body-step divergence is historical; the public source walk is
+   `pinnedWalk`.
 3. **Extend exact diagnostics beyond `TokenAligned` (E3).** The aligned domain is
    now proved. The remaining work is the per-row exclusion theorems for the
    named divergences and any widening of the domain that keeps the mapping

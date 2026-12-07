@@ -27,6 +27,8 @@ rather than restating the old equality. The source-side reachability fact
 staging outcomes it is stated over.
 -/
 import Zigolean.ReleaseFast.Public.Execution
+import Zigolean.ReleaseFast.Public.WalkRepair
+import Zigolean.ReleaseFast.Public.WalkShape
 import Zigolean.ParserProof.ModelFull.GapTrailing
 import Zigolean.ParserProof.ModelFull.Depth
 import Zigolean.ReleaseFast.Boundary.Refusal
@@ -88,15 +90,15 @@ structure WriteObservation (bs : ByteArray) : Prop where
 /-- The pinned adapter's status word for a staged payload, read off the walk's
 result, error reason and refusal the way `tape_flat.c:557-590` writes it. -/
 def stagedSourceStatus (st : Staged) : Nat :=
-  match (stagedWalk st).res with
+  match (pinnedWalk st).res with
   | .ok => 0
   | .invalid => 1
   | .limit =>
-      match (stagedWalk st).state.error with
+      match (pinnedWalk st).state.error with
       | some e => if e.reason = LoadsReason.depthExceeded then 3 else 4
       | none => 4
   | .aborted =>
-      match (stagedWalk st).state.refusal with
+      match (pinnedWalk st).state.refusal with
       | some r => if r.reason = 0 then 4 else 1
       | none => 4
 
@@ -119,14 +121,14 @@ def sourceStatus (bs : ByteArray) : Nat :=
 /-- The record words the source's walk emitted on acceptance; empty otherwise. -/
 def sourceRecords (bs : ByteArray) : List Nat :=
   match (producedExecution bs).staging with
-  | .staged st => if (stagedWalk st).res = LoadsResult.ok then (stagedWalk st).state.tape else []
+  | .staged st => if (pinnedWalk st).res = LoadsResult.ok then (pinnedWalk st).state.tape else []
   | _ => []
 
 /-- The source's record count: the walk's count on acceptance and zero on every
 refusal branch (`tape_flat.c:315-320,558-559`). -/
 def sourceCount (bs : ByteArray) : Nat :=
   match (producedExecution bs).staging with
-  | .staged st => if (stagedWalk st).res = LoadsResult.ok then (stagedWalk st).state.count else 0
+  | .staged st => if (pinnedWalk st).res = LoadsResult.ok then (pinnedWalk st).state.count else 0
   | _ => 0
 
 /-- Byte `j` of the little-endian encoding of `w`. -/
@@ -177,24 +179,24 @@ theorem stagedWalk_limit_error (st : Staged) (h : (stagedWalk st).res = LoadsRes
   obtain ⟨herr, -, -, -⟩ := hrej
   exact ⟨off, by simpa [stagedWalk] using herr⟩
 
-theorem stagedSourceStatus_ok {st : Staged} (h : (stagedWalk st).res = LoadsResult.ok) :
+theorem stagedSourceStatus_ok {st : Staged} (h : (pinnedWalk st).res = LoadsResult.ok) :
     stagedSourceStatus st = 0 := by
   simp [stagedSourceStatus, h]
 
 theorem stagedSourceStatus_invalid {st : Staged}
-    (h : (stagedWalk st).res = LoadsResult.invalid) :
+    (h : (pinnedWalk st).res = LoadsResult.invalid) :
     stagedSourceStatus st = 1 := by
   simp [stagedSourceStatus, h]
 
 theorem stagedSourceStatus_limit {st : Staged}
-    (h : (stagedWalk st).res = LoadsResult.limit) :
+    (h : (pinnedWalk st).res = LoadsResult.limit) :
     stagedSourceStatus st = 3 := by
-  obtain ⟨off, herr⟩ := stagedWalk_limit_error st h
+  obtain ⟨off, herr⟩ := pinnedWalk_limit_error (st := st) h
   simp [stagedSourceStatus, h, herr]
 
 /-- The staged status word is zero only on an accepting walk. -/
 private theorem stagedSourceStatus_ne_zero {st : Staged}
-    (h : (stagedWalk st).res ≠ LoadsResult.ok) :
+    (h : (pinnedWalk st).res ≠ LoadsResult.ok) :
     stagedSourceStatus st ≠ 0 := by
   intro h0
   unfold stagedSourceStatus at h0
@@ -207,7 +209,7 @@ private theorem stagedSourceStatus_ne_zero {st : Staged}
 
 /-- The staged status word is zero exactly on an accepting walk. -/
 theorem stagedSourceStatus_eq_zero_iff (st : Staged) :
-    stagedSourceStatus st = 0 ↔ (stagedWalk st).res = LoadsResult.ok := by
+    stagedSourceStatus st = 0 ↔ (pinnedWalk st).res = LoadsResult.ok := by
   constructor
   · intro h0
     refine Classical.byContradiction ?_
@@ -240,7 +242,7 @@ theorem sourceStatus_badUtf8 {bs : ByteArray} {off : Nat}
 
 theorem sourceStatus_ne_zero_of_staged_refuses {bs : ByteArray} {st : Staged}
     (hst : (producedExecution bs).staging = StageOutcome.staged st)
-    (hres : (stagedWalk st).res ≠ LoadsResult.ok) :
+    (hres : (pinnedWalk st).res ≠ LoadsResult.ok) :
     sourceStatus bs ≠ 0 := by
   rw [sourceStatus_staged hst]
   exact stagedSourceStatus_ne_zero hres
@@ -269,13 +271,20 @@ theorem stagedWalk_ok_count (st : Staged) (h : (stagedWalk st).res = LoadsResult
   exact walkFull_ok_count (stagedEntryInput (armConfig (dispatchArm st.nxp st.anyHi)) st)
     (stagedState st) (by simpa [stagedWalk] using h)
 
+theorem pinnedWalk_ok_count (st : Staged) (h : (pinnedWalk st).res = LoadsResult.ok) :
+    (pinnedWalk st).state.count = (pinnedWalk st).state.tape.length := by
+  have heq := pinnedWalk_eq_stagedWalk_of_not_aborted (by rw [h]; simp)
+  have h' : (stagedWalk st).res = LoadsResult.ok := by rwa [heq] at h
+  rw [heq]
+  exact stagedWalk_ok_count st h'
+
 theorem sourceCount_eq_length (bs : ByteArray) :
     sourceCount bs = (sourceRecords bs).length := by
   cases hstg : (producedExecution bs).staging with
   | staged st =>
-      by_cases h : (stagedWalk st).res = LoadsResult.ok
+      by_cases h : (pinnedWalk st).res = LoadsResult.ok
       · simp only [sourceCount, sourceRecords, hstg, h, if_pos]
-        exact stagedWalk_ok_count st h
+        exact pinnedWalk_ok_count st h
       · simp [sourceCount, sourceRecords, hstg, h]
   | adapterInputTooLong off => simp [sourceCount, sourceRecords, hstg]
   | adapterCapGuard => simp [sourceCount, sourceRecords, hstg]
@@ -564,26 +573,6 @@ theorem sourceWriteObservation_of_image {bs : ByteArray} {out : ByteArray}
   · intro i hi
     rw [hout, objectImage_readWord_record bs h0 h1 hi]
 
-/-! ## F8 — no abort on a produced staged branch -/
-
-theorem stagedWalk_not_aborted_of_produced {bs : ByteArray} {st : Staged}
-    (hst : (producedExecution bs).staging = StageOutcome.staged st) :
-    (stagedWalk st).res ≠ LoadsResult.aborted := by
-  have hrun : StageRun (adapterOf bs) (.staged st) := by
-    rw [← hst]
-    exact (producedExecution bs).stageRun
-  have hcheck : adapterCheckPasses (adapterOf bs) := by
-    refine Classical.byContradiction ?_
-    intro h
-    have heq := hst
-    rw [producedExecution_staging] at heq
-    unfold stageOutcomeOf at heq
-    rw [dite_eq_left h] at heq
-    cases heq
-  have hsize : bs.size ≤ Limits.default.maxInput := by
-    simpa [adapterOf, AdapterInput.n, ByteString.toList_length] using hcheck.1
-  exact stagedWalk_noAbort (adapterPre_adapterOf hsize) hrun
-
 /-! ## F9 — the produced execution's observation (conditional on the row) -/
 
 theorem producedExecution_sourceWrite (bs : ByteArray) (h : NativeObjectImage bs) :
@@ -616,44 +605,33 @@ theorem producedExecution_record_eq (bs : ByteArray) (h : NativeObjectImage bs) 
 /-! ## F10 — the old staged status expression disagrees at a limit branch -/
 
 theorem producedStatus_ne_stagedSourceStatus_of_limit {st : Staged}
-    (hlim : (stagedWalk st).res = LoadsResult.limit) :
+    (hlim : (pinnedWalk st).res = LoadsResult.limit) :
     (if h : ModelAccepts st then 0 else 1) ≠ stagedSourceStatus st := by
-  have hnacc : ¬ ModelAccepts st := by
-    intro hacc
-    have h1 := hacc.1
-    rw [hlim] at h1
-    cases h1
-  rw [dif_neg hnacc, stagedSourceStatus_limit hlim]
-  decide
+  rw [stagedSourceStatus_limit hlim]
+  split <;> decide
 
 /-! ## F11 — the old `WriteObservation` cannot hold at a limit branch -/
 
 theorem writeObservation_status_false_of_limit {bs : ByteArray}
     (himg : NativeObjectImage bs) {st : Staged}
     (hst : (producedExecution bs).staging = StageOutcome.staged st)
-    (hlim : (stagedWalk st).res = LoadsResult.limit) :
+    (hlim : (pinnedWalk st).res = LoadsResult.limit) :
     ¬ WriteObservation bs := by
   intro hW
-  have hnacc : ¬ ModelAccepts st := by
-    intro hacc
-    have h1 := hacc.1
-    rw [hlim] at h1
-    cases h1
   have hsource : (producedExecution bs).status = sourceStatus bs :=
     producedExecution_status_eq bs himg
   have h3 : (producedExecution bs).status = 3 := by
     rw [hsource, sourceStatus_staged hst, stagedSourceStatus_limit hlim]
-  have h1 : (producedExecution bs).status = 1 := by
-    have hcall : (producedExecution bs).status =
-        (readWord (nativeObject bs) 0 &&& 0xFF).toNat := by
-      simpa [producedExecution, Execution.ofCall] using
-        Execution.status_eq_call (producedExecution bs)
-    rw [hcall, hW.status]
-    unfold producedStatus
-    rw [hst]
-    exact dif_neg hnacc
+  have hcall : (producedExecution bs).status =
+      (readWord (nativeObject bs) 0 &&& 0xFF).toNat := by
+    simpa [producedExecution, Execution.ofCall] using
+      Execution.status_eq_call (producedExecution bs)
+  have hprod : producedStatus bs = (if h : ModelAccepts st then 0 else 1) := by
+    simp [producedStatus, hst]
+  have h1 : (producedExecution bs).status = (if h : ModelAccepts st then 0 else 1) := by
+    rw [hcall, hW.status, hprod]
   rw [h1] at h3
-  exact absurd h3 (by decide)
+  split at h3 <;> omega
 
 /-! ## Witnesses -/
 
@@ -786,6 +764,7 @@ theorem bom_write_witness_fields :
 #print axioms sourceStatus_badUtf8
 #print axioms sourceStatus_ne_zero_of_staged_refuses
 #print axioms stagedWalk_ok_count
+#print axioms pinnedWalk_ok_count
 #print axioms sourceCount_eq_length
 #print axioms wordBytes_size
 #print axioms writeWord_size
@@ -800,7 +779,6 @@ theorem bom_write_witness_fields :
 #print axioms objectImage_readWord_zero
 #print axioms objectImage_readWord_record
 #print axioms sourceWriteObservation_of_image
-#print axioms stagedWalk_not_aborted_of_produced
 #print axioms producedExecution_sourceWrite
 #print axioms producedExecution_status_eq
 #print axioms producedExecution_extent_eq
