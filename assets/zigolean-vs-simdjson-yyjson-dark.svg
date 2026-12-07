@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Zigolean ReleaseFast JSON performance against simdjson and yyjson</title>
+  <desc id="desc">Dark-mode infographic: median Zigolean walk time divided by simdjson 5.0.5 and yyjson 0.13.0 times. Parse-only and parse+digest are separate, non-matched-output comparisons.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#080a0e"/>
+      <stop offset="0.55" stop-color="#0d1118"/>
+      <stop offset="1" stop-color="#111821"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141a22"/>
+      <stop offset="1" stop-color="#10151c"/>
+    </linearGradient>
+    <linearGradient id="orangeBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f7a41d"/>
+      <stop offset="1" stop-color="#ffd166"/>
+    </linearGradient>
+    <linearGradient id="cyanBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="violetBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <filter id="softGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="10" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <g opacity="0.055" stroke="#9fb3c8" stroke-width="1">
+    <path d="M0 180h1600M0 330h1600M0 560h1600M0 790h1600M0 940h1600"/>
+    <path d="M160 0v1000M400 0v1000M640 0v1000M880 0v1000M1120 0v1000M1360 0v1000"/>
+  </g>
+
+  <!-- Zig mark (Simple Icons path) + Zigolean lockup -->
+  <g transform="translate(64 42) scale(2.55)" fill="#f7a41d" filter="url(#softGlow)">
+    <path d="m23.53 1.02-7.686 3.45h-7.06l-2.98 3.452h7.173L.47 22.98l7.681-3.607h7.065v-.002l2.978-3.45-7.148-.001 12.482-14.9zM0 4.47v14.901h1.883l2.98-3.45H3.451v-8h.942l2.824-3.45zm22.117 0-2.98 3.608h1.412v7.844h-.942l-2.98 3.45H24V4.47z"/>
+  </g>
+  <text x="142" y="82" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="34" font-weight="700" fill="#f4f6f8" letter-spacing="-0.6">Zigolean</text>
+  <text x="142" y="108" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="14" fill="#9aa8b8" letter-spacing="0.4">ReleaseFast JSON parser · Zig 0.17.1</text>
+
+  <g font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#d7e0ea">
+    <rect x="1240" y="48" width="296" height="34" rx="17" fill="#1a222c" stroke="#2b3746"/>
+    <circle cx="1262" cy="65" r="4" fill="#f7a41d"/>
+    <text x="1276" y="70" fill="#c9d4df">Measured 5 Dec 2026 · 16 vCPU</text>
+  </g>
+  <line x1="64" y1="132" x2="1536" y2="132" stroke="#25303c"/>
+
+  <text x="64" y="192" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="45" font-weight="700" fill="#f4f6f8" letter-spacing="-1.2">Packed-tape JSON parsing,</text>
+  <text x="64" y="242" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="45" font-weight="700" fill="#f4f6f8" letter-spacing="-1.2">measured against <tspan fill="#f7a41d">simdjson</tspan> &amp; <tspan fill="#f7a41d">yyjson</tspan>.</text>
+  <text x="64" y="282" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="16" fill="#9aa8b8">Median elapsed-time ratio across 10 documents on one host. Lower is faster; 1.00 is parity.</text>
+
+  <!-- Main chart panel -->
+  <rect x="64" y="316" width="1000" height="574" rx="22" fill="url(#panel)" stroke="#24303d"/>
+  <text x="96" y="356" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#d7e0ea">Zigolean walk time ÷ competitor median</text>
+  <text x="96" y="378" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">bars start at 0.60× · dashed line is 1.00× parity</text>
+
+  <!-- Axis baseline and ticks -->
+  <line x1="360" y1="404" x2="360" y2="722" stroke="#2a3644"/>
+  <line x1="360" y1="722" x2="960" y2="722" stroke="#3a4a5c"/>
+  <g font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#8090a2" text-anchor="middle">
+    <line x1="360" y1="722" x2="360" y2="728" stroke="#3a4a5c"/><text x="360" y="748">0.60×</text>
+    <line x1="520" y1="722" x2="520" y2="728" stroke="#3a4a5c"/><text x="520" y="748">0.80×</text>
+    <line x1="680" y1="722" x2="680" y2="728" stroke="#f7a41d"/><text x="680" y="748" fill="#f0b85d">1.00×</text>
+    <line x1="840" y1="722" x2="840" y2="728" stroke="#3a4a5c"/><text x="840" y="748">1.20×</text>
+    <line x1="960" y1="722" x2="960" y2="728" stroke="#3a4a5c"/><text x="960" y="748">1.35×</text>
+  </g>
+  <line x1="680" y1="404" x2="680" y2="722" stroke="#f7a41d" stroke-opacity="0.55" stroke-dasharray="5 6"/>
+
+  <!-- Parse-only group -->
+  <text x="96" y="412" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#8090a2" letter-spacing="1.6">PARSE-ONLY</text>
+  <text x="96" y="446" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#d7e0ea">simdjson 5.0.5</text>
+  <text x="96" y="464" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#8090a2">no summary emitted</text>
+  <rect x="360" y="426" width="407" height="30" rx="8" fill="url(#orangeBar)"/>
+  <text x="779" y="446" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="18" font-weight="700" fill="#f4f6f8">1.109×</text>
+  <text x="860" y="446" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#f0b85d">+10.9% slower</text>
+
+  <text x="96" y="506" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#d7e0ea">yyjson 0.13.0</text>
+  <text x="96" y="524" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#8090a2">no summary emitted</text>
+  <rect x="360" y="486" width="554" height="30" rx="8" fill="#ffd166" fill-opacity="0.82"/>
+  <text x="926" y="506" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="18" font-weight="700" fill="#f4f6f8">1.292×</text>
+  <text x="800" y="530" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#f0b85d">+29.2% slower</text>
+
+  <line x1="96" y1="558" x2="1032" y2="558" stroke="#26313d"/>
+
+  <!-- Parse+digest group -->
+  <text x="96" y="590" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#8090a2" letter-spacing="1.6">PARSE + DIGEST</text>
+  <text x="96" y="624" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#d7e0ea">simdjson 5.0.5</text>
+  <text x="96" y="642" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#8090a2">DOM + 64-bit digest</text>
+  <rect x="360" y="604" width="67" height="30" rx="8" fill="url(#cyanBar)"/>
+  <text x="439" y="624" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="18" font-weight="700" fill="#f4f6f8">0.684×</text>
+  <text x="520" y="624" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#67e8f9">−31.6% faster</text>
+
+  <text x="96" y="684" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#d7e0ea">yyjson 0.13.0</text>
+  <text x="96" y="702" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#8090a2">DOM + 64-bit digest</text>
+  <rect x="360" y="664" width="77" height="30" rx="8" fill="url(#violetBar)"/>
+  <text x="449" y="684" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="18" font-weight="700" fill="#f4f6f8">0.696×</text>
+  <text x="530" y="684" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#c4b5fd">−30.4% faster</text>
+
+  <text x="96" y="776" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">Zigolean: validates and emits a packed token tape with spans; staged input included.</text>
+  <text x="96" y="800" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">Bars are same-host, same-corpus medians; the sessions were not one paired process.</text>
+  <rect x="96" y="826" width="228" height="34" rx="17" fill="#231b0a" stroke="#5a3d0b"/>
+  <text x="210" y="848" text-anchor="middle" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#f0b85d">NOT MATCHED OUTPUT</text>
+
+  <!-- Right panel -->
+  <rect x="1092" y="316" width="444" height="574" rx="22" fill="url(#panel)" stroke="#24303d"/>
+  <text x="1124" y="358" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#d7e0ea">How to read the ratios</text>
+
+  <rect x="1124" y="380" width="380" height="94" rx="14" fill="#0b1016" stroke="#202c39"/>
+  <text x="1144" y="408" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">ratio =</text>
+  <text x="1144" y="432" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#d7e0ea">Zigolean time ÷ competitor time</text>
+  <text x="1144" y="456" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#67e8f9">&lt; 1.00 faster · = 1.00 parity · &gt; 1.00 slower</text>
+
+  <text x="1124" y="512" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#8090a2" letter-spacing="1.4">WHY THIS IS NOT ONE RATIO</text>
+  <g font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#c9d4df">
+    <text x="1124" y="544">parse-only builds no summary at all.</text>
+    <text x="1124" y="574">parse+digest builds a DOM, walks it, folds</text>
+    <text x="1124" y="594">one 64-bit FNV digest.</text>
+    <text x="1124" y="624">Zigolean validates and emits ordered</text>
+    <text x="1124" y="644">tokens, spans, count and a packed tape.</text>
+  </g>
+  <text x="1124" y="684" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#f0b85d">The output bytes differ, so the parse+digest</text>
+  <text x="1124" y="704" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#f0b85d">ratios are the closest available comparison,</text>
+  <text x="1124" y="724" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#f0b85d">not a matched-output claim.</text>
+
+  <line x1="1124" y1="750" x2="1504" y2="750" stroke="#26313d"/>
+  <text x="1124" y="780" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#8090a2" letter-spacing="1.4">WHAT ZIGOLEAN EMITS</text>
+  <g font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#c9d4df">
+    <text x="1124" y="806">input bytes · ordered tokens · count</text>
+    <text x="1124" y="826">exact extent 16 + 8 × count on success</text>
+    <text x="1124" y="846">reference ParseError on refusal</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="64" y="936" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#718196">Source: Zigolean/ReleaseFast/Benchmark/COMPETITORS.md · zigolean ReleaseFast walk arm · simdjson 5.0.5 · yyjson 0.13.0</text>
+  <text x="64" y="958" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#718196">Same-host, same-corpus medians; performance only. No correctness claim. Keys ordered and duplicate keys retained by the model.</text>
+  <text x="1536" y="948" text-anchor="end" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#f7a41d">ZIG</text>
+  <text x="1536" y="968" text-anchor="end" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#718196">ReleaseFast</text>
+</svg>

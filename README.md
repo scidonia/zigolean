@@ -25,6 +25,8 @@ The relevant comparison is against **simdjson** and **yyjson**. On the same AMD 
 
 Against a parse-only comparator the Zig walk is slower, because it also emits the packed token tape. Against a comparator that additionally builds a DOM and folds a digest it is faster, but the outputs still differ: Zigolean emits ordered token kinds, spans and count, not one hash. This is therefore **not a matched-output claim**: no comparison yet gives both sides the same tape (or both the same digest). Per-document rows and the work caveat are in [Competitor benchmark](Zigolean/ReleaseFast/Benchmark/COMPETITORS.md); the walk harness and its own ratios are in [Benchmark method and data](Zigolean/ReleaseFast/Benchmark/RECORD.md).
 
+![Zigolean ReleaseFast JSON performance against simdjson and yyjson](assets/zigolean-vs-simdjson-yyjson-dark.png)
+
 ## What is proved today
 
 - **Zig semantics.** The supported source fragment elaborates into a typed core with an executable step semantics. The surface-to-core simulation lets Lean proofs use that model for the supported operations. [Surface fragment](json-surface/spec/zig-surface-json.md) · [Simulation](Zigolean/JsonSurface/DenoteExt/Simulation.lean)
