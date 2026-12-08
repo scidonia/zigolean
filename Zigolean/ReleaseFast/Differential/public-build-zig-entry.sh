@@ -38,6 +38,9 @@ zsrc=Zigolean/ReleaseFast/Export/tape_native.zig
 entryzsrc=Zigolean/ReleaseFast/Export/tape_entry.zig
 stagingzsrc=Zigolean/ReleaseFast/Export/tape_flat.zig
 escapezsrc=Zigolean/ReleaseFast/Export/tape_escape.zig
+s1zsrc=Zigolean/ReleaseFast/Export/tape_s1.zig
+utf8zsrc=Zigolean/ReleaseFast/Export/tape_utf8.zig
+helperszsrc=Zigolean/ReleaseFast/Export/tape_helpers.zig
 src=${LEAN_LLVM_SRC:-/tmp/pinned-kernel}
 zig=${ZIG:-/nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig}
 cc=${CC:-leanc}
@@ -57,6 +60,9 @@ die() { printf 'public-build-zig-entry: %s\n' "$*" >&2; exit 1; }
 [ -f "$entryzsrc" ] || die "missing $entryzsrc"
 [ -f "$stagingzsrc" ] || die "missing $stagingzsrc"
 [ -f "$escapezsrc" ] || die "missing $escapezsrc"
+[ -f "$s1zsrc" ] || die "missing $s1zsrc"
+[ -f "$utf8zsrc" ] || die "missing $utf8zsrc"
+[ -f "$helperszsrc" ] || die "missing $helperszsrc"
 [ -f "$manifest" ] || die "missing $manifest"
 for t in lean lake leanc ar nm objdump readelf sha256sum awk; do
   command -v "$t" >/dev/null 2>&1 || die "$t not found on PATH"
@@ -205,9 +211,29 @@ printf 'public-build-zig-entry: baseline exe=%s\n' \
   -fPIC -fcompiler-rt \
   -femit-bin="$out/obj/escape_zig.o"
 
-# The pinned `escape.c` remains for `leanllvm_json_escape_expand`, which
-# `c_helpers.o` calls through `s2_string_body`; its list entry is renamed so
-# the archive carries the Zig definition and no duplicate.
+# The stage-1 classifier masks, replacing the pinned `s1_block.o`.
+"$zig" build-obj "$s1zsrc" \
+  -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast \
+  -fPIC -fcompiler-rt \
+  -femit-bin="$out/obj/s1_zig.o"
+
+# The UTF-8 validity word, replacing the pinned `utf8.o`.
+"$zig" build-obj "$utf8zsrc" \
+  -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast \
+  -fPIC -fcompiler-rt \
+  -femit-bin="$out/obj/utf8_zig.o"
+
+# The three primitives the Zig walk calls, replacing the pinned `c_helpers.o`.
+"$zig" build-obj "$helperszsrc" \
+  -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast \
+  -fPIC -fcompiler-rt \
+  -femit-bin="$out/obj/helpers_zig.o"
+
+# The pinned `escape.c` remains for `leanllvm_json_escape_expand`, which the
+# committed producer reaches through `tape_native.c`/`tape_walk.c`'s
+# `s2_string_body`; the candidate archive carries no helper C member and the
+# Zig helper's validate-only path never calls the expander.  Its list entry is
+# renamed so the archive carries the Zig list definition and no duplicate.
 "$cc" "${kflags[@]}" \
   -Dleanllvm_json_escape_list=leanllvm_json_escape_list_c_expand_only \
   -c "$src/kernel/json/escape.c" -o "$out/obj/escape_candidate.o"
@@ -223,10 +249,11 @@ printf 'public-build-zig-entry: baseline exe=%s\n' \
 # --- the candidate archive and executable ------------------------------------
 cp "$out/libnative_tape_zig.a" "$out/libnative_tape_zig_entry.a"
 ar d "$out/libnative_tape_zig_entry.a" tape_abi_zig.o entry.o tape_flat_zig.o \
-  escape.o
+  escape.o s1_block.o utf8.o c_helpers.o
 ar rcs "$out/libnative_tape_zig_entry.a" "$out/obj/tape_abi_zig_replaced.o" \
   "$out/obj/zig_entry.o" "$out/obj/entry_zig.o" "$out/obj/staging_zig.o" \
-  "$out/obj/escape_zig.o" "$out/obj/escape_candidate.o"
+  "$out/obj/escape_zig.o" "$out/obj/escape_candidate.o" \
+  "$out/obj/s1_zig.o" "$out/obj/utf8_zig.o" "$out/obj/helpers_zig.o"
 cp "$out/libnative_tape_zig_entry.a" "$out/libnative_tape_zig.a"
 
 rm -f "$entry" "$control"
@@ -408,7 +435,9 @@ done
       kernel/json/zig/c_helpers.c; do
     [ -f "$src/$f" ] && printf 'source.sha256 %s %s\n' "$f" "$(sha_of "$src/$f")"
   done
-  for f in "$zsrc" "$entryzsrc" "$stagingzsrc" "$escapezsrc" "$0" "$d/checks/verify-zig-entry.sh" \
+  for f in "$zsrc" "$entryzsrc" "$stagingzsrc" "$escapezsrc" "$s1zsrc" "$utf8zsrc" \
+      "$helperszsrc" \
+      "$0" "$d/checks/verify-zig-entry.sh" \
       "$d/public-cases.tsv" "$d/cases.tsv" "$d/controls/fake_producer.c" \
       lakefile.toml; do
     printf 'source.sha256 %s %s\n' "$f" "$(sha_of "$f")"
@@ -427,12 +456,18 @@ done
     "$zig" "$stagingzsrc" "$out"
   printf 'build.command.escape_zig %s build-obj %s -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -femit-bin=%s/obj/escape_zig.o\n' \
     "$zig" "$escapezsrc" "$out"
+  printf 'build.command.s1_zig %s build-obj %s -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -femit-bin=%s/obj/s1_zig.o\n' \
+    "$zig" "$s1zsrc" "$out"
+  printf 'build.command.utf8_zig %s build-obj %s -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -femit-bin=%s/obj/utf8_zig.o\n' \
+    "$zig" "$utf8zsrc" "$out"
+  printf 'build.command.helpers_zig %s build-obj %s -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -femit-bin=%s/obj/helpers_zig.o\n' \
+    "$zig" "$helperszsrc" "$out"
   printf 'build.command.escape_candidate %s -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I %s/kernel/json -Dleanllvm_json_escape_list=leanllvm_json_escape_list_c_expand_only -c %s/kernel/json/escape.c -o %s/obj/escape_candidate.o\n' \
     "$cc" "$src" "$src" "$out"
   printf 'build.command.tape_abi_zig_replaced %s -O2 -march=x86-64-v3 -mpclmul -std=gnu11 %s -I %s/kernel/json -DTAPE_ABI_ZIG=1 -Dleanllvm_json_tape_native=leanllvm_json_tape_native_c_adapter -c %s/kernel/json/tape_abi.c -o %s/obj/tape_abi_zig_replaced.o\n' \
     "$cc" "$(leanc --print-cflags)" "$src" "$src" "$out"
-  printf 'build.command.candidate_archive cp <zig archive> %s/libnative_tape_zig_entry.a && ar d %s/libnative_tape_zig_entry.a tape_abi_zig.o entry.o tape_flat_zig.o escape.o && ar rcs %s/libnative_tape_zig_entry.a %s/obj/tape_abi_zig_replaced.o %s/obj/zig_entry.o %s/obj/entry_zig.o %s/obj/staging_zig.o %s/obj/escape_zig.o %s/obj/escape_candidate.o\n' \
-    "$out" "$out" "$out" "$out" "$out" "$out" "$out" "$out" "$out" "$out"
+  printf 'build.command.candidate_archive cp <zig archive> %s/libnative_tape_zig_entry.a && ar d %s/libnative_tape_zig_entry.a tape_abi_zig.o entry.o tape_flat_zig.o escape.o s1_block.o utf8.o c_helpers.o && ar rcs %s/libnative_tape_zig_entry.a %s/obj/tape_abi_zig_replaced.o %s/obj/zig_entry.o %s/obj/entry_zig.o %s/obj/staging_zig.o %s/obj/escape_zig.o %s/obj/escape_candidate.o %s/obj/s1_zig.o %s/obj/utf8_zig.o %s/obj/helpers_zig.o\n' \
+    "$out" "$out" "$out" "$out" "$out" "$out" "$out" "$out" "$out" "$out" "$out" "$out"
   printf 'baseline.exe.path %s/zigolean-releasefast-entry-check\n' "$base"
   printf 'baseline.exe.sha256 %s\n' "$(sha_of "$base/zigolean-releasefast-entry-check")"
   printf 'baseline.archive.sha256 %s\n' "$(sha_of "$base/libnative_tape_zig.a")"
@@ -442,7 +477,7 @@ done
     "$(ar t "$out/libnative_tape_zig_entry.a" | paste -sd, -)"
   printf 'candidate.exe.path %s\n' "$entry"
   printf 'candidate.exe.sha256 %s\n' "$(sha_of "$entry")"
-  for m in zig_entry entry_zig staging_zig tape_abi_zig_replaced escape_zig escape_candidate tape_flat_zig c_helpers walk_fast; do
+  for m in zig_entry entry_zig staging_zig tape_abi_zig_replaced escape_zig escape_candidate s1_zig utf8_zig helpers_zig tape_flat_zig c_helpers walk_fast; do
     printf 'candidate.object.sha256 %s.o %s\n' "$m" "$(sha_of "$out/obj/$m.o")"
   done
   printf 'candidate.object.definitions %s %s\n' "$native" "$defs"
@@ -467,6 +502,12 @@ done
   done
   printf 'candidate.object.entry_zig.undefined %s\n' \
     "$(nm -u "$out/obj/entry_zig.o" | awk '{ print $NF }' | paste -sd, -)"
+  for s in llzig_body_scan llzig_gap_recover llzig_validate_body; do
+    printf 'candidate.object.helpers_zig.definition %s %s\n' "$s" \
+      "$(nm -g --defined-only "$out/obj/helpers_zig.o" | awk -v s="$s" '$3 == s { print $2; exit }')"
+  done
+  printf 'candidate.object.helpers_zig.undefined %s\n' \
+    "$(nm -u "$out/obj/helpers_zig.o" | awk '{ print $NF }' | paste -sd, -)"
   printf 'candidate.object.zig_entry.undefined %s\n' \
     "$(nm -u "$out/obj/zig_entry.o" | awk '{ print $NF }' | paste -sd, -)"
   printf 'candidate.object.zig_entry.relocations.external %s\n' \
@@ -502,6 +543,9 @@ done
       tape_native.o) printf 'reachable.member.source %s kernel/json/tape_native.c (includes tape_walk.c)\n' "$m" ;;
       tape_flat_zig.o) printf 'reachable.member.source %s kernel/json/tape_flat.c at -DFLAT_ENTRY_NAME=leanllvm_json_tape_flat_zig\n' "$m" ;;
       staging_zig.o) printf 'reachable.member.source %s %s\n' "$m" "$stagingzsrc" ;;
+      s1_zig.o) printf 'reachable.member.source %s %s\n' "$m" "$s1zsrc" ;;
+      utf8_zig.o) printf 'reachable.member.source %s %s\n' "$m" "$utf8zsrc" ;;
+      helpers_zig.o) printf 'reachable.member.source %s %s\n' "$m" "$helperszsrc" ;;
       c_helpers.o) printf 'reachable.member.source %s kernel/json/zig/c_helpers.c\n' "$m" ;;
       walk_fast.o) printf 'reachable.member.source %s kernel/json/zig/walk_matched.zig (walk.zig)\n' "$m" ;;
       zig_entry.o) printf 'reachable.member.source %s %s\n' "$m" "$zsrc" ;;
