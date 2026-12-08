@@ -10,7 +10,7 @@
 <title>TwoStreamDAG</title>
 <polygon fill="#0b0e13" stroke="transparent" points="-32.4,32.4 -32.4,-306.4 915.4,-306.4 915.4,32.4 -32.4,32.4"/>
 <text text-anchor="start" x="86.5" y="-259" font-family="Inter" font-weight="bold" font-size="15.00" fill="#e6edf5">Two&#45;stream JSON DAG</text>
-<text text-anchor="start" x="31.5" y="-247.2" font-family="Inter" font-size="11.00" fill="#94a3b8">Zigolean · whole&#45;document parser · baseline 0e7e17f</text>
+<text text-anchor="start" x="37.5" y="-247.2" font-family="Inter" font-size="11.00" fill="#94a3b8">Zigolean · whole&#45;document parser · main 3d6d363</text>
 <text text-anchor="start" x="8" y="-218" font-family="Inter" font-size="15.00" fill="#4ade80">■</text>
 <text text-anchor="start" x="22" y="-218" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
 <text text-anchor="start" x="27" y="-218" font-family="Inter" font-size="11.00" fill="#cbd5e1">done</text>
@@ -53,10 +53,10 @@
 <!-- A1 -->
 <g id="node2" class="node">
 <title>A1</title>
-<path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M394,-169C394,-169 250,-169 250,-169 244,-169 238,-163 238,-157 238,-157 238,-129 238,-129 238,-123 244,-117 250,-117 250,-117 394,-117 394,-117 400,-117 406,-123 406,-129 406,-129 406,-157 406,-157 406,-163 400,-169 394,-169"/>
-<text text-anchor="start" x="315" y="-152.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">A1</text>
-<text text-anchor="start" x="251" y="-140.4" font-family="Inter" font-size="12.00" fill="#fef3c7">EntriesRep + ep[k] proof</text>
-<text text-anchor="start" x="300.5" y="-128.4" font-family="Inter" font-size="12.00" fill="#fbbf24">ACTIVE</text>
+<path fill="#14532d" stroke="#4ade80" stroke-width="1.5" d="M394,-169C394,-169 250,-169 250,-169 244,-169 238,-163 238,-157 238,-157 238,-129 238,-129 238,-123 244,-117 250,-117 250,-117 394,-117 394,-117 400,-117 406,-123 406,-129 406,-129 406,-157 406,-157 406,-163 400,-169 394,-169"/>
+<text text-anchor="start" x="315" y="-152.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#dcfce7">A1</text>
+<text text-anchor="start" x="251" y="-140.4" font-family="Inter" font-size="12.00" fill="#dcfce7">EntriesRep + ep[k] proof</text>
+<text text-anchor="start" x="304.5" y="-128.4" font-family="Inter" font-size="12.00" fill="#4ade80">DONE</text>
 </g>
 <!-- S0&#45;&gt;A1 -->
 <g id="edge1" class="edge">
@@ -67,10 +67,10 @@
 <!-- B2 -->
 <g id="node4" class="node">
 <title>B2</title>
-<path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M387.5,-68C387.5,-68 256.5,-68 256.5,-68 250.5,-68 244.5,-62 244.5,-56 244.5,-56 244.5,-28 244.5,-28 244.5,-22 250.5,-16 256.5,-16 256.5,-16 387.5,-16 387.5,-16 393.5,-16 399.5,-22 399.5,-28 399.5,-28 399.5,-56 399.5,-56 399.5,-62 393.5,-68 387.5,-68"/>
-<text text-anchor="start" x="314" y="-51.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">B2</text>
-<text text-anchor="start" x="257.5" y="-39.4" font-family="Inter" font-size="12.00" fill="#fef3c7">Zig production staging</text>
-<text text-anchor="start" x="300.5" y="-27.4" font-family="Inter" font-size="12.00" fill="#fbbf24">ACTIVE</text>
+<path fill="#14532d" stroke="#4ade80" stroke-width="1.5" d="M387.5,-68C387.5,-68 256.5,-68 256.5,-68 250.5,-68 244.5,-62 244.5,-56 244.5,-56 244.5,-28 244.5,-28 244.5,-22 250.5,-16 256.5,-16 256.5,-16 387.5,-16 387.5,-16 393.5,-16 399.5,-22 399.5,-28 399.5,-28 399.5,-56 399.5,-56 399.5,-62 393.5,-68 387.5,-68"/>
+<text text-anchor="start" x="314" y="-51.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#dcfce7">B2</text>
+<text text-anchor="start" x="257.5" y="-39.4" font-family="Inter" font-size="12.00" fill="#dcfce7">Zig production staging</text>
+<text text-anchor="start" x="304.5" y="-27.4" font-family="Inter" font-size="12.00" fill="#4ade80">DONE</text>
 </g>
 <!-- S0&#45;&gt;B2 -->
 <g id="edge2" class="edge">
@@ -81,10 +81,10 @@
 <!-- I1 -->
 <g id="node6" class="node">
 <title>I1</title>
-<path fill="#1e293b" stroke="#64748b" stroke-width="1.5" d="M650,-169C650,-169 472,-169 472,-169 466,-169 460,-163 460,-157 460,-157 460,-129 460,-129 460,-123 466,-117 472,-117 472,-117 650,-117 650,-117 656,-117 662,-123 662,-129 662,-129 662,-157 662,-157 662,-163 656,-169 650,-169"/>
-<text text-anchor="start" x="556.5" y="-152.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#cbd5e1">I1</text>
-<text text-anchor="start" x="473" y="-140.4" font-family="Inter" font-size="12.00" fill="#cbd5e1">production integration theorem</text>
-<text text-anchor="start" x="532" y="-128.4" font-family="Inter" font-size="12.00" fill="#94a3b8">BLOCKED</text>
+<path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M650,-169C650,-169 472,-169 472,-169 466,-169 460,-163 460,-157 460,-157 460,-129 460,-129 460,-123 466,-117 472,-117 472,-117 650,-117 650,-117 656,-117 662,-123 662,-129 662,-129 662,-157 662,-157 662,-163 656,-169 650,-169"/>
+<text text-anchor="start" x="556.5" y="-152.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">I1</text>
+<text text-anchor="start" x="473" y="-140.4" font-family="Inter" font-size="12.00" fill="#fef3c7">production integration theorem</text>
+<text text-anchor="start" x="539.5" y="-128.4" font-family="Inter" font-size="12.00" fill="#fbbf24">ACTIVE</text>
 </g>
 <!-- A1&#45;&gt;I1 -->
 <g id="edge5" class="edge">
@@ -109,10 +109,10 @@
 <!-- B3 -->
 <g id="node5" class="node">
 <title>B3</title>
-<path fill="#1e293b" stroke="#64748b" stroke-width="1.5" d="M629.5,-68C629.5,-68 492.5,-68 492.5,-68 486.5,-68 480.5,-62 480.5,-56 480.5,-56 480.5,-28 480.5,-28 480.5,-22 486.5,-16 492.5,-16 492.5,-16 629.5,-16 629.5,-16 635.5,-16 641.5,-22 641.5,-28 641.5,-28 641.5,-56 641.5,-56 641.5,-62 635.5,-68 629.5,-68"/>
-<text text-anchor="start" x="553" y="-51.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#cbd5e1">B3</text>
-<text text-anchor="start" x="493.5" y="-39.4" font-family="Inter" font-size="12.00" fill="#cbd5e1">all&#45;Zig link + differential</text>
-<text text-anchor="start" x="532" y="-27.4" font-family="Inter" font-size="12.00" fill="#94a3b8">BLOCKED</text>
+<path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M629.5,-68C629.5,-68 492.5,-68 492.5,-68 486.5,-68 480.5,-62 480.5,-56 480.5,-56 480.5,-28 480.5,-28 480.5,-22 486.5,-16 492.5,-16 492.5,-16 629.5,-16 629.5,-16 635.5,-16 641.5,-22 641.5,-28 641.5,-28 641.5,-56 641.5,-56 641.5,-62 635.5,-68 629.5,-68"/>
+<text text-anchor="start" x="553" y="-51.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">B3</text>
+<text text-anchor="start" x="493.5" y="-39.4" font-family="Inter" font-size="12.00" fill="#fef3c7">all&#45;Zig link + differential</text>
+<text text-anchor="start" x="539.5" y="-27.4" font-family="Inter" font-size="12.00" fill="#fbbf24">ACTIVE</text>
 </g>
 <!-- B2&#45;&gt;B3 -->
 <g id="edge4" class="edge">
