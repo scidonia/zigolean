@@ -4,9 +4,9 @@ flowchart LR
   B1["B1 · Zig entry candidate ✅"]
   A1["A1 · EntriesRep + ep[k] proof ✅"]
   B2["B2 · Zig production staging ✅"]
-  B3["B3 · all-Zig link + differential 🟡"]
+  B3["B3 · all-Zig S1+S2 / S3 open 🟡"]
   I1["I1 · production integration theorem ✅"]
-  N1["N1 · full reachable access coverage ⛔"]
+  N1["N1 · full reachable access coverage 🟡"]
 
   S0 --> A1
   S0 --> B2
@@ -20,7 +20,6 @@ flowchart LR
   classDef done fill:#14532d,stroke:#4ade80,color:#dcfce7,stroke-width:2px
   classDef active fill:#78350f,stroke:#fbbf24,color:#fef3c7,stroke-width:2px
   classDef blocked fill:#1e293b,stroke:#64748b,color:#cbd5e1,stroke-width:1.5px
-  class S0,B1,A1,B2 done
-  class B3 active
-  class N1 blocked
-  class I1 done
+  class S0,B1,A1,B2,I1 done
+  class B3,N1 active
+  classDef blocked fill:#1e293b,stroke:#64748b,color:#cbd5e1,stroke-width:1.5px
