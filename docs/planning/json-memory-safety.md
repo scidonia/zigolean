@@ -299,6 +299,8 @@ def ENoMemFault (c : EConfig) : Prop := MemSafe EReachable EMemFaultTerminal c
 `ESteps` composes the way `steps_trans` composes `Steps`, so `memSafe_of_reach`
 applies with `EReachable`'s transitivity.
 
+The pointer audit's own record is [`json-surface-memory-audit.md`](json-surface-memory-audit.md): the three models, the facts proved in each, and the sites left opaque.
+
 ## 7. Outside this document
 
 Four things remain outside every claim made here:

@@ -180,6 +180,22 @@ tabulated medians and per-document rows are in
 - **Not claimed:** full Zig compatibility, compiler correctness, or that the
   benchmark ratios are matched-output comparisons.
 
+## Memory safety
+
+- **Proved in Lean:** `ENoMemFault` for the modelled `pushRec` body under
+  `PushRecPre` (`pushRec_noMemFault`), with the call-site corollaries
+  `openObject_noMemFault` and `objectLoop_noMemFault`; tape extent and
+  record-offset bounds (`objectExtent_fitsU64`,
+  `recordOffset_add_eight_le_objectExtent`); and per-model walk access bounds in
+  the pointer audit.
+- **Not proved:** a `NoMemFault` for the whole-walk or whole-parser path, any
+  correspondence between the separate models, C staging, the five `llzig_*`
+  externs, the raw native walk, or the compiled executable.
+- **Native evidence, not proof:** no ASan report appeared in the corpus or
+  mutation runs, and UBSan records a `ctz(0)` contract risk; this is runtime
+  evidence, not a proof.
+- **Record:** [`docs/planning/json-memory-guarantee.md`](docs/planning/json-memory-guarantee.md)
+
 ## Build
 
 The development shell pins Lean, Zig, and the resolved packages.
