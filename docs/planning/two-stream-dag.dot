@@ -1,0 +1,79 @@
+digraph TwoStreamDAG {
+  graph [
+    rankdir=LR,
+    bgcolor="#0b0e13",
+    fontname="Inter",
+    fontcolor="#e6edf5",
+    fontsize=15,
+    pad=0.45,
+    nodesep=0.38,
+    ranksep=0.75,
+    compound=true,
+    label=<<B>Two-stream JSON DAG</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">Zigolean · whole-document parser · baseline 0e7e17f</FONT><BR/><BR/><FONT COLOR="#fbbf24">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">active / candidate</FONT>    <FONT COLOR="#64748b">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">blocked / not started</FONT>>,
+    labelloc=t,
+    labeljust=l
+  ];
+  node [
+    shape=box,
+    style="rounded,filled",
+    fontname="Inter",
+    fontsize=12,
+    fontcolor="#e6edf5",
+    color="#64748b",
+    penwidth=1.5,
+    margin="0.18,0.11",
+    width=2.1
+  ];
+  edge [
+    color="#64748b",
+    penwidth=1.2,
+    arrowsize=0.7,
+    fontname="Inter",
+    fontsize=9,
+    fontcolor="#94a3b8"
+  ];
+
+  subgraph cluster_s0 {
+    label="Shared contract";
+    fontcolor="#94a3b8";
+    color="#334155";
+    style="rounded,dashed";
+    S0 [label=<<B>S0</B><BR/>shared ABI + ep contract<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
+  }
+
+  subgraph cluster_a {
+    label="Stream A · proof";
+    fontcolor="#94a3b8";
+    color="#334155";
+    style="rounded";
+    A1 [label=<<B>A1</B><BR/>EntriesRep + ep[k] proof<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  }
+
+  subgraph cluster_b {
+    label="Stream B · native entry";
+    fontcolor="#94a3b8";
+    color="#334155";
+    style="rounded";
+    B1 [label=<<B>B1</B><BR/>Zig entry candidate<BR/><FONT COLOR="#fbbf24">GATE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
+    B2 [label=<<B>B2</B><BR/>Zig production staging<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+    B3 [label=<<B>B3</B><BR/>all-Zig link + differential<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  }
+
+  subgraph cluster_i {
+    label="Integration";
+    fontcolor="#94a3b8";
+    color="#334155";
+    style="rounded";
+    I1 [label=<<B>I1</B><BR/>production integration theorem<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+    N1 [label=<<B>N1</B><BR/>full access coverage<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  }
+
+  S0 -> A1;
+  S0 -> B2;
+  B1 -> B2;
+  B2 -> B3;
+  A1 -> I1;
+  B2 -> I1;
+  I1 -> N1;
+  B3 -> N1;
+}
