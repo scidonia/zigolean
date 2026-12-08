@@ -24,12 +24,14 @@
 // is why the quote accumulator (`nquote`) has no reader here: the scored
 // branch derives `any_hi` from the probe, not from the quotes.
 //
-// The stages still provided by pinned C translation units are named in the
-// extern block: `leanllvm_json_s1_masks` (s1_block.c), the UTF-8 verdict
-// (utf8.c), the committed fallback (tape_native.c) and the Zig walk's own C
-// helpers (c_helpers.c).  The escape-position list is no longer a pinned C
-// stage: it is `Export/tape_escape.zig`'s (`escape_zig.o`), and pinned
-// `escape.c` remains only for `leanllvm_json_escape_expand`.  The entry
+// The stages defined outside this unit are named in the extern block:
+// `leanllvm_json_s1_masks` is `Export/tape_s1.zig`'s (`s1_zig.o`), the UTF-8
+// verdict is `Export/tape_utf8.zig`'s (`utf8_zig.o`), the committed fallback
+// is pinned `tape_native.c` and the Zig walk's own helpers are
+// `Export/tape_helpers.zig`'s (`helpers_zig.o`).  The escape-position list is
+// likewise not a pinned C stage: it is `Export/tape_escape.zig`'s
+// (`escape_zig.o`), and pinned `escape.c` remains only for
+// `leanllvm_json_escape_expand`.  The entry
 // producer is `tape_entry.zig`'s; `leanllvm_json_entry_table` runs once through
 // this unit's ready word and `leanllvm_json_entry_auto` is one call over the
 // whole `ent` array, so this object holds no second table and no second ready

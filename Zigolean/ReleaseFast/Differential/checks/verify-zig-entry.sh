@@ -8,8 +8,11 @@
 # the comparator and its mutating controls), runs the preserved baseline
 # executable over the same corpus, requires the two observation streams to be
 # byte-identical, asserts the symbol provenance of the Zig export, of the five
-# Zig entry symbols, of the Zig staging symbol and of the Zig escape-position
-# list (with the expander left in the renamed pinned escape object), and
+# Zig entry symbols, of the Zig staging symbol, of the stage-1 classifier
+# masks, of the UTF-8 verdict and of the three walk helpers (the pinned
+# `c_helpers.o` is gone), of the Zig escape-position list (with the expander
+# left in the renamed pinned escape object), requires the residual non-Zig
+# closure to be exactly the two pinned C members the fallback still needs, and
 # records an early
 # end-to-end timing comparison.
 # Walk-only timing is not part of this check:
@@ -47,6 +50,7 @@ die() { printf 'verify-zig-entry: %s\n' "$*" >&2; exit 1; }
 for f in "$entry" "$control" "$base_entry" "$table" "$cases" \
   "$record/metadata.txt" "$out/obj/zig_entry.o" "$out/obj/entry_zig.o" \
   "$out/obj/staging_zig.o" "$out/obj/escape_zig.o" \
+  "$out/obj/s1_zig.o" "$out/obj/utf8_zig.o" "$out/obj/helpers_zig.o" \
   "$out/obj/escape_candidate.o"; do
   [ -e "$f" ] || die "missing $f; run public-build-zig-entry.sh"
 done
@@ -165,6 +169,67 @@ if printf '%s\n' "$reach" | grep -qx 'tape_flat_zig.o'; then
 fi
 printf 'verify-zig-entry: staging symbol defined by staging_zig.o: %s\n' "$staging"
 
+# The stage-1 classifier masks and the UTF-8 verdict are Zig: each symbol is
+# defined once by its Zig object, both objects are in the reachable set, the
+# pinned C members are gone from the archive and the reachable set, and the
+# staging still calls both symbols.
+s1_sym=leanllvm_json_s1_masks
+utf8_sym=leanllvm_json_utf8
+single_zig_member() {
+  local dropped=$1 obj=$2 sym=$3 def definers
+  if ar t "$archive" | grep -qx "$dropped"; then
+    die "the candidate archive still carries $dropped"
+  fi
+  def=$(nm "$out/obj/$obj" | awk -v s="$sym" '$3 == s && !done { print $2; done = 1 }')
+  [ "$def" = T ] || die "$obj lacks a T $sym"
+  definers=$(entry_definers "$sym" | sort -u | paste -sd, -)
+  [ "$definers" = "$obj" ] ||
+    die "the archive defines $sym in '$definers', want only $obj"
+  printf '%s\n' "$reach" | grep -qx "$obj" ||
+    die "the reachable set lacks $obj"
+  if printf '%s\n' "$reach" | grep -qx "$dropped"; then
+    die "the reachable set still carries $dropped"
+  fi
+}
+single_zig_member s1_block.o s1_zig.o "$s1_sym"
+single_zig_member utf8.o utf8_zig.o "$utf8_sym"
+staging_undef=$(nm -u "$out/obj/staging_zig.o" | awk '{ print $NF }')
+printf '%s\n' "$staging_undef" | grep -qx "$s1_sym" ||
+  die "staging_zig.o no longer references $s1_sym"
+printf '%s\n' "$staging_undef" | grep -qx "$utf8_sym" ||
+  die "staging_zig.o no longer references $utf8_sym"
+printf 'verify-zig-entry: s1/utf8 defined by s1_zig.o/utf8_zig.o: %s %s\n' \
+  "$s1_sym" "$utf8_sym"
+
+# The three primitives the Zig walk calls are Zig: each has a `T` definition in
+# helpers_zig.o, is defined by exactly one archive member (that object), the
+# object is in the reachable set, the pinned c_helpers.o is gone from the
+# archive and from the reachable set, and the walk still references exactly
+# these three.
+helper_syms=(llzig_body_scan llzig_gap_recover llzig_validate_body)
+if ar t "$archive" | grep -qx 'c_helpers.o'; then
+  die "the candidate archive still carries c_helpers.o"
+fi
+for s in "${helper_syms[@]}"; do
+  def=$(nm "$out/obj/helpers_zig.o" | awk -v s="$s" '$3 == s && !done { print $2; done = 1 }')
+  [ "$def" = T ] || die "helpers_zig.o lacks a T $s"
+  definers=$(entry_definers "$s" | sort -u | paste -sd, -)
+  [ "$definers" = "helpers_zig.o" ] ||
+    die "the archive defines $s in '$definers', want only helpers_zig.o"
+done
+printf '%s\n' "$reach" | grep -qx 'helpers_zig.o' ||
+  die "the reachable set lacks helpers_zig.o"
+if printf '%s\n' "$reach" | grep -qx 'c_helpers.o'; then
+  die "the reachable set still carries c_helpers.o"
+fi
+walk_helpers=$(nm -u "$out/obj/walk_fast.o" | awk '{ print $NF }' \
+  | grep '^llzig_' | sort -u | paste -sd, - || true)
+want_helpers=$(printf '%s\n' "${helper_syms[@]}" | sort -u | paste -sd, -)
+[ "$walk_helpers" = "$want_helpers" ] ||
+  die "walk_fast.o references '$walk_helpers', want exactly '$want_helpers'"
+printf 'verify-zig-entry: walk helpers defined by helpers_zig.o: %s\n' \
+  "${helper_syms[*]}"
+
 # The escape-position list is Zig: `leanllvm_json_escape_list` is defined once,
 # by escape_zig.o; the pinned `escape.o` is gone; the remaining escape.c object
 # defines only the expander, with the list entry renamed and the canonical one
@@ -203,6 +268,26 @@ members=$(grep -c '^reachable.member ' "$record/metadata.txt" || true)
 c_members=$(grep '^reachable.member ' "$record/metadata.txt" \
   | awk '{ print $2 }' | sort | paste -sd, -)
 printf 'verify-zig-entry: %s reachable objects: %s\n' "$members" "$c_members"
+
+# --- residual non-Zig closure ------------------------------------------------
+# Every reachable member has a source row, and every source row beginning
+# `Zigolean/ReleaseFast/Export/` is a Zig unit; the pinned Zig walk is Zig by
+# its `.zig` name.  Any other row is C, and those must be exactly the two
+# pinned members the committed fallback still needs.  The list is derived from
+# the record's own `reachable.member.source` rows, never from a hardcoded set,
+# so a C unit creeping back into the closure fails here.
+src_rows=$(grep -c '^reachable.member.source ' "$record/metadata.txt" || true)
+[ "$src_rows" -eq "$members" ] ||
+  die "the metadata records $src_rows source rows for $members reachable members"
+residual=$(awk '
+  $1 == "reachable.member.source" {
+    if ($3 ~ /^Zigolean\/ReleaseFast\/Export\//) next
+    if ($3 ~ /\.zig$/) next
+    print $2
+  }' "$record/metadata.txt" | sort | paste -sd, -)
+printf 'verify-zig-entry: residual non-Zig reachable members: %s\n' "$residual"
+[ "$residual" = "escape_candidate.o,tape_native.o" ] ||
+  die "the residual non-Zig closure is '$residual', want exactly 'escape_candidate.o,tape_native.o'"
 
 # A call site in the executable, beside the definition.
 calls=$(objdump -d "$entry" | grep -c "call.*<$native" || true)
