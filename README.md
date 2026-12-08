@@ -100,6 +100,8 @@ every state satisfying `PushRecPre` reaches a normal void completion with
 byte outside that slot and count cell is unchanged. This is where pointer
 arithmetic, allocation extents, disjointness, and frame reasoning meet.
 
+*Infographic: [the same Zig source and abridged Lean contract](assets/pushrec-zig-lean-dark.png).*
+
 ## What the model lets you do
 
 - **Model Zig code.** The supported surface is pinned in
