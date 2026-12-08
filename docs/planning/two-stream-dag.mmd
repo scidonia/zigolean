@@ -1,0 +1,25 @@
+%%{init: {"theme": "dark"}}%%
+flowchart LR
+  S0["S0 · shared ABI + ep contract ✅"]
+  B1["B1 · Zig entry candidate ✅"]
+  A1["A1 · EntriesRep + ep[k] proof 🟡"]
+  B2["B2 · Zig production staging 🟡"]
+  B3["B3 · all-Zig link + differential ⛔"]
+  I1["I1 · production integration theorem ⛔"]
+  N1["N1 · full reachable access coverage ⛔"]
+
+  S0 --> A1
+  S0 --> B2
+  B1 --> B2
+  B2 --> B3
+  A1 --> I1
+  B2 --> I1
+  I1 --> N1
+  B3 --> N1
+
+  classDef done fill:#14532d,stroke:#4ade80,color:#dcfce7,stroke-width:2px
+  classDef active fill:#78350f,stroke:#fbbf24,color:#fef3c7,stroke-width:2px
+  classDef blocked fill:#1e293b,stroke:#64748b,color:#cbd5e1,stroke-width:1.5px
+  class S0,B1 done
+  class A1,B2 active
+  class B3,I1,N1 blocked

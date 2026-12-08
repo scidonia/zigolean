@@ -9,15 +9,19 @@
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(32.4 306.4)">
 <title>TwoStreamDAG</title>
 <polygon fill="#0b0e13" stroke="transparent" points="-32.4,32.4 -32.4,-306.4 915.4,-306.4 915.4,32.4 -32.4,32.4"/>
-<text text-anchor="start" x="63" y="-259" font-family="Inter" font-weight="bold" font-size="15.00" fill="#e6edf5">Two&#45;stream JSON DAG</text>
-<text text-anchor="start" x="8" y="-247.2" font-family="Inter" font-size="11.00" fill="#94a3b8">Zigolean · whole&#45;document parser · baseline 0e7e17f</text>
-<text text-anchor="start" x="17.5" y="-218" font-family="Inter" font-size="15.00" fill="#fbbf24">■</text>
-<text text-anchor="start" x="31.5" y="-218" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
-<text text-anchor="start" x="36.5" y="-218" font-family="Inter" font-size="11.00" fill="#cbd5e1">active / candidate</text>
-<text text-anchor="start" x="130.5" y="-218" font-family="Inter" font-size="15.00" fill="#e6edf5"> &#160;&#160;&#160;</text>
-<text text-anchor="start" x="149.5" y="-218" font-family="Inter" font-size="15.00" fill="#64748b">■</text>
-<text text-anchor="start" x="163.5" y="-218" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
-<text text-anchor="start" x="168.5" y="-218" font-family="Inter" font-size="11.00" fill="#cbd5e1">blocked / not started</text>
+<text text-anchor="start" x="86.5" y="-259" font-family="Inter" font-weight="bold" font-size="15.00" fill="#e6edf5">Two&#45;stream JSON DAG</text>
+<text text-anchor="start" x="31.5" y="-247.2" font-family="Inter" font-size="11.00" fill="#94a3b8">Zigolean · whole&#45;document parser · baseline 0e7e17f</text>
+<text text-anchor="start" x="8" y="-218" font-family="Inter" font-size="15.00" fill="#4ade80">■</text>
+<text text-anchor="start" x="22" y="-218" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
+<text text-anchor="start" x="27" y="-218" font-family="Inter" font-size="11.00" fill="#cbd5e1">done</text>
+<text text-anchor="start" x="55" y="-218" font-family="Inter" font-size="15.00" fill="#e6edf5"> &#160;&#160;&#160;</text>
+<text text-anchor="start" x="74" y="-218" font-family="Inter" font-size="15.00" fill="#fbbf24">■</text>
+<text text-anchor="start" x="88" y="-218" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
+<text text-anchor="start" x="93" y="-218" font-family="Inter" font-size="11.00" fill="#cbd5e1">active / candidate</text>
+<text text-anchor="start" x="187" y="-218" font-family="Inter" font-size="15.00" fill="#e6edf5"> &#160;&#160;&#160;</text>
+<text text-anchor="start" x="206" y="-218" font-family="Inter" font-size="15.00" fill="#64748b">■</text>
+<text text-anchor="start" x="220" y="-218" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
+<text text-anchor="start" x="225" y="-218" font-family="Inter" font-size="11.00" fill="#cbd5e1">blocked / not started</text>
 <g id="clust1" class="cluster">
 <title>cluster_s0</title>
 <path fill="#0b0e13" stroke="#334155" stroke-dasharray="5,2" d="M20,-109C20,-109 180,-109 180,-109 186,-109 192,-115 192,-121 192,-121 192,-190 192,-190 192,-196 186,-202 180,-202 180,-202 20,-202 20,-202 14,-202 8,-196 8,-190 8,-190 8,-121 8,-121 8,-115 14,-109 20,-109"/>
@@ -41,18 +45,18 @@
 <!-- S0 -->
 <g id="node1" class="node">
 <title>S0</title>
-<path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M172,-169C172,-169 28,-169 28,-169 22,-169 16,-163 16,-157 16,-157 16,-129 16,-129 16,-123 22,-117 28,-117 28,-117 172,-117 172,-117 178,-117 184,-123 184,-129 184,-129 184,-157 184,-157 184,-163 178,-169 172,-169"/>
-<text text-anchor="start" x="92" y="-152.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">S0</text>
-<text text-anchor="start" x="29" y="-140.4" font-family="Inter" font-size="12.00" fill="#fef3c7">shared ABI + ep contract</text>
-<text text-anchor="start" x="78.5" y="-128.4" font-family="Inter" font-size="12.00" fill="#fbbf24">ACTIVE</text>
+<path fill="#14532d" stroke="#4ade80" stroke-width="1.5" d="M172,-169C172,-169 28,-169 28,-169 22,-169 16,-163 16,-157 16,-157 16,-129 16,-129 16,-123 22,-117 28,-117 28,-117 172,-117 172,-117 178,-117 184,-123 184,-129 184,-129 184,-157 184,-157 184,-163 178,-169 172,-169"/>
+<text text-anchor="start" x="92" y="-152.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#dcfce7">S0</text>
+<text text-anchor="start" x="29" y="-140.4" font-family="Inter" font-size="12.00" fill="#dcfce7">shared ABI + ep contract</text>
+<text text-anchor="start" x="82.5" y="-128.4" font-family="Inter" font-size="12.00" fill="#4ade80">DONE</text>
 </g>
 <!-- A1 -->
 <g id="node2" class="node">
 <title>A1</title>
-<path fill="#1e293b" stroke="#64748b" stroke-width="1.5" d="M394,-169C394,-169 250,-169 250,-169 244,-169 238,-163 238,-157 238,-157 238,-129 238,-129 238,-123 244,-117 250,-117 250,-117 394,-117 394,-117 400,-117 406,-123 406,-129 406,-129 406,-157 406,-157 406,-163 400,-169 394,-169"/>
-<text text-anchor="start" x="315" y="-152.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#cbd5e1">A1</text>
-<text text-anchor="start" x="251" y="-140.4" font-family="Inter" font-size="12.00" fill="#cbd5e1">EntriesRep + ep[k] proof</text>
-<text text-anchor="start" x="293" y="-128.4" font-family="Inter" font-size="12.00" fill="#94a3b8">BLOCKED</text>
+<path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M394,-169C394,-169 250,-169 250,-169 244,-169 238,-163 238,-157 238,-157 238,-129 238,-129 238,-123 244,-117 250,-117 250,-117 394,-117 394,-117 400,-117 406,-123 406,-129 406,-129 406,-157 406,-157 406,-163 400,-169 394,-169"/>
+<text text-anchor="start" x="315" y="-152.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">A1</text>
+<text text-anchor="start" x="251" y="-140.4" font-family="Inter" font-size="12.00" fill="#fef3c7">EntriesRep + ep[k] proof</text>
+<text text-anchor="start" x="300.5" y="-128.4" font-family="Inter" font-size="12.00" fill="#fbbf24">ACTIVE</text>
 </g>
 <!-- S0&#45;&gt;A1 -->
 <g id="edge1" class="edge">
@@ -63,10 +67,10 @@
 <!-- B2 -->
 <g id="node4" class="node">
 <title>B2</title>
-<path fill="#1e293b" stroke="#64748b" stroke-width="1.5" d="M387.5,-68C387.5,-68 256.5,-68 256.5,-68 250.5,-68 244.5,-62 244.5,-56 244.5,-56 244.5,-28 244.5,-28 244.5,-22 250.5,-16 256.5,-16 256.5,-16 387.5,-16 387.5,-16 393.5,-16 399.5,-22 399.5,-28 399.5,-28 399.5,-56 399.5,-56 399.5,-62 393.5,-68 387.5,-68"/>
-<text text-anchor="start" x="314" y="-51.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#cbd5e1">B2</text>
-<text text-anchor="start" x="257.5" y="-39.4" font-family="Inter" font-size="12.00" fill="#cbd5e1">Zig production staging</text>
-<text text-anchor="start" x="293" y="-27.4" font-family="Inter" font-size="12.00" fill="#94a3b8">BLOCKED</text>
+<path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M387.5,-68C387.5,-68 256.5,-68 256.5,-68 250.5,-68 244.5,-62 244.5,-56 244.5,-56 244.5,-28 244.5,-28 244.5,-22 250.5,-16 256.5,-16 256.5,-16 387.5,-16 387.5,-16 393.5,-16 399.5,-22 399.5,-28 399.5,-28 399.5,-56 399.5,-56 399.5,-62 393.5,-68 387.5,-68"/>
+<text text-anchor="start" x="314" y="-51.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">B2</text>
+<text text-anchor="start" x="257.5" y="-39.4" font-family="Inter" font-size="12.00" fill="#fef3c7">Zig production staging</text>
+<text text-anchor="start" x="300.5" y="-27.4" font-family="Inter" font-size="12.00" fill="#fbbf24">ACTIVE</text>
 </g>
 <!-- S0&#45;&gt;B2 -->
 <g id="edge2" class="edge">
@@ -91,10 +95,10 @@
 <!-- B1 -->
 <g id="node3" class="node">
 <title>B1</title>
-<path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M163.5,-68C163.5,-68 36.5,-68 36.5,-68 30.5,-68 24.5,-62 24.5,-56 24.5,-56 24.5,-28 24.5,-28 24.5,-22 30.5,-16 36.5,-16 36.5,-16 163.5,-16 163.5,-16 169.5,-16 175.5,-22 175.5,-28 175.5,-28 175.5,-56 175.5,-56 175.5,-62 169.5,-68 163.5,-68"/>
-<text text-anchor="start" x="93" y="-51.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">B1</text>
-<text text-anchor="start" x="45" y="-39.4" font-family="Inter" font-size="12.00" fill="#fef3c7">Zig entry candidate</text>
-<text text-anchor="start" x="84" y="-27.4" font-family="Inter" font-size="12.00" fill="#fbbf24">GATE</text>
+<path fill="#14532d" stroke="#4ade80" stroke-width="1.5" d="M163.5,-68C163.5,-68 36.5,-68 36.5,-68 30.5,-68 24.5,-62 24.5,-56 24.5,-56 24.5,-28 24.5,-28 24.5,-22 30.5,-16 36.5,-16 36.5,-16 163.5,-16 163.5,-16 169.5,-16 175.5,-22 175.5,-28 175.5,-28 175.5,-56 175.5,-56 175.5,-62 169.5,-68 163.5,-68"/>
+<text text-anchor="start" x="93" y="-51.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#dcfce7">B1</text>
+<text text-anchor="start" x="45" y="-39.4" font-family="Inter" font-size="12.00" fill="#dcfce7">Zig entry candidate</text>
+<text text-anchor="start" x="82.5" y="-27.4" font-family="Inter" font-size="12.00" fill="#4ade80">DONE</text>
 </g>
 <!-- B1&#45;&gt;B2 -->
 <g id="edge3" class="edge">
