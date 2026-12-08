@@ -10,7 +10,7 @@
 <title>TwoStreamDAG</title>
 <polygon fill="#0b0e13" stroke="transparent" points="-32.4,32.4 -32.4,-306.4 961.4,-306.4 961.4,32.4 -32.4,32.4"/>
 <text text-anchor="start" x="77" y="-259" font-family="Inter" font-weight="bold" font-size="15.00" fill="#e6edf5">Two&#45;stream JSON DAG</text>
-<text text-anchor="start" x="28" y="-247.2" font-family="Inter" font-size="11.00" fill="#94a3b8">Zigolean · whole&#45;document parser · main 85302d8</text>
+<text text-anchor="start" x="31" y="-247.2" font-family="Inter" font-size="11.00" fill="#94a3b8">Zigolean · whole&#45;document parser · main 970f39f</text>
 <text text-anchor="start" x="8" y="-218" font-family="Inter" font-size="15.00" fill="#4ade80">■</text>
 <text text-anchor="start" x="22" y="-218" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
 <text text-anchor="start" x="27" y="-218" font-family="Inter" font-size="11.00" fill="#cbd5e1">done</text>
@@ -112,7 +112,7 @@
 <path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M629.5,-68C629.5,-68 492.5,-68 492.5,-68 486.5,-68 480.5,-62 480.5,-56 480.5,-56 480.5,-28 480.5,-28 480.5,-22 486.5,-16 492.5,-16 492.5,-16 629.5,-16 629.5,-16 635.5,-16 641.5,-22 641.5,-28 641.5,-28 641.5,-56 641.5,-56 641.5,-62 635.5,-68 629.5,-68"/>
 <text text-anchor="start" x="553" y="-51.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">B3</text>
 <text text-anchor="start" x="493.5" y="-39.4" font-family="Inter" font-size="12.00" fill="#fef3c7">all&#45;Zig link + differential</text>
-<text text-anchor="start" x="505" y="-27.4" font-family="Inter" font-size="12.00" fill="#fbbf24">PARTIAL · S3 OPEN</text>
+<text text-anchor="start" x="500.5" y="-27.4" font-family="Inter" font-size="12.00" fill="#fbbf24">PARTIAL · S3 ACTIVE</text>
 </g>
 <!-- B2&#45;&gt;B3 -->
 <g id="edge4" class="edge">

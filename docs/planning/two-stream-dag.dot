@@ -9,7 +9,7 @@ digraph TwoStreamDAG {
     nodesep=0.38,
     ranksep=0.75,
     compound=true,
-    label=<<B>Two-stream JSON DAG</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">Zigolean · whole-document parser · main 85302d8</FONT><BR/><BR/><FONT COLOR="#4ade80">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">done</FONT>    <FONT COLOR="#fbbf24">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">active / partial</FONT>    <FONT COLOR="#64748b">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">blocked / not started</FONT>>,
+    label=<<B>Two-stream JSON DAG</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">Zigolean · whole-document parser · main 970f39f</FONT><BR/><BR/><FONT COLOR="#4ade80">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">done</FONT>    <FONT COLOR="#fbbf24">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">active / partial</FONT>    <FONT COLOR="#64748b">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">blocked / not started</FONT>>,
     labelloc=t,
     labeljust=l
   ];
@@ -56,7 +56,7 @@ digraph TwoStreamDAG {
     style="rounded";
     B1 [label=<<B>B1</B><BR/>Zig entry candidate<BR/><FONT COLOR="#4ade80">DONE</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
     B2 [label=<<B>B2</B><BR/>Zig production staging<BR/><FONT COLOR="#4ade80">DONE</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
-    B3 [label=<<B>B3</B><BR/>all-Zig link + differential<BR/><FONT COLOR="#fbbf24">PARTIAL · S3 OPEN</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
+    B3 [label=<<B>B3</B><BR/>all-Zig link + differential<BR/><FONT COLOR="#fbbf24">PARTIAL · S3 ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
   }
 
   subgraph cluster_i {
