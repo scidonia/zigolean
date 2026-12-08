@@ -27,11 +27,11 @@
 // The stages defined outside this unit are named in the extern block:
 // `leanllvm_json_s1_masks` is `Export/tape_s1.zig`'s (`s1_zig.o`), the UTF-8
 // verdict is `Export/tape_utf8.zig`'s (`utf8_zig.o`), the committed fallback
-// is pinned `tape_native.c` and the Zig walk's own helpers are
-// `Export/tape_helpers.zig`'s (`helpers_zig.o`).  The escape-position list is
-// likewise not a pinned C stage: it is `Export/tape_escape.zig`'s
-// (`escape_zig.o`), and pinned `escape.c` remains only for
-// `leanllvm_json_escape_expand`.  The entry
+// is `Export/tape_fallback.zig`'s (`fallback_zig.o`), and the Zig walk's own
+// helpers are `Export/tape_helpers.zig`'s (`helpers_zig.o`).  The
+// escape-position list is likewise not a pinned C stage: it is
+// `Export/tape_escape.zig`'s (`escape_zig.o`), and the expander the fallback's
+// walk reaches lives in `fallback_zig.o`.  The entry
 // producer is `tape_entry.zig`'s; `leanllvm_json_entry_table` runs once through
 // this unit's ready word and `leanllvm_json_entry_auto` is one call over the
 // whole `ent` array, so this object holds no second table and no second ready

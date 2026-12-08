@@ -10,11 +10,13 @@
 # byte-identical, asserts the symbol provenance of the Zig export, of the five
 # Zig entry symbols, of the Zig staging symbol, of the stage-1 classifier
 # masks, of the UTF-8 verdict and of the three walk helpers (the pinned
-# `c_helpers.o` is gone), of the Zig escape-position list (with the expander
-# left in the renamed pinned escape object), requires the residual non-Zig
-# closure to be exactly the two pinned C members the fallback still needs, and
-# records an early
-# end-to-end timing comparison.
+# `c_helpers.o` is gone), of the Zig escape-position list, of the Zig general
+# producer (the pinned `tape_native.o` and the renamed `escape_candidate.o` are
+# gone, and no member defines the expander), requires the residual non-Zig
+# closure to be empty, and records an early
+# end-to-end timing comparison.  The same block then times the staging's
+# delegation branch on one 2 MiB document, whose max_tokens is below the
+# document length; that measurement keeps its own rows and summary block.
 # Walk-only timing is not part of this check:
 # the walk object is the pinned one and is recorded by hash in the metadata.
 #
@@ -51,7 +53,7 @@ for f in "$entry" "$control" "$base_entry" "$table" "$cases" \
   "$record/metadata.txt" "$out/obj/zig_entry.o" "$out/obj/entry_zig.o" \
   "$out/obj/staging_zig.o" "$out/obj/escape_zig.o" \
   "$out/obj/s1_zig.o" "$out/obj/utf8_zig.o" "$out/obj/helpers_zig.o" \
-  "$out/obj/escape_candidate.o"; do
+  "$out/obj/fallback_zig.o"; do
   [ -e "$f" ] || die "missing $f; run public-build-zig-entry.sh"
 done
 
@@ -230,10 +232,42 @@ want_helpers=$(printf '%s\n' "${helper_syms[@]}" | sort -u | paste -sd, -)
 printf 'verify-zig-entry: walk helpers defined by helpers_zig.o: %s\n' \
   "${helper_syms[*]}"
 
+# The general producer is Zig: `leanllvm_json_tape` is defined once, by
+# fallback_zig.o, which is in the reachable set and whose definition the
+# executable carries; the pinned `tape_native.o` and the renamed
+# `escape_candidate.o` are gone from the archive and from the reachable set;
+# and no archive member defines the expander, which the fallback object ports.
+tape_sym=leanllvm_json_tape
+if ar t "$archive" | grep -qx 'tape_native.o'; then
+  die "the candidate archive still carries tape_native.o"
+fi
+if ar t "$archive" | grep -qx 'escape_candidate.o'; then
+  die "the candidate archive still carries escape_candidate.o"
+fi
+tape_def=$(nm "$out/obj/fallback_zig.o" | awk -v s="$tape_sym" '$3 == s && !done { print $2; done = 1 }')
+[ "$tape_def" = T ] || die "fallback_zig.o lacks a T $tape_sym"
+tape_definers=$(entry_definers "$tape_sym" | sort -u | paste -sd, -)
+[ "$tape_definers" = "fallback_zig.o" ] ||
+  die "the archive defines $tape_sym in '$tape_definers', want only fallback_zig.o"
+printf '%s\n' "$reach" | grep -qx 'fallback_zig.o' ||
+  die "the reachable set lacks fallback_zig.o"
+if printf '%s\n' "$reach" | grep -qx 'tape_native.o'; then
+  die "the reachable set still carries tape_native.o"
+fi
+if printf '%s\n' "$reach" | grep -qx 'escape_candidate.o'; then
+  die "the reachable set still carries escape_candidate.o"
+fi
+exe_tape=$(nm "$entry" | awk -v s="$tape_sym" '$3 == s && !done { print $2; done = 1 }')
+[ "$exe_tape" = T ] || die "the candidate executable lacks a T $tape_sym"
+printf '%s\n' "$staging_undef" | grep -qx "$tape_sym" ||
+  die "staging_zig.o no longer references $tape_sym"
+printf 'verify-zig-entry: general producer defined by fallback_zig.o and called by staging_zig.o: %s\n' \
+  "$tape_sym"
+
 # The escape-position list is Zig: `leanllvm_json_escape_list` is defined once,
-# by escape_zig.o; the pinned `escape.o` is gone; the remaining escape.c object
-# defines only the expander, with the list entry renamed and the canonical one
-# absent.
+# by escape_zig.o, and the pinned `escape.o` is gone.  The expander the
+# fallback's walk reaches is ported inside `fallback_zig.o`; no expander object
+# exists.
 esc_list=leanllvm_json_escape_list
 esc_expand=leanllvm_json_escape_expand
 if ar t "$archive" | grep -qx 'escape.o'; then
@@ -244,23 +278,15 @@ esc_def=$(nm "$out/obj/escape_zig.o" | awk -v s="$esc_list" '$3 == s && !done { 
 esc_definers=$(entry_definers "$esc_list" | sort -u | paste -sd, -)
 [ "$esc_definers" = "escape_zig.o" ] ||
   die "the archive defines $esc_list in '$esc_definers', want only escape_zig.o"
-exp_def=$(nm "$out/obj/escape_candidate.o" | awk -v s="$esc_expand" '$3 == s && !done { print $2; done = 1 }')
-[ "$exp_def" = T ] || die "escape_candidate.o lacks a T $esc_expand"
-if nm "$out/obj/escape_candidate.o" \
-    | awk -v s="$esc_list" '$3 == s { found = 1 } END { exit !found }'; then
-  die "escape_candidate.o defines the canonical $esc_list"
-fi
 exp_definers=$(entry_definers "$esc_expand" | sort -u | paste -sd, -)
-[ "$exp_definers" = "escape_candidate.o" ] ||
-  die "the archive defines $esc_expand in '$exp_definers', want only escape_candidate.o"
+[ -z "$exp_definers" ] ||
+  die "the archive defines $esc_expand in '$exp_definers', want no definer"
 printf '%s\n' "$reach" | grep -qx 'escape_zig.o' ||
   die "the reachable set lacks escape_zig.o"
-printf '%s\n' "$reach" | grep -qx 'escape_candidate.o' ||
-  die "the reachable set lacks escape_candidate.o"
 if printf '%s\n' "$reach" | grep -qx 'escape.o'; then
   die "the reachable set still carries escape.o"
 fi
-printf 'verify-zig-entry: escape list defined by escape_zig.o; expander by escape_candidate.o: %s\n' \
+printf 'verify-zig-entry: escape list defined by escape_zig.o; no expander definer: %s\n' \
   "$esc_list"
 
 members=$(grep -c '^reachable.member ' "$record/metadata.txt" || true)
@@ -272,10 +298,10 @@ printf 'verify-zig-entry: %s reachable objects: %s\n' "$members" "$c_members"
 # --- residual non-Zig closure ------------------------------------------------
 # Every reachable member has a source row, and every source row beginning
 # `Zigolean/ReleaseFast/Export/` is a Zig unit; the pinned Zig walk is Zig by
-# its `.zig` name.  Any other row is C, and those must be exactly the two
-# pinned members the committed fallback still needs.  The list is derived from
-# the record's own `reachable.member.source` rows, never from a hardcoded set,
-# so a C unit creeping back into the closure fails here.
+# its `.zig` name.  Any other row is C, and the closure must hold none: the
+# fallback is Zig, so no C member is reachable from `zig_entry.o`.  The list is
+# derived from the record's own `reachable.member.source` rows, never from a
+# hardcoded set, so a C unit creeping back into the closure fails here.
 src_rows=$(grep -c '^reachable.member.source ' "$record/metadata.txt" || true)
 [ "$src_rows" -eq "$members" ] ||
   die "the metadata records $src_rows source rows for $members reachable members"
@@ -286,8 +312,8 @@ residual=$(awk '
     print $2
   }' "$record/metadata.txt" | sort | paste -sd, -)
 printf 'verify-zig-entry: residual non-Zig reachable members: %s\n' "$residual"
-[ "$residual" = "escape_candidate.o,tape_native.o" ] ||
-  die "the residual non-Zig closure is '$residual', want exactly 'escape_candidate.o,tape_native.o'"
+[ -z "$residual" ] ||
+  die "the residual non-Zig closure is '$residual', want empty"
 
 # A call site in the executable, beside the definition.
 calls=$(objdump -d "$entry" | grep -c "call.*<$native" || true)
@@ -336,6 +362,96 @@ ppm=$(awk -v c="$med_c" -v b="$med_b" 'BEGIN { printf "%d", (c / b) * 1000000 + 
   printf 'walk-only not measured: walk_fast.o is the pinned walk object, sha256 below\n'
   printf 'walk_fast.o.sha256 %s\n' "$(sha_of "$out/obj/walk_fast.o")"
 } > "$record/timing-summary.txt"
+
+# --- delegation-branch timing ------------------------------------------------
+# The corpus timing above sets max_tokens = n on its ordinary rows except the
+# zero-length row (1); its two `fallback-*` rows delegate only over 2- and
+# 8-byte documents (max_tokens 1 and 7), so no corpus row times a large
+# delegation.  This document is 2 MiB inside one JSON string with
+# max_tokens below its length, so `tapeFlatZig`'s `cap < n or max_tokens < n`
+# test hands the whole document to the committed producer: `fallback_zig.o` in
+# the candidate, the pinned C object in the baseline.  The arms are interleaved
+# and the first pair is excluded from the median, as above.  The document is
+# deterministic; an existing copy is reused once its length and sha256 are
+# checked.
+large_dir=$record/large
+large_bytes=2097154
+large_sha=0520d05e3bdb78cd91e1b775d24460c29115c2284ab193091825c1c093d7191e
+large_tokens=1048576
+large_depth=520
+[ "$large_tokens" -lt "$large_bytes" ] ||
+  die "the delegation fixture does not force delegation (max_tokens $large_tokens, n $large_bytes)"
+mkdir -p "$large_dir"
+large_doc=$(cd "$large_dir" && pwd)/document.json
+if [ ! -f "$large_doc" ] || [ "$(wc -c < "$large_doc")" -ne "$large_bytes" ] ||
+   [ "$(sha_of "$large_doc")" != "$large_sha" ]; then
+  {
+    printf '"'
+    dd if=/dev/zero bs=1048576 count=2 status=none | tr '\0' a
+    printf '"'
+  } > "$large_doc"
+fi
+[ "$(wc -c < "$large_doc")" -eq "$large_bytes" ] ||
+  die "the delegation document is $(wc -c < "$large_doc") bytes, want $large_bytes"
+[ "$(sha_of "$large_doc")" = "$large_sha" ] ||
+  die "the delegation document sha256 is $(sha_of "$large_doc"), want $large_sha"
+
+large_cases=$large_dir/cases.tsv
+large_table=$large_dir/public-cases.tsv
+{
+  printf 'name\tpath\tclass\tdepth\tbytes\tsha256\n'
+  printf 'large\t%s\taccept\t%s\t%s\t%s\n' \
+    "$large_doc" "$large_depth" "$large_bytes" "$large_sha"
+} > "$large_cases"
+{
+  printf '# Delegation-branch differential: name, source case, coverage tag, expected public outcome, limits.\n'
+  printf '# max_tokens is below the document length, so the staging delegates to the committed producer.\n'
+  printf 'name\tsource_case\tcoverage\toutcome\tmax_input\tmax_depth\tmax_tokens\n'
+  printf 'large\tlarge\tplain\tok\t%s\t%s\t%s\n' \
+    "$large_bytes" "$large_depth" "$large_tokens"
+} > "$large_table"
+
+delegation_timing=$record/delegation-timing.tsv
+printf 'arm\trun\tnanoseconds\n' > "$delegation_timing"
+large_run() {
+  local arm=$1 bin=$2 run=$3 start end ns
+  start=$(date +%s%N)
+  PUBLIC_TABLE=$large_table PUBLIC_CASES=$large_cases "$bin" > /dev/null ||
+    die "$arm failed on the delegation document"
+  end=$(date +%s%N)
+  ns=$(( end - start ))
+  printf '%s\t%s\t%s\n' "$arm" "$run" "$ns" >> "$delegation_timing"
+}
+for i in $(seq 1 "$rounds"); do
+  large_run candidate "$entry" "$i"
+  large_run baseline "$base_entry" "$i"
+done
+
+delegation_median() {
+  awk -F'\t' -v arm="$1" '$1 == arm && $2 + 0 >= 2 { print $3 }' "$delegation_timing" \
+    | sort -n | awk '{ v[NR] = $1 } END { if (NR) print v[int((NR + 1) / 2)] }'
+}
+d_warm_c=$(awk -F'\t' '$1 == "candidate" && $2 == 1 { print $3 }' "$delegation_timing")
+d_warm_b=$(awk -F'\t' '$1 == "baseline" && $2 == 1 { print $3 }' "$delegation_timing")
+d_med_c=$(delegation_median candidate)
+d_med_b=$(delegation_median baseline)
+[ -n "$d_med_c" ] && [ -n "$d_med_b" ] && [ "$d_med_b" -gt 0 ] ||
+  die "delegation timing rows are missing"
+d_ppm=$(awk -v c="$d_med_c" -v b="$d_med_b" 'BEGIN { printf "%d", (c / b) * 1000000 + 0.5 }')
+{
+  printf '\n'
+  printf 'delegation.document.path %s\n' "$large_doc"
+  printf 'delegation.document.bytes %s\n' "$large_bytes"
+  printf 'delegation.document.sha256 %s\n' "$large_sha"
+  printf 'delegation.max_tokens %s\n' "$large_tokens"
+  printf 'delegation.rounds %s\n' "$rounds"
+  printf 'delegation.candidate.median.ns %s\n' "$d_med_c"
+  printf 'delegation.baseline.median.ns %s\n' "$d_med_b"
+  printf 'delegation.candidate/baseline.ppm %s\n' "$d_ppm"
+  printf 'delegation.warmup.candidate.ns %s\n' "$d_warm_c"
+  printf 'delegation.warmup.baseline.ns %s\n' "$d_warm_b"
+  printf 'delegation.scope the staging delegation branch (max_tokens < n): candidate fallback_zig.o Zig producer against the baseline pinned C producer; not the frozen V2 gate\n'
+} >> "$record/timing-summary.txt"
 cat "$record/timing-summary.txt"
 
 printf 'verify-zig-entry: streams agree; provenance holds; record at %s\n' "$record"
