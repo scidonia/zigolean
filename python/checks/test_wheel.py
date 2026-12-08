@@ -1,0 +1,412 @@
+"""Wheel usability checks.  Run with the interpreter that installed the wheel.
+
+Every check is written from the frozen policy in ``zigolean_json/__init__.py``
+and compares typed results recursively, so ``True`` never matches ``1``.
+"""
+
+import json
+import math
+import subprocess
+import sys
+import unittest
+
+from zigolean_json import DecodeError, loads
+
+
+def typed(value):
+    """A JSON-shaped value with Python types kept explicit."""
+    if isinstance(value, dict):
+        return ("dict", [(k, typed(v)) for k, v in value.items()])
+    if isinstance(value, list):
+        return ("list", [typed(v) for v in value])
+    if value is None:
+        return ("none",)
+    if value is True:
+        return ("true",)
+    if value is False:
+        return ("false",)
+    if isinstance(value, int):
+        return ("int", int(value))
+    if isinstance(value, float):
+        return ("float", repr(value))
+    if isinstance(value, str):
+        return ("str", value)
+    raise AssertionError(f"unexpected type {type(value)!r}")
+
+
+class Values(unittest.TestCase):
+    def test_nested(self):
+        value = loads(b'{"items":[1,true,null]}')
+        self.assertEqual(typed(value), ("dict", [("items", ("list", [("int", 1), ("true",), ("none",)]))]))
+
+    def test_root_scalars(self):
+        self.assertIs(loads(b"null"), None)
+        self.assertIs(loads(b"true"), True)
+        self.assertIs(loads(b"false"), False)
+        self.assertEqual(typed(loads(b"0")), ("int", 0))
+        self.assertEqual(typed(loads(b"-0")), ("int", 0))
+        self.assertEqual(typed(loads(b"1.5")), ("float", "1.5"))
+        self.assertEqual(typed(loads(b"1e2")), ("float", "100.0"))
+        self.assertEqual(typed(loads(b"1E+2")), ("float", "100.0"))
+
+    def test_empty_containers_and_whitespace(self):
+        self.assertEqual(loads(b" [ ] "), [])
+        self.assertEqual(loads(b"\n{\t}\r"), {})
+        self.assertEqual(loads(b'{"a" : [ 1 , 2 ]}'), {"a": [1, 2]})
+
+    def test_negative_zero_float(self):
+        value = loads(b"-0.0")
+        self.assertEqual(typed(value), ("float", "-0.0"))
+        self.assertTrue(math.copysign(1.0, value) == -1.0)
+
+    def test_large_integer(self):
+        digits = "12345678901234567890123456789012345678901234567890"
+        self.assertEqual(typed(loads(digits.encode())), ("int", int(digits)))
+
+    def test_float_overflow_is_inf(self):
+        self.assertEqual(loads(b"1e999"), math.inf)
+        self.assertEqual(loads(b"-1e999"), -math.inf)
+        self.assertEqual(loads(b"1e-999"), 0.0)
+
+    def test_string_escapes(self):
+        self.assertEqual(loads(b'"a\\"b\\\\c\\/d"'), 'a"b\\c/d')
+        self.assertEqual(loads(b'"\\b\\f\\n\\r\\t"'), "\b\f\n\r\t")
+        self.assertEqual(loads(b'"\\u00e9"'), "\u00e9")
+        self.assertEqual(loads(b'"\\ud834\\udd1e"'), "\U0001d11e")
+        self.assertEqual(loads(b'"\\u0000"'), "\x00")
+        self.assertEqual(loads(b'"caf\\u00e9 \xe2\x98\x83"'), "caf\u00e9 \u2603")
+
+    def test_literal_utf8_string(self):
+        self.assertEqual(loads('"caf\u00e9 \u2603 \U0001d11e"'.encode()), "caf\u00e9 \u2603 \U0001d11e")
+
+    def test_duplicate_keys(self):
+        value = loads(b'{"a":1,"b":2,"a":3}')
+        self.assertEqual(list(value), ["a", "b"])
+        self.assertEqual(value["a"], 3)
+
+    def test_duplicate_escaped_key(self):
+        value = loads(b'{"a":1,"\\u0061":2}')
+        self.assertEqual(list(value), ["a"])
+        self.assertEqual(value["a"], 2)
+
+    def test_large_escaped_string(self):
+        doc = ('"' + "\\u00e9" * 20000 + '"').encode()
+        value = loads(doc)
+        self.assertEqual(len(value), 20000)
+        self.assertEqual(value[:3], "\u00e9\u00e9\u00e9")
+
+    def test_int_digit_limit_matches_stdlib(self):
+        doc = b"1" * 5000
+        with self.assertRaises(ValueError) as ours:
+            loads(doc)
+        self.assertNotIsInstance(ours.exception, DecodeError)
+        with self.assertRaises(ValueError):
+            json.loads(doc)
+
+    def test_accepted_input_at_limit(self):
+        body = b"a" * (1048576 - 2)
+        value = loads(b'"' + body + b'"')
+        self.assertEqual(len(value), 1048576 - 2)
+
+    def test_repeated_success_does_not_leak(self):
+        import gc
+        import tracemalloc
+
+        # Multi-character keys and values are not the interpreter's cached
+        # single-character strings, so a dropped key or scalar decref shows up.
+        doc = b'{"key":[1,2,3,"value"],"other":{"alpha":true,"beta":null}}'
+        for _ in range(3):
+            loads(doc)
+        gc.collect()
+        tracemalloc.start()
+        base = tracemalloc.take_snapshot()
+        for _ in range(500):
+            loads(doc)
+        gc.collect()
+        after = tracemalloc.take_snapshot()
+        grown = sum(
+            stat.size_diff
+            for stat in after.compare_to(base, "filename")
+            if stat.size_diff > 0
+        )
+        tracemalloc.stop()
+        self.assertLess(grown, 20000)
+
+    def test_leak_detector_sees_retained_allocation(self):
+        import gc
+        import tracemalloc
+
+        gc.collect()
+        tracemalloc.start()
+        base = tracemalloc.take_snapshot()
+        retained = [bytearray(1024) for _ in range(256)]
+        after = tracemalloc.take_snapshot()
+        grown = sum(
+            stat.size_diff
+            for stat in after.compare_to(base, "filename")
+            if stat.size_diff > 0
+        )
+        tracemalloc.stop()
+        self.assertGreater(grown, 200000)
+        self.assertEqual(len(retained), 256)
+
+    def test_nested_empty_containers_and_empty_strings(self):
+        for doc in (
+            b'{"a":{},"b":[]}',
+            b"[[],{}]",
+            b'{"":""}',
+            b'""',
+            b'{"a":[{"b":[]}]}',
+        ):
+            self.assertEqual(typed(loads(doc)), typed(json.loads(doc)))
+
+    def test_nested_depth_inside_limit(self):
+        doc = b"[" * 128 + b"0" + b"]" * 128
+        value = loads(doc)
+        for _ in range(128):
+            self.assertIsInstance(value, list)
+            value = value[0]
+        self.assertEqual(value, 0)
+
+
+class Refusals(unittest.TestCase):
+    def assert_refused(self, doc, reason, offset=None):
+        with self.assertRaises(DecodeError) as caught:
+            loads(doc)
+        message = str(caught.exception)
+        self.assertTrue(message.startswith(reason + " at byte "), message)
+        if offset is not None:
+            self.assertEqual(int(message.rsplit(" ", 1)[1]), offset)
+        return caught.exception
+
+    def test_unexpected_byte_at_end(self):
+        self.assert_refused(b'{"a":', "unexpected_byte", 5)
+
+    def test_empty(self):
+        self.assert_refused(b"", "unexpected_byte", 0)
+
+    def test_unexpected_byte(self):
+        self.assert_refused(b"[1,]", "unexpected_byte")
+
+    def test_bad_literal(self):
+        self.assert_refused(b"tru", "bad_literal")
+
+    def test_bad_number(self):
+        self.assert_refused(b"01", "bad_number")
+
+    def test_control_character(self):
+        self.assert_refused(b'"a\x01b"', "control_character")
+
+    def test_lone_surrogate_escape(self):
+        self.assert_refused(b'"\\ud834"', "unpaired_surrogate")
+
+    def test_noncharacter_refused_in_either_spelling(self):
+        self.assert_refused('"\ufdd0"'.encode(), "noncharacter")
+        self.assert_refused(b'"\\ufdd0"', "noncharacter", 1)
+        self.assert_refused(b'"\\ufffe"', "noncharacter", 1)
+
+    def test_bad_utf8(self):
+        self.assert_refused(b'"\xff"', "bad_utf8")
+
+    def test_byte_order_mark(self):
+        self.assert_refused(b"\xef\xbb\xbf{}", "byte_order_mark")
+
+    def test_trailing_garbage(self):
+        self.assert_refused(b"1 2", "trailing_data", 2)
+        self.assert_refused(b'{"a":1} x', "trailing_data")
+
+    def test_late_refusal_after_nested_values(self):
+        self.assert_refused(b'{"a":[1,2,3],"b":}', "unexpected_byte")
+        self.assert_refused(b'{"a":{"b":[true,false,null]},"c":', "unexpected_byte", 33)
+
+    def test_input_limit(self):
+        self.assert_refused(b" " * (1048576 + 1), "input_too_long")
+
+    def test_depth_limit(self):
+        doc = b"[" * 129 + b"0" + b"]" * 129
+        self.assert_refused(doc, "depth_exceeded")
+
+    def test_bytes_only(self):
+        with self.assertRaises(TypeError):
+            loads("{}")
+        with self.assertRaises(TypeError):
+            loads(bytearray(b"{}"))
+        with self.assertRaises(TypeError):
+            loads(memoryview(b"{}"))
+
+    def test_tampered_tape_is_structurally_rejected(self):
+        import struct
+
+        from zigolean_json import _zigolean_json
+
+        def rec(tag, start, stop):
+            return tag | (start << 4) | (stop << 34)
+
+        def tape(words):
+            return b"\x00" * 16 + b"".join(struct.pack("<Q", w) for w in words)
+
+        # A trailing comma is not a token-stream alternative for either container.
+        with self.assertRaises(ValueError):
+            _zigolean_json._loads_tape(
+                b"[1,]", tape([rec(0, 0, 1), rec(9, 1, 2), rec(4, 2, 3), rec(1, 3, 4)])
+            )
+        with self.assertRaises(ValueError):
+            _zigolean_json._loads_tape(
+                b'{"a":1,}',
+                tape([rec(2, 0, 1), rec(10, 1, 4), rec(5, 4, 5), rec(9, 5, 6), rec(4, 6, 7), rec(3, 7, 8)]),
+            )
+        # A string span must carry its quotes.
+        with self.assertRaises(ValueError):
+            _zigolean_json._loads_tape(b"ab", tape([rec(10, 0, 2)]))
+        # A number span is filtered lexically before PyLong_FromString, whose
+        # own grammar accepts underscores and surrounding whitespace.
+        with self.assertRaises(ValueError):
+            _zigolean_json._loads_tape(b"1_0", tape([rec(9, 0, 3)]))
+        with self.assertRaises(ValueError):
+            _zigolean_json._loads_tape(b" 1", tape([rec(9, 0, 2)]))
+        # Deeper than the producer's 128-container limit.
+        words = (
+            [rec(0, i, i + 1) for i in range(129)]
+            + [rec(9, 129, 130)]
+            + [rec(1, i, i + 1) for i in range(130, 259)]
+        )
+        with self.assertRaises(ValueError):
+            _zigolean_json._loads_tape(b"[" * 129 + b"0" + b"]" * 129, tape(words))
+
+    def test_materializer_unwinds_truncated_tape(self):
+        from zigolean_json import _zigolean_json
+
+        doc = b'{"a":[1,2,3],"b":{"c":true}}'
+        tape = _zigolean_json._parse_tape(doc)
+        for cut in (1, 2, 3, 4, 5):
+            with self.assertRaises(ValueError):
+                _zigolean_json._loads_tape(doc, tape[: len(tape) - 8 * cut])
+
+    def test_materializer_unwind_does_not_leak(self):
+        import gc
+        import tracemalloc
+
+        from zigolean_json import _zigolean_json
+
+        doc = b'{"key":{"alpha":[1,2,3,"value"],"beta":true}}'
+        tape = _zigolean_json._parse_tape(doc)
+        short = tape[: len(tape) - 8]
+
+        def refuse():
+            try:
+                _zigolean_json._loads_tape(doc, short)
+            except ValueError:
+                return
+            raise AssertionError("truncated tape was accepted")
+
+        for _ in range(10):
+            refuse()
+        gc.collect()
+        tracemalloc.start()
+        base = tracemalloc.take_snapshot()
+        for _ in range(500):
+            refuse()
+        gc.collect()
+        after = tracemalloc.take_snapshot()
+        grown = sum(
+            stat.size_diff
+            for stat in after.compare_to(base, "filename")
+            if stat.size_diff > 0
+        )
+        tracemalloc.stop()
+        self.assertLess(grown, 20000)
+
+    def test_repeated_late_refusal_does_not_corrupt_state(self):
+        bad = b'{"a":{"b":[1,2,3]},"c":}'
+        for _ in range(200):
+            with self.assertRaises(DecodeError):
+                loads(bad)
+        self.assertEqual(loads(b'{"ok":true}'), {"ok": True})
+
+    def test_decode_error_is_value_error(self):
+        self.assertTrue(issubclass(DecodeError, ValueError))
+
+
+class MeasurementHooks(unittest.TestCase):
+    def test_tape_roundtrip(self):
+        from zigolean_json import _zigolean_json
+
+        doc = b'{"a":[1,2.5,"x\\u00e9"],"b":null}'
+        tape = _zigolean_json._parse_tape(doc)
+        self.assertIsInstance(tape, bytes)
+        self.assertEqual(tape[:16], b"\x00" * 16)
+        self.assertEqual(len(tape), 16 + 8 * 15)
+        self.assertEqual(typed(_zigolean_json._loads_tape(doc, tape)), typed(loads(doc)))
+        self.assertGreater(_time(doc), 0.0)
+
+    def test_tampered_tape_is_refused(self):
+        from zigolean_json import _zigolean_json
+
+        with self.assertRaises(ValueError):
+            _zigolean_json._loads_tape(b"1", b"short")
+        with self.assertRaises(ValueError):
+            _zigolean_json._loads_tape(b"1", b"\x00" * 16)
+
+
+def _time(doc):
+    from zigolean_json import _zigolean_json
+
+    return _zigolean_json._time_parse(doc, 3)
+
+
+class MemoryFailure(unittest.TestCase):
+    def test_native_buffers_do_not_leak(self):
+        script = r"""
+import gc, os, sys
+from zigolean_json import loads
+doc = b"[" + b'"abcdef",' * 4000 + b'"end"]'
+for _ in range(200):
+    loads(doc)
+gc.collect()
+def rss():
+    with open("/proc/self/statm") as f:
+        return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+before = rss()
+for _ in range(5000):
+    loads(doc)
+gc.collect()
+grown = rss() - before
+print(grown)
+sys.exit(0 if grown < 20 * 1024 * 1024 else 3)
+"""
+        result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_allocation_failure_is_memory_error(self):
+        script = r"""
+import resource, sys
+from zigolean_json import loads
+limit = None
+with open("/proc/self/status") as f:
+    for line in f:
+        if line.startswith("VmSize:"):
+            limit = int(line.split()[1]) * 1024
+            break
+assert limit is not None
+# Room for a few Python objects, not for a multi-megabyte tape or result list.
+cap = limit + 4 * 1024 * 1024
+resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+doc = b"[" + b"0," * 400000 + b"0]"
+try:
+    loads(doc)
+except MemoryError:
+    print("memory_error")
+    sys.exit(0)
+except BaseException as exc:
+    print("wrong", type(exc).__name__, exc)
+    sys.exit(2)
+print("no error")
+sys.exit(3)
+"""
+        result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip(), "memory_error")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
