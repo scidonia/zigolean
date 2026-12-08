@@ -1,0 +1,23 @@
+digraph HoareSpikeDAG {
+ graph [rankdir=LR, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.45, nodesep=0.4, ranksep=0.8, compound=true, label=<<B>Hoare / separation spike</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">baseline a66f156 · main 7c9d162</FONT><BR/><BR/><FONT COLOR="#4ade80">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">done</FONT> <FONT COLOR="#fbbf24">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">active</FONT> <FONT COLOR="#64748b">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">blocked</FONT>>, labelloc=t, labeljust=l];
+ node [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, fontcolor="#e6edf5", color="#64748b", penwidth=1.5, margin="0.18,0.11", width=2.2];
+ edge [color="#64748b", penwidth=1.2, arrowsize=0.7];
+ subgraph cluster_base { label="Baseline"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
+  H0 [label=<<B>H0</B><BR/>target freeze + harness<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
+ }
+ subgraph cluster_variants { label="Parallel variants"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
+  H1 [label=<<B>H1</B><BR/>ordinary extraction<BR/><FONT COLOR="#4ade80">DONE · −25.2% helpers</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
+  H2 [label=<<B>H2</B><BR/>triples alone<BR/><FONT COLOR="#4ade80">DONE · negative</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
+  H3 [label=<<B>H3</B><BR/>spatial rules<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
+ }
+ subgraph cluster_final { label="Held-out + decision"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
+  H4 [label=<<B>H4</B><BR/>held-out writeSentinels<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  H5 [label=<<B>H5</B><BR/>cost + decision<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+ }
+ H0 -> H5;
+ H1 -> H5;
+ H2 -> H5;
+ H3 -> H4;
+ H3 -> H5;
+ H4 -> H5;
+}

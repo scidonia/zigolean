@@ -1,0 +1,20 @@
+%%{init: {"theme":"dark"}}%%
+flowchart LR
+ H0["H0 · target freeze + harness 🟡"]
+ H1["H1 · ordinary extraction ✅ −25.2% helpers"]
+ H2["H2 · triples alone ✅ negative"]
+ H3["H3 · spatial rules 🟡"]
+ H4["H4 · held-out writeSentinels ⛔"]
+ H5["H5 · cost + decision ⛔"]
+ H0 --> H5
+ H1 --> H5
+ H2 --> H5
+ H3 --> H4
+ H3 --> H5
+ H4 --> H5
+ classDef done fill:#14532d,stroke:#4ade80,color:#dcfce7,stroke-width:2px
+ classDef active fill:#78350f,stroke:#fbbf24,color:#fef3c7,stroke-width:2px
+ classDef blocked fill:#1e293b,stroke:#64748b,color:#cbd5e1,stroke-width:1.5px
+ class H1,H2 done
+ class H0,H3 active
+ class H4,H5 blocked
