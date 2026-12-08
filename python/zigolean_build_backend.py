@@ -1,0 +1,252 @@
+"""PEP 517 backend for the `zigolean-json` wheel.
+
+The extension is a Zig shared library built by the pinned Zig toolchain in
+``nix develop``.  It is compiled for the generic x86-64 baseline against Zig's
+bundled glibc 2.17 stubs, so the wheel is a declared ``manylinux_2_17_x86_64``
+artifact and does not link libpython, Lean, or any legacy C parser.
+
+Environment overrides:
+
+``ZIGOLEAN_ZIG``
+    The Zig executable (default ``zig`` on ``PATH``).
+``ZIGOLEAN_MANYLINUX_GLIBC``
+    The glibc version in the target triple and the wheel tag (default ``2.17``).
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import os
+import platform
+import subprocess
+import sys
+import sysconfig
+import tempfile
+import zipfile
+from pathlib import Path
+
+NAME = "zigolean-json"
+DIST = "zigolean_json"
+VERSION = "0.1.0"
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+
+SOURCES = [
+    "python/src/zigolean_json_ext.zig",
+    "Zigolean/ReleaseFast/Export/tape_flat.zig",
+    "Zigolean/ReleaseFast/Export/tape_fallback.zig",
+    "Zigolean/ReleaseFast/Export/tape_s1.zig",
+    "Zigolean/ReleaseFast/Export/tape_entry.zig",
+    "Zigolean/ReleaseFast/Export/tape_escape.zig",
+    "Zigolean/ReleaseFast/Export/tape_utf8.zig",
+    "Zigolean/ReleaseFast/Export/tape_helpers.zig",
+    "json-surface/checks/kernel/json/zig/walk_matched.zig",
+]
+
+SUMMARY = "JSON decoder with a Zig parser and direct CPython object construction"
+REQUIRES_PYTHON = ">=3.12,<3.13"
+
+_ARCH = {
+    "x86_64": "x86_64",
+    "amd64": "x86_64",
+}.get(platform.machine(), platform.machine())
+
+
+def _glibc_target() -> str:
+    return os.environ.get("ZIGOLEAN_MANYLINUX_GLIBC", "2.17")
+
+
+def _python_tag() -> str:
+    return f"cp{sys.version_info.major}{sys.version_info.minor}"
+
+
+def _platform_tag() -> str:
+    return f"manylinux_{_glibc_target().replace('.', '_')}_{_ARCH}"
+
+
+def _wheel_name() -> str:
+    tag = _python_tag()
+    return f"{DIST}-{VERSION}-{tag}-{tag}-{_platform_tag()}.whl"
+
+
+def _metadata() -> str:
+    return (
+        "Metadata-Version: 2.1\n"
+        f"Name: {NAME}\n"
+        f"Version: {VERSION}\n"
+        f"Summary: {SUMMARY}\n"
+        f"Requires-Python: {REQUIRES_PYTHON}\n"
+    )
+
+
+def _wheel_metadata() -> str:
+    tag = _python_tag()
+    return (
+        "Wheel-Version: 1.0\n"
+        "Generator: zigolean-build-backend\n"
+        "Root-Is-Purelib: false\n"
+        f"Tag: {tag}-{tag}-{_platform_tag()}\n"
+    )
+
+
+def _init_source() -> str:
+    return (
+        '"""A JSON decoder whose parser and materializer are written in Zig.\n'
+        "\n"
+        "``loads(data: bytes)`` accepts one complete UTF-8 JSON document as an\n"
+        "immutable bytes object and returns exact ``dict``, ``list``, ``None``,\n"
+        "``True``, ``False``, ``int`` and ``float`` values.  The whole document is\n"
+        "decoded in one call; there is no incremental API.\n"
+        "\n"
+        "Policy:\n"
+        "\n"
+        "* Only ``bytes`` is accepted; ``str``, ``bytearray`` and other buffer\n"
+        "  objects raise ``TypeError``.\n"
+        "* Object keys use CPython ``dict`` semantics: a duplicate key keeps its\n"
+        "  first insertion position and takes the last decoded value.  Literal and\n"
+        "  escaped spellings of one key are one key.\n"
+        "* String escapes are decoded once, including surrogate pairs.  A\n"
+        "  noncharacter is refused whether it is written raw or as a ``\\\\u``\n"
+        "  escape.\n"
+        "* Integer syntax returns ``int``; fraction or exponent syntax returns\n"
+        "  ``float``.  Float conversion matches CPython's own conversion, so a\n"
+        "  finite decimal that overflows becomes ``inf`` and ``-0`` is the integer\n"
+        "  zero.  An integer longer than the interpreter's ``int`` string-digit\n"
+        "  limit raises ``ValueError`` from that conversion.\n"
+        "* Refusals raise ``DecodeError``, a ``ValueError`` subclass whose message\n"
+        "  is ``<reason> at byte <offset>``.  The reason and offset are the Zig\n"
+        "  producer's own outcome; the Lean adapter's refusal replay is not used\n"
+        "  and exact Lean diagnostic parity is not claimed.  A native allocation\n"
+        "  failure raises ``MemoryError``.\n"
+        "* ``_parse_tape``, ``_loads_tape`` and ``_time_parse`` are measurement\n"
+        "  hooks.  ``_loads_tape`` checks the tape's structure and span shape but\n"
+        "  trusts the producer for escape and policy validity; it is not a\n"
+        "  public parsing entry point.\n"
+        "* Limits are fixed: 1 MiB input, nesting depth 128, 1 MiB tokens;\n"
+        "  exceeding one is a ``DecodeError`` with reason ``input_too_long`` or\n"
+        "  ``depth_exceeded``.\n"
+        '"""\n'
+        "\n"
+        "from ._zigolean_json import DecodeError, loads\n"
+        "\n"
+        '__all__ = ["DecodeError", "loads"]\n'
+    )
+
+
+def _check_platform() -> None:
+    """The wheel is cp312-cp312 manylinux: release CPython 3.12 with glibc."""
+    soabi = sysconfig.get_config_var("SOABI")
+    if (
+        sys.version_info[:2] != (3, 12)
+        or sys.platform != "linux"
+        or _ARCH != "x86_64"
+        or sys.abiflags != ""
+        or soabi != "cpython-312-x86_64-linux-gnu"
+    ):
+        raise RuntimeError(
+            "zigolean-json 0.1.0 builds only for release CPython 3.12 "
+            f"(glibc) on x86-64 Linux, not {sys.version.split()[0]} "
+            f"{sys.platform}/{_ARCH} abiflags={sys.abiflags!r} SOABI={soabi!r}"
+        )
+
+
+def _zig_build(out_path: Path, workdir: Path) -> None:
+    """Compile each translation unit, then link the extension.
+
+    Zig 0.17 takes one root source file per invocation, so every unit is an
+    object build and the shared library is linked from the objects.
+    """
+    _check_platform()
+    zig = os.environ.get("ZIGOLEAN_ZIG", "zig")
+    common = [
+        "-O",
+        "ReleaseFast",
+        "-fPIC",
+        "-target",
+        f"x86_64-linux-gnu.{_glibc_target()}",
+        "-mcpu",
+        "baseline",
+    ]
+    objs = []
+    objdir = workdir / "obj"
+    objdir.mkdir(parents=True, exist_ok=True)
+    for index, source in enumerate(SOURCES):
+        obj = objdir / f"{index}.o"
+        subprocess.run(
+            [zig, "build-obj", *common, f"-femit-bin={obj}", source],
+            cwd=REPO,
+            check=True,
+        )
+        objs.append(str(obj))
+    subprocess.run(
+        [
+            zig,
+            "build-lib",
+            "-dynamic",
+            "-fstrip",
+            "-lc",
+            "-fallow-shlib-undefined",
+            *common,
+            f"-femit-bin={out_path}",
+            *objs,
+        ],
+        cwd=REPO,
+        check=True,
+    )
+
+
+def _extension_path(directory: Path) -> Path:
+    suffix = sysconfig.get_config_var("EXT_SUFFIX")
+    if not suffix:
+        raise RuntimeError("EXT_SUFFIX is unavailable for this interpreter")
+    return directory / f"_zigolean_json{suffix}"
+
+
+def get_requires_for_build_wheel(config_settings=None):
+    return []
+
+
+def prepare_metadata_for_build_wheel(metadata_directory, config_settings=None):
+    _check_platform()
+    dist_info = Path(metadata_directory) / f"{DIST}-{VERSION}.dist-info"
+    dist_info.mkdir(parents=True, exist_ok=True)
+    (dist_info / "METADATA").write_text(_metadata(), encoding="utf-8")
+    (dist_info / "WHEEL").write_text(_wheel_metadata(), encoding="utf-8")
+    return dist_info.name
+
+
+def _record_line(arcname: str, data: bytes) -> str:
+    digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=")
+    return f"{arcname},sha256={digest.decode('ascii')},{len(data)}\n"
+
+
+def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+    name = _wheel_name()
+    target = Path(wheel_directory) / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="zigolean-wheel-") as tmp:
+        tmp_path = Path(tmp)
+        ext = _extension_path(tmp_path)
+        _zig_build(ext, tmp_path)
+        payload: dict[str, bytes] = {
+            f"{DIST}/__init__.py": _init_source().encode("utf-8"),
+            f"{DIST}/{ext.name}": ext.read_bytes(),
+            f"{DIST}-{VERSION}.dist-info/METADATA": _metadata().encode("utf-8"),
+            f"{DIST}-{VERSION}.dist-info/WHEEL": _wheel_metadata().encode("utf-8"),
+        }
+        record = "".join(_record_line(k, v) for k, v in sorted(payload.items()))
+        record += f"{DIST}-{VERSION}.dist-info/RECORD,,\n"
+        payload[f"{DIST}-{VERSION}.dist-info/RECORD"] = record.encode("utf-8")
+
+        # Fixed member timestamps make the wheel bytes a function of the
+        # inputs, so the recorded hash identifies the source build.
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
+            for arcname, data in sorted(payload.items()):
+                info = zipfile.ZipInfo(arcname, date_time=(1980, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o644 << 16
+                zf.writestr(info, data)
+    return name

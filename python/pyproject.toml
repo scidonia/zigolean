@@ -1,0 +1,10 @@
+[build-system]
+requires = []
+build-backend = "zigolean_build_backend"
+backend-path = ["."]
+
+[project]
+name = "zigolean-json"
+version = "0.1.0"
+description = "JSON decoder with a Zig parser and direct CPython object construction"
+requires-python = ">=3.12,<3.13"
