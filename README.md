@@ -57,6 +57,49 @@ and existence of a finite execution together. The invariant is indexed by a
 decreasing variant; composition rules for sequence, branch, load, store, and the
 counted loop turn the kernel body into one total-correctness theorem.
 
+## A real pointer-arithmetic kernel
+
+This is not a toy: it is the pinned JSON writer from `kernel/json/zig/walk.zig`,
+parsed and resolved by the model (`Zigolean/Writer/PushRecSource.lean`):
+
+```zig
+inline fn pushRec(rec: [*]u64, count: *u64, tag: u64, start: u64, stop: u64) void {
+    rec[@intCast(count.*)] = tag | (start << 4) | (stop << 34);
+    count.* += 1;
+}
+```
+
+The contract is about pointer arithmetic and aliasing, not just values
+(abridged from `Zigolean/Writer/PushRecDefs.lean`):
+
+```lean
+structure PushRecPre ... where
+  recMany : rec.many = true
+  recWritable : rec.isConst = false
+  countValue : Ptr.read? cnt h 0 = .ok k
+  roomBound : room k capacity
+  tapeExtent : ∃ a, h.lookup rec.alloc = some a ∧
+    rec.offset + capacity * rec.elem.bytes ≤ a.extent
+  prefix : TapePrefix h rec ws
+  slotDisjointCount : ElemDisjoint rec k cnt 0
+  prefixDisjointCount : PrefixDisjoint rec cnt k
+  tagFits : tag < 2 ^ 4
+  startFits : start < 2 ^ 30
+  stopFits : stop < 2 ^ 30
+
+structure PushRecPost ... where
+  countAdvanced : Ptr.read? cnt h' 0 = .ok (k + 1)
+  prefixRecords : TapePrefix h' rec (ws ++ [packedWord tag start stop])
+  frame : HeapFrame h h'
+    (fun id off => InElem rec k id off ∨ InElem cnt 0 id off)
+```
+
+`pushRec_total_correct` proves the parsed `pushRec` denotes this body and that
+every state satisfying `PushRecPre` reaches a normal void completion with
+`PushRecPost`: the record is written at `rec[k]`, the count advances, and every
+byte outside that slot and count cell is unchanged. This is where pointer
+arithmetic, allocation extents, disjointness, and frame reasoning meet.
+
 ## What the model lets you do
 
 - **Model Zig code.** The supported surface is pinned in
