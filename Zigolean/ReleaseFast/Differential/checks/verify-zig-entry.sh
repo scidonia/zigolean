@@ -7,8 +7,12 @@
 # public-entry differential on the candidate executable (the frozen corpus,
 # the comparator and its mutating controls), runs the preserved baseline
 # executable over the same corpus, requires the two observation streams to be
-# byte-identical, asserts the symbol provenance, and records an early
-# end-to-end timing comparison.  Walk-only timing is not part of this check:
+# byte-identical, asserts the symbol provenance of the Zig export, of the five
+# Zig entry symbols, of the Zig staging symbol and of the Zig escape-position
+# list (with the expander left in the renamed pinned escape object), and
+# records an early
+# end-to-end timing comparison.
+# Walk-only timing is not part of this check:
 # the walk object is the pinned one and is recorded by hash in the metadata.
 #
 # Writes under PUBLIC_RUN_OUT (default /tmp/releasefast-public-zig-entry-out,
@@ -41,7 +45,9 @@ rounds=${ZIG_ENTRY_ROUNDS:-51}
 die() { printf 'verify-zig-entry: %s\n' "$*" >&2; exit 1; }
 
 for f in "$entry" "$control" "$base_entry" "$table" "$cases" \
-  "$record/metadata.txt" "$out/obj/zig_entry.o"; do
+  "$record/metadata.txt" "$out/obj/zig_entry.o" "$out/obj/entry_zig.o" \
+  "$out/obj/staging_zig.o" "$out/obj/escape_zig.o" \
+  "$out/obj/escape_candidate.o"; do
   [ -e "$f" ] || die "missing $f; run public-build-zig-entry.sh"
 done
 
@@ -60,6 +66,21 @@ grep -qx 'link.relink.matches_candidate yes' "$record/metadata.txt" ||
 grep -qx 'link.selection zig_entry.o <- ParseNative.c.o.export (leanllvm_json_tape_native)' \
   "$record/metadata.txt" ||
   die "the link map does not record zig_entry.o satisfying leanllvm_json_tape_native"
+
+# The ported units are only identified if the build compared their recorded
+# `source.sha256` rows against the pinned expected record.  Every one of the
+# eighteen covered units must have been checked.
+grep -qx 'source.identity.gate yes' "$record/metadata.txt" ||
+  die "the build did not run the source-identity gate"
+ident_rows=$(meta_hash source.identity.rows)
+[ -n "$ident_rows" ] || die "the metadata records no source.identity.rows"
+[ "$ident_rows" -eq 18 ] ||
+  die "the source-identity gate covered '$ident_rows' rows, expected 18"
+ident_expected=$(grep -c '^source.identity.expected ' "$record/metadata.txt" || true)
+[ "$ident_expected" -eq "$ident_rows" ] ||
+  die "the source-identity gate recorded $ident_expected expected rows for $ident_rows checked"
+printf 'verify-zig-entry: source identity gate yes; rows=%s expected rows=%s\n' \
+  "$ident_rows" "$ident_expected"
 
 # --- the published differential gate on the candidate -----------------------
 bash "$d/public-run.sh" > "$record/public-run.log" 2>&1 ||
@@ -92,6 +113,90 @@ if nm "$out/obj/tape_abi_zig_replaced.o" \
     | awk -v s="$native" '$3 == s { found = 1 } END { exit !found }'; then
   die "the renamed adapter object defines $native"
 fi
+
+# The entry unit is Zig: `entry.h`'s five symbols are defined once each, by
+# entry_zig.o, and the pinned entry.o member is gone from the candidate
+# archive and from its reachable set.
+archive=$out/libnative_tape_zig_entry.a
+[ -e "$archive" ] || die "missing $archive; run public-build-zig-entry.sh"
+if ar t "$archive" | grep -qx 'entry.o'; then
+  die "the candidate archive still carries entry.o"
+fi
+entry_syms=(leanllvm_json_entry_pos8 leanllvm_json_entry_b8 \
+            leanllvm_json_entry_b3 leanllvm_json_entry_auto \
+            leanllvm_json_entry_table)
+entry_definers() {
+  nm -g --defined-only "$archive" | awk -v s="$1" '
+    /^[^ ]+\.o:$/ { m = $0; sub(/:$/, "", m); next }
+    $3 == s && $2 ~ /^[Tt]$/ { print m }'
+}
+for s in "${entry_syms[@]}"; do
+  def=$(nm "$out/obj/entry_zig.o" | awk -v s="$s" '$3 == s && !done { print $2; done = 1 }')
+  [ "$def" = T ] || die "entry_zig.o lacks a T $s"
+  definers=$(entry_definers "$s" | sort -u | paste -sd, -)
+  [ "$definers" = "entry_zig.o" ] ||
+    die "the archive defines $s in '$definers', want only entry_zig.o"
+done
+reach=$(grep '^reachable.member ' "$record/metadata.txt" | awk '{ print $2 }')
+printf '%s\n' "$reach" | grep -qx 'entry_zig.o' ||
+  die "the reachable set lacks entry_zig.o"
+if printf '%s\n' "$reach" | grep -qx 'entry.o'; then
+  die "the reachable set still carries entry.o"
+fi
+printf 'verify-zig-entry: entry symbols defined by entry_zig.o: %s\n' \
+  "${entry_syms[*]}"
+
+# The staging is Zig: `leanllvm_json_tape_flat_zig` is defined once, by
+# staging_zig.o, and the pinned C staging member is gone from the candidate
+# archive and from its reachable set.
+staging=leanllvm_json_tape_flat_zig
+if ar t "$archive" | grep -qx 'tape_flat_zig.o'; then
+  die "the candidate archive still carries tape_flat_zig.o"
+fi
+staging_def=$(nm "$out/obj/staging_zig.o" | awk -v s="$staging" '$3 == s && !done { print $2; done = 1 }')
+[ "$staging_def" = T ] || die "staging_zig.o lacks a T $staging"
+staging_definers=$(entry_definers "$staging" | sort -u | paste -sd, -)
+[ "$staging_definers" = "staging_zig.o" ] ||
+  die "the archive defines $staging in '$staging_definers', want only staging_zig.o"
+printf '%s\n' "$reach" | grep -qx 'staging_zig.o' ||
+  die "the reachable set lacks staging_zig.o"
+if printf '%s\n' "$reach" | grep -qx 'tape_flat_zig.o'; then
+  die "the reachable set still carries tape_flat_zig.o"
+fi
+printf 'verify-zig-entry: staging symbol defined by staging_zig.o: %s\n' "$staging"
+
+# The escape-position list is Zig: `leanllvm_json_escape_list` is defined once,
+# by escape_zig.o; the pinned `escape.o` is gone; the remaining escape.c object
+# defines only the expander, with the list entry renamed and the canonical one
+# absent.
+esc_list=leanllvm_json_escape_list
+esc_expand=leanllvm_json_escape_expand
+if ar t "$archive" | grep -qx 'escape.o'; then
+  die "the candidate archive still carries escape.o"
+fi
+esc_def=$(nm "$out/obj/escape_zig.o" | awk -v s="$esc_list" '$3 == s && !done { print $2; done = 1 }')
+[ "$esc_def" = T ] || die "escape_zig.o lacks a T $esc_list"
+esc_definers=$(entry_definers "$esc_list" | sort -u | paste -sd, -)
+[ "$esc_definers" = "escape_zig.o" ] ||
+  die "the archive defines $esc_list in '$esc_definers', want only escape_zig.o"
+exp_def=$(nm "$out/obj/escape_candidate.o" | awk -v s="$esc_expand" '$3 == s && !done { print $2; done = 1 }')
+[ "$exp_def" = T ] || die "escape_candidate.o lacks a T $esc_expand"
+if nm "$out/obj/escape_candidate.o" \
+    | awk -v s="$esc_list" '$3 == s { found = 1 } END { exit !found }'; then
+  die "escape_candidate.o defines the canonical $esc_list"
+fi
+exp_definers=$(entry_definers "$esc_expand" | sort -u | paste -sd, -)
+[ "$exp_definers" = "escape_candidate.o" ] ||
+  die "the archive defines $esc_expand in '$exp_definers', want only escape_candidate.o"
+printf '%s\n' "$reach" | grep -qx 'escape_zig.o' ||
+  die "the reachable set lacks escape_zig.o"
+printf '%s\n' "$reach" | grep -qx 'escape_candidate.o' ||
+  die "the reachable set lacks escape_candidate.o"
+if printf '%s\n' "$reach" | grep -qx 'escape.o'; then
+  die "the reachable set still carries escape.o"
+fi
+printf 'verify-zig-entry: escape list defined by escape_zig.o; expander by escape_candidate.o: %s\n' \
+  "$esc_list"
 
 members=$(grep -c '^reachable.member ' "$record/metadata.txt" || true)
 [ "$members" -gt 0 ] || die "metadata records no reachable archive member"

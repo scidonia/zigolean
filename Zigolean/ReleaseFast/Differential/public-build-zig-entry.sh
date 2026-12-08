@@ -8,9 +8,19 @@
 # first and preserves them under `$out/baseline/`, then links a second
 # executable in which `leanllvm_json_tape_native` is defined by
 # `Zigolean/ReleaseFast/Export/tape_native.zig` instead of the pinned
-# `tape_abi.c` adapter.  The staging unit is unchanged:
-# `leanllvm_json_tape_flat_zig` is still `tape_flat.c` at the Zig walk's entry
-# names.
+# `tape_abi.c` adapter.  The entry unit is
+# `Zigolean/ReleaseFast/Export/tape_entry.zig`: the five
+# `leanllvm_json_entry_*` symbols are Zig, and the pinned `entry.o` is dropped
+# from the candidate archive while the baseline archive keeps it.  The export
+# boundary above the staging is `tape_native.zig`'s, and the whole staging is
+# now Zig: `leanllvm_json_tape_flat_zig` is defined by `tape_flat.zig`'s
+# `staging_zig.o`, and the pinned C staging object `tape_flat_zig.o` is
+# dropped from the candidate archive.  The C and baseline archives keep it.
+# The escape-position list is Zig too: `leanllvm_json_escape_list` is
+# `tape_escape.zig`'s `escape_zig.o`, and the pinned `escape.o` is dropped from
+# the candidate archive.  `escape.c` remains there only for
+# `leanllvm_json_escape_expand`, compiled with the list entry renamed so the
+# archive carries the Zig definition.
 #
 # Only the two public-entry executable targets are built (the whole library is
 # not), and only this repository's untracked build directory and `$out` are
@@ -25,6 +35,9 @@ root=$(pwd)
 
 d=Zigolean/ReleaseFast/Differential
 zsrc=Zigolean/ReleaseFast/Export/tape_native.zig
+entryzsrc=Zigolean/ReleaseFast/Export/tape_entry.zig
+stagingzsrc=Zigolean/ReleaseFast/Export/tape_flat.zig
+escapezsrc=Zigolean/ReleaseFast/Export/tape_escape.zig
 src=${LEAN_LLVM_SRC:-/tmp/pinned-kernel}
 zig=${ZIG:-/nix/store/xjw7i4cqzp4rzknskgxwypzx41yc88rv-zig-0.17.1/bin/zig}
 cc=${CC:-leanc}
@@ -41,6 +54,9 @@ die() { printf 'public-build-zig-entry: %s\n' "$*" >&2; exit 1; }
 [ -d "$src/kernel/json" ] || die "pinned kernel source not found at $src"
 [ -x "$zig" ] || die "pinned Zig not found at $zig"
 [ -f "$zsrc" ] || die "missing $zsrc"
+[ -f "$entryzsrc" ] || die "missing $entryzsrc"
+[ -f "$stagingzsrc" ] || die "missing $stagingzsrc"
+[ -f "$escapezsrc" ] || die "missing $escapezsrc"
 [ -f "$manifest" ] || die "missing $manifest"
 for t in lean lake leanc ar nm objdump readelf sha256sum awk; do
   command -v "$t" >/dev/null 2>&1 || die "$t not found on PATH"
@@ -128,6 +144,9 @@ ar rcs "$out/libnative_tape_baseline.a" "${baseline_args[@]}"
 "$cc" "${kflags[@]}" -c "$src/kernel/json/zig/c_helpers.c" \
   -o "$out/obj/c_helpers.o"
 
+# The pinned C staging, at the Zig walk's entry names.  It defines
+# `leanllvm_json_tape_flat_zig` for the C and baseline archives; the candidate
+# archive drops this member for `staging_zig.o`.
 "$cc" "${kflags[@]}" -DFLAT_ENTRY_NAME=leanllvm_json_tape_flat_zig \
   -DFLAT_INLINE_S1=1 -DFLAT_ESCLIST_GATE=1 -DFLAT_ASCII_UTF8_SKIP=1 \
   -DFLAT_EMIT_AUTO=1 -DFLAT_EMPTY_WALK=1 \
@@ -162,11 +181,36 @@ sha256sum "$base/zigolean-releasefast-entry-check" \
 printf 'public-build-zig-entry: baseline exe=%s\n' \
   "$(cut -d' ' -f1 "$base/SHA256SUMS" | head -n1)"
 
-# --- the Zig entry object ----------------------------------------------------
+# --- the Zig entry objects ---------------------------------------------------
 "$zig" build-obj "$zsrc" \
   -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast \
   -fPIC -fcompiler-rt \
   -femit-bin="$out/obj/zig_entry.o"
+
+# The five `entry.h` symbols, replacing the pinned `entry.o`.
+"$zig" build-obj "$entryzsrc" \
+  -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast \
+  -fPIC -fcompiler-rt \
+  -femit-bin="$out/obj/entry_zig.o"
+
+# The whole staging, replacing the pinned `tape_flat_zig.o`.
+"$zig" build-obj "$stagingzsrc" \
+  -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast \
+  -fPIC -fcompiler-rt \
+  -femit-bin="$out/obj/staging_zig.o"
+
+# The escape-position list, replacing the pinned `escape.o`'s list entry.
+"$zig" build-obj "$escapezsrc" \
+  -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast \
+  -fPIC -fcompiler-rt \
+  -femit-bin="$out/obj/escape_zig.o"
+
+# The pinned `escape.c` remains for `leanllvm_json_escape_expand`, which
+# `c_helpers.o` calls through `s2_string_body`; its list entry is renamed so
+# the archive carries the Zig definition and no duplicate.
+"$cc" "${kflags[@]}" \
+  -Dleanllvm_json_escape_list=leanllvm_json_escape_list_c_expand_only \
+  -c "$src/kernel/json/escape.c" -o "$out/obj/escape_candidate.o"
 
 # The pinned adapter is still built, for its delivery entry and for the
 # baseline record; only its `leanllvm_json_tape_native` definition is renamed
@@ -178,9 +222,11 @@ printf 'public-build-zig-entry: baseline exe=%s\n' \
 
 # --- the candidate archive and executable ------------------------------------
 cp "$out/libnative_tape_zig.a" "$out/libnative_tape_zig_entry.a"
-ar d "$out/libnative_tape_zig_entry.a" tape_abi_zig.o
+ar d "$out/libnative_tape_zig_entry.a" tape_abi_zig.o entry.o tape_flat_zig.o \
+  escape.o
 ar rcs "$out/libnative_tape_zig_entry.a" "$out/obj/tape_abi_zig_replaced.o" \
-  "$out/obj/zig_entry.o"
+  "$out/obj/zig_entry.o" "$out/obj/entry_zig.o" "$out/obj/staging_zig.o" \
+  "$out/obj/escape_zig.o" "$out/obj/escape_candidate.o"
 cp "$out/libnative_tape_zig_entry.a" "$out/libnative_tape_zig.a"
 
 rm -f "$entry" "$control"
@@ -221,6 +267,76 @@ if nm "$prov/members/tape_abi_zig_replaced.o" \
     | awk -v s="$native" '$3 == s { found = 1 } END { exit !found }'; then
   die "the renamed adapter object still defines $native"
 fi
+
+# The entry unit is Zig: each of `entry.h`'s five symbols is defined once,
+# by entry_zig.o, and the pinned C entry member is gone from the archive.
+entry_syms=(leanllvm_json_entry_pos8 leanllvm_json_entry_b8 \
+            leanllvm_json_entry_b3 leanllvm_json_entry_auto \
+            leanllvm_json_entry_table)
+if ar t "$out/libnative_tape_zig_entry.a" | grep -qx 'entry.o'; then
+  die "the candidate archive still carries entry.o"
+fi
+for s in "${entry_syms[@]}"; do
+  def=$(nm "$prov/members/entry_zig.o" | awk -v s="$s" '$3 == s && !done { print $2; done = 1 }')
+  [ "$def" = T ] || die "entry_zig.o does not define $s (got '$def')"
+  defined_in=$(for m in "$prov"/members/*.o; do
+      nm -g --defined-only "$m" \
+        | awk -v s="$s" -v member="$(basename "$m")" \
+          '$3 == s && $2 ~ /^[Tt]$/ { print member }'
+    done | sort -u | paste -sd, -)
+  [ "$defined_in" = "entry_zig.o" ] ||
+    die "archive defines $s in '$defined_in', want only entry_zig.o"
+done
+
+# The staging is Zig: `leanllvm_json_tape_flat_zig` is defined once, by
+# staging_zig.o, and the pinned C staging member is gone from the archive.
+staging=leanllvm_json_tape_flat_zig
+if ar t "$out/libnative_tape_zig_entry.a" | grep -qx 'tape_flat_zig.o'; then
+  die "the candidate archive still carries tape_flat_zig.o"
+fi
+staging_def=$(nm "$prov/members/staging_zig.o" | awk -v s="$staging" '$3 == s && !done { print $2; done = 1 }')
+[ "$staging_def" = T ] || die "staging_zig.o does not define $staging (got '$staging_def')"
+staging_in=$(for m in "$prov"/members/*.o; do
+    nm -g --defined-only "$m" \
+      | awk -v s="$staging" -v member="$(basename "$m")" \
+        '$3 == s && $2 ~ /^[Tt]$/ { print member }'
+  done | sort -u | paste -sd, -)
+[ "$staging_in" = "staging_zig.o" ] ||
+  die "archive defines $staging in '$staging_in', want only staging_zig.o"
+
+# The escape-position list is Zig: `leanllvm_json_escape_list` is defined
+# once, by escape_zig.o, and the pinned `escape.o` is gone from the archive.
+# The pinned source is retained only for the expander, compiled with the list
+# entry renamed; the renamed definition is unused and the canonical one is
+# absent from that object.
+esc_list=leanllvm_json_escape_list
+esc_expand=leanllvm_json_escape_expand
+if ar t "$out/libnative_tape_zig_entry.a" | grep -qx 'escape.o'; then
+  die "the candidate archive still carries escape.o"
+fi
+esc_def=$(nm "$prov/members/escape_zig.o" | awk -v s="$esc_list" '$3 == s && !done { print $2; done = 1 }')
+[ "$esc_def" = T ] || die "escape_zig.o does not define $esc_list (got '$esc_def')"
+esc_in=$(for m in "$prov"/members/*.o; do
+    nm -g --defined-only "$m" \
+      | awk -v s="$esc_list" -v member="$(basename "$m")" \
+        '$3 == s && $2 ~ /^[Tt]$/ { print member }'
+  done | sort -u | paste -sd, -)
+[ "$esc_in" = "escape_zig.o" ] ||
+  die "archive defines $esc_list in '$esc_in', want only escape_zig.o"
+exp_def=$(nm "$prov/members/escape_candidate.o" | awk -v s="$esc_expand" '$3 == s && !done { print $2; done = 1 }')
+[ "$exp_def" = T ] || die "escape_candidate.o does not define $esc_expand (got '$exp_def')"
+if nm "$prov/members/escape_candidate.o" \
+    | awk -v s="$esc_list" '$3 == s { found = 1 } END { exit !found }'; then
+  die "escape_candidate.o still defines $esc_list"
+fi
+exp_in=$(for m in "$prov"/members/*.o; do
+    nm -g --defined-only "$m" \
+      | awk -v s="$esc_expand" -v member="$(basename "$m")" \
+        '$3 == s && $2 ~ /^[Tt]$/ { print member }'
+  done | sort -u | paste -sd, -)
+[ "$exp_in" = "escape_candidate.o" ] ||
+  die "archive defines $esc_expand in '$exp_in', want only escape_candidate.o"
+
 defs=$(for m in "$prov"/members/*.o; do
     nm -g --defined-only "$m" \
       | awk -v s="$native" -v member="$(basename "$m")" \
@@ -269,19 +385,30 @@ done
   printf 'metadata.version 1\n'
   printf 'candidate.source %s\n' "$zsrc"
   printf 'candidate.source.sha256 %s\n' "$(sha_of "$zsrc")"
+  printf 'candidate.entry.source %s\n' "$entryzsrc"
+  printf 'candidate.entry.source.sha256 %s\n' "$(sha_of "$entryzsrc")"
+  printf 'candidate.staging.source %s\n' "$stagingzsrc"
+  printf 'candidate.staging.source.sha256 %s\n' "$(sha_of "$stagingzsrc")"
+  printf 'candidate.escape.source %s\n' "$escapezsrc"
+  printf 'candidate.escape.source.sha256 %s\n' "$(sha_of "$escapezsrc")"
   printf 'source.root %s\n' "$src"
   printf 'source.manifest.sha256 %s\n' "$(sha_of "$manifest")"
   printf 'source.manifest.kernel_rows %s\n' "$pin_rows"
-  printf 'source.manifest.scope kernel/json manifest rows only; every compiled translation unit is hashed below\n'
-  for f in kernel/json/s1_block.c kernel/json/entry.c kernel/json/escape.c \
-      kernel/json/utf8.c kernel/json/tape_native.c kernel/json/tape_walk.c \
-      kernel/json/tape_flat.c kernel/json/tape_flat_walk.c \
+  printf 'source.manifest.scope kernel/json manifest rows only; entry.c and entry.h are not manifest rows and every compiled translation unit is hashed below\n'
+  for f in kernel/json/s1_block.c kernel/json/s1_block.h \
+      kernel/json/s1_block_impl.h kernel/json/entry.c kernel/json/entry.h \
+      kernel/json/escape.c kernel/json/escape.h \
+      kernel/json/utf8.c kernel/json/utf8.h \
+      kernel/json/tape_native.c kernel/json/tape_native.h \
+      kernel/json/tape_walk.c \
+      kernel/json/tape_flat.c kernel/json/tape_flat.h \
+      kernel/json/tape_flat_walk.c \
       kernel/json/tape_flat_walk_empty.c kernel/json/tape_abi.c \
       kernel/json/zig/walk_matched.zig kernel/json/zig/walk.zig \
       kernel/json/zig/c_helpers.c; do
     [ -f "$src/$f" ] && printf 'source.sha256 %s %s\n' "$f" "$(sha_of "$src/$f")"
   done
-  for f in "$zsrc" "$0" "$d/checks/verify-zig-entry.sh" \
+  for f in "$zsrc" "$entryzsrc" "$stagingzsrc" "$escapezsrc" "$0" "$d/checks/verify-zig-entry.sh" \
       "$d/public-cases.tsv" "$d/cases.tsv" "$d/controls/fake_producer.c" \
       lakefile.toml; do
     printf 'source.sha256 %s %s\n' "$f" "$(sha_of "$f")"
@@ -294,10 +421,18 @@ done
     "$out" "${baseline_args[*]}"
   printf 'build.command.zig_entry %s build-obj %s -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -femit-bin=%s/obj/zig_entry.o\n' \
     "$zig" "$zsrc" "$out"
+  printf 'build.command.entry_zig %s build-obj %s -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -femit-bin=%s/obj/entry_zig.o\n' \
+    "$zig" "$entryzsrc" "$out"
+  printf 'build.command.staging_zig %s build-obj %s -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -femit-bin=%s/obj/staging_zig.o\n' \
+    "$zig" "$stagingzsrc" "$out"
+  printf 'build.command.escape_zig %s build-obj %s -target x86_64-linux-gnu -mcpu x86_64_v3+pclmul -O ReleaseFast -fPIC -fcompiler-rt -femit-bin=%s/obj/escape_zig.o\n' \
+    "$zig" "$escapezsrc" "$out"
+  printf 'build.command.escape_candidate %s -O3 -march=x86-64-v3 -mpclmul -std=gnu11 -falign-loops=64 -falign-functions=64 -I %s/kernel/json -Dleanllvm_json_escape_list=leanllvm_json_escape_list_c_expand_only -c %s/kernel/json/escape.c -o %s/obj/escape_candidate.o\n' \
+    "$cc" "$src" "$src" "$out"
   printf 'build.command.tape_abi_zig_replaced %s -O2 -march=x86-64-v3 -mpclmul -std=gnu11 %s -I %s/kernel/json -DTAPE_ABI_ZIG=1 -Dleanllvm_json_tape_native=leanllvm_json_tape_native_c_adapter -c %s/kernel/json/tape_abi.c -o %s/obj/tape_abi_zig_replaced.o\n' \
     "$cc" "$(leanc --print-cflags)" "$src" "$src" "$out"
-  printf 'build.command.candidate_archive cp <zig archive> %s/libnative_tape_zig_entry.a && ar d %s/libnative_tape_zig_entry.a tape_abi_zig.o && ar rcs %s/libnative_tape_zig_entry.a %s/obj/tape_abi_zig_replaced.o %s/obj/zig_entry.o\n' \
-    "$out" "$out" "$out" "$out" "$out"
+  printf 'build.command.candidate_archive cp <zig archive> %s/libnative_tape_zig_entry.a && ar d %s/libnative_tape_zig_entry.a tape_abi_zig.o entry.o tape_flat_zig.o escape.o && ar rcs %s/libnative_tape_zig_entry.a %s/obj/tape_abi_zig_replaced.o %s/obj/zig_entry.o %s/obj/entry_zig.o %s/obj/staging_zig.o %s/obj/escape_zig.o %s/obj/escape_candidate.o\n' \
+    "$out" "$out" "$out" "$out" "$out" "$out" "$out" "$out" "$out" "$out"
   printf 'baseline.exe.path %s/zigolean-releasefast-entry-check\n' "$base"
   printf 'baseline.exe.sha256 %s\n' "$(sha_of "$base/zigolean-releasefast-entry-check")"
   printf 'baseline.archive.sha256 %s\n' "$(sha_of "$base/libnative_tape_zig.a")"
@@ -307,10 +442,31 @@ done
     "$(ar t "$out/libnative_tape_zig_entry.a" | paste -sd, -)"
   printf 'candidate.exe.path %s\n' "$entry"
   printf 'candidate.exe.sha256 %s\n' "$(sha_of "$entry")"
-  for m in zig_entry tape_abi_zig_replaced tape_flat_zig c_helpers walk_fast; do
+  for m in zig_entry entry_zig staging_zig tape_abi_zig_replaced escape_zig escape_candidate tape_flat_zig c_helpers walk_fast; do
     printf 'candidate.object.sha256 %s.o %s\n' "$m" "$(sha_of "$out/obj/$m.o")"
   done
   printf 'candidate.object.definitions %s %s\n' "$native" "$defs"
+  printf 'candidate.object.escape_list.definitions %s %s\n' "$esc_list" "$esc_in"
+  printf 'candidate.object.escape_zig.definition %s %s\n' "$esc_list" "$esc_def"
+  printf 'candidate.object.escape_zig.undefined %s\n' \
+    "$(nm -u "$out/obj/escape_zig.o" | awk '{ print $NF }' | paste -sd, -)"
+  printf 'candidate.object.escape_candidate.definition %s %s\n' "$esc_expand" "$exp_def"
+  esc_candidate_list=$(nm "$out/obj/escape_candidate.o" \
+    | awk -v s="$esc_list" '$3 == s { print $2; exit }')
+  printf 'candidate.object.escape_candidate.list_definition %s %s\n' "$esc_list" \
+    "${esc_candidate_list:-none}"
+  printf 'candidate.object.escape_candidate.undefined %s\n' \
+    "$(nm -u "$out/obj/escape_candidate.o" | awk '{ print $NF }' | paste -sd, -)"
+  printf 'candidate.object.staging_definition %s %s\n' "$staging" \
+    "$(nm -g --defined-only "$out/obj/staging_zig.o" | awk -v s="$staging" '$3 == s { print $2; exit }')"
+  printf 'candidate.object.staging_undefined %s\n' \
+    "$(nm -u "$out/obj/staging_zig.o" | awk '{ print $NF }' | paste -sd, -)"
+  for s in "${entry_syms[@]}"; do
+    printf 'candidate.object.entry_zig.definition %s %s\n' "$s" \
+      "$(nm -g --defined-only "$out/obj/entry_zig.o" | awk -v s="$s" '$3 == s { print $2; exit }')"
+  done
+  printf 'candidate.object.entry_zig.undefined %s\n' \
+    "$(nm -u "$out/obj/entry_zig.o" | awk '{ print $NF }' | paste -sd, -)"
   printf 'candidate.object.zig_entry.undefined %s\n' \
     "$(nm -u "$out/obj/zig_entry.o" | awk '{ print $NF }' | paste -sd, -)"
   printf 'candidate.object.zig_entry.relocations.external %s\n' \
@@ -338,10 +494,14 @@ done
     case $m in
       s1_block.o) printf 'reachable.member.source %s kernel/json/s1_block.c\n' "$m" ;;
       entry.o) printf 'reachable.member.source %s kernel/json/entry.c\n' "$m" ;;
+      entry_zig.o) printf 'reachable.member.source %s %s\n' "$m" "$entryzsrc" ;;
       escape.o) printf 'reachable.member.source %s kernel/json/escape.c\n' "$m" ;;
+      escape_zig.o) printf 'reachable.member.source %s %s\n' "$m" "$escapezsrc" ;;
+      escape_candidate.o) printf 'reachable.member.source %s kernel/json/escape.c at -Dleanllvm_json_escape_list=leanllvm_json_escape_list_c_expand_only\n' "$m" ;;
       utf8.o) printf 'reachable.member.source %s kernel/json/utf8.c\n' "$m" ;;
       tape_native.o) printf 'reachable.member.source %s kernel/json/tape_native.c (includes tape_walk.c)\n' "$m" ;;
       tape_flat_zig.o) printf 'reachable.member.source %s kernel/json/tape_flat.c at -DFLAT_ENTRY_NAME=leanllvm_json_tape_flat_zig\n' "$m" ;;
+      staging_zig.o) printf 'reachable.member.source %s %s\n' "$m" "$stagingzsrc" ;;
       c_helpers.o) printf 'reachable.member.source %s kernel/json/zig/c_helpers.c\n' "$m" ;;
       walk_fast.o) printf 'reachable.member.source %s kernel/json/zig/walk_matched.zig (walk.zig)\n' "$m" ;;
       zig_entry.o) printf 'reachable.member.source %s %s\n' "$m" "$zsrc" ;;
@@ -389,6 +549,47 @@ done
          }' "$map"
   fi
 } > "$record/metadata.txt"
+
+# --- source identity gate ----------------------------------------------------
+# The manifest gate above covers only the thirteen `kernel/json` rows it lists;
+# the units the ports are written from are pinned by the `source.sha256` rows of
+# the differential's expected record.  Compare every ported unit's recorded row
+# against that expected row and fail on a missing row or a mismatch.  The
+# expected record pins `tape_abi.c` under its own key rather than as a
+# `source.sha256` row; that hash is the same pin.
+expected_meta=$d/expected/metadata.txt
+[ -f "$expected_meta" ] || die "missing $expected_meta"
+identity_paths=(kernel/json/s1_block.c kernel/json/s1_block.h
+  kernel/json/s1_block_impl.h kernel/json/entry.c kernel/json/entry.h
+  kernel/json/escape.c kernel/json/escape.h kernel/json/utf8.c
+  kernel/json/utf8.h kernel/json/tape_native.c kernel/json/tape_native.h
+  kernel/json/tape_walk.c kernel/json/tape_flat.c kernel/json/tape_flat.h
+  kernel/json/tape_abi.c kernel/json/zig/walk_matched.zig
+  kernel/json/zig/walk.zig kernel/json/zig/c_helpers.c)
+identity_rows=0
+for f in "${identity_paths[@]}"; do
+  got=$(awk -v p="$f" '$1 == "source.sha256" && $2 == p { print $3; exit }' \
+    "$record/metadata.txt")
+  [ -n "$got" ] || die "the metadata records no source.sha256 row for $f"
+  want=$(awk -v p="$f" '$1 == "source.sha256" && $2 == p { print $3; exit }' \
+    "$expected_meta")
+  if [ -z "$want" ]; then
+    case "$f" in
+      kernel/json/tape_abi.c)
+        want=$(awk '$1 == "source.pin.tape_abi" { print $2; exit }' "$expected_meta") ;;
+    esac
+  fi
+  [ -n "$want" ] || die "the expected metadata records no pinned row for $f"
+  [ "$got" = "$want" ] ||
+    die "source identity mismatch for $f: got $got, expected $want"
+  printf 'source.identity.expected %s %s\n' "$f" "$want" \
+    >> "$record/metadata.txt"
+  identity_rows=$((identity_rows + 1))
+done
+printf 'source.identity.rows %s\n' "$identity_rows" >> "$record/metadata.txt"
+printf 'source.identity.gate yes\n' >> "$record/metadata.txt"
+printf 'public-build-zig-entry: source identity gate rows=%s vs %s\n' \
+  "$identity_rows" "$expected_meta"
 
 grep -qx 'link.selection zig_entry.o <- ParseNative.c.o.export (leanllvm_json_tape_native)' \
   "$record/metadata.txt" ||
