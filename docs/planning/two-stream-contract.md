@@ -489,6 +489,8 @@ limit, and nothing on this page claims that no caller can violate it.
 - No claim that the dcfcb07 native sources describe the scored implementation. The comparison in
   section 6 is a contrast, not a row.
 
+> **Zig entry-core scope (I1).** `Zigolean/ParserProof/Compiled/Production.lean` proves the emitted word/stream and `EntriesRep`/consumer facts under `EntriesBase` and the single classifier row `MaskWords`; it derives Q8(b) under that row, does not prove Q8(a), and does not establish `MaskWords` for the linked `s1_block.o`. The Q8/§7/§11/§13 statements above remain the source-pinned 89250da C-tree contract; the Zig entry core has the conditional result, not a source-identity proof.
+
 ## 12. Open questions and owners
 
 | # | Question | Owner | What establishes it |

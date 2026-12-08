@@ -9,7 +9,7 @@ digraph TwoStreamDAG {
     nodesep=0.38,
     ranksep=0.75,
     compound=true,
-    label=<<B>Two-stream JSON DAG</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">Zigolean · whole-document parser · main c7dfea9</FONT><BR/><BR/><FONT COLOR="#4ade80">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">done</FONT>    <FONT COLOR="#fbbf24">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">active / candidate</FONT>    <FONT COLOR="#64748b">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">blocked / not started</FONT>>,
+    label=<<B>Two-stream JSON DAG</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">Zigolean · whole-document parser · main 2c0c1b1</FONT><BR/><BR/><FONT COLOR="#4ade80">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">done</FONT>    <FONT COLOR="#fbbf24">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">active / candidate</FONT>    <FONT COLOR="#64748b">■</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">blocked / not started</FONT>>,
     labelloc=t,
     labeljust=l
   ];
@@ -64,7 +64,7 @@ digraph TwoStreamDAG {
     fontcolor="#94a3b8";
     color="#334155";
     style="rounded";
-    I1 [label=<<B>I1</B><BR/>production integration theorem<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
+    I1 [label=<<B>I1</B><BR/>production integration theorem<BR/><FONT COLOR="#4ade80">DONE</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
     N1 [label=<<B>N1</B><BR/>full access coverage<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
   }
 

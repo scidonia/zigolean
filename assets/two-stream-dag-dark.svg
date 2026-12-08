@@ -10,7 +10,7 @@
 <title>TwoStreamDAG</title>
 <polygon fill="#0b0e13" stroke="transparent" points="-32.4,32.4 -32.4,-306.4 915.4,-306.4 915.4,32.4 -32.4,32.4"/>
 <text text-anchor="start" x="86.5" y="-259" font-family="Inter" font-weight="bold" font-size="15.00" fill="#e6edf5">Two&#45;stream JSON DAG</text>
-<text text-anchor="start" x="40" y="-247.2" font-family="Inter" font-size="11.00" fill="#94a3b8">Zigolean · whole&#45;document parser · main c7dfea9</text>
+<text text-anchor="start" x="40.5" y="-247.2" font-family="Inter" font-size="11.00" fill="#94a3b8">Zigolean · whole&#45;document parser · main 2c0c1b1</text>
 <text text-anchor="start" x="8" y="-218" font-family="Inter" font-size="15.00" fill="#4ade80">■</text>
 <text text-anchor="start" x="22" y="-218" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
 <text text-anchor="start" x="27" y="-218" font-family="Inter" font-size="11.00" fill="#cbd5e1">done</text>
@@ -81,10 +81,10 @@
 <!-- I1 -->
 <g id="node6" class="node">
 <title>I1</title>
-<path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M650,-169C650,-169 472,-169 472,-169 466,-169 460,-163 460,-157 460,-157 460,-129 460,-129 460,-123 466,-117 472,-117 472,-117 650,-117 650,-117 656,-117 662,-123 662,-129 662,-129 662,-157 662,-157 662,-163 656,-169 650,-169"/>
-<text text-anchor="start" x="556.5" y="-152.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">I1</text>
-<text text-anchor="start" x="473" y="-140.4" font-family="Inter" font-size="12.00" fill="#fef3c7">production integration theorem</text>
-<text text-anchor="start" x="539.5" y="-128.4" font-family="Inter" font-size="12.00" fill="#fbbf24">ACTIVE</text>
+<path fill="#14532d" stroke="#4ade80" stroke-width="1.5" d="M650,-169C650,-169 472,-169 472,-169 466,-169 460,-163 460,-157 460,-157 460,-129 460,-129 460,-123 466,-117 472,-117 472,-117 650,-117 650,-117 656,-117 662,-123 662,-129 662,-129 662,-157 662,-157 662,-163 656,-169 650,-169"/>
+<text text-anchor="start" x="556.5" y="-152.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#dcfce7">I1</text>
+<text text-anchor="start" x="473" y="-140.4" font-family="Inter" font-size="12.00" fill="#dcfce7">production integration theorem</text>
+<text text-anchor="start" x="543.5" y="-128.4" font-family="Inter" font-size="12.00" fill="#4ade80">DONE</text>
 </g>
 <!-- A1&#45;&gt;I1 -->
 <g id="edge5" class="edge">
