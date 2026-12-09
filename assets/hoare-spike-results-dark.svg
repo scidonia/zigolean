@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1100" viewBox="0 0 1600 1100" role="img" aria-labelledby="title desc">
+<title id="title">Hoare and separation proof-refactor spike results</title>
+<desc id="desc">Dark infographic: ordinary extraction versus triples versus spatial rules, with client and general-law ledgers.</desc>
+<defs>
+<linearGradient id="bg" x2="1" y2="1"><stop stop-color="#0b0e13"/><stop offset="1" stop-color="#121924"/></linearGradient>
+<linearGradient id="panel" x2="1" y2="1"><stop stop-color="#141b24"/><stop offset="1" stop-color="#0f151d"/></linearGradient>
+</defs>
+<rect width="1600" height="1100" fill="url(#bg)"/>
+<g opacity=".05" stroke="#9fb3c8"><path d="M160 0v1100M400 0v1100M640 0v1100M880 0v1100M1120 0v1100M1360 0v1100"/></g>
+<g transform="translate(64 40) scale(0.25) translate(-27 -32)">
+    <circle cx="142" cy="147" r="115" fill="#36252e" stroke="#67404a" stroke-width="3"/>
+    <path d="M37 193a115 115 0 0 1 11-113m183 7a115 115 0 0 1 18 105" fill="none" stroke="#966055" stroke-width="2" opacity=".52"/>
+    <path fill="url(#flame)" d="M82 205c-20-20-20-42-9-67 3 12 9 19 16 21-1-18 17-28 17-50 7 11 9 20 8 31 16-8 12-28 24-43 13-16 13-31 6-51 26 15 37 35 33 63-1 9-5 19 0 26 9-8 15-20 15-32 19 21 18 42 13 55 12-7 18-21 16-33 20 29 18 57 1 80z"/>
+    <path fill="#ffb751" d="M103 199c-10-19 0-28 9-45 0 8 3 14 7 17 10-14 3-24 17-37 14-14 21-25 24-40 12 21 0 36 4 54 1 7 5 13 13 16 8-7 12-14 13-24 10 14 9 26 7 37 9-3 15-10 18-19 3 17-3 29-11 41z"/>
+    <path fill="#ffe092" d="M127 172c-4-10 0-21 10-31 6-6 10-12 13-21 3 13-3 19-4 30-2 9 1 19 8 29z"/>
+    <path fill="#ffbb65" d="m99 87 5-11 3 9-5 8zm89 0 4-13 6 8-5 9zm-45-52 3-10 4 6-3 9zm77 78 4-10 4 7-5 8z"/>
+    <circle cx="71" cy="118" r="2" fill="#e97348"/><circle cx="207" cy="97" r="2.1" fill="#f69753"/><circle cx="124" cy="69" r="1.8" fill="#e97348"/>
+    <path d="M47 246h19v-28h18v-26h18v-25h20v-24h40v24h20v25h18v26h18v28h19v14H47z" fill="#201922" stroke="#201922" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M47 246h19v-28h18v-26h18v-25h20v-24h40v24h20v25h18v26h18v28h19v14H47z" fill="url(#stone)" stroke="#e9a47b" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M124 147h36v6h-36zm-20 23h76v6h-76zm-18 25h112v6H86zm-18 26h148v6H68zm-19 28h186v5H49z" fill="#f1b287" opacity=".8"/>
+    <path d="M136 167v-11a6 6 0 0 1 12 0v11z" fill="#2c2029"/>
+    <path d="M135 175h14l26 73h-66z" fill="#332631" stroke="#e49a74" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M132 190h20m-23 9h26m-29 9h32m-36 9h40m-43 9h46m-50 9h54m-57 9h60" fill="none" stroke="#dc916e" stroke-width="2" stroke-linecap="round"/>
+    <path d="M112 180h12m34 0h13M95 207h22m50 0h22M77 233h27m76 0h27" fill="none" stroke="#e5a181" stroke-width="1.7" stroke-linecap="round" opacity=".62"/>
+    <path d="M46 271h192m-169 8h146" fill="none" stroke="#805348" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+<text x="150" y="82" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="34" font-weight="700" fill="#f4f6f8">Zigolean</text>
+<text x="150" y="108" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="14" fill="#9aa8b8">proof-refactor spike · Hoare / separation / extraction</text>
+<text x="64" y="180" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="44" font-weight="700" fill="#f4f6f8" letter-spacing="-1">What paid for itself?</text>
+<text x="64" y="214" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="16" fill="#9aa8b8">JSON writer + entry proofs + held-out sentinel · baseline a66f156 · client ledger excludes general laws</text>
+<g font-family="Inter, ui-sans-serif, system-ui, sans-serif">
+<rect x="64" y="240" width="480" height="292" rx="22" fill="url(#panel)" stroke="#24303d"/>
+<text x="92" y="276" font-size="12" font-weight="700" fill="#4ade80" letter-spacing="1.6">ORDINARY EXTRACTION</text>
+<text x="92" y="342" font-size="56" font-weight="700" fill="#dcfce7">−960</text>
+<text x="92" y="372" font-size="16" fill="#cbd5e1">client helper lines</text>
+<text x="92" y="402" font-size="14" fill="#9aa8b8">1977 → 1017 · target bodies unchanged (+1 token)</text>
+<text x="92" y="428" font-size="14" fill="#9aa8b8">46 general laws · 389 body lines</text>
+<text x="92" y="454" font-size="14" fill="#9aa8b8">general law module counted separately</text>
+<rect x="92" y="478" width="220" height="30" rx="15" fill="#14532d" stroke="#4ade80"/>
+<text x="202" y="498" text-anchor="middle" font-size="12" font-weight="700" fill="#dcfce7">ADOPT AFTER RELOCATION</text>
+<rect x="576" y="240" width="480" height="292" rx="22" fill="url(#panel)" stroke="#24303d"/>
+<text x="604" y="276" font-size="12" font-weight="700" fill="#fbbf24" letter-spacing="1.6">TRIPLES ALONE</text>
+<text x="604" y="342" font-size="56" font-weight="700" fill="#fef3c7">−15</text>
+<text x="604" y="372" font-size="16" fill="#cbd5e1">writer lines · −266 tokens</text>
+<text x="604" y="402" font-size="14" fill="#9aa8b8">framework +47 body lines / +529 tokens</text>
+<text x="604" y="428" font-size="14" fill="#9aa8b8">net +125 lines / +263 tokens</text>
+<text x="604" y="454" font-size="14" fill="#9aa8b8">step composition only; spatial work remains</text>
+<rect x="604" y="478" width="150" height="30" rx="15" fill="#78350f" stroke="#fbbf24"/>
+<text x="679" y="498" text-anchor="middle" font-size="12" font-weight="700" fill="#fef3c7">NOT NOW</text>
+<rect x="1088" y="240" width="480" height="292" rx="22" fill="url(#panel)" stroke="#24303d"/>
+<text x="1116" y="276" font-size="12" font-weight="700" fill="#67e8f9" letter-spacing="1.6">SPATIAL CORE</text>
+<text x="1116" y="342" font-size="56" font-weight="700" fill="#e0f2fe">+18</text>
+<text x="1116" y="372" font-size="16" fill="#cbd5e1">net client lines · −44 tokens</text>
+<text x="1116" y="402" font-size="14" fill="#9aa8b8">targets −30 / −396 · adapters +48 / +352</text>
+<text x="1116" y="428" font-size="14" fill="#9aa8b8">7 new laws · 55 body lines (separate)</text>
+<text x="1116" y="454" font-size="14" fill="#9aa8b8">one-application extended-prefix frame</text>
+<rect x="1116" y="478" width="160" height="30" rx="15" fill="#0e7490" stroke="#67e8f9"/>
+<text x="1196" y="498" text-anchor="middle" font-size="12" font-weight="700" fill="#ecfeff">ADOPT CORE</text>
+<rect x="64" y="560" width="800" height="284" rx="22" fill="url(#panel)" stroke="#24303d"/>
+<text x="92" y="596" font-size="12" font-weight="700" fill="#8090a2" letter-spacing="1.6">HELD-OUT CLIENT · writeSentinels_spec</text>
+<text x="92" y="650" font-size="15" fill="#9aa8b8">proof body</text>
+<text x="92" y="690" font-size="40" font-weight="700" fill="#f4f6f8">85 → 80 lines</text>
+<text x="92" y="718" font-size="24" font-weight="600" fill="#67e8f9">850 → 707 tokens</text>
+<text x="400" y="690" font-size="34" font-weight="700" fill="#4ade80">−5 / −143</text>
+<text x="92" y="754" font-size="15" fill="#cbd5e1">frame + disjoint-read core transfers; no new adapter</text>
+<text x="92" y="780" font-size="15" fill="#f0b85d">tapePrefix_storeBytes_disjoint does not transfer</text>
+<text x="92" y="806" font-size="13" fill="#8090a2">the held-out sentinel has a constant-run read, not a tape prefix</text>
+<rect x="888" y="560" width="680" height="284" rx="22" fill="url(#panel)" stroke="#24303d"/>
+<text x="916" y="596" font-size="12" font-weight="700" fill="#8090a2" letter-spacing="1.6">WHAT GENERALIZES</text>
+<g font-size="14" fill="#cbd5e1">
+<circle cx="924" cy="636" r="4" fill="#4ade80"/><text x="942" y="641">StoreFacts: 22 of 46 used; generic heap/byte/read/frame laws</text>
+<circle cx="924" cy="676" r="4" fill="#fbbf24"/><text x="942" y="681">Triple: 7 laws; step composition, not the spatial obligations</text>
+<circle cx="924" cy="716" r="4" fill="#67e8f9"/><text x="942" y="721">Spatial: 26 of 39 used; frame/disjoint core, not tapePrefix</text>
+</g>
+<text x="916" y="766" font-size="13" fill="#8090a2">H1 and H3 overlap: 33 shared names, 29 identical bodies</text>
+<text x="916" y="790" font-size="13" fill="#f0b85d">Do not add their savings before deduplication.</text>
+<rect x="64" y="864" width="1504" height="150" rx="22" fill="#121820" stroke="#24303d"/>
+<text x="92" y="900" font-size="12" font-weight="700" fill="#8090a2" letter-spacing="1.6">DECISION</text>
+<g font-size="15" fill="#e6edf5">
+<text x="92" y="934">1 · Adopt StoreFacts after moving it out of Zigolean/Writer into generic Heap/Ptr infrastructure.</text>
+<text x="92" y="962">2 · Do not adopt the triple layer now; its client saving is small and the spatial obligations remain.</text>
+<text x="92" y="990">3 · Adopt the general spatial core; keep tapePrefix_storeBytes_disjoint writer-specific.</text>
+</g>
+<text x="960" y="934" font-size="15" fill="#f0b85d">Measure again on the deduplicated union</text>
+<text x="960" y="962" font-size="13" fill="#9aa8b8">H1 and H3 are not additive; 52-name union still contains</text>
+<text x="960" y="986" font-size="13" fill="#9aa8b8">semantic duplication. Re-run one ledger on one module.</text>
+<text x="64" y="1056" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">Source-line/token counts under the H0 rule; not normalized kernel terms or a whole-suite percentage. H1 client ledger is lane-supplied; H0-reproduced general-law module is 389/3542.</text>
+<text x="64" y="1078" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#8090a2">H3/H4 were not independently rebuilt by H5. Records: docs/planning/hoare-spike-decision.md · variants remain uncommitted worktrees.</text>
+</g>
+</svg>
