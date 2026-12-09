@@ -9,6 +9,7 @@ after a real closing quote is outside (`outside_succ_of_inside`). Sentinel slots
 have byte `0` and are never guarded, so no lemma quantifies over an unreachable
 entry. The carry-false propagation lemma supplies the no-entry gaps.
 -/
+import Zigolean.ReleaseFast.Public.WalkFacts
 import Zigolean.ReleaseFast.Public.WalkRepair
 
 set_option autoImplicit false
