@@ -182,7 +182,7 @@ theorem bodyList_getD {doc : List Nat} {quote close k : Nat}
 /-! ## The delimiter scan -/
 
 /-- A list whose head is the delimiter returns its base. -/
-private theorem spanFrom_quote (rest : List Nat) (base : Nat) :
+theorem spanFrom_quote (rest : List Nat) (base : Nat) :
     spanFrom (0x22 :: rest) base = some base := by
   cases rest with
   | nil => rw [spanFrom.eq_2]; simp
@@ -533,6 +533,7 @@ example : bytesOf [0x22, 0x61] = 0x22 +: bytesOf [0x61] := by
 #print axioms bytesOf_take
 #print axioms docView_size
 #print axioms bodyList_getD
+#print axioms spanFrom_quote
 #print axioms spanAt_spec
 #print axioms spanFrom_spec_byte
 #print axioms specialPositions_spec

@@ -484,6 +484,33 @@ theorem bodyVerdictFrom_noncharacter {h0 h1 h2 h3 : Nat} {rest2 : List Nat}
   unfold bodyVerdictFrom
   simp [isEscByte, hx, hhi, hlo, hnon]
 
+/-- A high-surrogate window that does not have the pair shape is a lone surrogate. -/
+theorem bodyVerdictFrom_pair_fail {h0 h1 h2 h3 hi : Nat} {rest2 : List Nat} {p : Nat}
+    (hx : hex4Nat h0 h1 h2 h3 = some hi) (hhi : 0xD800 ≤ hi ∧ hi ≤ 0xDBFF)
+    (hfail : ∀ l0 l1 l2 l3 rest3, rest2 ≠ 0x5C :: 0x75 :: l0 :: l1 :: l2 :: l3 :: rest3) :
+    bodyVerdictFrom (0x5C :: 0x75 :: h0 :: h1 :: h2 :: h3 :: rest2) p =
+      some (.unpairedSurrogate, p) := by
+  cases rest2 with
+  | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
+  | cons z0 r1 => cases r1 with
+    | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
+    | cons z1 r2 => cases r2 with
+      | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
+      | cons z2 r3 => cases r3 with
+        | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
+        | cons z3 r4 => cases r4 with
+          | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
+          | cons z4 r5 => cases r5 with
+            | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
+            | cons z5 r6 =>
+                by_cases hz0 : z0 = 0x5C
+                · subst hz0
+                  by_cases hz1 : z1 = 0x75
+                  · subst hz1
+                    exact absurd rfl (hfail z2 z3 z4 z5 r6)
+                  · simp [bodyVerdictFrom, isEscByte, hx, hhi, hz1]
+                · simp [bodyVerdictFrom, isEscByte, hx, hhi, hz0]
+
 /-! ## Concrete witnesses -/
 
 example : bodyVerdict [0x22, 0x61, 0x62, 0x63, 0x22] 0 4 = none := by decide
@@ -525,3 +552,4 @@ example : bodyVerdict
 #print axioms bodyVerdictFrom_pair_noU
 #print axioms bodyVerdictFrom_pair_ended
 #print axioms bodyVerdictFrom_noncharacter
+#print axioms bodyVerdictFrom_pair_fail

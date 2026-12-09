@@ -124,67 +124,6 @@ theorem isEscByte_lt {e : Nat} (h : isEscByte e = true) : e < 0x80 := by
   simp at h
   omega
 
-/-! ## Local lone-surrogate lemmas -/
-
-/-- A high-surrogate window that is not the paired shape refuses as an
-unpaired surrogate (raw side). -/
-private theorem rawVerdictFrom_pair_lone {h0 h1 h2 h3 hi : Nat} {rest2 : List Nat}
-    {p : Nat}
-    (hx : hex4Nat h0 h1 h2 h3 = some hi) (hhi : 0xD800 ≤ hi ∧ hi ≤ 0xDBFF)
-    (hfail : ∀ l0 l1 l2 l3 rest3,
-      rest2 ≠ 0x5C :: 0x75 :: l0 :: l1 :: l2 :: l3 :: rest3) :
-    rawVerdictFrom (0x5C :: 0x75 :: h0 :: h1 :: h2 :: h3 :: rest2) p =
-      some (.unpairedSurrogate, p) := by
-  cases rest2 with
-  | nil => simp [rawVerdictFrom, isEscByte, hx, hhi]
-  | cons z0 r1 => cases r1 with
-    | nil => simp [rawVerdictFrom, isEscByte, hx, hhi]
-    | cons z1 r2 => cases r2 with
-      | nil => simp [rawVerdictFrom, isEscByte, hx, hhi]
-      | cons z2 r3 => cases r3 with
-        | nil => simp [rawVerdictFrom, isEscByte, hx, hhi]
-        | cons z3 r4 => cases r4 with
-          | nil => simp [rawVerdictFrom, isEscByte, hx, hhi]
-          | cons z4 r5 => cases r5 with
-            | nil => simp [rawVerdictFrom, isEscByte, hx, hhi]
-            | cons z5 r6 =>
-                by_cases hz0 : z0 = 0x5C
-                · subst hz0
-                  by_cases hz1 : z1 = 0x75
-                  · subst hz1
-                    exact absurd rfl (hfail z2 z3 z4 z5 r6)
-                  · simp [rawVerdictFrom, isEscByte, hx, hhi, hz1]
-                · simp [rawVerdictFrom, isEscByte, hx, hhi, hz0]
-
-/-- The validator's lone-surrogate form for the same window. -/
-private theorem bodyVerdictFrom_pair_lone {h0 h1 h2 h3 hi : Nat} {rest2 : List Nat}
-    {p : Nat}
-    (hx : hex4Nat h0 h1 h2 h3 = some hi) (hhi : 0xD800 ≤ hi ∧ hi ≤ 0xDBFF)
-    (hfail : ∀ l0 l1 l2 l3 rest3,
-      rest2 ≠ 0x5C :: 0x75 :: l0 :: l1 :: l2 :: l3 :: rest3) :
-    bodyVerdictFrom (0x5C :: 0x75 :: h0 :: h1 :: h2 :: h3 :: rest2) p =
-      some (.unpairedSurrogate, p) := by
-  cases rest2 with
-  | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
-  | cons z0 r1 => cases r1 with
-    | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
-    | cons z1 r2 => cases r2 with
-      | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
-      | cons z2 r3 => cases r3 with
-        | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
-        | cons z3 r4 => cases r4 with
-          | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
-          | cons z4 r5 => cases r5 with
-            | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
-            | cons z5 r6 =>
-                by_cases hz0 : z0 = 0x5C
-                · subst hz0
-                  by_cases hz1 : z1 = 0x75
-                  · subst hz1
-                    exact absurd rfl (hfail z2 z3 z4 z5 r6)
-                  · simp [bodyVerdictFrom, isEscByte, hx, hhi, hz1]
-                · simp [bodyVerdictFrom, isEscByte, hx, hhi, hz0]
-
 /-! ## Raw acceptance implies UTF-8 validity -/
 
 theorem utf8Ok_of_rawVerdictFrom_none {body : List Nat} {p : Nat}
@@ -274,7 +213,7 @@ theorem utf8Ok_of_rawVerdictFrom_none {body : List Nat} {p : Nat}
                               · have hfail : ∀ (l0 l1 l2 l3 : Nat) (rest3 : List Nat),
                                   rest2 ≠ 0x5C :: 0x75 :: l0 :: l1 :: l2 :: l3 :: rest3 :=
                                   fun l0 l1 l2 l3 rest3 heq => hpair ⟨l0, l1, l2, l3, rest3, heq⟩
-                                rw [rawVerdictFrom_pair_lone hx hhi hfail] at h
+                                rw [rawVerdictFrom_pair_fail hx hhi hfail] at h
                                 simp at h
                             · by_cases hlo : 0xDC00 ≤ c ∧ c ≤ 0xDFFF
                               · rw [rawVerdictFrom_uchar_low hx hhi hlo] at h
@@ -417,7 +356,7 @@ theorem twBodyScan_clean_of_rawVerdictFrom_none {body : List Nat} {p : Nat}
                               · have hfail : ∀ (l0 l1 l2 l3 : Nat) (rest3 : List Nat),
                                   rest2 ≠ 0x5C :: 0x75 :: l0 :: l1 :: l2 :: l3 :: rest3 :=
                                   fun l0 l1 l2 l3 rest3 heq => hpair ⟨l0, l1, l2, l3, rest3, heq⟩
-                                rw [rawVerdictFrom_pair_lone hx hhi hfail] at h
+                                rw [rawVerdictFrom_pair_fail hx hhi hfail] at h
                                 simp at h
                             · by_cases hlo : 0xDC00 ≤ c ∧ c ≤ 0xDFFF
                               · rw [rawVerdictFrom_uchar_low hx hhi hlo] at h
@@ -633,7 +572,7 @@ theorem rawVerdictFrom_none_iff_components :
                                 · have hfail : ∀ (l0 l1 l2 l3 : Nat) (rest3 : List Nat),
                                     rest2 ≠ 0x5C :: 0x75 :: l0 :: l1 :: l2 :: l3 :: rest3 :=
                                     fun l0 l1 l2 l3 rest3 heq => hpair ⟨l0, l1, l2, l3, rest3, heq⟩
-                                  rw [bodyVerdictFrom_pair_lone hx hhi hfail] at hbody
+                                  rw [bodyVerdictFrom_pair_fail hx hhi hfail] at hbody
                                   simp at hbody
                               · by_cases hlo : 0xDC00 ≤ c ∧ c ≤ 0xDFFF
                                 · rw [bodyVerdictFrom_uchar_low hx hhi hlo] at hbody
