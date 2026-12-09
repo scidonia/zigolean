@@ -1,11 +1,11 @@
 digraph ProofLayerMigration {
- graph [rankdir=LR, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.45, nodesep=0.4, ranksep=0.8, compound=true, label=<<B>Proof-layer migration</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">main c0d0f1a · extraction → spatial core → triples → dedup → cutover</FONT><BR/><BR/><FONT COLOR="#4ade80">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">done</FONT> <FONT COLOR="#fbbf24">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">active</FONT> <FONT COLOR="#64748b">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">blocked</FONT>>, labelloc=t, labeljust=l];
+ graph [rankdir=LR, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.45, nodesep=0.4, ranksep=0.8, compound=true, label=<<B>Proof-layer migration</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">main 88ff9cd · extraction → spatial core → triples → dedup → cutover</FONT><BR/><BR/><FONT COLOR="#4ade80">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">done</FONT> <FONT COLOR="#fbbf24">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">active</FONT> <FONT COLOR="#64748b">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">blocked</FONT>>, labelloc=t, labeljust=l];
  node [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, fontcolor="#e6edf5", color="#64748b", penwidth=1.5, margin="0.18,0.11", width=2.5];
  edge [color="#64748b", penwidth=1.2, arrowsize=0.7];
  P0 [label=<<B>P0</B><BR/>rebase + freeze target/naming<BR/><FONT COLOR="#4ade80">DONE</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
  P1 [label=<<B>P1</B><BR/>canonical StoreFacts extraction<BR/><FONT COLOR="#4ade80">DONE</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
- P2 [label=<<B>P2</B><BR/>spatial core + client frames<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
- P3 [label=<<B>P3</B><BR/>Triple layer + writer application<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+ P2 [label=<<B>P2</B><BR/>spatial core + client frames<BR/><FONT COLOR="#4ade80">DONE</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
+ P3 [label=<<B>P3</B><BR/>Triple layer + writer application<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
  P4 [label=<<B>P4</B><BR/>H1/H3 deduplication<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
  P5 [label=<<B>P5</B><BR/>clean cutover + review<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
  P0 -> P1;
