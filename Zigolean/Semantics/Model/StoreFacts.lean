@@ -170,6 +170,48 @@ theorem bytesNat_congr (a a' : Alloc) (base n : Nat)
       simp only [Ptr.bytesNat, ih (fun j hj => h j (Nat.lt_succ_of_lt hj)),
         h n (Nat.lt_succ_self n)]
 
+/-- `BytesNat` splits at an index: the first `m` bytes are the low part. -/
+theorem bytesNat_add (a : Alloc) (base m n : Nat) :
+    Ptr.bytesNat a base (m + n) =
+      Ptr.bytesNat a base m + 2 ^ (8 * m) * Ptr.bytesNat a (base + m) n := by
+  induction n with
+  | zero =>
+      show Ptr.bytesNat a base m = Ptr.bytesNat a base m + 2 ^ (8 * m) * 0
+      simp
+  | succ n ih =>
+      simp only [Nat.add_succ, Ptr.bytesNat]
+      simp only [show Ptr.bytesNat a base (Nat.add m n) =
+          Ptr.bytesNat a base m + 2 ^ (8 * m) * Ptr.bytesNat a (base + m) n from ih]
+      simp only [Nat.shiftLeft_eq', Nat.shiftLeft_eq]
+      have hb : a.bytes (base + Nat.add m n) = a.bytes (base + m + n) := by
+        rw [Nat.add_assoc]
+        rfl
+      rw [hb]
+      rw [Nat.mul_add]
+      rw [show 2 ^ (8 * Nat.add m n) = 2 ^ (8 * m) * 2 ^ (8 * n) by
+        simp [Nat.mul_add, Nat.pow_add]]
+      ac_rfl
+
+/-- The little-endian byte assembly of a word whose byte `j` is `wordByte v j`
+is `v` modulo the assembled width. -/
+theorem bytesNat_of_wordByte (a : Alloc) (base v n : Nat)
+    (hb : ∀ j, j < n → a.bytes (base + j) = wordByte v j) :
+    Ptr.bytesNat a base n = v % 2 ^ (8 * n) := by
+  induction n with
+  | zero =>
+      simp only [Ptr.bytesNat]
+      rw [Nat.mod_one]
+  | succ n ih =>
+      simp only [Ptr.bytesNat]
+      rw [hb n (Nat.lt_succ_self n)]
+      rw [ih (fun j hj => hb j (Nat.lt_succ_of_lt hj))]
+      simp only [wordByte, UInt8.toNat_ofNat', Nat.shiftRight_eq_div_pow,
+        Nat.shiftLeft_eq', Nat.shiftLeft_eq]
+      rw [Nat.pow_mul, Nat.pow_mul]
+      have hstep := Nat.mod_pow_succ (x := v) (b := 2 ^ 8) (k := n)
+      rw [hstep]
+      ac_rfl
+
 private theorem storeLoop_byte?_outside_aux :
     (m : Nat) → ∀ (h : Heap) (alloc : AllocId) (base v n k : Nat) (id : AllocId) (off : Nat),
       n - k = m → ¬ (id = alloc ∧ base + k ≤ off ∧ off < base + n) →
@@ -639,6 +681,62 @@ theorem read?_storeBytes_disjoint
       · simp only [InElem] at hmem
         omega
 
+/-- A checked store followed by a read at the same element observes the stored
+value, at the element width the pointer carries. -/
+theorem read?_storeBytes_self (h : Heap) (p : PtrDesc) (i v : Nat)
+    (writable : Ptr.writeFault? p h i = none)
+    (fits : v < 2 ^ (8 * p.elem.bytes)) :
+    Ptr.read? p (storeBytes h p i v) i = .ok v := by
+  rcases Ptr.writeFault?_none_extent p h i writable with ⟨a, ha, hbound⟩
+  rcases Ptr.storeBytes_lookup_some h p i v p.alloc a ha with ⟨a', ha', hext⟩
+  have hbound' : p.offset + i * p.elem.bytes + p.elem.bytes ≤ a'.extent := by
+    rw [hext]
+    exact hbound
+  have hext0 : ∀ t, t < p.elem.bytes → ∀ a0, h.lookup p.alloc = some a0 →
+      p.offset + i * p.elem.bytes + t < a0.extent := by
+    intro t ht a0 ha0
+    rw [ha] at ha0
+    have heq : a0 = a := by simpa using ha0.symm
+    rw [heq]
+    omega
+  have hbyte : ∀ t, t < p.elem.bytes →
+      a'.bytes (p.offset + i * p.elem.bytes + t) = wordByte v t := by
+    intro t ht
+    have hbit : (storeBytes h p i v).byte? p.alloc
+        (p.offset + i * p.elem.bytes + t) = some (wordByte v t) := by
+      have hs := Ptr.storeLoop_byte?_in_range h p.alloc
+        (p.offset + i * p.elem.bytes) v p.elem.bytes 0
+        (p.offset + i * p.elem.bytes + t) (by omega) (by omega)
+        ⟨a, ha⟩ (hext0 t ht)
+      simpa [storeBytes, Nat.add_sub_cancel_left] using hs
+    rcases Heap.byte?_some (storeBytes h p i v) p.alloc
+      (p.offset + i * p.elem.bytes + t) (wordByte v t) hbit with ⟨a3, ha3, hb3⟩
+    rw [ha'] at ha3
+    have heq : a3 = a' := by simpa using ha3.symm
+    rw [heq] at hb3
+    exact hb3
+  have hinit : ∀ t, t < p.elem.bytes →
+      a'.readable (p.offset + i * p.elem.bytes + t) = true := by
+    intro t ht
+    have hbit : (storeBytes h p i v).initialized p.alloc
+        (p.offset + i * p.elem.bytes + t) = true := by
+      have hs := Ptr.storeLoop_initialized_in_range h p.alloc
+        (p.offset + i * p.elem.bytes) v p.elem.bytes 0
+        (p.offset + i * p.elem.bytes + t) (by omega) (by omega)
+        ⟨a, ha⟩ (hext0 t ht)
+      simpa [storeBytes] using hs
+    rw [Heap.initialized_of_lookup (storeBytes h p i v) p.alloc a' ha'
+      (p.offset + i * p.elem.bytes + t)] at hbit
+    exact hbit
+  have hf : Ptr.readFault? p (storeBytes h p i v) i = none := by
+    rw [Ptr.readFault?_eq_none_iff p (storeBytes h p i v) i a' ha']
+    exact ⟨hbound', hinit⟩
+  rw [Ptr.read?_of_fault_none p (storeBytes h p i v) i a' ha' hf]
+  have hval : Ptr.bytesNat a' (p.offset + i * p.elem.bytes) p.elem.bytes = v := by
+    rw [Ptr.bytesNat_of_wordByte a' (p.offset + i * p.elem.bytes) v p.elem.bytes hbyte,
+      Nat.mod_eq_of_lt fits]
+  rw [hval]
+
 end Ptr
 
 
@@ -675,6 +773,8 @@ end Zigolean.Semantics.Model
 #print axioms Zigolean.Semantics.Model.Heap.initialized_of_lookup
 #print axioms Zigolean.Semantics.Model.Ptr.uninit?_eq_none_iff
 #print axioms Zigolean.Semantics.Model.Ptr.bytesNat_congr
+#print axioms Zigolean.Semantics.Model.Ptr.bytesNat_add
+#print axioms Zigolean.Semantics.Model.Ptr.bytesNat_of_wordByte
 #print axioms Zigolean.Semantics.Model.Ptr.storeLoop_byte?_outside
 #print axioms Zigolean.Semantics.Model.Ptr.storeLoop_initialized_outside
 #print axioms Zigolean.Semantics.Model.Ptr.storeLoop_extent
@@ -698,4 +798,5 @@ end Zigolean.Semantics.Model
 #print axioms Zigolean.Semantics.Model.Ptr.read?_eq_of_heapFrame
 #print axioms Zigolean.Semantics.Model.Ptr.storeBytes_frame
 #print axioms Zigolean.Semantics.Model.Ptr.read?_storeBytes_disjoint
+#print axioms Zigolean.Semantics.Model.Ptr.read?_storeBytes_self
 #print axioms Zigolean.Semantics.Model.HeapFrame.trans
