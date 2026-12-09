@@ -34,15 +34,16 @@ The read-prefix-plus-sentinel shape carries the whole post-state's content.
 
 ## Proof structure
 
-The store-loop inductions of `Zigolean/Writer/PushRecProof.lean` are `private`,
-so they are copied below, adapted from the `u64`/8 shape to the `u32`/4
-wrappers this module uses. The stand-in producer is proved by induction on
-the published list and on the sentinel count; the consumer facts are read off
-the representation. The `#print axioms` lines at the end are the assumption
-census the repository convention requires.
+The generic byte, store-loop, read and frame laws are shared from
+`Zigolean.Semantics.Model.StoreFacts`. The `u32`/4 wrappers this module needs
+are stated below over that interface. The stand-in producer is proved by
+induction on the published list and on the sentinel count; the consumer facts
+are read off the representation. The `#print axioms` lines at the end are the
+assumption census the repository convention requires.
 -/
 import Zigolean.Semantics.Model.Access
 import Zigolean.Semantics.Exec.MemSafe
+import Zigolean.Semantics.Model.StoreFacts
 import Zigolean.Writer.PushRecDefs
 import Zigolean.ParserProof.Stage1.Defs
 import Zigolean.ParserProof.Stage1.StageContract
@@ -158,472 +159,6 @@ def epPreAlloc (n : Nat) : Alloc where
 
 def epPreHeap (n : Nat) : Heap := Heap.setAlloc Heap.empty 0 (epPreAlloc n)
 
-/-! ## Copied byte and store-loop helpers
-
-The inductions below are the store-loop facts proved `private` in
-`Zigolean/Writer/PushRecProof.lean`. The general helpers are copied, and the
-`u32`/4 wrappers are adapted from that module's `private` inductions, because
-they are not importable. -/
-
-private theorem lookup_setByte_self (h : Heap) (id : AllocId) (i : Nat) (v : UInt8) :
-    (h.setByte id i v).lookup id = (h.lookup id).map (fun a => a.setByte i v) := by
-  cases hlook : h.allocs id with
-  | none => simp [Heap.setByte, Heap.lookup, hlook]
-  | some a => simp [Heap.setByte, Heap.lookup, Heap.setAlloc, hlook]
-
-private theorem lookup_setByte_of_ne (h : Heap) {id id' : AllocId} (hne : id' ≠ id)
-    (i : Nat) (v : UInt8) :
-    (h.setByte id i v).lookup id' = h.lookup id' := by
-  unfold Heap.setByte Heap.lookup Heap.setAlloc
-  cases h.allocs id with
-  | none => simp [Heap.lookup]
-  | some a => simp [hne]
-
-private theorem byte?_setByte_self (h : Heap) (id : AllocId) (i : Nat) (v : UInt8) :
-    (h.setByte id i v).byte? id i =
-      (h.lookup id).bind (fun a => if a.inBounds i then some v else none) := by
-  cases hlook : h.allocs id with
-  | none => simp [Heap.byte?, Heap.setByte, Heap.lookup, hlook]
-  | some a =>
-      simp [Heap.byte?, Heap.setByte, Heap.lookup, Heap.setAlloc, hlook,
-        Alloc.setByte, Alloc.inBounds]
-
-private theorem byte?_setByte_of_ne (h : Heap) {id id' : AllocId} (hne : id' ≠ id)
-    (i j : Nat) (v : UInt8) :
-    (h.setByte id i v).byte? id' j = h.byte? id' j := by
-  unfold Heap.byte?
-  rw [lookup_setByte_of_ne h hne i v]
-
-private theorem byte?_setByte_of_off_ne (h : Heap) (id : AllocId) (i j : Nat) (v : UInt8)
-    (hne : j ≠ i) :
-    (h.setByte id i v).byte? id j = h.byte? id j := by
-  cases hlook : h.allocs id with
-  | none => simp [Heap.byte?, Heap.setByte, Heap.lookup, hlook]
-  | some a =>
-      simp [Heap.byte?, Heap.setByte, Heap.lookup, Heap.setAlloc, hlook,
-        Alloc.setByte, Alloc.inBounds, hne]
-
-private theorem initialized_setByte_self (h : Heap) (id : AllocId) (i : Nat) (v : UInt8)
-    (a : Alloc) (hl : h.lookup id = some a) (hi : i < a.extent) :
-    (h.setByte id i v).initialized id i = true := by
-  unfold Heap.initialized Heap.setByte
-  rw [hl]
-  simp [Heap.lookup, Heap.setAlloc, Alloc.setByte, Alloc.readable, Alloc.inBounds, hi]
-
-private theorem initialized_setByte_of_ne (h : Heap) {id id' : AllocId} (hne : id' ≠ id)
-    (i j : Nat) (v : UInt8) :
-    (h.setByte id i v).initialized id' j = h.initialized id' j := by
-  unfold Heap.initialized
-  rw [lookup_setByte_of_ne h hne i v]
-
-private theorem initialized_setByte_of_off_ne (h : Heap) (id : AllocId) (i j : Nat)
-    (v : UInt8) (hne : j ≠ i) :
-    (h.setByte id i v).initialized id j = h.initialized id j := by
-  cases hlook : h.allocs id with
-  | none => simp [Heap.initialized, Heap.setByte, Heap.lookup, hlook]
-  | some a =>
-      simp [Heap.initialized, Heap.setByte, Heap.lookup, Heap.setAlloc, hlook,
-        Alloc.setByte, Alloc.readable, Alloc.inBounds, hne]
-
-private theorem uninit?_eq_none_iff (a : Alloc) (base n : Nat) :
-    Ptr.uninit? a base n = none ↔ ∀ j, j < n → a.readable (base + j) = true := by
-  induction n with
-  | zero => simp [Ptr.uninit?]
-  | succ n ih =>
-      simp only [Ptr.uninit?]
-      by_cases h : a.readable (base + n) = true
-      · rw [if_pos h, ih]
-        constructor
-        · intro hall j hj
-          rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hj | rfl
-          · exact hall j hj
-          · exact h
-        · intro hall j hj
-          exact hall j (Nat.lt_succ_of_lt hj)
-      · rw [if_neg h]
-        constructor
-        · intro hnone
-          simp at hnone
-        · intro hall
-          exact absurd (hall n (Nat.lt_succ_self n)) h
-
-private theorem bytesNat_congr (a a' : Alloc) (base n : Nat)
-    (h : ∀ j, j < n → a'.bytes (base + j) = a.bytes (base + j)) :
-    Ptr.bytesNat a' base n = Ptr.bytesNat a base n := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-      simp only [Ptr.bytesNat, ih (fun j hj => h j (Nat.lt_succ_of_lt hj)),
-        h n (Nat.lt_succ_self n)]
-
-private theorem lookup_setByte_extent (h : Heap) (idStore id : AllocId) (i : Nat)
-    (v : UInt8) (a' : Alloc) (hl : (h.setByte idStore i v).lookup id = some a') :
-    ∃ a, h.lookup id = some a ∧ a'.extent = a.extent := by
-  by_cases hid : id = idStore
-  · subst idStore
-    rw [lookup_setByte_self h id i v] at hl
-    match hlook : h.lookup id with
-    | none =>
-        rw [hlook] at hl
-        simp at hl
-    | some a =>
-        rw [hlook] at hl
-        simp only [Option.map_some, Option.some.injEq] at hl
-        refine ⟨a, ?_, ?_⟩
-        · simp [hlook]
-        · rw [← hl]
-          rfl
-  · rw [lookup_setByte_of_ne h hid i v] at hl
-    exact ⟨a', hl, rfl⟩
-
-private theorem storeLoop_byte?_frame_aux :
-    (m : Nat) → ∀ (h : Heap) (alloc : AllocId) (base v n k : Nat) (id : AllocId) (off : Nat),
-      n - k = m → ¬ (id = alloc ∧ base + k ≤ off ∧ off < base + n) →
-      (Ptr.storeLoop h alloc base v n k).byte? id off = h.byte? id off
-  | 0, h, alloc, base, v, n, k, id, off, hm, hnot => by
-      have hle : n ≤ k := by omega
-      rw [Ptr.storeLoop.eq_def, if_neg (by omega : ¬ k < n)]
-  | m + 1, h, alloc, base, v, n, k, id, off, hm, hnot => by
-      have hlt : k < n := by omega
-      rw [Ptr.storeLoop.eq_def, if_pos hlt]
-      rw [storeLoop_byte?_frame_aux m
-        (h.setByte alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k)))) alloc base v n (k + 1)
-        id off (by omega) (by
-          intro hw
-          exact hnot ⟨hw.1, by omega, hw.2.2⟩)]
-      by_cases hid : id = alloc
-      · subst id
-        have hoff : off ≠ base + k := by
-          intro hoff
-          exact hnot ⟨rfl, by omega, by omega⟩
-        exact byte?_setByte_of_off_ne h alloc (base + k) off
-          (UInt8.ofNat (Nat.shiftRight v (8 * k))) hoff
-      · exact byte?_setByte_of_ne h hid (base + k) off
-          (UInt8.ofNat (Nat.shiftRight v (8 * k)))
-
-private theorem storeLoop_byte?_frame (h : Heap) (alloc : AllocId) (base v n k : Nat)
-    (id : AllocId) (off : Nat)
-    (hnot : ¬ (id = alloc ∧ base + k ≤ off ∧ off < base + n)) :
-    (Ptr.storeLoop h alloc base v n k).byte? id off = h.byte? id off :=
-  storeLoop_byte?_frame_aux (n - k) h alloc base v n k id off rfl hnot
-
-private theorem storeLoop_initialized_frame_aux :
-    (m : Nat) → ∀ (h : Heap) (alloc : AllocId) (base v n k : Nat) (id : AllocId) (off : Nat),
-      n - k = m → ¬ (id = alloc ∧ base + k ≤ off ∧ off < base + n) →
-      (Ptr.storeLoop h alloc base v n k).initialized id off = h.initialized id off
-  | 0, h, alloc, base, v, n, k, id, off, hm, hnot => by
-      have hle : n ≤ k := by omega
-      rw [Ptr.storeLoop.eq_def, if_neg (by omega : ¬ k < n)]
-  | m + 1, h, alloc, base, v, n, k, id, off, hm, hnot => by
-      have hlt : k < n := by omega
-      rw [Ptr.storeLoop.eq_def, if_pos hlt]
-      rw [storeLoop_initialized_frame_aux m
-        (h.setByte alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k)))) alloc base v n (k + 1)
-        id off (by omega) (by
-          intro hw
-          exact hnot ⟨hw.1, by omega, hw.2.2⟩)]
-      by_cases hid : id = alloc
-      · subst id
-        have hoff : off ≠ base + k := by
-          intro hoff
-          exact hnot ⟨rfl, by omega, by omega⟩
-        exact initialized_setByte_of_off_ne h alloc (base + k) off
-          (UInt8.ofNat (Nat.shiftRight v (8 * k))) hoff
-      · exact initialized_setByte_of_ne h hid (base + k) off
-          (UInt8.ofNat (Nat.shiftRight v (8 * k)))
-
-private theorem storeLoop_initialized_frame (h : Heap) (alloc : AllocId) (base v n k : Nat)
-    (id : AllocId) (off : Nat)
-    (hnot : ¬ (id = alloc ∧ base + k ≤ off ∧ off < base + n)) :
-    (Ptr.storeLoop h alloc base v n k).initialized id off = h.initialized id off :=
-  storeLoop_initialized_frame_aux (n - k) h alloc base v n k id off rfl hnot
-
-private theorem storeLoop_extent_aux :
-    (m : Nat) → ∀ (h : Heap) (alloc : AllocId) (base v n k : Nat) (id : AllocId) (a' : Alloc),
-      n - k = m → (Ptr.storeLoop h alloc base v n k).lookup id = some a' →
-      ∃ a, h.lookup id = some a ∧ a'.extent = a.extent
-  | 0, h, alloc, base, v, n, k, id, a', hm, hl => by
-      have hle : n ≤ k := by omega
-      rw [Ptr.storeLoop.eq_def, if_neg (by omega : ¬ k < n)] at hl
-      exact ⟨a', hl, rfl⟩
-  | m + 1, h, alloc, base, v, n, k, id, a', hm, hl => by
-      have hlt : k < n := by omega
-      rw [Ptr.storeLoop.eq_def, if_pos hlt] at hl
-      rcases storeLoop_extent_aux m
-        (h.setByte alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k)))) alloc base v n (k + 1)
-        id a' (by omega) hl with ⟨a'', hl'', hext⟩
-      rcases lookup_setByte_extent h alloc id (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))) a'' hl''
-        with ⟨a, hla, hext2⟩
-      exact ⟨a, hla, hext.trans hext2⟩
-
-private theorem storeLoop_extent (h : Heap) (alloc : AllocId) (base v n k : Nat)
-    (id : AllocId) (a' : Alloc)
-    (hl : (Ptr.storeLoop h alloc base v n k).lookup id = some a') :
-    ∃ a, h.lookup id = some a ∧ a'.extent = a.extent :=
-  storeLoop_extent_aux (n - k) h alloc base v n k id a' rfl hl
-
-private theorem storeLoop_byte?_write_aux :
-    (m : Nat) → ∀ (h : Heap) (alloc : AllocId) (base v n k : Nat) (off : Nat),
-      n - k = m → base + k ≤ off → off < base + n →
-      (∃ a, h.lookup alloc = some a) →
-      (∀ a, h.lookup alloc = some a → off < a.extent) →
-      (Ptr.storeLoop h alloc base v n k).byte? alloc off = some (wordByte v (off - base))
-  | 0, h, alloc, base, v, n, k, off, hm, hlo, hhi, hlive, hext => by
-      have hle : n ≤ k := by omega
-      omega
-  | m + 1, h, alloc, base, v, n, k, off, hm, hlo, hhi, hlive, hext => by
-      have hlt : k < n := by omega
-      rw [Ptr.storeLoop.eq_def, if_pos hlt]
-      by_cases hoff : off = base + k
-      · subst hoff
-        rw [storeLoop_byte?_frame (h := h.setByte alloc (base + k)
-              (UInt8.ofNat (Nat.shiftRight v (8 * k)))) (alloc := alloc)
-          (base := base) (v := v) (n := n) (k := k + 1) (id := alloc) (off := base + k)
-          (by omega)]
-        rw [byte?_setByte_self]
-        rcases hlive with ⟨a, ha⟩
-        have hin : a.inBounds (base + k) = true := by
-          have hlt' := hext a ha
-          simpa [Alloc.inBounds] using hlt'
-        rw [ha]
-        simp only [Option.bind_some]
-        rw [if_pos hin]
-        congr 1
-        simp [wordByte, Nat.add_sub_cancel_left, Nat.shiftRight_eq']
-      · have hoff' : base + (k + 1) ≤ off := by omega
-        exact storeLoop_byte?_write_aux m
-          (h.setByte alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))))
-          alloc base v n (k + 1) off (by omega) hoff' hhi
-          (by
-            rcases hlive with ⟨a, ha⟩
-            exact ⟨a.setByte (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))),
-              by
-                rw [lookup_setByte_self h alloc (base + k)
-                  (UInt8.ofNat (Nat.shiftRight v (8 * k))), ha]
-                rfl⟩)
-          (by
-            intro a' ha'
-            rcases hlive with ⟨a, ha⟩
-            rw [lookup_setByte_self h alloc (base + k)
-              (UInt8.ofNat (Nat.shiftRight v (8 * k))), ha] at ha'
-            simp only [Option.map_some, Option.some.injEq] at ha'
-            rw [← ha']
-            simpa [Alloc.setByte] using hext a ha)
-
-private theorem storeLoop_byte?_write (h : Heap) (alloc : AllocId) (base v n k : Nat)
-    (off : Nat) (hlo : base + k ≤ off) (hhi : off < base + n)
-    (hlive : ∃ a, h.lookup alloc = some a)
-    (hext : ∀ a, h.lookup alloc = some a → off < a.extent) :
-    (Ptr.storeLoop h alloc base v n k).byte? alloc off = some (wordByte v (off - base)) :=
-  storeLoop_byte?_write_aux (n - k) h alloc base v n k off rfl hlo hhi hlive hext
-
-private theorem storeLoop_initialized_write_aux :
-    (m : Nat) → ∀ (h : Heap) (alloc : AllocId) (base v n k : Nat) (off : Nat),
-      n - k = m → base + k ≤ off → off < base + n →
-      (∃ a, h.lookup alloc = some a) →
-      (∀ a, h.lookup alloc = some a → off < a.extent) →
-      (Ptr.storeLoop h alloc base v n k).initialized alloc off = true
-  | 0, h, alloc, base, v, n, k, off, hm, hlo, hhi, hlive, hext => by
-      have hle : n ≤ k := by omega
-      omega
-  | m + 1, h, alloc, base, v, n, k, off, hm, hlo, hhi, hlive, hext => by
-      have hlt : k < n := by omega
-      rw [Ptr.storeLoop.eq_def, if_pos hlt]
-      by_cases hoff : off = base + k
-      · subst hoff
-        rw [storeLoop_initialized_frame (h := h.setByte alloc (base + k)
-              (UInt8.ofNat (Nat.shiftRight v (8 * k)))) (alloc := alloc)
-          (base := base) (v := v) (n := n) (k := k + 1) (id := alloc) (off := base + k)
-          (by omega)]
-        rcases hlive with ⟨a, ha⟩
-        exact initialized_setByte_self h alloc (base + k)
-          (UInt8.ofNat (Nat.shiftRight v (8 * k))) a ha (hext a ha)
-      · have hoff' : base + (k + 1) ≤ off := by omega
-        exact storeLoop_initialized_write_aux m
-          (h.setByte alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))))
-          alloc base v n (k + 1) off (by omega) hoff' hhi
-          (by
-            rcases hlive with ⟨a, ha⟩
-            exact ⟨a.setByte (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))),
-              by
-                rw [lookup_setByte_self h alloc (base + k)
-                  (UInt8.ofNat (Nat.shiftRight v (8 * k))), ha]
-                rfl⟩)
-          (by
-            intro a' ha'
-            rcases hlive with ⟨a, ha⟩
-            rw [lookup_setByte_self h alloc (base + k)
-              (UInt8.ofNat (Nat.shiftRight v (8 * k))), ha] at ha'
-            simp only [Option.map_some, Option.some.injEq] at ha'
-            rw [← ha']
-            simpa [Alloc.setByte] using hext a ha)
-
-private theorem storeLoop_initialized_write (h : Heap) (alloc : AllocId) (base v n k : Nat)
-    (off : Nat) (hlo : base + k ≤ off) (hhi : off < base + n)
-    (hlive : ∃ a, h.lookup alloc = some a)
-    (hext : ∀ a, h.lookup alloc = some a → off < a.extent) :
-    (Ptr.storeLoop h alloc base v n k).initialized alloc off = true :=
-  storeLoop_initialized_write_aux (n - k) h alloc base v n k off rfl hlo hhi hlive hext
-
-private theorem bytes_of_byte?_some (h : Heap) (id : AllocId) (off : Nat) (b : UInt8)
-    (hb : h.byte? id off = some b) :
-    ∃ a, h.lookup id = some a ∧ a.bytes off = b := by
-  unfold Heap.byte? at hb
-  cases hl : h.lookup id with
-  | none => simp [hl] at hb
-  | some a =>
-      simp only [hl, Option.bind_some] at hb
-      split at hb
-      · simp only [Option.some.injEq] at hb
-        exact ⟨a, rfl, hb⟩
-      · simp at hb
-
-private theorem byte?_of_lookup (h : Heap) (id : AllocId) (a : Alloc)
-    (ha : h.lookup id = some a) (off : Nat) (hb : off < a.extent) :
-    h.byte? id off = some (a.bytes off) := by
-  unfold Heap.byte?
-  rw [ha]
-  simp [Alloc.inBounds, hb]
-
-private theorem initialized_of_lookup (h : Heap) (id : AllocId) (a : Alloc)
-    (ha : h.lookup id = some a) (off : Nat) :
-    h.initialized id off = a.readable off := by
-  unfold Heap.initialized
-  rw [ha]
-
-private theorem read?_of_fault_none (p : PtrDesc) (h : Heap) (i : Nat) (a : Alloc)
-    (ha : h.lookup p.alloc = some a) (hf : Ptr.readFault? p h i = none) :
-    Ptr.read? p h i = .ok (Ptr.bytesNat a (p.offset + i * p.elem.bytes) p.elem.bytes) := by
-  unfold Ptr.read?
-  rw [hf]
-  simp only [ha]
-
-private theorem read?_fault_none_aux (p : PtrDesc) (h : Heap) (i : Nat) {w : Nat}
-    (hr : Ptr.read? p h i = .ok w) : Ptr.readFault? p h i = none := by
-  unfold Ptr.read? at hr
-  cases hf : Ptr.readFault? p h i with
-  | none => rfl
-  | some f => simp [hf] at hr
-
-private theorem writeFault?_none_extent (p : PtrDesc) (h : Heap) (i : Nat)
-    (hwf : Ptr.writeFault? p h i = none) :
-    ∃ a, h.lookup p.alloc = some a ∧
-      p.offset + i * p.elem.bytes + p.elem.bytes ≤ a.extent := by
-  unfold Ptr.writeFault? at hwf
-  by_cases hc : p.isConst
-  · rw [if_pos hc] at hwf
-    simp at hwf
-  · rw [if_neg hc] at hwf
-    cases hl : h.lookup p.alloc with
-    | none => simp [hl] at hwf
-    | some a =>
-        by_cases hb : p.offset + i * p.elem.bytes + p.elem.bytes ≤ a.extent
-        · exact ⟨a, rfl, hb⟩
-        · exfalso
-          have hdec : decide (p.offset + i * p.elem.bytes + p.elem.bytes ≤ a.extent) = false := by
-            rw [decide_eq_false_iff_not]
-            exact hb
-          simp [hl, hdec] at hwf
-
-private theorem uninit?_congr (a a' : Alloc) (base n : Nat)
-    (h : ∀ t, t < n → a'.readable (base + t) = a.readable (base + t)) :
-    Ptr.uninit? a' base n = Ptr.uninit? a base n := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-      simp only [Ptr.uninit?]
-      rw [h n (Nat.lt_succ_self n), ih (fun t ht => h t (Nat.lt_succ_of_lt ht))]
-
-private theorem storeLoop_lookup_some_aux :
-    (m : Nat) → ∀ (h : Heap) (alloc : AllocId) (base v n k : Nat) (id : AllocId) (a : Alloc),
-      n - k = m → h.lookup id = some a →
-      ∃ a', (Ptr.storeLoop h alloc base v n k).lookup id = some a' ∧ a'.extent = a.extent
-  | 0, h, alloc, base, v, n, k, id, a, hm, ha => by
-      have hle : n ≤ k := by omega
-      rw [Ptr.storeLoop.eq_def, if_neg (by omega : ¬ k < n)]
-      exact ⟨a, ha, rfl⟩
-  | m + 1, h, alloc, base, v, n, k, id, a, hm, ha => by
-      have hlt : k < n := by omega
-      rw [Ptr.storeLoop.eq_def, if_pos hlt]
-      by_cases hid : id = alloc
-      · subst id
-        have hstep : (h.setByte alloc (base + k)
-            (UInt8.ofNat (Nat.shiftRight v (8 * k)))).lookup alloc =
-            some (a.setByte (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k)))) := by
-          rw [lookup_setByte_self h alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))), ha]
-          rfl
-        rcases storeLoop_lookup_some_aux m
-          (h.setByte alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))))
-          alloc base v n (k + 1) alloc
-          (a.setByte (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k)))) (by omega) hstep
-          with ⟨a', ha', hext⟩
-        exact ⟨a', ha', by simpa [Alloc.setByte] using hext⟩
-      · have hstep : (h.setByte alloc (base + k)
-            (UInt8.ofNat (Nat.shiftRight v (8 * k)))).lookup id = some a := by
-          rw [lookup_setByte_of_ne h hid (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k)))]
-          exact ha
-        exact storeLoop_lookup_some_aux m
-          (h.setByte alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))))
-          alloc base v n (k + 1) id a (by omega) hstep
-
-private theorem storeLoop_lookup_some (h : Heap) (alloc : AllocId) (base v n k : Nat)
-    (id : AllocId) (a : Alloc) (ha : h.lookup id = some a) :
-    ∃ a', (Ptr.storeLoop h alloc base v n k).lookup id = some a' ∧ a'.extent = a.extent :=
-  storeLoop_lookup_some_aux (n - k) h alloc base v n k id a rfl ha
-
-private theorem storeLoop_lookup_none_aux :
-    (m : Nat) → ∀ (h : Heap) (alloc : AllocId) (base v n k : Nat) (id : AllocId),
-      n - k = m → h.lookup id = none →
-      (Ptr.storeLoop h alloc base v n k).lookup id = none
-  | 0, h, alloc, base, v, n, k, id, hm, ha => by
-      have hle : n ≤ k := by omega
-      rw [Ptr.storeLoop.eq_def, if_neg (by omega : ¬ k < n)]
-      exact ha
-  | m + 1, h, alloc, base, v, n, k, id, hm, ha => by
-      have hlt : k < n := by omega
-      rw [Ptr.storeLoop.eq_def, if_pos hlt]
-      by_cases hid : id = alloc
-      · subst id
-        have hstep : (h.setByte alloc (base + k)
-            (UInt8.ofNat (Nat.shiftRight v (8 * k)))).lookup alloc = none := by
-          rw [lookup_setByte_self h alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))), ha]
-          rfl
-        exact storeLoop_lookup_none_aux m
-          (h.setByte alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))))
-          alloc base v n (k + 1) alloc (by omega) hstep
-      · have hstep : (h.setByte alloc (base + k)
-            (UInt8.ofNat (Nat.shiftRight v (8 * k)))).lookup id = none := by
-          rw [lookup_setByte_of_ne h hid (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k)))]
-          exact ha
-        exact storeLoop_lookup_none_aux m
-          (h.setByte alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))))
-          alloc base v n (k + 1) id (by omega) hstep
-
-private theorem storeLoop_lookup_none (h : Heap) (alloc : AllocId) (base v n k : Nat)
-    (id : AllocId) (ha : h.lookup id = none) :
-    (Ptr.storeLoop h alloc base v n k).lookup id = none :=
-  storeLoop_lookup_none_aux (n - k) h alloc base v n k id rfl ha
-
-private theorem storeLoop_lookup_frame_aux :
-    (m : Nat) → ∀ (h : Heap) (alloc : AllocId) (base v n k : Nat) (id : AllocId),
-      n - k = m → id ≠ alloc →
-      (Ptr.storeLoop h alloc base v n k).lookup id = h.lookup id
-  | 0, h, alloc, base, v, n, k, id, hm, hne => by
-      have hle : n ≤ k := by omega
-      rw [Ptr.storeLoop.eq_def, if_neg (by omega : ¬ k < n)]
-  | m + 1, h, alloc, base, v, n, k, id, hm, hne => by
-      have hlt : k < n := by omega
-      rw [Ptr.storeLoop.eq_def, if_pos hlt]
-      rw [storeLoop_lookup_frame_aux m
-        (h.setByte alloc (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k))))
-        alloc base v n (k + 1) id (by omega) hne]
-      exact lookup_setByte_of_ne h hne (base + k) (UInt8.ofNat (Nat.shiftRight v (8 * k)))
-
-private theorem storeLoop_lookup_frame (h : Heap) (alloc : AllocId) (base v n k : Nat)
-    (id : AllocId) (hne : id ≠ alloc) :
-    (Ptr.storeLoop h alloc base v n k).lookup id = h.lookup id :=
-  storeLoop_lookup_frame_aux (n - k) h alloc base v n k id rfl hne
-
 /-! ## Frame and size helpers -/
 
 /-- The allocation size bound the witness geometry needs: `n` fits in whole
@@ -729,25 +264,6 @@ theorem bytesNat_of_wordByte_u32 (a : Alloc) (base v : Nat)
     Nat.shiftRight_eq', Nat.shiftRight_eq_div_pow, Nat.reducePow]
   omega
 
-theorem storeBytes_lookup_some (h : Heap) (p : PtrDesc) (i v : Nat)
-    (id : AllocId) (a : Alloc) (ha : h.lookup id = some a) :
-    ∃ a', (storeBytes h p i v).lookup id = some a' ∧ a'.extent = a.extent := by
-  simpa [storeBytes] using storeLoop_lookup_some h p.alloc (p.offset + i * p.elem.bytes)
-    v p.elem.bytes 0 id a ha
-
-theorem storeBytes_lookup_none (h : Heap) (p : PtrDesc) (i v : Nat)
-    (id : AllocId) (ha : h.lookup id = none) :
-    (storeBytes h p i v).lookup id = none := by
-  simpa [storeBytes] using storeLoop_lookup_none h p.alloc (p.offset + i * p.elem.bytes)
-    v p.elem.bytes 0 id ha
-
-theorem storeBytes_lookup_frame (h : Heap) (p q : PtrDesc) (i v : Nat)
-    (hne : p.alloc ≠ q.alloc) :
-    (storeBytes h q i v).lookup p.alloc = h.lookup p.alloc := by
-  simpa [storeBytes] using
-    storeLoop_lookup_frame h q.alloc (q.offset + i * q.elem.bytes) v q.elem.bytes 0
-      p.alloc hne
-
 theorem storeBytes_byte?_self_u32 (h : Heap) (p : PtrDesc) (i v : Nat)
     (hp : p.elem = .u32) (j : Nat) (hj : j < 4)
     (hlive : ∃ a, h.lookup p.alloc = some a)
@@ -756,7 +272,7 @@ theorem storeBytes_byte?_self_u32 (h : Heap) (p : PtrDesc) (i v : Nat)
     (storeBytes h p i v).byte? p.alloc (p.offset + i * p.elem.bytes + j) =
       some (wordByte v j) := by
   have hjb : j < p.elem.bytes := by rw [hp]; exact hj
-  have h := storeLoop_byte?_write h p.alloc (p.offset + i * p.elem.bytes) v
+  have h := Ptr.storeLoop_byte?_in_range h p.alloc (p.offset + i * p.elem.bytes) v
     p.elem.bytes 0 (p.offset + i * p.elem.bytes + j)
     (by omega) (by omega) hlive hext
   simpa [storeBytes, Nat.add_sub_cancel_left] using h
@@ -769,58 +285,18 @@ theorem storeBytes_initialized_self_u32 (h : Heap) (p : PtrDesc) (i v : Nat)
     (storeBytes h p i v).initialized p.alloc
       (p.offset + i * p.elem.bytes + j) = true := by
   have hjb : j < p.elem.bytes := by rw [hp]; exact hj
-  have h := storeLoop_initialized_write h p.alloc (p.offset + i * p.elem.bytes) v
+  have h := Ptr.storeLoop_initialized_in_range h p.alloc (p.offset + i * p.elem.bytes) v
     p.elem.bytes 0 (p.offset + i * p.elem.bytes + j)
     (by omega) (by omega) hlive hext
   simpa [storeBytes] using h
-
-theorem storeBytes_byte?_frame (h : Heap) (p : PtrDesc) (i v : Nat)
-    {id : AllocId} {off : Nat} (hnot : ¬ InElem p i id off) :
-    (storeBytes h p i v).byte? id off = h.byte? id off := by
-  simpa [storeBytes] using
-    storeLoop_byte?_frame h p.alloc (p.offset + i * p.elem.bytes) v p.elem.bytes 0 id off hnot
-
-theorem storeBytes_initialized_frame (h : Heap) (p : PtrDesc) (i v : Nat)
-    {id : AllocId} {off : Nat} (hnot : ¬ InElem p i id off) :
-    (storeBytes h p i v).initialized id off = h.initialized id off := by
-  simpa [storeBytes] using
-    storeLoop_initialized_frame h p.alloc (p.offset + i * p.elem.bytes) v p.elem.bytes 0 id off hnot
-
-theorem readFault?_eq_none_iff (p : PtrDesc) (h : Heap) (i : Nat) (a : Alloc)
-    (hl : h.lookup p.alloc = some a) :
-    (Ptr.readFault? p h i = none) ↔
-      (p.offset + i * p.elem.bytes + p.elem.bytes ≤ a.extent ∧
-       ∀ j, j < p.elem.bytes → a.readable (p.offset + i * p.elem.bytes + j) = true) := by
-  unfold Ptr.readFault?
-  rw [hl]
-  by_cases hb : p.offset + i * p.elem.bytes + p.elem.bytes ≤ a.extent
-  · simp only [decide_eq_true_eq, hb, ite_true]
-    rw [uninit?_eq_none_iff]
-    simp [hb]
-  · simp [decide_eq_true_eq, hb]
-
-/-- A successful read is exactly the little-endian bytes. -/
-theorem read?_value (p : PtrDesc) (h : Heap) (i : Nat) {w : Nat}
-    (hr : Ptr.read? p h i = .ok w) (a : Alloc) (ha : h.lookup p.alloc = some a) :
-    w = Ptr.bytesNat a (p.offset + i * p.elem.bytes) p.elem.bytes := by
-  have hf := read?_fault_none_aux p h i hr
-  have h := read?_of_fault_none p h i a ha hf
-  rw [h] at hr
-  injection hr with hw
-  exact hw.symm
-
-/-- Success implies the checked-read predicate. -/
-theorem read?_fault_none (p : PtrDesc) (h : Heap) (i : Nat) {w : Nat}
-    (hr : Ptr.read? p h i = .ok w) : Ptr.readFault? p h i = none :=
-  read?_fault_none_aux p h i hr
 
 theorem read?_storeBytes_self_u32 (h : Heap) (p : PtrDesc) (i v : Nat)
     (hp : p.elem = .u32) (hv : v < 2 ^ 32)
     (hwf : Ptr.writeFault? p h i = none) :
     Ptr.read? p (storeBytes h p i v) i = .ok v := by
   have hp4 : p.elem.bytes = 4 := by rw [hp]; rfl
-  rcases writeFault?_none_extent p h i hwf with ⟨a, ha, hbound⟩
-  rcases storeBytes_lookup_some h p i v p.alloc a ha with ⟨a', ha', hext⟩
+  rcases Ptr.writeFault?_none_extent p h i hwf with ⟨a, ha, hbound⟩
+  rcases Ptr.storeBytes_lookup_some h p i v p.alloc a ha with ⟨a', ha', hext⟩
   have hbound4 : p.offset + i * p.elem.bytes + p.elem.bytes ≤ a'.extent := by
     rw [hext]; exact hbound
   have hbyte : ∀ t, t < 4 → a'.bytes (p.offset + i * p.elem.bytes + t) = wordByte v t := by
@@ -836,7 +312,7 @@ theorem read?_storeBytes_self_u32 (h : Heap) (p : PtrDesc) (i v : Nat)
     have hbit : (storeBytes h p i v).byte? p.alloc
         (p.offset + i * p.elem.bytes + t) = some (wordByte v t) :=
       storeBytes_byte?_self_u32 h p i v hp t ht ⟨a, ha⟩ hext0
-    rcases bytes_of_byte?_some (storeBytes h p i v) p.alloc
+    rcases Heap.byte?_some (storeBytes h p i v) p.alloc
       (p.offset + i * p.elem.bytes + t) (wordByte v t) hbit with ⟨a3, ha3, hb3⟩
     rw [ha'] at ha3
     have heq : a3 = a' := by simpa using ha3.symm
@@ -853,11 +329,11 @@ theorem read?_storeBytes_self_u32 (h : Heap) (p : PtrDesc) (i v : Nat)
       rw [hp4] at hbound ⊢
       omega
     have hbit := storeBytes_initialized_self_u32 h p i v hp t ht ⟨a, ha⟩ hext0
-    rw [initialized_of_lookup (storeBytes h p i v) p.alloc a' ha'
+    rw [Heap.initialized_of_lookup (storeBytes h p i v) p.alloc a' ha'
       (p.offset + i * p.elem.bytes + t)] at hbit
     exact hbit
   have hf : Ptr.readFault? p (storeBytes h p i v) i = none := by
-    rw [readFault?_eq_none_iff p (storeBytes h p i v) i a' ha']
+    rw [Ptr.readFault?_eq_none_iff p (storeBytes h p i v) i a' ha']
     refine ⟨hbound4, ?_⟩
     intro t ht
     rw [hp4] at ht
@@ -866,7 +342,7 @@ theorem read?_storeBytes_self_u32 (h : Heap) (p : PtrDesc) (i v : Nat)
     have h := bytesNat_of_wordByte_u32 a' (p.offset + i * p.elem.bytes) v hbyte
     rw [hp4] at h ⊢
     rw [h, Nat.mod_eq_of_lt hv]
-  rw [read?_of_fault_none p (storeBytes h p i v) i a' ha' hf, hval]
+  rw [Ptr.read?_of_fault_none p (storeBytes h p i v) i a' ha' hf, hval]
 
 theorem readFault?_storeBytes_ne_u32 (h : Heap) (p : PtrDesc) (i j : Nat) (v : Nat)
     (hp : p.elem = .u32) (hij : j ≠ i) :
@@ -875,14 +351,14 @@ theorem readFault?_storeBytes_ne_u32 (h : Heap) (p : PtrDesc) (i j : Nat) (v : N
   cases hl : h.lookup p.alloc with
   | none =>
       have hH : (storeBytes h p i v).lookup p.alloc = none :=
-        storeBytes_lookup_none h p i v p.alloc hl
+        Ptr.storeBytes_lookup_none h p i v p.alloc hl
       simp only [Ptr.readFault?, hH, hl]
   | some a =>
-      rcases storeBytes_lookup_some h p i v p.alloc a hl with ⟨a', ha', hext⟩
+      rcases Ptr.storeBytes_lookup_some h p i v p.alloc a hl with ⟨a', ha', hext⟩
       simp only [Ptr.readFault?, ha', hl, hext]
       by_cases hc : decide (p.offset + j * p.elem.bytes + p.elem.bytes ≤ a.extent) = true
       · simp only [hc]
-        apply uninit?_congr
+        apply Ptr.uninit?_congr
         intro t ht
         rw [hp4] at ht
         have hnot : ¬ InElem p i p.alloc (p.offset + j * p.elem.bytes + t) := by
@@ -890,134 +366,22 @@ theorem readFault?_storeBytes_ne_u32 (h : Heap) (p : PtrDesc) (i j : Nat) (v : N
           simp only [InElem] at hw
           rw [hp4] at hw
           omega
-        rw [← initialized_of_lookup (storeBytes h p i v) p.alloc a' ha'
+        rw [← Heap.initialized_of_lookup (storeBytes h p i v) p.alloc a' ha'
               (p.offset + j * p.elem.bytes + t),
-            storeBytes_initialized_frame h p i v hnot,
-            initialized_of_lookup h p.alloc a hl (p.offset + j * p.elem.bytes + t)]
+            Ptr.storeBytes_initialized_outside h p i v hnot,
+            Heap.initialized_of_lookup h p.alloc a hl (p.offset + j * p.elem.bytes + t)]
       · simp [hc]
 
 theorem read?_storeBytes_ne_u32 (h : Heap) (p : PtrDesc) (i j : Nat) (v : Nat)
     (hp : p.elem = .u32) (hij : j ≠ i) :
     Ptr.read? p (storeBytes h p i v) j = Ptr.read? p h j := by
   have hp4 : p.elem.bytes = 4 := by rw [hp]; rfl
-  have hf := readFault?_storeBytes_ne_u32 h p i j v hp hij
-  cases hl : h.lookup p.alloc with
-  | none =>
-      have hH : (storeBytes h p i v).lookup p.alloc = none :=
-        storeBytes_lookup_none h p i v p.alloc hl
-      simp only [Ptr.read?, Ptr.readFault?, hl, hH]
-  | some a =>
-      rcases storeBytes_lookup_some h p i v p.alloc a hl with ⟨a', ha', hext⟩
-      by_cases hfj : Ptr.readFault? p h j = none
-      · have hfs : Ptr.readFault? p (storeBytes h p i v) j = none := by
-          rw [hf]; exact hfj
-        rw [read?_of_fault_none p (storeBytes h p i v) j a' ha' hfs,
-            read?_of_fault_none p h j a hl hfj]
-        have hbytes : Ptr.bytesNat a' (p.offset + j * p.elem.bytes) p.elem.bytes =
-            Ptr.bytesNat a (p.offset + j * p.elem.bytes) p.elem.bytes := by
-          apply bytesNat_congr
-          intro t ht
-          rcases (readFault?_eq_none_iff p h j a hl).mp hfj with ⟨hb, _⟩
-          have hlt : p.offset + j * p.elem.bytes + t < a.extent := by
-            rw [hp4] at hb ht ⊢
-            omega
-          have hlt' : p.offset + j * p.elem.bytes + t < a'.extent := by rw [hext]; exact hlt
-          have hnot : ¬ InElem p i p.alloc (p.offset + j * p.elem.bytes + t) := by
-            intro hw
-            simp only [InElem] at hw
-            rw [hp4] at hw
-            omega
-          have hb1 : h.byte? p.alloc (p.offset + j * p.elem.bytes + t) =
-              some (a.bytes (p.offset + j * p.elem.bytes + t)) :=
-            byte?_of_lookup h p.alloc a hl _ hlt
-          have hb2 : (storeBytes h p i v).byte? p.alloc (p.offset + j * p.elem.bytes + t) =
-              some (a'.bytes (p.offset + j * p.elem.bytes + t)) :=
-            byte?_of_lookup (storeBytes h p i v) p.alloc a' ha' _ hlt'
-          have hs : some (a'.bytes (p.offset + j * p.elem.bytes + t)) =
-              some (a.bytes (p.offset + j * p.elem.bytes + t)) := by
-            rw [← hb2, storeBytes_byte?_frame h p i v hnot, hb1]
-          exact Option.some.inj hs
-        rw [hbytes]
-      · cases hfj' : Ptr.readFault? p h j with
-        | none => exact absurd hfj' hfj
-        | some f =>
-            have hfs : Ptr.readFault? p (storeBytes h p i v) j = some f := by
-              rw [hf, hfj']
-            simp only [Ptr.read?, hfj', hfs]
-
-theorem writeFault?_storeBytes (h : Heap) (p q : PtrDesc) (i j v : Nat) :
-    Ptr.writeFault? p (storeBytes h q i v) j = Ptr.writeFault? p h j := by
-  by_cases hc : p.isConst = false
-  · cases hl : h.lookup p.alloc with
-    | none =>
-        have hH : (storeBytes h q i v).lookup p.alloc = none :=
-          storeBytes_lookup_none h q i v p.alloc hl
-        simp [Ptr.writeFault?, hc, hl, hH]
-    | some a =>
-        rcases storeBytes_lookup_some h q i v p.alloc a hl with ⟨a', ha', hext⟩
-        simp [Ptr.writeFault?, hc, hl, ha', hext]
-  · have hct : p.isConst = true := by simpa using hc
-    simp [Ptr.writeFault?, hct]
-
-theorem heapFrame_trans {h₁ h₂ h₃ : Heap} {ex₁ ex₂ : AllocId → Nat → Prop}
-    (h₁₂ : HeapFrame h₁ h₂ ex₁) (h₂₃ : HeapFrame h₂ h₃ ex₂) :
-    HeapFrame h₁ h₃ (fun id off => ex₁ id off ∨ ex₂ id off) := by
-  refine ⟨?_, ?_⟩
-  · intro id off hnot
-    exact (h₂₃.1 id off (fun hx => hnot (Or.inr hx))).trans
-      (h₁₂.1 id off (fun hx => hnot (Or.inl hx)))
-  · intro id off hnot
-    exact (h₂₃.2 id off (fun hx => hnot (Or.inr hx))).trans
-      (h₁₂.2 id off (fun hx => hnot (Or.inl hx)))
-
-/-- A heap frame whose excluded bytes miss the element at `j` leaves the read at
-`j` unchanged. -/
-private theorem read?_eq_of_heapFrame {h h' : Heap} {p : PtrDesc} {a a' : Alloc}
-    {ex : AllocId → Nat → Prop} (hfr : HeapFrame h h' ex)
-    (ha : h.lookup p.alloc = some a) (ha' : h'.lookup p.alloc = some a')
-    (hext : a'.extent = a.extent) {j : Nat}
-    (hdisj : ∀ t, t < p.elem.bytes → ¬ ex p.alloc (p.offset + j * p.elem.bytes + t)) :
-    Ptr.read? p h' j = Ptr.read? p h j := by
-  have hfault : Ptr.readFault? p h' j = Ptr.readFault? p h j := by
-    unfold Ptr.readFault?
-    rw [ha', ha]
-    by_cases hb : p.offset + j * p.elem.bytes + p.elem.bytes ≤ a.extent
-    · have hb' : p.offset + j * p.elem.bytes + p.elem.bytes ≤ a'.extent := by
-        rw [hext]; exact hb
-      simp only [decide_eq_true_eq, hb, hb', ite_true]
-      apply uninit?_congr
-      intro t ht
-      have hinit := hfr.2 p.alloc (p.offset + j * p.elem.bytes + t) (hdisj t ht)
-      rw [initialized_of_lookup h' p.alloc a' ha',
-          initialized_of_lookup h p.alloc a ha] at hinit
-      exact hinit
-    · have hb' : ¬ (p.offset + j * p.elem.bytes + p.elem.bytes ≤ a'.extent) := by
-        rw [hext]; exact hb
-      simp only [decide_eq_true_eq, hb, hb', ite_false]
-  cases hf : Ptr.readFault? p h j with
-  | some f => simp [Ptr.read?, hfault, hf]
-  | none =>
-      rw [read?_of_fault_none p h' j a' ha' (by rw [hfault]; exact hf),
-          read?_of_fault_none p h j a ha hf]
-      have hbytes : Ptr.bytesNat a' (p.offset + j * p.elem.bytes) p.elem.bytes =
-          Ptr.bytesNat a (p.offset + j * p.elem.bytes) p.elem.bytes := by
-        apply bytesNat_congr
-        intro t ht
-        rcases (readFault?_eq_none_iff p h j a ha).mp hf with ⟨hb, _⟩
-        have hlt : p.offset + j * p.elem.bytes + t < a.extent := by omega
-        have hlt' : p.offset + j * p.elem.bytes + t < a'.extent := by rw [hext]; exact hlt
-        have hb1 : h.byte? p.alloc (p.offset + j * p.elem.bytes + t) =
-            some (a.bytes (p.offset + j * p.elem.bytes + t)) :=
-          byte?_of_lookup h p.alloc a ha _ hlt
-        have hb2 : h'.byte? p.alloc (p.offset + j * p.elem.bytes + t) =
-            some (a'.bytes (p.offset + j * p.elem.bytes + t)) :=
-          byte?_of_lookup h' p.alloc a' ha' _ hlt'
-        have hs : some (a'.bytes (p.offset + j * p.elem.bytes + t)) =
-            some (a.bytes (p.offset + j * p.elem.bytes + t)) := by
-          rw [← hb2, hfr.1 p.alloc (p.offset + j * p.elem.bytes + t) (hdisj t ht), hb1]
-        exact Option.some.inj hs
-      rw [hbytes]
-
+  have hd : ElemDisjoint p i p j := by
+    unfold ElemDisjoint
+    by_cases hlt : j < i
+    · exact Or.inr (Or.inr (by rw [hp4]; omega))
+    · exact Or.inr (Or.inl (by rw [hp4]; omega))
+  exact Ptr.read?_storeBytes_disjoint h p p i j v hd
 
 /-- A `u32` store loop leaves earlier reads unchanged: every element it writes
 is below `i`, so the read at `i` is untouched. -/
@@ -1084,7 +448,7 @@ theorem writeEntries_spec (p : PtrDesc) (h : Heap) (i : Nat) (xs : List Nat)
       have hf' : ∀ k, k < vs.length →
           Ptr.writeFault? p (storeBytes h p i v) (i + 1 + k) = none := by
         intro k hk
-        rw [writeFault?_storeBytes]
+        rw [Ptr.writeFault?_storeBytes]
         have hk' : k + 1 < (v :: vs).length := by
           simp only [List.length_cons]
           omega
@@ -1104,14 +468,14 @@ theorem writeEntries_spec (p : PtrDesc) (h : Heap) (i : Nat) (xs : List Nat)
             p.offset + i * p.elem.bytes ≤ off ∧
             off < p.offset + (i + 1) * p.elem.bytes) := by
           refine heapFrame_mono_aux
-            (hfr := ⟨fun id off hnot => storeBytes_byte?_frame h p i v hnot,
-              fun id off hnot => storeBytes_initialized_frame h p i v hnot⟩) ?_
+            (hfr := ⟨fun id off hnot => Ptr.storeBytes_byte?_outside h p i v hnot,
+              fun id off hnot => Ptr.storeBytes_initialized_outside h p i v hnot⟩) ?_
           intro id off hmem
           simp only [InElem] at hmem
           refine ⟨hmem.1, hmem.2.1, ?_⟩
           rw [Nat.succ_mul]
           omega
-        have htrans := heapFrame_trans hstepFrame hwords.frame
+        have htrans := Zigolean.Semantics.Model.HeapFrame.trans hstepFrame hwords.frame
         have hunion := (heapFrame_union_aux p h h' i (i + 1) (i + 1 + vs.length)
           (by omega) (by omega)).mp htrans
         refine ⟨?_, ?_, ?_, ?_⟩
@@ -1128,11 +492,11 @@ theorem writeEntries_spec (p : PtrDesc) (h : Heap) (i : Nat) (xs : List Nat)
               rw [hidx]
               simpa using hwords.reads k' hk'
         · intro a ha
-          rcases storeBytes_lookup_some h p i v p.alloc a ha with ⟨a0, ha0, he0⟩
+          rcases Ptr.storeBytes_lookup_some h p i v p.alloc a ha with ⟨a0, ha0, he0⟩
           rcases hwords.liveExtent a0 ha0 with ⟨a1, ha1, he1⟩
           exact ⟨a1, ha1, he1.trans he0⟩
         · intro j
-          rw [hwords.writeFault_eq, writeFault?_storeBytes]
+          rw [hwords.writeFault_eq, Ptr.writeFault?_storeBytes]
         · have hidx : i + (v :: vs).length = i + 1 + vs.length := by
             simp only [List.length_cons]
             omega
@@ -1179,7 +543,7 @@ theorem writeSentinels_spec (p : PtrDesc) (h : Heap) (start n j : Nat)
       have hf' : ∀ t, t < j →
           Ptr.writeFault? p (storeBytes h p (start + j) n) (start + t) = none := by
         intro t ht
-        rw [writeFault?_storeBytes]
+        rw [Ptr.writeFault?_storeBytes]
         exact hf t (by omega)
       obtain ⟨h', hrun, hreads, hbelow, hlive, hwf, hframe⟩ :=
         ih (storeBytes h p (start + j) n) hf'
@@ -1187,8 +551,8 @@ theorem writeSentinels_spec (p : PtrDesc) (h : Heap) (start n j : Nat)
           id = p.alloc ∧ p.offset + (start + j) * p.elem.bytes ≤ off ∧
             off < p.offset + (start + j + 1) * p.elem.bytes) := by
         refine heapFrame_mono_aux
-          (hfr := ⟨fun id off hnot => storeBytes_byte?_frame h p (start + j) n hnot,
-            fun id off hnot => storeBytes_initialized_frame h p (start + j) n hnot⟩) ?_
+          (hfr := ⟨fun id off hnot => Ptr.storeBytes_byte?_outside h p (start + j) n hnot,
+            fun id off hnot => Ptr.storeBytes_initialized_outside h p (start + j) n hnot⟩) ?_
         intro id off hmem
         simp only [InElem] at hmem
         refine ⟨hmem.1, hmem.2.1, ?_⟩
@@ -1202,15 +566,15 @@ theorem writeSentinels_spec (p : PtrDesc) (h : Heap) (start n j : Nat)
         · exact hreads k hk1 hkj
         · have hk_eq : k = start + j := by omega
           subst hk_eq
-          rcases writeFault?_none_extent p h (start + j) hk with ⟨a, ha, _⟩
-          rcases storeBytes_lookup_some h p (start + j) n p.alloc a ha with ⟨a0, ha0, he0⟩
+          rcases Ptr.writeFault?_none_extent p h (start + j) hk with ⟨a, ha, _⟩
+          rcases Ptr.storeBytes_lookup_some h p (start + j) n p.alloc a ha with ⟨a0, ha0, he0⟩
           rcases hlive a0 ha0 with ⟨a', ha', he1⟩
           have hext' : a'.extent = a.extent := he1.trans he0
           have hread0 : Ptr.read? p (storeBytes h p (start + j) n) (start + j) = .ok n :=
             read?_storeBytes_self_u32 h p (start + j) n hp hn hk
           have hread' : Ptr.read? p h' (start + j) =
               Ptr.read? p (storeBytes h p (start + j) n) (start + j) := by
-            apply read?_eq_of_heapFrame (hfr := hframe) (ha := ha0) (ha' := ha')
+            apply Ptr.read?_eq_of_heapFrame (hfr := hframe) (ha := ha0) (ha' := ha')
               (hext := he1)
             intro t ht hmem
             exact absurd hmem.2.2 (by omega)
@@ -1219,12 +583,12 @@ theorem writeSentinels_spec (p : PtrDesc) (h : Heap) (start n j : Nat)
         rw [hbelow k hklt]
         exact read?_storeBytes_ne_u32 h p (start + j) k n hp (by omega)
       · intro a ha
-        rcases storeBytes_lookup_some h p (start + j) n p.alloc a ha with ⟨a0, ha0, he0⟩
+        rcases Ptr.storeBytes_lookup_some h p (start + j) n p.alloc a ha with ⟨a0, ha0, he0⟩
         rcases hlive a0 ha0 with ⟨a1, ha1, he1⟩
         exact ⟨a1, ha1, he1.trans he0⟩
       · intro t
-        rw [hwf t, writeFault?_storeBytes]
-      · have htrans := heapFrame_trans hstepFrame hframe
+        rw [hwf t, Ptr.writeFault?_storeBytes]
+      · have htrans := Zigolean.Semantics.Model.HeapFrame.trans hstepFrame hframe
         have hordered := heapFrame_of_iff
           (ex := fun id off =>
             ((id = p.alloc ∧ p.offset + (start + j) * p.elem.bytes ≤ off ∧
@@ -1258,8 +622,8 @@ theorem entriesRep_readFault {h : Heap} {p : PtrDesc} {cap n : Nat} {xs : List N
     (hrep : EntriesRep h p cap n xs) {k : Nat} (hk : k < xs.length + 8) :
     Ptr.readFault? p h k = none := by
   by_cases hkl : k < xs.length
-  · exact read?_fault_none_aux p h k (hrep.«prefix» k hkl)
-  · exact read?_fault_none_aux p h k (hrep.sentinel k (by omega) hk)
+  · exact Ptr.read?_fault_none p h k (hrep.«prefix» k hkl)
+  · exact Ptr.read?_fault_none p h k (hrep.sentinel k (by omega) hk)
 
 theorem entriesRep_checkedPtrRead {h : Heap} {p : PtrDesc} {cap n : Nat} {xs : List Nat}
     (hrep : EntriesRep h p cap n xs) {k : Nat} (hk : k < xs.length + 8) :
@@ -1291,7 +655,7 @@ private theorem epWitness_read (n : Nat) (xs : List Nat) (hn : n < 2 ^ 30)
   have ha : (epWitnessHeap n xs).lookup (epWitnessPtr n).alloc = some (epWitnessAlloc n xs) := by
     simpa [epWitnessPtr] using epWitnessHeap_lookup n xs
   have hfault : Ptr.readFault? (epWitnessPtr n) (epWitnessHeap n xs) m = none := by
-    rw [readFault?_eq_none_iff (epWitnessPtr n) (epWitnessHeap n xs) m
+    rw [Ptr.readFault?_eq_none_iff (epWitnessPtr n) (epWitnessHeap n xs) m
       (epWitnessAlloc n xs) ha]
     constructor
     · simp only [epWitnessPtr, epWitnessAlloc, Ty.bytes_u32]
@@ -1316,7 +680,7 @@ private theorem epWitness_read (n : Nat) (xs : List Nat) (hn : n < 2 ^ 30)
     have h := bytesNat_of_wordByte_u32 (epWitnessAlloc n xs)
       ((epWitnessPtr n).offset + m * (epWitnessPtr n).elem.bytes) (epWitnessSlot xs n m) hb
     simpa only [epWitnessPtr, Ty.bytes_u32] using h.trans (Nat.mod_eq_of_lt hslot)
-  rw [read?_of_fault_none (epWitnessPtr n) (epWitnessHeap n xs) m (epWitnessAlloc n xs)
+  rw [Ptr.read?_of_fault_none (epWitnessPtr n) (epWitnessHeap n xs) m (epWitnessAlloc n xs)
     ha hfault, hval]
 
 private theorem epWitness_writeFault (n : Nat) (xs : List Nat) {k : Nat}
@@ -1404,7 +768,7 @@ private theorem writeEntries_extent_rev (p : PtrDesc) (h : Heap) (i : Nat) (xs :
             simp only [writeEntries, hw]
           rw [hstep] at hrun
           rcases ih (storeBytes h p i v) (i + 1) hrun ha with ⟨a, ha0, hext⟩
-          rcases storeLoop_extent h p.alloc (p.offset + i * p.elem.bytes) v p.elem.bytes 0 id a
+          rcases Ptr.storeLoop_extent h p.alloc (p.offset + i * p.elem.bytes) v p.elem.bytes 0 id a
             (by simpa [storeBytes] using ha0) with ⟨a0, ha1, hext2⟩
           exact ⟨a0, ha1, hext.trans hext2⟩
 
@@ -1435,7 +799,7 @@ private theorem writeSentinels_extent_rev (p : PtrDesc) (h : Heap) (start n j : 
             simp only [writeSentinels, hw]
           rw [hstep] at hrun
           rcases ih (storeBytes h p (start + j) n) hrun ha with ⟨a, ha0, hext⟩
-          rcases storeLoop_extent h p.alloc (p.offset + (start + j) * p.elem.bytes) n p.elem.bytes 0 id a
+          rcases Ptr.storeLoop_extent h p.alloc (p.offset + (start + j) * p.elem.bytes) n p.elem.bytes 0 id a
             (by simpa [storeBytes] using ha0) with ⟨a0, ha1, hext2⟩
           exact ⟨a0, ha1, hext.trans hext2⟩
 
@@ -1466,7 +830,7 @@ theorem flatProducer_writes_fit {h : Heap} {p : PtrDesc} {cap n : Nat} {xs : Lis
     rcases hwords.liveExtent a ha with ⟨a1, ha1, he1⟩
     rcases hlive a1 ha1 with ⟨a2, ha2, he2⟩
     exact ⟨a2, ha2, he2.trans he1⟩
-  · have htrans := heapFrame_trans hwords.frame hframe
+  · have htrans := Zigolean.Semantics.Model.HeapFrame.trans hwords.frame hframe
     have htrans' := heapFrame_of_iff
       (ex := fun id off =>
         (id = p.alloc ∧ p.offset + 0 * p.elem.bytes ≤ off ∧
@@ -1549,14 +913,14 @@ theorem consumer_read_entry {h : Heap} {p : PtrDesc} {cap n : Nat} {xs : List Na
     (hrep : EntriesRep h p cap n xs) {k : Nat} (hk : k < xs.length) :
     Ptr.read? p h k = .ok (xs.getD k 0) ∧ CheckedPtrRead p h k := by
   refine ⟨hrep.«prefix» k hk, ?_⟩
-  exact read?_fault_none p h k (hrep.«prefix» k hk)
+  exact Ptr.read?_fault_none p h k (hrep.«prefix» k hk)
 
 theorem consumer_read_sentinel {h : Heap} {p : PtrDesc} {cap n : Nat} {xs : List Nat}
     (hrep : EntriesRep h p cap n xs) {k : Nat}
     (hk : xs.length ≤ k) (hk' : k < xs.length + 8) :
     Ptr.read? p h k = .ok n ∧ CheckedPtrRead p h k := by
   refine ⟨hrep.sentinel k hk hk', ?_⟩
-  exact read?_fault_none p h k (hrep.sentinel k hk hk')
+  exact Ptr.read?_fault_none p h k (hrep.sentinel k hk hk')
 
 theorem consumer_flat_guard_entry {h : Heap} {p : PtrDesc} {cap n : Nat} {xs : List Nat}
     (hrep : EntriesRep h p cap n xs) {k : Nat} (hk : k < xs.length) :
@@ -1595,17 +959,17 @@ theorem wrongStride_read_value {h : Heap} {p : PtrDesc} {cap n : Nat} {xs : List
     rfl
   have hq_alloc : ({ p with elem := .u64 } : PtrDesc).alloc = p.alloc := rfl
   have hfault : Ptr.readFault? ({ p with elem := .u64 }) h 1 = none := by
-    rw [readFault?_eq_none_iff ({ p with elem := .u64 }) h 1 a (by rw [hq_alloc]; exact ha)]
+    rw [Ptr.readFault?_eq_none_iff ({ p with elem := .u64 }) h 1 a (by rw [hq_alloc]; exact ha)]
     constructor
     · have hext4 : p.offset + cap * 4 ≤ a.extent := by simpa [hp4] using hext
       rw [hq_off, hq_bytes]
       omega
     · intro j hj
       rw [hq_off, hq_bytes] at hj ⊢
-      have hf2 := read?_fault_none p h 2 hs2
-      have hf3 := read?_fault_none p h 3 hs3
-      rcases (readFault?_eq_none_iff p h 2 a ha).mp hf2 with ⟨_, hr2⟩
-      rcases (readFault?_eq_none_iff p h 3 a ha).mp hf3 with ⟨_, hr3⟩
+      have hf2 := Ptr.read?_fault_none p h 2 hs2
+      have hf3 := Ptr.read?_fault_none p h 3 hs3
+      rcases (Ptr.readFault?_eq_none_iff p h 2 a ha).mp hf2 with ⟨_, hr2⟩
+      rcases (Ptr.readFault?_eq_none_iff p h 3 a ha).mp hf3 with ⟨_, hr3⟩
       rw [hp4] at hr2 hr3
       by_cases hj4 : j < 4
       · have h := hr2 j hj4
@@ -1618,13 +982,13 @@ theorem wrongStride_read_value {h : Heap} {p : PtrDesc} {cap n : Nat} {xs : List
       .ok (Ptr.bytesNat a (({ p with elem := .u64 }).offset +
         1 * ({ p with elem := .u64 }).elem.bytes)
         ({ p with elem := .u64 }).elem.bytes) :=
-    read?_of_fault_none ({ p with elem := .u64 }) h 1 a (by rw [hq_alloc]; exact ha) hfault
+    Ptr.read?_of_fault_none ({ p with elem := .u64 }) h 1 a (by rw [hq_alloc]; exact ha) hfault
   rw [hread]
   congr 1
   have hv2 : n = Ptr.bytesNat a (p.offset + 2 * p.elem.bytes) p.elem.bytes :=
-    read?_value p h 2 hs2 a ha
+    Ptr.read?_value p h 2 hs2 a ha
   have hv3 : n = Ptr.bytesNat a (p.offset + 3 * p.elem.bytes) p.elem.bytes :=
-    read?_value p h 3 hs3 a ha
+    Ptr.read?_value p h 3 hs3 a ha
   rw [hp4] at hv2 hv3
   have hidx2 : p.offset + 1 * 8 = p.offset + 2 * 4 := by omega
   have hidx3 : p.offset + 1 * 8 + 4 = p.offset + 3 * 4 := by omega
@@ -1843,21 +1207,21 @@ end Zigolean.ParserProof.Compiled
 
 #print axioms Zigolean.ParserProof.Compiled.bytesNat_add
 #print axioms Zigolean.ParserProof.Compiled.bytesNat_of_wordByte_u32
-#print axioms Zigolean.ParserProof.Compiled.storeBytes_lookup_some
-#print axioms Zigolean.ParserProof.Compiled.storeBytes_lookup_none
-#print axioms Zigolean.ParserProof.Compiled.storeBytes_lookup_frame
+#print axioms Zigolean.Semantics.Model.Ptr.storeBytes_lookup_some
+#print axioms Zigolean.Semantics.Model.Ptr.storeBytes_lookup_none
+#print axioms Zigolean.Semantics.Model.Ptr.storeBytes_lookup_other_alloc
 #print axioms Zigolean.ParserProof.Compiled.storeBytes_byte?_self_u32
 #print axioms Zigolean.ParserProof.Compiled.storeBytes_initialized_self_u32
-#print axioms Zigolean.ParserProof.Compiled.storeBytes_byte?_frame
-#print axioms Zigolean.ParserProof.Compiled.storeBytes_initialized_frame
-#print axioms Zigolean.ParserProof.Compiled.readFault?_eq_none_iff
-#print axioms Zigolean.ParserProof.Compiled.read?_value
-#print axioms Zigolean.ParserProof.Compiled.read?_fault_none
+#print axioms Zigolean.Semantics.Model.Ptr.storeBytes_byte?_outside
+#print axioms Zigolean.Semantics.Model.Ptr.storeBytes_initialized_outside
+#print axioms Zigolean.Semantics.Model.Ptr.readFault?_eq_none_iff
+#print axioms Zigolean.Semantics.Model.Ptr.read?_value
+#print axioms Zigolean.Semantics.Model.Ptr.read?_fault_none
 #print axioms Zigolean.ParserProof.Compiled.read?_storeBytes_self_u32
 #print axioms Zigolean.ParserProof.Compiled.readFault?_storeBytes_ne_u32
 #print axioms Zigolean.ParserProof.Compiled.read?_storeBytes_ne_u32
-#print axioms Zigolean.ParserProof.Compiled.writeFault?_storeBytes
-#print axioms Zigolean.ParserProof.Compiled.heapFrame_trans
+#print axioms Zigolean.Semantics.Model.Ptr.writeFault?_storeBytes
+#print axioms Zigolean.Semantics.Model.HeapFrame.trans
 #print axioms Zigolean.ParserProof.Compiled.writeEntries_spec
 #print axioms Zigolean.ParserProof.Compiled.writeSentinels_spec
 #print axioms Zigolean.ParserProof.Compiled.epAddr_u32

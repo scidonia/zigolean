@@ -1,4 +1,4 @@
-import Zigolean.Semantics.Model.Access
+import Zigolean.Semantics.Model.Store
 import Zigolean.JsonSurface.Writer.Contract
 import Zigolean.JsonSurface.DenoteExt.Machine
 
@@ -9,44 +9,14 @@ open Zigolean.Semantics.Model
 open Zigolean.JsonSurface.Writer (packedWord room)
 open Zigolean.JsonSurface.DenoteExt (EEnv EValue)
 
-/-- A byte cell inside element `i` of a pointer. -/
-def InElem (p : PtrDesc) (i : Nat) (id : AllocId) (off : Nat) : Prop :=
-  id = p.alloc ∧ p.offset + i * p.elem.bytes ≤ off ∧
-    off < p.offset + i * p.elem.bytes + p.elem.bytes
-
-/-- Two pointer elements occupy disjoint byte ranges. -/
-def ElemDisjoint (p : PtrDesc) (i : Nat) (q : PtrDesc) (j : Nat) : Prop :=
-  p.alloc ≠ q.alloc ∨
-    p.offset + i * p.elem.bytes + p.elem.bytes ≤ q.offset + j * q.elem.bytes ∨
-    q.offset + j * q.elem.bytes + q.elem.bytes ≤ p.offset + i * p.elem.bytes
-
 /-- The count cell's byte range is outside the whole prefix range. -/
 def PrefixDisjoint (rec cnt : PtrDesc) (k : Nat) : Prop :=
   rec.alloc ≠ cnt.alloc ∨ cnt.offset + cnt.elem.bytes ≤ rec.offset ∨
     rec.offset + k * rec.elem.bytes ≤ cnt.offset
 
-/-- Two heaps agree on every byte and initialisation bit outside `excluded`. -/
-def HeapFrame (h h' : Heap) (excluded : AllocId → Nat → Prop) : Prop :=
-  (∀ id off, ¬ excluded id off → h'.byte? id off = h.byte? id off) ∧
-  (∀ id off, ¬ excluded id off →
-    Heap.initialized h' id off = Heap.initialized h id off)
-
 /-- The tape's initialised prefix spells the word list `ws`. -/
 def TapePrefix (h : Heap) (p : PtrDesc) (ws : List Nat) : Prop :=
   ∀ i, i < ws.length → Ptr.read? p h i = .ok (ws.getD i 0)
-
-/-- The byte at position `j` of the little-endian word `v`. -/
-def wordByte (v : Nat) (j : Nat) : UInt8 := UInt8.ofNat (v >>> (8 * j))
-
-/-- The model's little-endian word read behind `Ptr.read?`. -/
-def readBytes (h : Heap) (p : PtrDesc) (i : Nat) : Nat :=
-  match h.lookup p.alloc with
-  | some a => Ptr.bytesNat a (p.offset + i * p.elem.bytes) p.elem.bytes
-  | none => 0
-
-/-- The model's little-endian word store behind `Ptr.write?`. -/
-def storeBytes (h : Heap) (p : PtrDesc) (i : Nat) (v : Nat) : Heap :=
-  Ptr.storeLoop h p.alloc (p.offset + i * p.elem.bytes) v p.elem.bytes 0
 
 /-- The five parameter bindings of the pinned writer. -/
 def pushRecEnv (rec cnt : PtrDesc) (tag start stop : Nat) : EEnv :=
