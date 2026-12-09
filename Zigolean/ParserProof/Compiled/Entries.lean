@@ -45,6 +45,7 @@ import Zigolean.Semantics.Model.Access
 import Zigolean.Semantics.Exec.MemSafe
 import Zigolean.Semantics.Model.StoreFacts
 import Zigolean.Writer.PushRecDefs
+import Zigolean.Theory.Hoare.Spatial
 import Zigolean.ParserProof.Stage1.Defs
 import Zigolean.ParserProof.Stage1.StageContract
 import Zigolean.ReleaseFast.Staging.Run
@@ -166,16 +167,6 @@ sixty-four-byte blocks. -/
 private theorem nat_le_blockCount_mul_64 (n : Nat) : n ≤ blockCount n * 64 := by
   unfold blockCount
   omega
-
-private theorem heapFrame_mono_aux {h h' : Heap} {ex ex' : AllocId → Nat → Prop}
-    (hfr : HeapFrame h h' ex)
-    (hsub : ∀ id off, ex id off → ex' id off) :
-    HeapFrame h h' ex' := by
-  refine ⟨?_, ?_⟩
-  · intro id off hnot
-    exact hfr.1 id off (fun hx => hnot (hsub id off hx))
-  · intro id off hnot
-    exact hfr.2 id off (fun hx => hnot (hsub id off hx))
 
 private theorem heapFrame_of_iff {h h' : Heap} {ex ex' : AllocId → Nat → Prop}
     (hiff : ∀ id off, ex id off ↔ ex' id off) (hfr : HeapFrame h h' ex) :
@@ -383,6 +374,15 @@ theorem read?_storeBytes_ne_u32 (h : Heap) (p : PtrDesc) (i j : Nat) (v : Nat)
     · exact Or.inr (Or.inl (by rw [hp4]; omega))
   exact Ptr.read?_storeBytes_disjoint h p p i j v hd
 
+/-- A `u32` element below the store index occupies a disjoint earlier interval
+of the same allocation. -/
+private theorem elemDisjoint_below (p : PtrDesc) (hp : p.elem = .u32)
+    {i j : Nat} (hj : j < i) : ElemDisjoint p i p j := by
+  right; right
+  have hb : p.elem.bytes = 4 := by rw [hp]; rfl
+  rw [hb]
+  omega
+
 /-- A `u32` store loop leaves earlier reads unchanged: every element it writes
 is below `i`, so the read at `i` is untouched. -/
 private theorem writeEntries_below (p : PtrDesc) (hp : p.elem = .u32) (h : Heap)
@@ -413,7 +413,7 @@ private theorem writeEntries_below (p : PtrDesc) (hp : p.elem = .u32) (h : Heap)
           rw [hstep] at hrun
           intro j hj
           rw [ih (storeBytes h p i v) (i + 1) hrun j (by omega)]
-          exact read?_storeBytes_ne_u32 h p i j v hp (by omega)
+          exact Ptr.read?_storeBytes_disjoint h p p i j v (elemDisjoint_below p hp hj)
 
 theorem writeEntries_spec (p : PtrDesc) (h : Heap) (i : Nat) (xs : List Nat)
     (hp : p.elem = .u32)
@@ -467,15 +467,13 @@ theorem writeEntries_spec (p : PtrDesc) (h : Heap) (i : Nat) (xs : List Nat)
       · have hstepFrame : HeapFrame h (storeBytes h p i v) (fun id off => id = p.alloc ∧
             p.offset + i * p.elem.bytes ≤ off ∧
             off < p.offset + (i + 1) * p.elem.bytes) := by
-          refine heapFrame_mono_aux
-            (hfr := ⟨fun id off hnot => Ptr.storeBytes_byte?_outside h p i v hnot,
-              fun id off hnot => Ptr.storeBytes_initialized_outside h p i v hnot⟩) ?_
+          refine HeapFrame.mono (Ptr.storeBytes_frame h p i v) ?_
           intro id off hmem
           simp only [InElem] at hmem
           refine ⟨hmem.1, hmem.2.1, ?_⟩
           rw [Nat.succ_mul]
           omega
-        have htrans := Zigolean.Semantics.Model.HeapFrame.trans hstepFrame hwords.frame
+        have htrans := HeapFrame.trans hstepFrame hwords.frame
         have hunion := (heapFrame_union_aux p h h' i (i + 1) (i + 1 + vs.length)
           (by omega) (by omega)).mp htrans
         refine ⟨?_, ?_, ?_, ?_⟩
@@ -500,7 +498,7 @@ theorem writeEntries_spec (p : PtrDesc) (h : Heap) (i : Nat) (xs : List Nat)
         · have hidx : i + (v :: vs).length = i + 1 + vs.length := by
             simp only [List.length_cons]
             omega
-          refine heapFrame_mono_aux (hfr := hunion) ?_
+          refine HeapFrame.mono hunion ?_
           intro id off hmem
           refine ⟨hmem.1, hmem.2.1, ?_⟩
           rw [hidx]
@@ -550,9 +548,7 @@ theorem writeSentinels_spec (p : PtrDesc) (h : Heap) (start n j : Nat)
       have hstepFrame : HeapFrame h (storeBytes h p (start + j) n) (fun id off =>
           id = p.alloc ∧ p.offset + (start + j) * p.elem.bytes ≤ off ∧
             off < p.offset + (start + j + 1) * p.elem.bytes) := by
-        refine heapFrame_mono_aux
-          (hfr := ⟨fun id off hnot => Ptr.storeBytes_byte?_outside h p (start + j) n hnot,
-            fun id off hnot => Ptr.storeBytes_initialized_outside h p (start + j) n hnot⟩) ?_
+        refine HeapFrame.mono (Ptr.storeBytes_frame h p (start + j) n) ?_
         intro id off hmem
         simp only [InElem] at hmem
         refine ⟨hmem.1, hmem.2.1, ?_⟩
@@ -567,9 +563,8 @@ theorem writeSentinels_spec (p : PtrDesc) (h : Heap) (start n j : Nat)
         · have hk_eq : k = start + j := by omega
           subst hk_eq
           rcases Ptr.writeFault?_none_extent p h (start + j) hk with ⟨a, ha, _⟩
-          rcases Ptr.storeBytes_lookup_some h p (start + j) n p.alloc a ha with ⟨a0, ha0, he0⟩
+          rcases Ptr.storeBytes_lookup_some h p (start + j) n p.alloc a ha with ⟨a0, ha0, _⟩
           rcases hlive a0 ha0 with ⟨a', ha', he1⟩
-          have hext' : a'.extent = a.extent := he1.trans he0
           have hread0 : Ptr.read? p (storeBytes h p (start + j) n) (start + j) = .ok n :=
             read?_storeBytes_self_u32 h p (start + j) n hp hn hk
           have hread' : Ptr.read? p h' (start + j) =
@@ -581,28 +576,26 @@ theorem writeSentinels_spec (p : PtrDesc) (h : Heap) (start n j : Nat)
           rw [hread', hread0]
       · intro k hklt
         rw [hbelow k hklt]
-        exact read?_storeBytes_ne_u32 h p (start + j) k n hp (by omega)
+        exact Ptr.read?_storeBytes_disjoint h p p (start + j) k n
+          (elemDisjoint_below p hp (by omega))
       · intro a ha
         rcases Ptr.storeBytes_lookup_some h p (start + j) n p.alloc a ha with ⟨a0, ha0, he0⟩
         rcases hlive a0 ha0 with ⟨a1, ha1, he1⟩
         exact ⟨a1, ha1, he1.trans he0⟩
       · intro t
         rw [hwf t, Ptr.writeFault?_storeBytes]
-      · have htrans := Zigolean.Semantics.Model.HeapFrame.trans hstepFrame hframe
-        have hordered := heapFrame_of_iff
-          (ex := fun id off =>
-            ((id = p.alloc ∧ p.offset + (start + j) * p.elem.bytes ≤ off ∧
-              off < p.offset + (start + j + 1) * p.elem.bytes) ∨
-             (id = p.alloc ∧ p.offset + start * p.elem.bytes ≤ off ∧
-              off < p.offset + (start + j) * p.elem.bytes)))
-          (ex' := fun id off =>
-            ((id = p.alloc ∧ p.offset + start * p.elem.bytes ≤ off ∧
-              off < p.offset + (start + j) * p.elem.bytes) ∨
-             (id = p.alloc ∧ p.offset + (start + j) * p.elem.bytes ≤ off ∧
-              off < p.offset + (start + j + 1) * p.elem.bytes)))
-          (by intro id off; exact Or.comm) htrans
-        exact (heapFrame_union_aux p h h' start (start + j) (start + j + 1)
-          (by omega) (by omega)).mp hordered
+      · refine HeapFrame.mono (HeapFrame.trans hstepFrame hframe) ?_
+        intro id off hmem
+        rcases hmem with hmem | hmem
+        · refine ⟨hmem.1, ?_, hmem.2.2⟩
+          exact Nat.le_trans
+            (Nat.add_le_add_left
+              (Nat.mul_le_mul_right p.elem.bytes (Nat.le_add_right start j)) p.offset)
+            hmem.2.1
+        · refine ⟨hmem.1, hmem.2.1, ?_⟩
+          exact Nat.lt_of_lt_of_le hmem.2.2
+            (Nat.add_le_add_left
+              (Nat.mul_le_mul_right p.elem.bytes (Nat.le_succ (start + j))) p.offset)
 
 theorem epAddr_u32 (p : PtrDesc) (hp : p.elem = .u32) (k : Nat) :
     p.offset + k * p.elem.bytes = p.offset + 4 * k := by
@@ -724,12 +717,6 @@ theorem witnessHeap_entriesRep (n : Nat) (xs : List Nat)
   · intro k hk
     exact epWitness_writeFault n xs (by omega)
 
-theorem heapFrame_mono {h h' : Heap} {ex ex' : AllocId → Nat → Prop}
-    (hfr : HeapFrame h h' ex)
-    (hsub : ∀ id off, ex id off → ex' id off) :
-    HeapFrame h h' ex' :=
-  heapFrame_mono_aux hfr hsub
-
 theorem heapFrame_union (p : PtrDesc) (h h' : Heap) (a b c : Nat)
     (hab : a ≤ b) (hbc : b ≤ c) :
     HeapFrame h h' (fun id off =>
@@ -830,7 +817,7 @@ theorem flatProducer_writes_fit {h : Heap} {p : PtrDesc} {cap n : Nat} {xs : Lis
     rcases hwords.liveExtent a ha with ⟨a1, ha1, he1⟩
     rcases hlive a1 ha1 with ⟨a2, ha2, he2⟩
     exact ⟨a2, ha2, he2.trans he1⟩
-  · have htrans := Zigolean.Semantics.Model.HeapFrame.trans hwords.frame hframe
+  · have htrans := HeapFrame.trans hwords.frame hframe
     have htrans' := heapFrame_of_iff
       (ex := fun id off =>
         (id = p.alloc ∧ p.offset + 0 * p.elem.bytes ≤ off ∧
@@ -845,7 +832,7 @@ theorem flatProducer_writes_fit {h : Heap} {p : PtrDesc} {cap n : Nat} {xs : Lis
       (by intro id off; simp only [Nat.zero_add]) htrans
     have hunion := (heapFrame_union p h h2 0 xs.length (xs.length + 8)
       (by omega) (by omega)).mp htrans'
-    refine heapFrame_mono_aux (hfr := hunion) ?_
+    refine HeapFrame.mono hunion ?_
     intro id off hmem
     exact ⟨hmem.1, by simpa [Nat.zero_mul] using hmem.2.1, hmem.2.2⟩
 
@@ -1229,7 +1216,7 @@ end Zigolean.ParserProof.Compiled
 #print axioms Zigolean.ParserProof.Compiled.entriesRep_readFault
 #print axioms Zigolean.ParserProof.Compiled.entriesRep_checkedPtrRead
 #print axioms Zigolean.ParserProof.Compiled.witnessHeap_entriesRep
-#print axioms Zigolean.ParserProof.Compiled.heapFrame_mono
+#print axioms Zigolean.Semantics.Model.HeapFrame.mono
 #print axioms Zigolean.ParserProof.Compiled.heapFrame_union
 #print axioms Zigolean.ParserProof.Compiled.flatProducer_writes_fit
 #print axioms Zigolean.ParserProof.Compiled.flatProducer_entriesRep

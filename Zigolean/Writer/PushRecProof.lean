@@ -1,5 +1,7 @@
 import Zigolean.Semantics.Model.StoreFacts
 import Zigolean.Writer.PushRecSource
+import Zigolean.Writer.PushRecDefs
+import Zigolean.Theory.Hoare.Spatial
 import Zigolean.JsonSurface.DenoteExt.Simulation
 import Zigolean.JsonSurface.DenoteExt.Core
 import Zigolean.JsonSurface.Writer.Fixture
@@ -440,6 +442,48 @@ private abbrev b1 : SStmt := SStmt.seq ⟨152, 167⟩
 
 private abbrev inner : SStmt := SStmt.seq ⟨88, 167⟩ a1 b1
 
+/-- The record slot written at index `k` is disjoint from every earlier prefix
+element. -/
+private theorem recK_disjoint_prefix (rec : PtrDesc) (hrec : rec.elem = .u64)
+    (k j : Nat) (hj : j < k) :
+    ElemDisjoint { rec with offset := rec.offset + k * rec.elem.bytes } 0 rec j := by
+  right; right
+  have hb : rec.elem.bytes = 8 := by rw [hrec]; rfl
+  rw [hb]
+  simp only [Nat.zero_mul, Nat.add_zero]
+  omega
+
+/-- The count cell is disjoint from every element of the extended prefix
+`[0, k]`: the earlier elements from `PrefixDisjoint`, the appended slot from
+the slot/count separation fact. -/
+private theorem countStore_disjoint_prefix
+    (env : EEnv) (h : Heap) (rec cnt : PtrDesc)
+    (tag start stop k capacity : Nat) (ws : List Nat)
+    (hpre : PushRecPre env h rec cnt tag start stop k capacity ws) :
+    ∀ j, j ≤ k → ElemDisjoint cnt 0 rec j := by
+  intro j hj
+  have hrec8 : rec.elem.bytes = 8 := by rw [hpre.recElem]; rfl
+  have hcnt8 : cnt.elem.bytes = 8 := by rw [hpre.cntElem]; rfl
+  by_cases hjk : j = k
+  · subst j
+    rcases hpre.slotDisjointCount with h | h | h
+    · exact Or.inl (fun hc => h hc.symm)
+    · exact Or.inr (Or.inr (by simpa using h))
+    · exact Or.inr (Or.inl (by simpa using h))
+  · have hlt : j < k := by omega
+    rcases hpre.prefixDisjointCount with h | h | h
+    · exact Or.inl (fun hc => h hc.symm)
+    · refine Or.inr (Or.inl ?_)
+      rw [hcnt8] at h
+      rw [hrec8, hcnt8]
+      simp only [Nat.zero_mul, Nat.add_zero]
+      omega
+    · refine Or.inr (Or.inr ?_)
+      rw [hrec8] at h
+      rw [hrec8]
+      simp only [Nat.zero_mul, Nat.add_zero]
+      omega
+
 /-- Every state satisfying the writer's precondition runs the pinned body to a
 normal void completion with the writer's effects. -/
 theorem pushRec_correct
@@ -459,8 +503,6 @@ theorem pushRec_correct
     have h := hpre.incrementDefined
     simp only [Ty.maxValue] at h
     omega
-  have hrec8 : rec.elem.bytes = 8 := by rw [hpre.recElem]; rfl
-  have hcnt8 : cnt.elem.bytes = 8 := by rw [hpre.cntElem]; rfl
   have hslot_wf : Ptr.writeFault? recK h 0 = none :=
     writeFault?_shift_none h rec k capacity hpre.recElem hpre.recWritable
       hpre.roomBound hpre.tapeExtent
@@ -543,71 +585,46 @@ theorem pushRec_correct
   have hpost : PushRecPost h h₂ rec cnt tag start stop k ws := by
     refine ⟨?_, ?_, ?_⟩
     · exact read?_storeBytes_self h₁ cnt 0 (k + 1) hpre.cntElem hinc hwf₁
-    · intro i hi
+    · -- The record store extends the prefix, then one frame application over
+      -- the count store preserves the extended prefix.
       have hlen : (ws ++ [pw]).length = k + 1 := by
         rw [List.length_append, List.length_singleton, hpre.prefixLen]
-      have hik : i < k + 1 := by rw [← hlen]; exact hi
-      show Ptr.read? rec (storeBytes h₁ cnt 0 (k + 1)) i =
-        .ok ((ws ++ [pw]).getD i 0)
-      by_cases hlt : i < k
-      · have hd : ElemDisjoint cnt 0 rec i := by
-          rcases hpre.prefixDisjointCount with h | h | h
-          · exact Or.inl (fun hc => h hc.symm)
-          · refine Or.inr (Or.inl ?_)
-            rw [hcnt8] at h
-            rw [hrec8, hcnt8] at ⊢
-            simp only [Nat.zero_mul, Nat.add_zero] at h ⊢
-            omega
-          · refine Or.inr (Or.inr ?_)
-            rw [hrec8] at h
-            rw [hrec8, hcnt8] at ⊢
-            simp only [Nat.zero_mul, Nat.add_zero] at h ⊢
-            omega
-        rw [read?_storeBytes_disjoint h₁ rec cnt 0 i (k + 1) hpre.recElem hpre.cntElem hd]
-        rw [show h₁ = storeBytes h { rec with offset := rec.offset + k * rec.elem.bytes } 0 pw
-            from rfl]
-        rw [read?_storeBytes_shift_ne h rec k i pw hpre.recElem (by omega)]
-        rw [hpre.«prefix» i (by rw [hpre.prefixLen]; exact hlt)]
-        rw [getD_append_left ws [pw] i 0 (by rw [hpre.prefixLen]; exact hlt)]
-      · have hik' : i = k := by omega
-        subst i
-        have hd : ElemDisjoint cnt 0 rec k := by
-          rcases hpre.slotDisjointCount with h | h | h
-          · exact Or.inl (fun hc => h hc.symm)
-          · exact Or.inr (Or.inr h)
-          · exact Or.inr (Or.inl h)
-        rw [read?_storeBytes_disjoint h₁ rec cnt 0 k (k + 1) hpre.recElem hpre.cntElem hd]
-        rw [show h₁ = storeBytes h { rec with offset := rec.offset + k * rec.elem.bytes } 0 pw
-            from rfl]
-        have hself : Ptr.read? rec
-            (storeBytes h { rec with offset := rec.offset + k * rec.elem.bytes } 0 pw) k =
-            .ok pw := by
-          have hsr := read?_storeBytes_self h recK 0 pw hpre.recElem hpw_lt hslot_wf
-          have hshift : Ptr.read? recK (storeBytes h recK 0 pw) 0 =
-              Ptr.read? rec (storeBytes h recK 0 pw) k :=
-            read?_shift rec (storeBytes h recK 0 pw) k
-          rw [hshift] at hsr
-          exact hsr
-        rw [hself, ← hpre.prefixLen, getD_append_self]
-    · refine ⟨?_, ?_⟩
-      · intro id off hnot
-        show (storeBytes h₁ cnt 0 (k + 1)).byte? id off = h.byte? id off
-        rw [Ptr.storeBytes_byte?_outside h₁ cnt 0 (k + 1) (fun hw => hnot (Or.inr hw))]
-        show (storeBytes h recK 0 pw).byte? id off = h.byte? id off
-        rw [Ptr.storeBytes_byte?_outside h recK 0 pw (by
-          intro hw
-          have hw' : InElem { rec with offset := rec.offset + k * rec.elem.bytes } 0
-              id off := hw
-          exact hnot (Or.inl (by simpa [InElem, Nat.zero_mul] using hw')))]
-      · intro id off hnot
-        show (storeBytes h₁ cnt 0 (k + 1)).initialized id off = h.initialized id off
-        rw [Ptr.storeBytes_initialized_outside h₁ cnt 0 (k + 1) (fun hw => hnot (Or.inr hw))]
-        show (storeBytes h recK 0 pw).initialized id off = h.initialized id off
-        rw [Ptr.storeBytes_initialized_outside h recK 0 pw (by
-          intro hw
-          have hw' : InElem { rec with offset := rec.offset + k * rec.elem.bytes } 0
-              id off := hw
-          exact hnot (Or.inl (by simpa [InElem, Nat.zero_mul] using hw')))]
+      have hprefixOld : TapePrefix h₁ rec ws := by
+        refine tapePrefix_storeBytes_disjoint
+          (h := h) (p := rec) (q := recK) (i := 0) (v := pw)
+          hpre.«prefix» ?_
+        intro j hj
+        exact recK_disjoint_prefix rec hpre.recElem k j (by
+          rw [hpre.prefixLen] at hj
+          exact hj)
+      have hprefix₁ : TapePrefix h₁ rec (ws ++ [pw]) := by
+        intro i hi
+        have hik : i < k + 1 := by rw [← hlen]; exact hi
+        by_cases hlt : i < k
+        · rw [hprefixOld i (by rw [hpre.prefixLen]; exact hlt)]
+          rw [getD_append_left ws [pw] i 0 (by rw [hpre.prefixLen]; exact hlt)]
+        · have hik' : i = k := by omega
+          subst i
+          have hself : Ptr.read? rec h₁ k = .ok pw := by
+            have hsr := read?_storeBytes_self h recK 0 pw hpre.recElem hpw_lt hslot_wf
+            have hshift : Ptr.read? recK (storeBytes h recK 0 pw) 0 =
+                Ptr.read? rec (storeBytes h recK 0 pw) k :=
+              read?_shift rec (storeBytes h recK 0 pw) k
+            rw [hshift] at hsr
+            exact hsr
+          rw [hself, ← hpre.prefixLen, getD_append_self]
+      exact tapePrefix_storeBytes_disjoint hprefix₁ (fun j hj =>
+        countStore_disjoint_prefix env h rec cnt tag start stop k capacity ws hpre j
+          (by rw [hlen] at hj; omega))
+    · refine HeapFrame.mono
+        (HeapFrame.trans
+          (Ptr.storeBytes_frame h recK 0 pw)
+          (Ptr.storeBytes_frame h₁ cnt 0 (k + 1))) ?_
+      intro id off hw
+      rcases hw with hw | hw
+      · left
+        simpa [InElem, Nat.zero_mul, Nat.add_zero] using hw
+      · exact Or.inr hw
   have hstep1 : SStep ⟨env, h, .run (SStmt.block ⟨82, 167⟩ inner), []⟩
       ⟨env, h, .run inner, [.block]⟩ := SStep.block env h [] ⟨82, 167⟩ inner
   have hstep2 : SStep ⟨env, h, .run inner, [.block]⟩
