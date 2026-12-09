@@ -59,10 +59,6 @@ private theorem pushM_val_of_room (s : PhaseState) (w : Nat)
     (pushM s w).val = { s with tape := s.tape ++ [w], count := s.count + 1 } := by
   simp [pushM, h]
 
-private theorem pushM_steps (s : PhaseState) (w : Nat) : (pushM s w).steps = 1 := by
-  unfold pushM
-  split <;> rfl
-
 private theorem pushM_fault_of_room (s : PhaseState) (w : Nat)
     (h : s.count < s.capacity) : (pushM s w).fault = false := by
   simp [pushM, h]
@@ -136,7 +132,7 @@ private theorem tapeExtends_of_openArray {s s' : PhaseState} {p : Nat} {extra : 
   ⟨[packedWord TAG_OPEN_ARRAY p (p + 1)] ++ extra, by rw [htape, List.append_assoc],
     by rw [hcount, List.length_append]; simp; omega⟩
 
-private theorem getElem?_of_getD_lt {l : List Nat} {p c : Nat}
+theorem getElem?_of_getD_lt {l : List Nat} {p c : Nat}
     (h : l.getD p 0 = c) (hp : p < l.length) : l[p]? = some c := by
   have h' : l[p]?.getD 0 = c := by
     rwa [← List.getD_eq_getElem?_getD]
@@ -149,7 +145,7 @@ private theorem getElem?_of_getD_lt {l : List Nat} {p c : Nat}
       simpa using hh
     rw [hb]
 
-private theorem acceptPush_pushRecord (s : PhaseState) (tag start stop : Nat) :
+theorem acceptPush_pushRecord (s : PhaseState) (tag start stop : Nat) :
     AcceptPush s (pushRecord s tag start stop) tag start stop := by
   refine ⟨⟨rfl, rfl⟩, rfl, rfl, rfl, ?_⟩
   simp [Frame, pushRecord]

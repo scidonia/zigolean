@@ -1073,11 +1073,6 @@ private theorem number_dispatch {c : Nat} (hc : c < 256)
       simp [numDigit, decide_eq_true_eq, hlo, hhi]
     simp [hd]
 
-private theorem acceptPush_pushRecord (s : PhaseState) (tag start stop : Nat) :
-    AcceptPush s (pushRecord s tag start stop) tag start stop := by
-  refine ⟨⟨rfl, rfl⟩, rfl, rfl, rfl, ?_⟩
-  simp [Frame, pushRecord]
-
 private theorem number_ok
     {i : EntryInput} {s : PhaseState} {vi : ValueInput} {ir : Nat}
     (hinv : SimInv i s) (hip : vi.ip = ModelFull.epAt i.base vi.k)
@@ -1755,7 +1750,7 @@ theorem scalarFull_parseValue_agrees
 #print axioms parseNumber_done
 #print axioms parseNumber_fail
 #print axioms number_dispatch
-#print axioms acceptPush_pushRecord
+#print axioms Zigolean.ParserProof.Agreement.acceptPush_pushRecord
 #print axioms number_ok
 #print axioms number_span_identity
 #print axioms number_invalid
