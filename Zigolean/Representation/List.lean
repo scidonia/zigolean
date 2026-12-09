@@ -545,25 +545,6 @@ private def wCodec : PointerCodec where
     | [64, 0, 0, 0, 0, 0, 0, 0] => some (some ⟨0, 64⟩)
     | _ => none
 
-private theorem readByte_map_range (l : List Nat) (base j : Nat) (f : Nat → UInt8)
-    (hnd : l.Nodup) (hjl : j ∈ l) :
-    readByte (l.map (fun k => (base + k, f k))) (base + j) = some (f j) := by
-  induction l with
-  | nil => simp at hjl
-  | cons a rest ih =>
-      simp only [List.map_cons, readByte]
-      rcases List.mem_cons.mp hjl with rfl | hjl'
-      · simp
-      · have ha : a ∉ rest := (List.nodup_cons.mp hnd).1
-        have hne : base + a ≠ base + j := by
-          intro hb
-          have hmem : a ∈ rest := by
-            rw [show j = a from (Nat.add_left_cancel hb).symm] at hjl'
-            exact hjl'
-          exact ha hmem
-        rw [ite_eq_right hne]
-        exact ih (List.nodup_cons.mp hnd).2 hjl'
-
 private theorem readByte_wMem {j : Nat} (hj : j < 80) :
     readByte wMem (1000 + j) = some (wAlloc.bytes j) := by
   exact readByte_map_range (List.range 80) 1000 j wAlloc.bytes List.nodup_range
@@ -803,7 +784,6 @@ example : (nodeClaim wCodec wPlacement ⟨0, 0⟩ 7 (some ⟨0, 64⟩)).holds wM
 #print axioms wPlacement
 #print axioms wMem
 #print axioms wCodec
-#print axioms readByte_map_range
 #print axioms readByte_wMem
 #print axioms wPlaced
 #print axioms wNodeValid

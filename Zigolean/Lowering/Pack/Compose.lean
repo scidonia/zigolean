@@ -118,24 +118,8 @@ private theorem runFuel_jump {calls : Calls} {f : Function} {s s' : State}
     runFuel calls (n + 1) f s = runFuel calls n f s' := by
   simp only [runFuel, h]
 
-private theorem runFuel_two_jumps {calls : Calls} {f : Function} {s s1 s2 : State}
-    (h1 : step calls f s = .jump s1) (h2 : step calls f s1 = .jump s2) (n : Nat) :
-    runFuel calls (n + 2) f s = runFuel calls n f s2 := by
-  rw [show n + 2 = (n + 1) + 1 from rfl, runFuel_jump h1 (n + 1), runFuel_jump h2 n]
-
 private theorem ofNat_toNat {w n : Nat} (h : n < 2 ^ w) : (BitVec.ofNat w n).toNat = n := by
   simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
-
-private theorem signExtend64_ofNat {i : Nat} (hi : i < 2 ^ 63) :
-    (BitVec.signExtend 64 (BitVec.ofNat 64 i)).toNat = i := by
-  have h : BitVec.signExtend 64 (BitVec.ofNat 64 i) = BitVec.ofNat 64 i := by simp
-  rw [h, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-
-private theorem ult_guard (a b : Nat) (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) :
-    evalICmpNat .ult 64 a b = BitVec.ofNat 1 (if a < b then 1 else 0) := by
-  simp only [evalICmpNat, evalICmp, BitVec.ult, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha,
-    Nat.mod_eq_of_lt hb]
-  by_cases h : a < b <;> simp [BitVec.ofBool, h]
 
 private theorem bytesToNat_singleton (b : UInt8) : bytesToNat [b] = b.toNat := by
   simp [bytesToNat]
@@ -148,10 +132,6 @@ private theorem loadValue_byte {m : Mem} {addr : Nat} {b : UInt8}
     (h : readByte m addr = some b) :
     loadValue m (.int 8) addr = some (.int 8 (BitVec.ofNat 8 b.toNat)) := by
   simp [loadValue, readBytes_one h, bytesToNat_singleton]
-
-private theorem ofNat_ofNat_toNat {w : Nat} (x : BitVec w) : BitVec.ofNat w x.toNat = x := by
-  apply BitVec.toNat_inj.1
-  simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt x.isLt]
 
 private theorem ofNat_mod (w n : Nat) : BitVec.ofNat w (n % 2 ^ w) = BitVec.ofNat w n := by
   apply BitVec.toNat_inj.1
@@ -169,11 +149,6 @@ private theorem sumRun_succ (mem : Mem) (a i : Nat) (b : UInt8)
     (h : readByte mem (a + i) = some b) :
     sumRun mem a (i + 1) = (sumRun mem a i + b.toNat) % 2 ^ 64 := by
   simp [sumRun, h]
-
-private theorem dstFrame_refl (p : Placement) (dstId dstLen : Nat) (m : Mem) :
-    DstFrame p dstId dstLen m m := by
-  intro a _
-  rfl
 
 private theorem execTerm_br {env : Env} {mem : Mem} {next : Nat} {pc : String}
     {pre : Option String} {dest : String} :

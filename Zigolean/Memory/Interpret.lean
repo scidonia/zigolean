@@ -220,6 +220,25 @@ private theorem readBytes_succ (mem : Mem) (addr n : Nat) :
           | none => none
           | some bs => some (b :: bs) := rfl
 
+theorem readByte_map_range (l : List Nat) (base j : Nat) (f : Nat → UInt8)
+    (hnd : l.Nodup) (hjl : j ∈ l) :
+    readByte (l.map (fun k => (base + k, f k))) (base + j) = some (f j) := by
+  induction l with
+  | nil => simp at hjl
+  | cons a rest ih =>
+      simp only [List.map_cons, readByte]
+      rcases List.mem_cons.mp hjl with rfl | hjl'
+      · simp
+      · have ha : a ∉ rest := (List.nodup_cons.mp hnd).1
+        have hne : base + a ≠ base + j := by
+          intro hb
+          have hmem : a ∈ rest := by
+            rw [show j = a from (Nat.add_left_cancel hb).symm] at hjl'
+            exact hjl'
+          exact ha hmem
+        rw [ite_eq_right hne]
+        exact ih (List.nodup_cons.mp hnd).2 hjl'
+
 theorem sourceByte?_eq_some {h : Heap} {l : Loc} {b : UInt8} :
     sourceByte? h l = some b ↔
       ∃ a, h.lookup l.alloc = some a ∧ l.off < a.extent ∧
@@ -1178,5 +1197,6 @@ example : (interpret wCodec wPlacement
 #print axioms wZeroMem
 #print axioms wCodec
 #print axioms wPlaced
+#print axioms readByte_map_range
 
 end Zigolean.Memory

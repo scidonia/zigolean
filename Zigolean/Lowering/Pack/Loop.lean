@@ -187,7 +187,7 @@ private theorem runFuel_ret {calls : Calls} {f : Function} {s s' : State} {v : O
     runFuel calls (n + 1) f s = some (.ret v s'.mem) := by
   simp only [runFuel, h]
 
-private theorem runFuel_two_jumps {calls : Calls} {f : Function} {s s1 s2 : State}
+theorem runFuel_two_jumps {calls : Calls} {f : Function} {s s1 s2 : State}
     (h1 : step calls f s = .jump s1) (h2 : step calls f s1 = .jump s2) (n : Nat) :
     runFuel calls (n + 2) f s = runFuel calls n f s2 := by
   rw [show n + 2 = (n + 1) + 1 from rfl, runFuel_jump h1 (n + 1), runFuel_jump h2 n]
@@ -195,12 +195,12 @@ private theorem runFuel_two_jumps {calls : Calls} {f : Function} {s s1 s2 : Stat
 private theorem ofNat_toNat {w n : Nat} (h : n < 2 ^ w) : (BitVec.ofNat w n).toNat = n := by
   simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
 
-private theorem signExtend64_ofNat {i : Nat} (hi : i < 2 ^ 63) :
+theorem signExtend64_ofNat {i : Nat} (hi : i < 2 ^ 63) :
     (BitVec.signExtend 64 (BitVec.ofNat 64 i)).toNat = i := by
   have h : BitVec.signExtend 64 (BitVec.ofNat 64 i) = BitVec.ofNat 64 i := by simp
   rw [h, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
 
-private theorem ult_guard (a b : Nat) (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) :
+theorem ult_guard (a b : Nat) (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) :
     evalICmpNat .ult 64 a b = BitVec.ofNat 1 (if a < b then 1 else 0) := by
   simp only [evalICmpNat, evalICmp, BitVec.ult, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha,
     Nat.mod_eq_of_lt hb]
@@ -247,7 +247,7 @@ private theorem uint64_toNat (n : Nat) :
   simp [BitVec.toNat_ofNat, UInt64.toNat_ofNat, Nat.mod_mod]
 
 
-private theorem dstFrame_refl (p : Placement) (dstId dstLen : Nat) (m : Mem) :
+theorem dstFrame_refl (p : Placement) (dstId dstLen : Nat) (m : Mem) :
     DstFrame p dstId dstLen m m := by
   intro a _
   rfl
@@ -276,7 +276,7 @@ hypotheses, and states the state the block's instructions and terminator
 produce.  The path theorems compose these instead of unfolding the instruction
 lists again. -/
 
-private theorem ofNat_ofNat_toNat {w : Nat} (x : BitVec w) : BitVec.ofNat w x.toNat = x := by
+theorem ofNat_ofNat_toNat {w : Nat} (x : BitVec w) : BitVec.ofNat w x.toNat = x := by
   apply BitVec.toNat_inj.1
   simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt x.isLt]
 
@@ -1325,6 +1325,11 @@ theorem pack_witness :
 #print axioms pack_satisfies
 #print axioms pack_lower_satisfies
 #print axioms pack_witness
+#print axioms runFuel_two_jumps
+#print axioms signExtend64_ofNat
+#print axioms ult_guard
+#print axioms dstFrame_refl
+#print axioms ofNat_ofNat_toNat
 
 
 end Zigolean.Lowering.Pack
