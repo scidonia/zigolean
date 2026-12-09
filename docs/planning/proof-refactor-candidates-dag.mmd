@@ -1,28 +1,33 @@
 %%{init: {"theme":"dark"}}%%
 flowchart LR
- R0["R0 · duplicate-body census 🟡"]
- R5["R5 · Writer/Callers triples+spatial 🟡"]
- R6["R6 · PackNonzero triple adapter 🟡"]
- R1["R1 · ReleaseFast walk/entry ⛔"]
- R2["R2 · ModelFull/Agreement ⛔"]
- R3["R3 · Reference gap/scan ⛔"]
+ R0["R0 · duplicate-body census ✅"]
+ R1["R1 · ReleaseFast walk/entry ✅ 94/724"]
+ R1b["R1b · StringBody/StringBytes ✅ 83/747"]
+ R2["R2 · Agreement three lemmas ✅ 14/99"]
+ R3["R3 · Reference true lemmas 🟡"]
  R4["R4 · Lowering fuel/value ⛔"]
- R7["R7 · Denote variants ⛔"]
- R8["R8 · integrate + review ⛔"]
+ R7["R7 · Denote variants ⛔ not authorized"]
+ R5["R5 · Writer/Callers triples+spatial ❌ no merge +26"]
+ R6["R6 · PackNonzero triple adapter ❌ no merge +232"]
+ R8["R8 · integrate + final review ⛔"]
  R0 --> R1
+ R0 --> R1b
  R0 --> R2
  R0 --> R3
- R0 --> R4
  R0 --> R7
+ R3 --> R4
  R1 --> R8
+ R1b --> R8
  R2 --> R8
  R3 --> R8
  R4 --> R8
- R5 --> R8
- R6 --> R8
- R7 --> R8
+ R5 -.-> R8
+ R6 -.-> R8
  classDef done fill:#14532d,stroke:#4ade80,color:#dcfce7,stroke-width:2px
  classDef active fill:#78350f,stroke:#fbbf24,color:#fef3c7,stroke-width:2px
+ classDef nope fill:#3b1d1d,stroke:#f87171,color:#fecaca,stroke-width:2px
  classDef blocked fill:#1e293b,stroke:#64748b,color:#cbd5e1,stroke-width:1.5px
- class R0,R5,R6 active
- class R1,R2,R3,R4,R7,R8 blocked
+ class R0,R1,R1b,R2 done
+ class R3 active
+ class R5,R6 nope
+ class R4,R7,R8 blocked
