@@ -23,6 +23,7 @@ import Zigolean.ParserProof.ModelFull.GapTrailing
 import Zigolean.ReleaseFast.Policy.Adapter
 import Zigolean.ReleaseFast.Boundary.Defs
 import Zigolean.ReleaseFast.Body.ScanBranch
+import Zigolean.ReleaseFast.Public.WalkFacts
 import Zigolean.ReleaseFast.Staging.Entry
 import Zigolean.ParserProof.Stage1.QuoteOpen
 import Zigolean.ParserProof.Stage1.Defs
@@ -262,39 +263,6 @@ theorem stagedWellFormed_of_staged {a : AdapterInput} {st : Staged}
 
 /-! ## Model entries are stage-1 positions -/
 
-theorem modelEpAt_eq_stage1_epAt (st : Staged) (k : Nat) :
-    ModelFull.epAt (stagedBase st) k = Stage1.epAt st.ep st.n k := by
-  by_cases hk : k < st.ep.length
-  · unfold ModelFull.epAt Stage1.epAt stagedBase
-    rw [ite_eq_left hk]
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
-  · unfold ModelFull.epAt Stage1.epAt stagedBase
-    rw [ite_eq_right hk]
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hk)]
-
-theorem entryArray_epAt_eq_stage1 (doc : List Nat) (n k : Nat)
-    (hdoc : doc.length = n) :
-    Stage1.epAt (entryArray doc n) n k =
-      (stage1Positions (docU8 doc n)).getD k n := by
-  have hlen : n ≤ doc.length := by omega
-  by_cases hk : k < (entryArray doc n).length
-  · have hk8 : k < n + 8 := by
-      rw [← entryArray_length]
-      exact hk
-    have h := entryArray_epAt_eq_getD_length doc n k hlen hk8
-    have hbs : (docU8 doc n).length = n := docU8_length_eq doc n hlen
-    simpa [Stage1.epAt, hbs] using h
-  · have hge : (entryArray doc n).length ≤ k := Nat.le_of_not_lt hk
-    have hge8 : n + 8 ≤ k := by
-      rw [← entryArray_length]
-      exact hge
-    have hgeS : (stage1Positions (docU8 doc n)).length ≤ k := by
-      have := stage1Positions_docU8_length_le doc n
-      omega
-    unfold Stage1.epAt
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hge,
-      List.getD_eq_getElem?_getD, List.getElem?_eq_none hgeS]
-
 /-- The staged opening position is the stage-1 position list's entry. -/
 theorem stagedQuote_eq_stage1 {st : Staged} (hwf : StagedWellFormed st) (k : Nat) :
     StagedBodyQuote st k = (stage1Positions (docU8 st.doc st.n)).getD k st.n := by
@@ -316,34 +284,6 @@ theorem stagedClose_eq_stage1 {st : Staged} (hwf : StagedWellFormed st) (k : Nat
   rw [entryArray_epAt_eq_stage1 st.doc st.n (k + 1) hdoc]
 
 /-! ## Byte and quote helpers on the staged document -/
-
-private theorem docU8_getD {doc : List Nat} {n j : Nat} (hn : n ≤ doc.length) (hj : j < n) :
-    (docU8 doc n).getD j 0 = UInt8.ofNat (doc.getD j 0) := by
-  rw [List.getD_eq_getElem?_getD]
-  unfold docU8
-  have hj' : j < doc.length := by omega
-  rw [List.getElem?_map, List.getElem?_take, ite_eq_left (by omega : j < n),
-    List.getElem?_eq_getElem hj']
-  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj']
-
-private theorem alignByte_docU8 {doc : List Nat} {n j : Nat} (hn : n ≤ doc.length) (hj : j < n) :
-    alignByte (docU8 doc n) j = UInt8.ofNat (doc.getD j 0) := by
-  rw [alignByte_of_lt (bs := docU8 doc n) (j := j), docU8_getD hn hj]
-  rw [docU8_length_eq doc n hn]
-  exact hj
-
-private theorem isQuoteB_alignByte_of_doc {doc : List Nat} {n j : Nat}
-    (hn : n ≤ doc.length) (hj : j < n) (hb : doc.getD j 0 < 256) :
-    IsQuoteB (alignByte (docU8 doc n) j) = true ↔ doc.getD j 0 = 0x22 := by
-  rw [alignByte_docU8 hn hj]
-  constructor
-  · intro h
-    have hq : UInt8.ofNat (doc.getD j 0) = (0x22 : UInt8) := of_decide_eq_true h
-    have hq' : UInt8.ofNat (doc.getD j 0) = UInt8.ofNat 0x22 := by simpa using hq
-    exact (Zigolean.ParserProof.Reference.ofNat_eq_iff hb (by decide)).mp hq'
-  · intro h
-    rw [h]
-    decide
 
 private theorem padded_getD_zero {bs : List UInt8} {p : Nat} (hp : bs.length ≤ p) :
     (padded bs).getD p 0 = 0 := by

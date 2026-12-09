@@ -16,6 +16,7 @@ import Zigolean.ReleaseFast.Body.Split
 import Zigolean.ReleaseFast.Safety.Access
 import Zigolean.ParserProof.Stage1.QuoteOpen
 import Zigolean.ParserProof.StringBody.ScanBridge
+import Zigolean.ReleaseFast.Public.WalkFacts
 
 set_option autoImplicit false
 
@@ -30,54 +31,12 @@ open Zigolean.ReleaseFast.Staging
 open Zigolean.ReleaseFast.Body
 open Zigolean.ReleaseFast.Policy
 open Zigolean.ReleaseFast.Safety
+open Zigolean.ReleaseFast.Public
+  (docU8_getD alignByte_docU8 isQuoteB_alignByte_of_doc
+    oddRun_succ_false_of_not_backslash oddRun_add_two_false_of_backslash
+    entryArray_epAt_eq_stage1 modelEpAt_eq_stage1_epAt)
 
 namespace Zigolean.ReleaseFast.Body
-
-private theorem docU8_getD {doc : List Nat} {n j : Nat} (hn : n ≤ doc.length) (hj : j < n) :
-    (docU8 doc n).getD j 0 = UInt8.ofNat (doc.getD j 0) := by
-  rw [List.getD_eq_getElem?_getD]
-  unfold docU8
-  have hj' : j < doc.length := by omega
-  rw [List.getElem?_map, List.getElem?_take, ite_eq_left (by omega : j < n),
-    List.getElem?_eq_getElem hj']
-  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj']
-
-private theorem alignByte_docU8 {doc : List Nat} {n j : Nat} (hn : n ≤ doc.length) (hj : j < n) :
-    alignByte (docU8 doc n) j = UInt8.ofNat (doc.getD j 0) := by
-  rw [alignByte_of_lt (bs := docU8 doc n) (j := j), docU8_getD hn hj]
-  rw [docU8_length_eq doc n hn]
-  exact hj
-
-private theorem isQuoteB_alignByte_of_doc {doc : List Nat} {n j : Nat}
-    (hn : n ≤ doc.length) (hj : j < n) (hb : doc.getD j 0 < 256) :
-    IsQuoteB (alignByte (docU8 doc n) j) = true ↔ doc.getD j 0 = 0x22 := by
-  rw [alignByte_docU8 hn hj]
-  constructor
-  · intro h
-    have hq : UInt8.ofNat (doc.getD j 0) = (0x22 : UInt8) := of_decide_eq_true h
-    have hq' : UInt8.ofNat (doc.getD j 0) = UInt8.ofNat 0x22 := by simpa using hq
-    exact (Zigolean.ParserProof.Reference.ofNat_eq_iff hb (by decide)).mp hq'
-  · intro h
-    rw [h]
-    decide
-
-private theorem oddRun_succ_false_of_not_backslash {bs : List UInt8} {r : Nat}
-    (hr : r < bs.length) (hb : IsBackslashB (alignByte bs r) = false) :
-    (alignCarry bs (r + 1)).oddRun = false := by
-  rw [alignCarry_succ bs hr]
-  simp [Refinement.JsonScanSpec.classStep, hb]
-
-private theorem oddRun_add_two_false_of_backslash {bs : List UInt8} {r : Nat}
-    (hr : r + 1 < bs.length)
-    (hodd : (alignCarry bs r).oddRun = false)
-    (hb : IsBackslashB (alignByte bs r) = true) :
-    (alignCarry bs (r + 2)).oddRun = false := by
-  have hstep1 : alignCarry bs (r + 1) =
-      Refinement.JsonScanSpec.classStep (alignCarry bs r) (alignByte bs r) :=
-    alignCarry_succ bs (by omega)
-  rw [show r + 2 = (r + 1) + 1 by omega,
-    alignCarry_succ bs (j := r + 1) (by omega), hstep1]
-  simp [Refinement.JsonScanSpec.classStep, hb, hodd]
 
 private theorem oddRun_false_of_entry_quote_inside {bs : List UInt8} {q : Nat}
     (hq : IsQuoteB (alignByte bs q) = true)
@@ -306,28 +265,6 @@ end Zigolean.ReleaseFast.Body
 
 namespace Zigolean.ReleaseFast.Body
 
-private theorem entryArray_epAt_eq_stage1 (doc : List Nat) (n k : Nat)
-    (hdoc : doc.length = n) :
-    Stage1.epAt (entryArray doc n) n k = (stage1Positions (docU8 doc n)).getD k n := by
-  have hlen : n ≤ doc.length := by omega
-  by_cases hk : k < (entryArray doc n).length
-  · have hk8 : k < n + 8 := by
-      rw [← entryArray_length]
-      exact hk
-    have h := entryArray_epAt_eq_getD_length doc n k hlen hk8
-    have hbs : (docU8 doc n).length = n := docU8_length_eq doc n hlen
-    simpa [Stage1.epAt, hbs] using h
-  · have hge : (entryArray doc n).length ≤ k := Nat.le_of_not_lt hk
-    have hge8 : n + 8 ≤ k := by
-      rw [← entryArray_length]
-      exact hge
-    have hgeS : (stage1Positions (docU8 doc n)).length ≤ k := by
-      have := stage1Positions_docU8_length_le doc n
-      omega
-    unfold Stage1.epAt
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hge,
-      List.getD_eq_getElem?_getD, List.getElem?_eq_none hgeS]
-
 private theorem entryArray_scanBranch (doc : List Nat) (n k : Nat)
     (hdoc : doc.length = n)
     (hbytes : ∀ j, j < n → doc.getD j 0 < 256)
@@ -497,16 +434,6 @@ theorem stagedBodyFields {a : AdapterInput} {st : Staged}
   · rw [staged_ep_spec hrun, entryArray_length]
   · intro j hj
     exact (staged_readable_bytes hpre hrun).1 j hj |>.2
-
-private theorem modelEpAt_eq_stage1_epAt (st : Staged) (k : Nat) :
-    ModelFull.epAt (stagedBase st) k = Stage1.epAt st.ep st.n k := by
-  by_cases hk : k < st.ep.length
-  · unfold ModelFull.epAt Stage1.epAt stagedBase
-    rw [ite_eq_left hk]
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
-  · unfold ModelFull.epAt Stage1.epAt stagedBase
-    rw [ite_eq_right hk]
-    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hk)]
 
 theorem stagedBodySpanBranch {a : AdapterInput} {st : Staged}
     (hpre : AdapterPre a) (hrun : StageRun a (.staged st)) :
