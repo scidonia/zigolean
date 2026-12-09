@@ -203,7 +203,7 @@ theorem firstDiff_lt_of_not_prefix {s : PhaseState} {c n : Nat}
 /-! ## The rejection offset -/
 
 /-- A range splits at a member into the prefix, the member, and the suffix. -/
-private theorem range_split {k n : Nat} (hk : k < n) :
+theorem range_split {k n : Nat} (hk : k < n) :
     List.range n =
       List.range k ++ k :: List.map (fun x => k + 1 + x) (List.range (n - k - 1)) := by
   have h : n = k + 1 + (n - k - 1) := by omega
@@ -432,5 +432,6 @@ theorem neLitRef_off_eq_firstDiff {s : PhaseState} {c n ee : Nat}
 #print axioms firstDiff_take
 #print axioms firstDiff_lt_of_not_prefix
 #print axioms neLitRef_off_eq_firstDiff
+#print axioms range_split
 
 end Zigolean.ParserProof.Reference

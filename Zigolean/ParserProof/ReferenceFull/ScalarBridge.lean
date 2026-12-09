@@ -268,16 +268,6 @@ theorem numExpStep_of_exp {p : List Nat} {n j : Nat} (hj : j < n)
 #print axioms numDigitRun_eq_of_digits
 #print axioms numDigitRun_cons
 
-/-- A below-length lookup in a dropped list is the source list's lookup. -/
-theorem getD_drop {q : List Nat} {j : Nat} (t : Nat) :
-    (q.drop j).getD t 0 = q.getD (j + t) 0 := by
-  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_drop]
-
-/-- A below-length lookup in a taken list is the source list's lookup. -/
-theorem getD_take {q : List Nat} {r : Nat} (t : Nat) (ht : t < r) :
-    (q.take r).getD t 0 = q.getD t 0 := by
-  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_take, if_pos ht]
-
 /-- The digit run is invariant under dropping a prefix. -/
 theorem numDigitRun_drop {p : List Nat} {j : Nat} (hj : j ≤ p.length) (t : Nat) :
     numDigitRun (p.drop j) (p.length - j) t = numDigitRun p p.length (j + t) := by
@@ -1649,8 +1639,6 @@ theorem scalarEnd_numRunStop_witness :
   have h2 : numRunStop zWitnessState.doc 2 0 = 1 := by decide +kernel
   rw [h1, h2]
 
-#print axioms getD_drop
-#print axioms getD_take
 #print axioms numDigitRun_drop
 #print axioms numDigitRun_eq_zero
 #print axioms numDigitRun_cons_zero

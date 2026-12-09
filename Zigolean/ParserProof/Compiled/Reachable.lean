@@ -249,17 +249,6 @@ private def witnessInput : EntryInput where
   base := { n := 2, ep := entryArray [0x7B, 0x7D] 2, xp := [], nxp := 0,
             depthLimit := Limits.default.maxDepth }
 
-/-- The empty-document witness state. -/
-private def emptyState : PhaseState :=
-  { doc := [], win := [], scratch := [], tape := [], count := 0,
-    capacity := Limits.default.maxTokens, anyHi := false, error := none, refusal := none }
-
-/-- The empty-document witness input: the empty allocation of eight sentinels. -/
-private def emptyInput : EntryInput where
-  cfg := cfgCovered
-  base := { n := 0, ep := entryArray [] 0, xp := [], nxp := 0,
-            depthLimit := Limits.default.maxDepth }
-
 /-- The direct witness state for `StateRel`, independent of `CoveredPre`: `{}`
 with a two-slot entry list. -/
 private def directState : PhaseState :=
@@ -312,34 +301,6 @@ theorem coveredPre_object : CoveredPre witnessInput witnessState := by
     have hj01 : j = 0 ∨ j = 1 := by omega
     rcases hj01 with rfl | rfl <;> decide
 
-/-- The empty document on its empty allocation is covered. -/
-theorem coveredPre_empty_pin : CoveredPre emptyInput emptyState := by
-  have hpre : walkContract.pre emptyInput emptyState := by
-    refine ⟨?_, rfl, rfl, rfl, rfl⟩
-    refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · with_unfolding_all decide
-    · with_unfolding_all decide
-    · with_unfolding_all decide
-    · with_unfolding_all decide
-    · change 0 + 8 ≤ (entryArray [] 0).length
-      rw [entryArray_length]
-      omega
-    · with_unfolding_all decide
-    · with_unfolding_all decide
-  refine ⟨hpre, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · with_unfolding_all decide
-  · with_unfolding_all decide
-  · with_unfolding_all decide
-  · with_unfolding_all decide
-  · rfl
-  · with_unfolding_all decide
-  · with_unfolding_all decide
-  · with_unfolding_all decide
-  · intro j hj
-    have hn : emptyInput.base.n = 0 := rfl
-    rw [hn] at hj
-    omega
-
 example : (entryArray [0x7B, 0x7D] 2).getD 7 0 ≤ 2 := by decide
 example : (entryArray [0x7B, 0x7D] 2).getD 0 0 = 0 := by decide
 example : (entryArray [0x7B, 0x7D] 2).getD 3 0 < 2 ^ 32 := by decide
@@ -380,15 +341,15 @@ example : StateRel directABI directInput directState := by
 
 example := covered_bounds coveredPre_object (k := 0)
 
-example := covered_bounds coveredPre_empty_pin (k := 0)
+example := covered_bounds coveredPre_empty (k := 0)
 
 example := covered_realCount coveredPre_object
 
-example := covered_realCount coveredPre_empty_pin
+example := covered_realCount coveredPre_empty
 
 example := covered_root coveredPre_object
 
-example := covered_root coveredPre_empty_pin
+example := covered_root coveredPre_empty
 
 example := cursor_word
   (a := stageABI witnessInput witnessState 0) (i := witnessInput) (s := witnessState)
@@ -397,11 +358,11 @@ example := cursor_word
 
 example := stateRel_stage coveredPre_object (k := 0) (hk := Nat.zero_le _)
 
-example := stateRel_stage coveredPre_empty_pin (k := 0) (hk := Nat.zero_le _)
+example := stateRel_stage coveredPre_empty (k := 0) (hk := Nat.zero_le _)
 
 example := stateRel_exists coveredPre_object
 
-example := stateRel_exists coveredPre_empty_pin
+example := stateRel_exists coveredPre_empty
 
 /-! ## Printed assumptions -/
 
@@ -417,6 +378,5 @@ example := stateRel_exists coveredPre_empty_pin
 #print axioms stateRel_stage
 #print axioms stateRel_exists
 #print axioms coveredPre_object
-#print axioms coveredPre_empty_pin
 
 end Zigolean.ParserProof.Compiled

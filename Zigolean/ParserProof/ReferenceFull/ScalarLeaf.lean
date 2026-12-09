@@ -30,24 +30,6 @@ open Zigolean.ParserProof.Stage1
 open Zigolean.ParserProof.Reference
 open Zigolean.JsonSurface.Writer (packedWord)
 
-/-! ## The n-byte view -/
-
-theorem docU8_length (doc : List Nat) (n : Nat) :
-    (docU8 doc n).length = min n doc.length := by
-  unfold docU8
-  rw [List.length_map, List.length_take]
-
-theorem docU8_getD_eq {doc : List Nat} {n j : Nat} (hj : j < n) :
-    (docU8 doc n).getD j 0 = UInt8.ofNat (doc.getD j 0) := by
-  unfold docU8
-  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
-  rw [List.getElem?_map, List.getElem?_take_of_lt hj]
-  by_cases hjd : j < doc.length
-  · rw [List.getElem?_eq_getElem hjd]
-    rfl
-  · rw [List.getElem?_eq_none (Nat.le_of_not_gt hjd)]
-    rfl
-
 /-! ## The scalar run end -/
 
 /-- A scalar byte is not whitespace. -/
@@ -58,14 +40,6 @@ private theorem docScalar_alignByte_space_false {bs : List UInt8} {j : Nat}
   | true =>
       rw [docScalar_eq_false_of_space hv] at h
       exact absurd h (by simp)
-
-private theorem range_split {k n : Nat} (hk : k < n) :
-    List.range n =
-      List.range k ++ k :: List.map (fun x => k + 1 + x) (List.range (n - k - 1)) := by
-  have h : n = k + 1 + (n - k - 1) := by omega
-  have h1 : List.range n = List.range (k + 1 + (n - k - 1)) := congrArg List.range h
-  rw [h1, List.range_add, List.range_add, List.range_succ]
-  simp [List.append_assoc, List.map_map, Function.comp_def]
 
 private theorem findSome_range_eq_some_of_before_none {f : Nat → Option Nat} {n k v : Nat}
     (hk : k < n)
@@ -401,17 +375,6 @@ private theorem inStringAfter_eq_false_of_docScalar {bs : List UInt8} {j : Nat}
     simpa [Bool.not_eq_true'] using this
   simp only [Bool.or_eq_false_iff] at h'
   exact h'.1.2
-
-/-- A byte that is not a quote, delimiter or whitespace is scalar at an
-outside-a-string carry. -/
-private theorem docScalar_of_byte {bs : List UInt8} {j v : Nat}
-    (hal : alignByte bs j = UInt8.ofNat v)
-    (hins : (alignCarry bs j).inside = false)
-    (hq : IsQuoteB (UInt8.ofNat v) = false)
-    (hd : IsDelimB (UInt8.ofNat v) = false)
-    (hs : IsSpaceB (UInt8.ofNat v) = false) :
-    docScalar bs j = true := by
-  simp [docScalar, isUnescapedQuote, inStringAfter, hal, hq, hd, hs, hins]
 
 private theorem ofNat_ne {v k : Nat} (hv : v < 256) (hk : k < 256) (h : v ≠ k) :
     UInt8.ofNat v ≠ UInt8.ofNat k :=
@@ -1700,10 +1663,7 @@ theorem scalarFull_parseValue_agrees
           _ hm hrej
 
 
-#print axioms docU8_length
-#print axioms docU8_getD_eq
 #print axioms docScalar_alignByte_space_false
-#print axioms range_split
 #print axioms findSome_range_eq_some_of_before_none
 #print axioms scalarEnd_eq_of_scan
 #print axioms scalarEnd_eq_scalarRunEnd
@@ -1718,7 +1678,6 @@ theorem scalarFull_parseValue_agrees
 #print axioms gapCheckM_none_of_spaces
 #print axioms gapCheckM_none_of_skipFrom
 #print axioms inStringAfter_eq_false_of_docScalar
-#print axioms docScalar_of_byte
 #print axioms ofNat_ne
 #print axioms digit_classes
 #print axioms numConstituentN_classes

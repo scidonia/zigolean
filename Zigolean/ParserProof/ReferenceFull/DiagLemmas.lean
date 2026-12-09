@@ -68,13 +68,13 @@ private theorem bytesOf_take_eq_literal_docU8 (doc : List Nat) (n : Nat) :
     bytesOf (doc.take n) = ByteString.literal (docU8 doc n) := rfl
 
 /-- The stage-1 byte list's length. -/
-private theorem docU8_len (doc : List Nat) (n : Nat) :
+theorem docU8_length (doc : List Nat) (n : Nat) :
     (docU8 doc n).length = min n doc.length := by
   unfold docU8
   rw [List.length_map, List.length_take]
 
 /-- A below-length stage-1 lookup is the document byte. -/
-private theorem docU8_getD {doc : List Nat} {n j : Nat} (hj : j < n) :
+theorem docU8_getD_eq {doc : List Nat} {n j : Nat} (hj : j < n) :
     (docU8 doc n).getD j 0 = UInt8.ofNat (doc.getD j 0) := by
   unfold docU8
   rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
@@ -84,16 +84,6 @@ private theorem docU8_getD {doc : List Nat} {n j : Nat} (hj : j < n) :
     rfl
   · rw [List.getElem?_eq_none (Nat.le_of_not_gt hjd)]
     rfl
-
-/-- A below-length lookup in a dropped list is the source list's lookup. -/
-private theorem getD_drop' {q : List Nat} {j : Nat} (t : Nat) :
-    (q.drop j).getD t 0 = q.getD (j + t) 0 := by
-  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_drop]
-
-/-- A below-length lookup in a taken list is the source list's lookup. -/
-private theorem getD_take' {q : List Nat} {r : Nat} (t : Nat) (ht : t < r) :
-    (q.take r).getD t 0 = q.getD t 0 := by
-  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_take, if_pos ht]
 
 /-- At a scalar byte below the logical length the reference skip over the
 logical prefix is the identity. -/
@@ -114,15 +104,6 @@ private theorem skipFrom_eq_self_of_docScalar_bytesOf {doc : List Nat} {n p : Na
       have := (docScalar_true_components (bs := docU8 doc n) (j := p) hsc).2.2.2
       simpa [alignByte, List.getD_eq_getElem?_getD] using this
     exact skipFrom_eq_self_of_not_space hb hw
-
-/-- A range splits at a member into the prefix, the member, and the suffix. -/
-private theorem range_split' {k n : Nat} (hk : k < n) :
-    List.range n =
-      List.range k ++ k :: List.map (fun x => k + 1 + x) (List.range (n - k - 1)) := by
-  have h : n = k + 1 + (n - k - 1) := by omega
-  have h1 : List.range n = List.range (k + 1 + (n - k - 1)) := congrArg List.range h
-  rw [h1, List.range_add, List.range_add, List.range_succ]
-  simp [List.append_assoc, List.map_map, Function.comp_def]
 
 /-- The first firing index of a scan over a range: below the range's end, its
 own index, and nothing before it fires. -/
@@ -167,7 +148,7 @@ private theorem findSome_range_eq_some_of_before_none' {f : Nat → Option Nat}
     {n k v : Nat} (hk : k < n) (hbefore : ∀ t, t < k → f t = none)
     (hkf : f k = some v) :
     (List.range n).findSome? f = some v := by
-  have hsplit := range_split' hk
+  have hsplit := Zigolean.ParserProof.Reference.range_split hk
   have hnone : (List.range k).findSome? f = none :=
     List.findSome?_eq_none_iff.mpr (fun x hx => hbefore x (List.mem_range.mp hx))
   rw [hsplit, List.findSome?_append, hnone, Option.none_or, List.findSome?_cons, hkf]
@@ -231,7 +212,7 @@ private theorem literalOf_isScalarClass {c j : Nat}
 
 /-- A byte that is not a quote, delimiter or whitespace is scalar at an
 outside-a-string carry. -/
-private theorem docScalar_of_byte' {bs : List UInt8} {j v : Nat}
+theorem docScalar_of_byte {bs : List UInt8} {j v : Nat}
     (hal : alignByte bs j = UInt8.ofNat v)
     (hins : (alignCarry bs j).inside = false)
     (hq : IsQuoteB (UInt8.ofNat v) = false)
@@ -252,7 +233,7 @@ private theorem scalarRunEnd_getD_ne_literal {doc : List Nat} {n p c j : Nat}
     (hRn : p + j < n) :
     doc.getD (p + j) 0 ≠ (literalOf c).getD j 0 := by
   intro heq
-  have hlenBS : (docU8 doc n).length = n := by rw [docU8_len, Nat.min_eq_left hn]
+  have hlenBS : (docU8 doc n).length = n := by rw [docU8_length, Nat.min_eq_left hn]
   have hp_le : p ≤ (docU8 doc n).length := by rw [hlenBS]; omega
   have hjpos : 0 < j := by
     by_cases hpos : 0 < j
@@ -269,10 +250,10 @@ private theorem scalarRunEnd_getD_ne_literal {doc : List Nat} {n p c j : Nat}
   have hins : (alignCarry (docU8 doc n) (p + j)).inside = false :=
     alignCarry_inside_false_of_scalar_prev (r := p + j) (by omega) hrn hprev
   have hal : alignByte (docU8 doc n) (p + j) = UInt8.ofNat ((literalOf c).getD j 0) := by
-    rw [alignByte_of_lt hrn, docU8_getD hRn, heq]
+    rw [alignByte_of_lt hrn, docU8_getD_eq hRn, heq]
   have hcls := literalOf_isScalarClass hc hj
   have hscR : docScalar (docU8 doc n) (p + j) = true :=
-    docScalar_of_byte' hal hins hcls.1 hcls.2.1 hcls.2.2
+    docScalar_of_byte hal hins hcls.1 hcls.2.1 hcls.2.2
   have hstop : docScalar (docU8 doc n) (p + j) = false := by
     rcases scalarRunEnd_stop (docU8 doc n) hp_le with h | h
     · rw [hlenBS] at h; omega
@@ -441,7 +422,7 @@ theorem neLitRef_off_eq_firstDiff_at_short {s : PhaseState} {c p ip n ee : Nat}
   have hG' : ∀ j, G j = (if p + j ≥ n ∨ s.doc.getD (p + j) 0 ≠ (literalOf c).getD j 0 then some j else none) :=
     fun j => rfl
   have hrejq : (neLitRef (LitInput.mk false q (ee - p) (literalWord c) ln)).1 = false := hrej
-  have hlenBS : (docU8 s.doc n).length = n := by rw [docU8_len, Nat.min_eq_left hn]
+  have hlenBS : (docU8 s.doc n).length = n := by rw [docU8_length, Nat.min_eq_left hn]
   have hp_le : p ≤ (docU8 s.doc n).length := by rw [hlenBS]; omega
   have hRle : scalarRunEnd (docU8 s.doc n) p ≤ n := by
     simpa [hlenBS] using scalarRunEnd_le (docU8 s.doc n) hp_le
@@ -451,7 +432,7 @@ theorem neLitRef_off_eq_firstDiff_at_short {s : PhaseState} {c p ip n ee : Nat}
   have hqget : ∀ j, j < ee - p → q.getD j 0 = s.doc.getD (p + j) 0 := by
     intro j hj
     unfold q
-    rw [getD_take' j hj, getD_drop']
+    rw [getD_take j hj, getD_drop]
   have hPR : ∀ j, j < ee - p → j < ln → F j = G j := by
     intro j hj hej
     have hqj := hqget j hj
@@ -628,5 +609,8 @@ theorem parseBytes_trailingData_of_value_done {i : EntryInput} {s : PhaseState}
 #print axioms neLitRef_off_eq_firstDiff_at_short
 #print axioms noScalarOverrun_prefix_absurd
 #print axioms parseBytes_trailingData_of_value_done
+#print axioms docU8_length
+#print axioms docU8_getD_eq
+#print axioms docScalar_of_byte
 
 end Zigolean.ParserProof.ReferenceFull
