@@ -508,19 +508,6 @@ end
 
 /-! ## Push projections used by the ok cases -/
 
-theorem getElem?_of_getD_lt {l : List Nat} {p c : Nat}
-    (h : l.getD p 0 = c) (hp : p < l.length) : l[p]? = some c := by
-  have h' : l[p]?.getD 0 = c := by
-    rwa [← List.getD_eq_getElem?_getD]
-  cases hl : l[p]? with
-  | none => exact absurd hp (by simpa using (List.getElem?_eq_none_iff.mp hl))
-  | some b =>
-    have hb : b = c := by
-      have hh := h'
-      rw [hl] at hh
-      simpa using hh
-    rw [hb]
-
 theorem pushWord_state_true' {s : PhaseState} {w : Nat}
     (h : (pushWord s w).2 = true) :
     (pushWord s w).1 = { s with tape := s.tape ++ [w], count := s.count + 1 } := by
@@ -817,7 +804,7 @@ end Zigolean.ParserProof.ModelFull
 #print axioms Zigolean.ParserProof.ModelFull.objectAfter_shape
 #print axioms Zigolean.ParserProof.ModelFull.arrayLoop_shape
 #print axioms Zigolean.ParserProof.ModelFull.arrayAfter_shape
-#print axioms Zigolean.ParserProof.ModelFull.getElem?_of_getD_lt
+#print axioms Zigolean.ParserProof.Agreement.getElem?_of_getD_lt
 #print axioms Zigolean.ParserProof.ModelFull.pushWord_state_true'
 #print axioms Zigolean.ParserProof.ModelFull.tapeExtends_push_left
 #print axioms Zigolean.ParserProof.ModelFull.valueOkPost_iff
