@@ -1,0 +1,22 @@
+digraph ProofRefactorCandidates {
+ graph [rankdir=LR, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.45, nodesep=0.38, ranksep=0.8, compound=true, label=<<B>Proof-refactor candidates</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">main cd43cc4 · extraction and logic clients beyond writer/entries</FONT><BR/><BR/><FONT COLOR="#4ade80">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">done</FONT> <FONT COLOR="#fbbf24">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">active</FONT> <FONT COLOR="#64748b">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">blocked</FONT>>, labelloc=t, labeljust=l];
+ node [shape=box, style="rounded,filled", fontname="Inter", fontsize=11.5, fontcolor="#e6edf5", color="#64748b", penwidth=1.5, margin="0.16,0.10", width=2.35];
+ edge [color="#64748b", penwidth=1.2, arrowsize=0.7];
+ subgraph cluster_measure { label="Measure"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
+  R0 [label=<<B>R0</B><BR/>duplicate-body census<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
+ }
+ subgraph cluster_logic { label="Logic clients"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
+  R5 [label=<<B>R5</B><BR/>Writer/Callers triples+spatial<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
+  R6 [label=<<B>R6</B><BR/>PackNonzero triple adapter<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
+ }
+ subgraph cluster_extract { label="Extraction, gated on R0"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
+  R1 [label=<<B>R1</B><BR/>ReleaseFast walk/entry<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  R2 [label=<<B>R2</B><BR/>ModelFull/Agreement<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  R3 [label=<<B>R3</B><BR/>Reference gap/scan<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  R4 [label=<<B>R4</B><BR/>Lowering fuel/value<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  R7 [label=<<B>R7</B><BR/>Denote variants<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+ }
+ R8 [label=<<B>R8</B><BR/>integrate + final review<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+ R0 -> R1; R0 -> R2; R0 -> R3; R0 -> R4; R0 -> R7;
+ R5 -> R8; R6 -> R8; R1 -> R8; R2 -> R8; R3 -> R8; R4 -> R8; R7 -> R8;
+}
