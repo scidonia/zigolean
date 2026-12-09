@@ -127,8 +127,10 @@ arithmetic, allocation extents, disjointness, and frame reasoning meet.
 | Elaboration | Names, types, coercions, and rejection of unsupported forms, yielding a typed core |
 | Core | Explicit locals, heap, pointers, slices, and structured statements |
 | Executable semantics | Small-step machine over configurations, frames, continuation resumption, and fuel |
-| Heap/slice model | Allocations, access validity, byte-level writes, and slice descriptors |
+| Heap/slice model | Allocations, access validity, byte-level writes, slice descriptors, and the generic byte/store/read and `HeapFrame` laws in `Zigolean/Semantics/Model/StoreFacts.lean` |
 | Source proof calculus | Composition rules for sequence, branch, load, store, and the counted loop |
+| Spatial frame core | `HeapFrame.mono` and the disjointness overlap witnesses in `Zigolean/Theory/Hoare/Spatial.lean` |
+| Statement triples | Continuation-indexed `SSpec`/`STriple` with sequence, branch, loop, consequence, and frame rules in `Zigolean/Theory/Hoare/Triple.lean` |
 | Denotational layer | IR machine and simulation lemmas connecting surface denotation to core evaluation |
 | Writer contracts | Byte-level append/write contracts with frame preservation |
 
@@ -222,10 +224,11 @@ nix develop --offline -c lake build
 | Path | Contents |
 | --- | --- |
 | `Zigolean/Core` | typed core syntax and well-formedness |
-| `Zigolean/Semantics` | executable machine, heap/slice model, access rules |
+| `Zigolean/Semantics` | executable machine, heap/slice model, access rules, and generic byte/store/read and `HeapFrame` laws |
 | `Zigolean/Theory/Source` | source proof calculus and worked kernel proofs |
+| `Zigolean/Theory/Hoare` | spatial frame core and continuation-indexed statement triples |
 | `Zigolean/JsonSurface` | surface-denotation machine and simulation lemmas |
-| `Zigolean/Writer` | writer contracts and caller proofs |
+| `Zigolean/Writer` | writer contracts, `TapePrefix`/`PrefixDisjoint` vocabulary, and caller proofs |
 | `Zigolean/ReleaseFast` | JSON parser, proof record, differential and benchmark evidence |
 | `examples/zig` | Zig kernels used in the examples |
 | `docs/spec/zig-surface.md` | pinned supported Zig surface |
