@@ -1,4 +1,5 @@
 import Zigolean.Semantics.Model.Store
+import Zigolean.Semantics.Model.StoreFacts
 import Zigolean.JsonSurface.Writer.Contract
 import Zigolean.JsonSurface.DenoteExt.Machine
 
@@ -17,6 +18,17 @@ def PrefixDisjoint (rec cnt : PtrDesc) (k : Nat) : Prop :=
 /-- The tape's initialised prefix spells the word list `ws`. -/
 def TapePrefix (h : Heap) (p : PtrDesc) (ws : List Nat) : Prop :=
   ∀ i, i < ws.length → Ptr.read? p h i = .ok (ws.getD i 0)
+
+/-- A store disjoint from every element of a tape prefix preserves the prefix
+reads. -/
+theorem tapePrefix_storeBytes_disjoint {h : Heap} {p q : PtrDesc}
+    {i v : Nat} {ws : List Nat}
+    (hp : TapePrefix h p ws)
+    (hdisj : ∀ j, j < ws.length → ElemDisjoint q i p j) :
+    TapePrefix (storeBytes h q i v) p ws := by
+  intro j hj
+  rw [Ptr.read?_storeBytes_disjoint h q p i j v (hdisj j hj)]
+  exact hp j hj
 
 /-- The five parameter bindings of the pinned writer. -/
 def pushRecEnv (rec cnt : PtrDesc) (tag start stop : Nat) : EEnv :=
@@ -69,3 +81,5 @@ structure PushRecPost (h h' : Heap) (rec cnt : PtrDesc)
     (fun id off => InElem rec k id off ∨ InElem cnt 0 id off)
 
 end Zigolean.Writer
+
+#print axioms Zigolean.Writer.tapePrefix_storeBytes_disjoint
