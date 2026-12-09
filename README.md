@@ -148,6 +148,12 @@ document means and what refusals are exact.
 
 - **Model and proof record:** [`RELEASE.md`](Zigolean/ReleaseFast/Release/RELEASE.md)
 - **Public theorem:** `publicTarget_of_realization : NativeObjectRealization -> publicTarget`
+- **Conditional assembly:** `publicTarget_of_sourceRealization` proves the same
+  target per input under `SourceRealizationAt`: the failing branch uses
+  `NativeObjectModeledAt`, the common branch uses `CommonProducerAt` with
+  `ProducerResultAt`, and `AdapterReturns` is derived. It does not claim
+  unconditional `NativeObjectRealization`; the remaining first gap is a total
+  producer result read from `producedExecution`.
 - **Result:** per-input soundness, bounded completeness, exact refusal, ordered
   tokens, and the `16 + 8 * count` extent, under the stated native-object
   realization and compiler-fidelity boundary.
@@ -169,6 +175,25 @@ token tape with spans. Outputs differ, so this is not a matched-output claim.
 The geometric means are computed from the recorded per-workload ratios; the
 tabulated medians and per-document rows are in
 [`COMPETITORS.md`](Zigolean/ReleaseFast/Benchmark/COMPETITORS.md).*
+
+## Python package, as a second example
+
+[`python/`](python) builds `zigolean_json`, a CPython 3.12 manylinux extension
+that parses UTF-8 JSON bytes and constructs ordinary Python values. The current
+wheel is the tape-fold implementation (`9c1f83f6…`), not the rejected streaming
+construction; it has 41 wheel tests and 510-document conformance.
+
+The Python comparison is separate from the native chart: on a shared policy
+subset it measured **175.1 MB/s** for Zigolean, **164.8 MB/s** for
+`json.loads`, and **384.7 MB/s** for `orjson` 3.13.0. The exact distribution
+wheel measured 138.2 vs 137.3 MB/s against `json.loads`. There is **no
+Python-vs-yyjson** comparison; the yyjson numbers are native C parse/parse+digest
+evidence only.
+
+The wheel is built and validated, not published to PyPI: platform support is
+CPython 3.12 / manylinux_2_17 / x86-64, and the clean-CI and baseline-CPU
+distribution runs remain outstanding. See the
+[spike outcome](docs/planning/zigolean-python-json-spike-outcome.md).
 
 ## What is proved, and what is trusted
 
@@ -230,6 +255,7 @@ nix develop --offline -c lake build
 | `Zigolean/JsonSurface` | surface-denotation machine and simulation lemmas |
 | `Zigolean/Writer` | writer contracts, `TapePrefix`/`PrefixDisjoint` vocabulary, and caller proofs |
 | `Zigolean/ReleaseFast` | JSON parser, proof record, differential and benchmark evidence |
+| `python` | CPython 3.12 `zigolean_json` extension, wheel build, tests, and distribution checks |
 | `examples/zig` | Zig kernels used in the examples |
 | `docs/spec/zig-surface.md` | pinned supported Zig surface |
 | `differential`, `perf` | stock-Zig differential and benchmark harnesses |
@@ -238,7 +264,11 @@ nix develop --offline -c lake build
 
 The model is usable for the supported fragment; the JSON parser proof is
 conditional on the documented native-object realization and compiler-fidelity
-rows. See [`Zigolean/ReleaseFast/Release/RELEASE.md`](Zigolean/ReleaseFast/Release/RELEASE.md)
+rows. The returned-object assembly is now per input: `publicTarget_of_sourceRealization`
+uses `SourceRealizationAt`, with the failing branch and common branch proved and
+the staged-success `ProducerResultAt` link still explicit. There is no
+unconditional `NativeObjectRealization`. See
+[`Zigolean/ReleaseFast/Release/RELEASE.md`](Zigolean/ReleaseFast/Release/RELEASE.md)
 for the release record.
 
 ## License
