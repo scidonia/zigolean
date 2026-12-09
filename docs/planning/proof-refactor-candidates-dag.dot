@@ -1,5 +1,5 @@
 digraph ProofRefactorCandidates {
- graph [rankdir=LR, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.45, nodesep=0.36, ranksep=0.8, compound=true, label=<<B>Proof-refactor candidates</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">main da37c1b · extraction and logic clients beyond writer/entries</FONT><BR/><BR/><FONT COLOR="#4ade80">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">done</FONT> <FONT COLOR="#fbbf24">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">active</FONT> <FONT COLOR="#f87171">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">closed no-merge</FONT> <FONT COLOR="#64748b">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">blocked</FONT>>, labelloc=t, labeljust=l];
+ graph [rankdir=LR, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.45, nodesep=0.36, ranksep=0.8, compound=true, label=<<B>Proof-refactor candidates · closed</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">main 76f905a · 76→48 groups · 848→562 body lines · 4,145→1,799 tokens</FONT><BR/><BR/><FONT COLOR="#4ade80">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">done</FONT> <FONT COLOR="#f87171">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">closed no-merge</FONT> <FONT COLOR="#64748b">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">not authorized</FONT>>, labelloc=t, labeljust=l];
  node [shape=box, style="rounded,filled", fontname="Inter", fontsize=11.5, fontcolor="#e6edf5", color="#64748b", penwidth=1.5, margin="0.16,0.10", width=2.35];
  edge [color="#64748b", penwidth=1.2, arrowsize=0.7];
  subgraph cluster_measure { label="Measure"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
@@ -9,15 +9,15 @@ digraph ProofRefactorCandidates {
   R1 [label=<<B>R1</B><BR/>ReleaseFast walk/entry<BR/><FONT COLOR="#4ade80">DONE 94/724</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
   R1b [label=<<B>R1b</B><BR/>StringBody/StringBytes<BR/><FONT COLOR="#4ade80">DONE 83/747</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
   R2 [label=<<B>R2</B><BR/>Agreement three lemmas<BR/><FONT COLOR="#4ade80">DONE 14/99</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
-  R3 [label=<<B>R3</B><BR/>Reference true lemmas<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
-  R4 [label=<<B>R4</B><BR/>Lowering fuel/value<BR/><FONT COLOR="#94a3b8">BLOCKED ON R3</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  R3 [label=<<B>R3</B><BR/>Reference true lemmas<BR/><FONT COLOR="#4ade80">DONE 46/354</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
+  R4 [label=<<B>R4</B><BR/>Lowering fuel/value<BR/><FONT COLOR="#4ade80">DONE 49/422</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
   R7 [label=<<B>R7</B><BR/>Denote variants<BR/><FONT COLOR="#94a3b8">NOT AUTHORIZED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
  }
  subgraph cluster_logic { label="Logic clients"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
   R5 [label=<<B>R5</B><BR/>Writer/Callers triples+spatial<BR/><FONT COLOR="#f87171">NO MERGE +26</FONT>>, fillcolor="#3b1d1d", color="#f87171", fontcolor="#fecaca"];
   R6 [label=<<B>R6</B><BR/>PackNonzero triple adapter<BR/><FONT COLOR="#f87171">NO MERGE +232</FONT>>, fillcolor="#3b1d1d", color="#f87171", fontcolor="#fecaca"];
  }
- R8 [label=<<B>R8</B><BR/>integrate + final review<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+ R8 [label=<<B>R8</B><BR/>final integration + review<BR/><FONT COLOR="#4ade80">DONE</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
  R0 -> R1; R0 -> R1b; R0 -> R2; R0 -> R3; R0 -> R7;
  R3 -> R4;
  R1 -> R8; R1b -> R8; R2 -> R8; R3 -> R8; R4 -> R8;
