@@ -2,6 +2,7 @@ import Zigolean.Semantics.Model.StoreFacts
 import Zigolean.Writer.PushRecSource
 import Zigolean.Writer.PushRecDefs
 import Zigolean.Theory.Hoare.Spatial
+import Zigolean.Theory.Hoare.Triple
 import Zigolean.JsonSurface.DenoteExt.Simulation
 import Zigolean.JsonSurface.DenoteExt.Core
 import Zigolean.JsonSurface.Writer.Fixture
@@ -11,6 +12,7 @@ namespace Zigolean.Writer
 open Zigolean.Core
 open Zigolean.Semantics.Model
 open Zigolean.JsonSurface.DenoteExt
+open Zigolean.Theory.Hoare
 open Zigolean.JsonSurface.Writer (writerLocals writerHeap writerRecDesc writerCountDesc)
 
 /-!
@@ -548,10 +550,6 @@ theorem pushRec_correct
       .ok (storeBytes h recK 0 pw) := by
     simp [storePtr?, EValue.toNat?, UInt64.toNat_ofNat',
       Nat.mod_eq_of_lt hpw_lt, Ptr.write?, hslot_wf, storeBytes]
-  have hstep3_eq : stepPtrStoreS env h [.seq b1, .block] ⟨88, 147⟩ p0 i0 v0 =
-      ⟨env, h₁, .run b1, [.block]⟩ := by
-    simp only [stepPtrStoreS, heval_p, heval_i, heval_v, haddPtr, hstore,
-      finishS] <;> rfl
   have heval_q : evalS env h₁ q0 = .ok (.ptr cnt) := by
     simp only [evalS, hpre.cntVal]
   have hderef : evalS env h₁ (SExpr.derefPtr ⟨152, 165⟩ q0) =
@@ -578,10 +576,6 @@ theorem pushRec_correct
       .ok (storeBytes h₁ cnt 0 (k + 1)) := by
     simp [storePtr?, EValue.toNat?, UInt64.toNat_ofNat',
       Nat.mod_eq_of_lt hinc, Ptr.write?, hwf₁, storeBytes]
-  have hstep5_eq : stepDerefStoreS env h₁ [.seq (SStmt.skip ⟨82, 167⟩), .block]
-      ⟨152, 165⟩ q0 w0 =
-      ⟨env, h₂, .run (SStmt.skip ⟨82, 167⟩), [.block]⟩ := by
-    simp only [stepDerefStoreS, heval_q, heval_w, hstore2, finishS] <;> rfl
   have hpost : PushRecPost h h₂ rec cnt tag start stop k ws := by
     refine ⟨?_, ?_, ?_⟩
     · exact read?_storeBytes_self h₁ cnt 0 (k + 1) hpre.cntElem hinc hwf₁
@@ -625,37 +619,30 @@ theorem pushRec_correct
       · left
         simpa [InElem, Nat.zero_mul, Nat.add_zero] using hw
       · exact Or.inr hw
-  have hstep1 : SStep ⟨env, h, .run (SStmt.block ⟨82, 167⟩ inner), []⟩
-      ⟨env, h, .run inner, [.block]⟩ := SStep.block env h [] ⟨82, 167⟩ inner
-  have hstep2 : SStep ⟨env, h, .run inner, [.block]⟩
-      ⟨env, h, .run a1, [.seq b1, .block]⟩ :=
-    SStep.seq env h [.block] ⟨88, 167⟩ a1 b1
-  have hstep3 : SStep ⟨env, h, .run a1, [.seq b1, .block]⟩
-      ⟨env, h₁, .run b1, [.block]⟩ := by
-    have hh := SStep.ptrStore env h [.seq b1, .block] ⟨88, 147⟩ p0 i0 v0
-    rw [hstep3_eq] at hh
-    exact hh
-  have hstep4 : SStep ⟨env, h₁, .run b1, [.block]⟩
-      ⟨env, h₁, .run (SStmt.derefStore ⟨152, 165⟩ q0 w0),
-        [.seq (SStmt.skip ⟨82, 167⟩), .block]⟩ :=
-    SStep.seq env h₁ [.block] ⟨152, 167⟩ (SStmt.derefStore ⟨152, 165⟩ q0 w0)
-      (SStmt.skip ⟨82, 167⟩)
-  have hstep5 : SStep ⟨env, h₁, .run (SStmt.derefStore ⟨152, 165⟩ q0 w0),
-        [.seq (SStmt.skip ⟨82, 167⟩), .block]⟩
-      ⟨env, h₂, .run (SStmt.skip ⟨82, 167⟩), [.block]⟩ := by
-    have hh := SStep.derefStore env h₁ [.seq (SStmt.skip ⟨82, 167⟩), .block]
-      ⟨152, 165⟩ q0 w0
-    rw [hstep5_eq] at hh
-    exact hh
-  have hstep6 : SStep ⟨env, h₂, .run (SStmt.skip ⟨82, 167⟩), [.block]⟩
-      ⟨env, h₂, .done, []⟩ := SStep.skip env h₂ [.block] ⟨82, 167⟩
-  refine ⟨6, h₂, ?_, hpost⟩
-  exact SSteps.succ (n := 5) hstep1
-    (SSteps.succ (n := 4) hstep2
-      (SSteps.succ (n := 3) hstep3
-        (SSteps.succ (n := 2) hstep4
-          (SSteps.succ (n := 1) hstep5
-            (SSteps.succ (n := 0) hstep6 (SSteps.zero _))))))
+  have hA : SSpec (fun env' h₀ => env' = env ∧ h₀ = h) a1
+      (fun env' h₀ => env' = env ∧ h₀ = h₁) :=
+    ptrStore_spec env h heval_p heval_i heval_v haddPtr hstore
+  have hB : SSpec (fun env' h₀ => env' = env ∧ h₀ = h₁)
+      (SStmt.derefStore ⟨152, 165⟩ q0 w0)
+      (fun env' h₀ => env' = env ∧ h₀ = h₂) :=
+    derefStore_spec env h₁ heval_q heval_w hstore2
+  have hS : SSpec (fun env' h₀ => env' = env ∧ h₀ = h₂)
+      (SStmt.skip ⟨82, 167⟩) (fun env' h₀ => env' = env ∧ h₀ = h₂) :=
+    skip_spec env h₂ ⟨82, 167⟩
+  have hB1 : SSpec (fun env' h₀ => env' = env ∧ h₀ = h₁) b1
+      (fun env' h₀ => env' = env ∧ h₀ = h₂) :=
+    seq_spec hB (fun _ _ hq => hq) hS
+  have hInner : SSpec (fun env' h₀ => env' = env ∧ h₀ = h) inner
+      (fun env' h₀ => env' = env ∧ h₀ = h₂) :=
+    seq_spec hA (fun _ _ hq => hq) hB1
+  have hBody : SSpec (fun env' h₀ => env' = env ∧ h₀ = h) pushRecBody
+      (fun env' h₀ => env' = env ∧ h₀ = h₂) := by
+    simpa [pushRecBody, inner, b1] using block_spec hInner
+  obtain ⟨n, env', h', hsteps, henv, hheq⟩ :=
+    triple_of_spec hBody env h ⟨rfl, rfl⟩
+  subst env'
+  subst h'
+  exact ⟨n, h₂, hsteps, hpost⟩
 
 /-- The same run on the extended core machine, at the translated entry body. -/
 theorem pushRec_correct_core
