@@ -3,8 +3,8 @@ flowchart LR
  P0["P0 · rebase + freeze names ✅"]
  P1["P1 · StoreFacts extraction ✅"]
  P2["P2 · spatial core ✅"]
- P3["P3 · Triple layer 🟡"]
- P4["P4 · H1/H3 dedup ⛔"]
+ P3["P3 · Triple layer ✅"]
+ P4["P4 · H1/H3 dedup 🟡"]
  P5["P5 · cutover + review ⛔"]
  P0 --> P1
  P1 --> P2
@@ -19,5 +19,6 @@ flowchart LR
  class P0 done
  class P1 done
  class P2 done
- class P3 active
- class P4,P5 blocked
+ class P3 done
+ class P4 active
+ class P5 blocked
