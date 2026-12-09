@@ -141,6 +141,16 @@ theorem coveredPre_epLen {i : EntryInput} {s : PhaseState} (h : CoveredPre i s) 
     i.base.ep.length = i.base.n + 8 := by
   rw [h.2.2.2.2.2.1, entryArray_length]
 
+/-- A below-length lookup in a dropped list is the source list's lookup. -/
+theorem getD_drop {q : List Nat} {j : Nat} (t : Nat) :
+    (q.drop j).getD t 0 = q.getD (j + t) 0 := by
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_drop]
+
+/-- A below-length lookup in a taken list is the source list's lookup. -/
+theorem getD_take {q : List Nat} {r : Nat} (t : Nat) (ht : t < r) :
+    (q.take r).getD t 0 = q.getD t 0 := by
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_take, if_pos ht]
+
 /-! ## The exact-row class and the public error map -/
 
 /-- The token-local rejection rows. Structural (close/EOF), the
@@ -329,11 +339,11 @@ theorem coveredPre_true : CoveredPre trueInput trueState := by
 
 /-- `CoveredPre` is inhabited by the empty document: the empty entry array and
 the vacuous byte bound. -/
-private def emptyState : PhaseState :=
+def emptyState : PhaseState :=
   { doc := [], win := [], scratch := [], tape := [], count := 0,
     capacity := Limits.default.maxTokens, anyHi := false, error := none, refusal := none }
 
-private def emptyInput : EntryInput where
+def emptyInput : EntryInput where
   cfg := cfgCovered
   base := { n := 0, ep := (entryArray [] 0), xp := [], nxp := 0, depthLimit := Limits.default.maxDepth }
 
@@ -379,5 +389,7 @@ theorem ref_true_accepts :
 #print axioms bodyVerdictAt_bad_escape
 #print axioms bodyVerdictAt_unterminated
 #print axioms ref_true_accepts
+#print axioms getD_drop
+#print axioms getD_take
 
 end Zigolean.ParserProof.ReferenceFull
