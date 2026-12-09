@@ -1,0 +1,18 @@
+%%{init: {"theme":"dark"}}%%
+flowchart LR
+ P1["P1 · generic typed read-after-write 🟡"]
+ M0["M0 · adapter memory/ABI + OOM gate 🟡"]
+ M1["M1 · input-too-long branch ⛔"]
+ M2["M2 · common return + producer ⛔"]
+ M3["M3 · OOM outcome/premise ⛔"]
+ M4["M4 · NativeObjectRealization ⛔"]
+ M0 --> M1
+ M0 --> M3
+ M1 --> M2
+ M1 --> M4
+ M2 --> M4
+ M3 --> M4
+ classDef active fill:#78350f,stroke:#fbbf24,color:#fef3c7,stroke-width:2px
+ classDef blocked fill:#1e293b,stroke:#64748b,color:#cbd5e1,stroke-width:1.5px
+ class P1,M0 active
+ class M1,M2,M3,M4 blocked

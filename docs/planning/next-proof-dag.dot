@@ -1,0 +1,16 @@
+digraph NextProofDAG {
+ graph [rankdir=LR, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.45, nodesep=0.4, ranksep=0.8, compound=true, label=<<B>Next proof DAG · returned-object realization</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">main 2afbf72 · adapter model and typed read-after-write</FONT><BR/><BR/><FONT COLOR="#fbbf24">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">active</FONT> <FONT COLOR="#64748b">*</FONT> <FONT COLOR="#cbd5e1" POINT-SIZE="11">blocked</FONT>>, labelloc=t, labeljust=l];
+ node [shape=box, style="rounded,filled", fontname="Inter", fontsize=11.5, fontcolor="#e6edf5", color="#64748b", penwidth=1.5, margin="0.16,0.10", width=2.35];
+ edge [color="#64748b", penwidth=1.2, arrowsize=0.7];
+ subgraph cluster_independent { label="Independent"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
+  P1 [label=<<B>P1</B><BR/>generic typed read-after-write<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
+  M0 [label=<<B>M0</B><BR/>adapter memory/ABI + OOM gate<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
+ }
+ subgraph cluster_main { label="Main: returned-object realization"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
+  M1 [label=<<B>M1</B><BR/>input-too-long branch<BR/><FONT COLOR="#94a3b8">BLOCKED ON M0</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  M2 [label=<<B>M2</B><BR/>common return + producer<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  M3 [label=<<B>M3</B><BR/>OOM outcome/premise<BR/><FONT COLOR="#94a3b8">BLOCKED ON M0</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  M4 [label=<<B>M4</B><BR/>NativeObjectRealization<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+ }
+ M0 -> M1; M0 -> M3; M1 -> M2; M1 -> M4; M2 -> M4; M3 -> M4;
+}
