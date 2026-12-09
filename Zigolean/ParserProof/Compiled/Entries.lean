@@ -224,116 +224,18 @@ private theorem heapFrame_union_aux (p : PtrDesc) (h h' : Heap) (a b c : Nat)
       · exact Or.inl ⟨hx.1, hx.2.1, hbnd⟩
       · exact Or.inr ⟨hx.1, by omega, hx.2.2⟩
 
-/-- `BytesNat` splits at an index: the first `m` bytes are the low part. -/
-theorem bytesNat_add (a : Alloc) (base m n : Nat) :
-    Ptr.bytesNat a base (m + n) =
-      Ptr.bytesNat a base m + 2 ^ (8 * m) * Ptr.bytesNat a (base + m) n := by
-  induction n with
-  | zero =>
-      show Ptr.bytesNat a base m = Ptr.bytesNat a base m + 2 ^ (8 * m) * 0
-      simp
-  | succ n ih =>
-      simp only [Nat.add_succ, Ptr.bytesNat]
-      simp only [show Ptr.bytesNat a base (Nat.add m n) =
-          Ptr.bytesNat a base m + 2 ^ (8 * m) * Ptr.bytesNat a (base + m) n from ih]
-      simp only [Nat.shiftLeft_eq', Nat.shiftLeft_eq]
-      have hb : a.bytes (base + Nat.add m n) = a.bytes (base + m + n) := by
-        rw [Nat.add_assoc]
-        rfl
-      rw [hb]
-      rw [Nat.mul_add]
-      rw [show 2 ^ (8 * Nat.add m n) = 2 ^ (8 * m) * 2 ^ (8 * n) by
-        simp [Nat.mul_add, Nat.pow_add]]
-      ac_rfl
-
 theorem bytesNat_of_wordByte_u32 (a : Alloc) (base v : Nat)
     (hb : ∀ j, j < 4 → a.bytes (base + j) = wordByte v j) :
     Ptr.bytesNat a base 4 = v % 2 ^ 32 := by
-  simp only [Ptr.bytesNat, hb 0 (by decide), hb 1 (by decide), hb 2 (by decide),
-    hb 3 (by decide)]
-  simp only [wordByte, UInt8.toNat_ofNat', Nat.shiftLeft_eq', Nat.shiftLeft_eq,
-    Nat.shiftRight_eq', Nat.shiftRight_eq_div_pow, Nat.reducePow]
-  omega
-
-theorem storeBytes_byte?_self_u32 (h : Heap) (p : PtrDesc) (i v : Nat)
-    (hp : p.elem = .u32) (j : Nat) (hj : j < 4)
-    (hlive : ∃ a, h.lookup p.alloc = some a)
-    (hext : ∀ a, h.lookup p.alloc = some a →
-      p.offset + i * p.elem.bytes + j < a.extent) :
-    (storeBytes h p i v).byte? p.alloc (p.offset + i * p.elem.bytes + j) =
-      some (wordByte v j) := by
-  have hjb : j < p.elem.bytes := by rw [hp]; exact hj
-  have h := Ptr.storeLoop_byte?_in_range h p.alloc (p.offset + i * p.elem.bytes) v
-    p.elem.bytes 0 (p.offset + i * p.elem.bytes + j)
-    (by omega) (by omega) hlive hext
-  simpa [storeBytes, Nat.add_sub_cancel_left] using h
-
-theorem storeBytes_initialized_self_u32 (h : Heap) (p : PtrDesc) (i v : Nat)
-    (hp : p.elem = .u32) (j : Nat) (hj : j < 4)
-    (hlive : ∃ a, h.lookup p.alloc = some a)
-    (hext : ∀ a, h.lookup p.alloc = some a →
-      p.offset + i * p.elem.bytes + j < a.extent) :
-    (storeBytes h p i v).initialized p.alloc
-      (p.offset + i * p.elem.bytes + j) = true := by
-  have hjb : j < p.elem.bytes := by rw [hp]; exact hj
-  have h := Ptr.storeLoop_initialized_in_range h p.alloc (p.offset + i * p.elem.bytes) v
-    p.elem.bytes 0 (p.offset + i * p.elem.bytes + j)
-    (by omega) (by omega) hlive hext
-  simpa [storeBytes] using h
+  have h := Ptr.bytesNat_of_wordByte a base v 4 hb
+  simpa [show 8 * 4 = 32 by omega] using h
 
 theorem read?_storeBytes_self_u32 (h : Heap) (p : PtrDesc) (i v : Nat)
     (hp : p.elem = .u32) (hv : v < 2 ^ 32)
     (hwf : Ptr.writeFault? p h i = none) :
     Ptr.read? p (storeBytes h p i v) i = .ok v := by
-  have hp4 : p.elem.bytes = 4 := by rw [hp]; rfl
-  rcases Ptr.writeFault?_none_extent p h i hwf with ⟨a, ha, hbound⟩
-  rcases Ptr.storeBytes_lookup_some h p i v p.alloc a ha with ⟨a', ha', hext⟩
-  have hbound4 : p.offset + i * p.elem.bytes + p.elem.bytes ≤ a'.extent := by
-    rw [hext]; exact hbound
-  have hbyte : ∀ t, t < 4 → a'.bytes (p.offset + i * p.elem.bytes + t) = wordByte v t := by
-    intro t ht
-    have hext0 : ∀ a0, h.lookup p.alloc = some a0 →
-        p.offset + i * p.elem.bytes + t < a0.extent := by
-      intro a0 ha0
-      rw [ha] at ha0
-      have heq : a0 = a := by simpa using ha0.symm
-      rw [heq]
-      rw [hp4] at hbound ⊢
-      omega
-    have hbit : (storeBytes h p i v).byte? p.alloc
-        (p.offset + i * p.elem.bytes + t) = some (wordByte v t) :=
-      storeBytes_byte?_self_u32 h p i v hp t ht ⟨a, ha⟩ hext0
-    rcases Heap.byte?_some (storeBytes h p i v) p.alloc
-      (p.offset + i * p.elem.bytes + t) (wordByte v t) hbit with ⟨a3, ha3, hb3⟩
-    rw [ha'] at ha3
-    have heq : a3 = a' := by simpa using ha3.symm
-    rw [heq] at hb3
-    exact hb3
-  have hinit : ∀ t, t < 4 → a'.readable (p.offset + i * p.elem.bytes + t) = true := by
-    intro t ht
-    have hext0 : ∀ a0, h.lookup p.alloc = some a0 →
-        p.offset + i * p.elem.bytes + t < a0.extent := by
-      intro a0 ha0
-      rw [ha] at ha0
-      have heq : a0 = a := by simpa using ha0.symm
-      rw [heq]
-      rw [hp4] at hbound ⊢
-      omega
-    have hbit := storeBytes_initialized_self_u32 h p i v hp t ht ⟨a, ha⟩ hext0
-    rw [Heap.initialized_of_lookup (storeBytes h p i v) p.alloc a' ha'
-      (p.offset + i * p.elem.bytes + t)] at hbit
-    exact hbit
-  have hf : Ptr.readFault? p (storeBytes h p i v) i = none := by
-    rw [Ptr.readFault?_eq_none_iff p (storeBytes h p i v) i a' ha']
-    refine ⟨hbound4, ?_⟩
-    intro t ht
-    rw [hp4] at ht
-    exact hinit t ht
-  have hval : Ptr.bytesNat a' (p.offset + i * p.elem.bytes) p.elem.bytes = v := by
-    have h := bytesNat_of_wordByte_u32 a' (p.offset + i * p.elem.bytes) v hbyte
-    rw [hp4] at h ⊢
-    rw [h, Nat.mod_eq_of_lt hv]
-  rw [Ptr.read?_of_fault_none p (storeBytes h p i v) i a' ha' hf, hval]
+  have hb : p.elem.bytes = 4 := by rw [hp]; rfl
+  exact Ptr.read?_storeBytes_self h p i v hwf (by rw [hb]; simpa using hv)
 
 theorem readFault?_storeBytes_ne_u32 (h : Heap) (p : PtrDesc) (i j : Nat) (v : Nat)
     (hp : p.elem = .u32) (hij : j ≠ i) :
@@ -991,7 +893,7 @@ theorem wrongStride_read_value {h : Heap} {p : PtrDesc} {cap n : Nat} {xs : List
       = Ptr.bytesNat a (p.offset + 1 * 8) 8 := by rw [hq_off, hq_bytes]
     _ = Ptr.bytesNat a (p.offset + 1 * 8) 4 +
           2 ^ (8 * 4) * Ptr.bytesNat a (p.offset + 1 * 8 + 4) 4 :=
-        bytesNat_add a (p.offset + 1 * 8) 4 4
+        Ptr.bytesNat_add a (p.offset + 1 * 8) 4 4
     _ = n + 2 ^ 32 * n := by
         rw [hb2, hb3]
 
@@ -1192,13 +1094,10 @@ theorem epWitness_modelBridge :
 
 end Zigolean.ParserProof.Compiled
 
-#print axioms Zigolean.ParserProof.Compiled.bytesNat_add
 #print axioms Zigolean.ParserProof.Compiled.bytesNat_of_wordByte_u32
 #print axioms Zigolean.Semantics.Model.Ptr.storeBytes_lookup_some
 #print axioms Zigolean.Semantics.Model.Ptr.storeBytes_lookup_none
 #print axioms Zigolean.Semantics.Model.Ptr.storeBytes_lookup_other_alloc
-#print axioms Zigolean.ParserProof.Compiled.storeBytes_byte?_self_u32
-#print axioms Zigolean.ParserProof.Compiled.storeBytes_initialized_self_u32
 #print axioms Zigolean.Semantics.Model.Ptr.storeBytes_byte?_outside
 #print axioms Zigolean.Semantics.Model.Ptr.storeBytes_initialized_outside
 #print axioms Zigolean.Semantics.Model.Ptr.readFault?_eq_none_iff

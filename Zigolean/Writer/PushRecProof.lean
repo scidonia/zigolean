@@ -40,43 +40,6 @@ JSON tape and the establishment of `PushRecPre` are caller obligations and are
 not assumed by this theorem.
 -/
 
-/-! ## Memory helpers -/
-
-private theorem storeBytes_byte?_self (h : Heap) (p : PtrDesc) (i : Nat) (v : Nat)
-    (hp : p.elem = .u64) (j : Nat) (hj : j < 8)
-    (hlive : ∃ a, h.lookup p.alloc = some a)
-    (hext : ∀ a, h.lookup p.alloc = some a →
-      p.offset + i * p.elem.bytes + j < a.extent) :
-    (storeBytes h p i v).byte? p.alloc (p.offset + i * p.elem.bytes + j) =
-      some (wordByte v j) := by
-  have hp8 : p.elem.bytes = 8 := by rw [hp]; rfl
-  have h := Ptr.storeLoop_byte?_in_range h p.alloc (p.offset + i * p.elem.bytes) v
-    p.elem.bytes 0 (p.offset + i * p.elem.bytes + j)
-    (by omega) (by omega) hlive hext
-  simpa [storeBytes, Nat.add_sub_cancel_left] using h
-
-private theorem storeBytes_initialized_self (h : Heap) (p : PtrDesc) (i : Nat) (v : Nat)
-    (hp : p.elem = .u64) (j : Nat) (hj : j < 8)
-    (hlive : ∃ a, h.lookup p.alloc = some a)
-    (hext : ∀ a, h.lookup p.alloc = some a →
-      p.offset + i * p.elem.bytes + j < a.extent) :
-    (storeBytes h p i v).initialized p.alloc (p.offset + i * p.elem.bytes + j) = true := by
-  have hp8 : p.elem.bytes = 8 := by rw [hp]; rfl
-  have h := Ptr.storeLoop_initialized_in_range h p.alloc (p.offset + i * p.elem.bytes) v
-    p.elem.bytes 0 (p.offset + i * p.elem.bytes + j)
-    (by omega) (by omega) hlive hext
-  simpa [storeBytes] using h
-
-private theorem bytesNat_of_wordByte (a : Alloc) (base v : Nat)
-    (hb : ∀ j, j < 8 → a.bytes (base + j) = wordByte v j) :
-    Ptr.bytesNat a base 8 = v % 2 ^ 64 := by
-  simp only [Ptr.bytesNat, hb 0 (by decide), hb 1 (by decide), hb 2 (by decide),
-    hb 3 (by decide), hb 4 (by decide), hb 5 (by decide), hb 6 (by decide),
-    hb 7 (by decide)]
-  simp only [wordByte, UInt8.toNat_ofNat', Nat.shiftLeft_eq', Nat.shiftLeft_eq,
-    Nat.shiftRight_eq', Nat.shiftRight_eq_div_pow, Nat.reducePow]
-  omega
-
 private theorem packedWord_lt_two_pow_64 (tag start stop : Nat)
     (ht : tag < 2 ^ 4) (hs : start < 2 ^ 30) (hp : stop < 2 ^ 30) :
     Zigolean.JsonSurface.Writer.packedWord tag start stop < 2 ^ 64 := by
@@ -99,59 +62,8 @@ private theorem read?_storeBytes_self (h : Heap) (p : PtrDesc) (i v : Nat)
     (hp : p.elem = .u64) (hv : v < 2 ^ 64)
     (hwf : Ptr.writeFault? p h i = none) :
     Ptr.read? p (storeBytes h p i v) i = .ok v := by
-  have hp8 : p.elem.bytes = 8 := by rw [hp]; rfl
-  rcases Ptr.writeFault?_none_extent p h i hwf with ⟨a, ha, hbound⟩
-  rcases Ptr.storeBytes_lookup_some h p i v p.alloc a ha with ⟨a', ha', hext⟩
-  have hbound8 : p.offset + i * p.elem.bytes + p.elem.bytes ≤ a'.extent := by
-    rw [hext]; exact hbound
-  have hboundN : p.offset + i * 8 + 8 ≤ a'.extent := by rwa [hp8] at hbound8
-  have hbyte : ∀ t, t < 8 → a'.bytes (p.offset + i * p.elem.bytes + t) = wordByte v t := by
-    intro t ht
-    have hext0 : ∀ a0, h.lookup p.alloc = some a0 →
-        p.offset + i * p.elem.bytes + t < a0.extent := by
-      intro a0 ha0
-      rw [ha] at ha0
-      have heq : a0 = a := by simpa using ha0.symm
-      rw [heq]
-      rw [hp8] at hbound ⊢
-      omega
-    have hbit : (storeBytes h p i v).byte? p.alloc
-        (p.offset + i * p.elem.bytes + t) = some (wordByte v t) :=
-      storeBytes_byte?_self h p i v hp t ht ⟨a, ha⟩ hext0
-    rcases Heap.byte?_some (storeBytes h p i v) p.alloc
-      (p.offset + i * p.elem.bytes + t) (wordByte v t) hbit with ⟨a3, ha3, hb3⟩
-    rw [ha'] at ha3
-    have heq : a3 = a' := by simpa using ha3.symm
-    rw [heq] at hb3
-    exact hb3
-  have hinit : ∀ t, t < 8 → a'.readable (p.offset + i * p.elem.bytes + t) = true := by
-    intro t ht
-    have hext0 : ∀ a0, h.lookup p.alloc = some a0 →
-        p.offset + i * p.elem.bytes + t < a0.extent := by
-      intro a0 ha0
-      rw [ha] at ha0
-      have heq : a0 = a := by simpa using ha0.symm
-      rw [heq]
-      rw [hp8] at hbound ⊢
-      omega
-    have hbit := storeBytes_initialized_self h p i v hp t ht ⟨a, ha⟩ hext0
-    rw [Heap.initialized_of_lookup (storeBytes h p i v) p.alloc a' ha'
-      (p.offset + i * p.elem.bytes + t)] at hbit
-    exact hbit
-  have hf : Ptr.readFault? p (storeBytes h p i v) i = none := by
-    rw [Ptr.readFault?_eq_none_iff p (storeBytes h p i v) i a' ha']
-    refine ⟨?_, ?_⟩
-    · rw [hp8] at hbound8 ⊢
-      exact hbound8
-    · intro t ht
-      rw [hp8] at ht
-      exact hinit t ht
-  have hbytes : Ptr.bytesNat a' (p.offset + i * p.elem.bytes) 8 = v := by
-    have h := bytesNat_of_wordByte a' (p.offset + i * p.elem.bytes) v hbyte
-    rw [h, Nat.mod_eq_of_lt hv]
-  rw [Ptr.read?_of_fault_none p (storeBytes h p i v) i a' ha' hf]
-  rw [hp8] at hbytes ⊢
-  rw [hbytes]
+  have hb : p.elem.bytes = 8 := by rw [hp]; rfl
+  exact Ptr.read?_storeBytes_self h p i v hwf (by rw [hb]; simpa using hv)
 
 /-- The fault check of a read is unchanged by a store at another element of the
 same `u64` pointer. -/
