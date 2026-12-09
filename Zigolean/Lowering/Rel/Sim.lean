@@ -79,7 +79,7 @@ private theorem runFuel_ret {calls : Calls} {f : Function} {s s' : State} {v : O
 
 /-! ### Address arithmetic and immediate bytes -/
 
-private theorem signExtend_ofNat_toNat (i : Nat) :
+theorem signExtend_ofNat_toNat (i : Nat) :
     (BitVec.signExtend 64 (BitVec.ofNat 64 i)).toNat = i % 2 ^ 64 := by
   have h : BitVec.signExtend 64 (BitVec.ofNat 64 i) = BitVec.ofNat 64 i := by simp
   rw [h, BitVec.toNat_ofNat]
@@ -136,7 +136,7 @@ private theorem join_find_join (c a b : LocalId) (r : String) :
 
 /-! ### Instruction evaluation -/
 
-private theorem gep_eval (env : Env) (mem : Mem) (next addr i : Nat)
+theorem gep_eval (env : Env) (mem : Mem) (next addr i : Nat)
     (r s : String) (pre0 : Option String)
     (hptr : lookupName env s = some (.ptr addr)) (hi : i < 2 ^ 63) :
     evalInstr noCalls ⟨env, mem, next, "bb0", pre0⟩

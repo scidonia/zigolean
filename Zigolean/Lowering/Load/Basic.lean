@@ -130,11 +130,6 @@ theorem nextLoad_find_bb1 :
 
 /-! ## Restated address and read helpers -/
 
-theorem signExtend_ofNat_toNat (i : Nat) :
-    (BitVec.signExtend 64 (BitVec.ofNat 64 i)).toNat = i % 2 ^ 64 := by
-  have h : BitVec.signExtend 64 (BitVec.ofNat 64 i) = BitVec.ofNat 64 i := by simp
-  rw [h, BitVec.toNat_ofNat]
-
 theorem readBytes_succ (mem : Mem) (addr n : Nat) :
     readBytes mem addr (n + 1) =
       match readByte mem addr with
@@ -148,40 +143,7 @@ theorem readBytes_one_of_readByte {m : Mem} {addr : Nat} {b : UInt8}
     (h : readByte m addr = some b) : readBytes m addr 1 = some [b] := by
   simp [readBytes, h]
 
-theorem readByte_map_range (l : List Nat) (base j : Nat) (f : Nat → UInt8)
-    (hnd : l.Nodup) (hjl : j ∈ l) :
-    readByte (l.map (fun k => (base + k, f k))) (base + j) = some (f j) := by
-  induction l with
-  | nil => simp at hjl
-  | cons a rest ih =>
-      simp only [List.map_cons, readByte]
-      rcases List.mem_cons.mp hjl with rfl | hjl'
-      · simp
-      · have ha : a ∉ rest := (List.nodup_cons.mp hnd).1
-        have hne : base + a ≠ base + j := by
-          intro hb
-          have hmem : a ∈ rest := by
-            rw [show j = a from (Nat.add_left_cancel hb).symm] at hjl'
-            exact hjl'
-          exact ha hmem
-        rw [ite_eq_right hne]
-        exact ih (List.nodup_cons.mp hnd).2 hjl'
-
 /-! ## Instruction evaluation -/
-
-theorem nextLoad_gep_eval (env : Env) (mem : Mem) (next addr i : Nat) (r s : String)
-    (pre0 : Option String)
-    (hptr : lookupName env s = some (.ptr addr)) (hi : i < 2 ^ 63) :
-    evalInstr noCalls ⟨env, mem, next, "bb0", pre0⟩
-        (.gep r (.int 8) (.reg s) (.imm (.int 64 i)))
-      = some (State.bind ⟨env, mem, next, "bb0", pre0⟩ r (.ptr (addr + i))) := by
-  have hb : evalOperand ⟨env, mem, next, "bb0", pre0⟩ (.reg s) = some (.ptr addr) :=
-    evalOperand_reg_of hptr
-  have hs : (BitVec.signExtend 64 (BitVec.ofNat 64 i)).toNat = i := by
-    rw [signExtend_ofNat_toNat, Nat.mod_eq_of_lt (by omega)]
-  have hpos : (BitVec.signExtend 64 (BitVec.ofNat 64 i)).toNat < 2 ^ 63 := by
-    rw [hs]; exact hi
-  rw [evalInstr_gep_i8 hb rfl hpos, hs]
 
 theorem loadValue_ptr {mem : Mem} {addr : Nat} {bs : List UInt8}
     (h : readBytes mem addr 8 = some bs) :
@@ -213,7 +175,7 @@ theorem nextLoad_code (env : Env) (mem : Mem) (next addr : Nat) (r s : String)
       ⟨env, mem, next, "bb0", pre0⟩
       = some ⟨(r, .ptr (bytesToNat bs)) :: (r, .ptr (addr + nextOffset)) :: env,
               mem, next, "bb0", pre0⟩ := by
-  have h1 := nextLoad_gep_eval env mem next addr nextOffset r s pre0 hptr hi
+  have h1 := gep_eval env mem next addr nextOffset r s pre0 hptr hi
   have h2 := nextLoad_load_eval env mem next (addr + nextOffset) r pre0 bs hread
   simp only [denoteCode, denoteRun, State.bindAll, h1, State.bind, h2]
 
@@ -422,7 +384,7 @@ theorem nextLoad_short_ub :
   have hptr : lookupName ([(paramName 0, .ptr nextLoadBase)] : List (String × Value))
       (paramName 0) = some (.ptr nextLoadBase) := by simp
   have hgep :=
-    nextLoad_gep_eval [(paramName 0, .ptr nextLoadBase)] shortMem 0 nextLoadBase
+    gep_eval [(paramName 0, .ptr nextLoadBase)] shortMem 0 nextLoadBase
       nextOffset "%r0" (paramName 0) none hptr (by decide)
   have hload : evalInstr noCalls
       ⟨("%r0", .ptr (nextLoadBase + nextOffset)) ::
@@ -556,11 +518,8 @@ theorem nextLoad_reject_not_admitted :
 #print axioms runFuel_ret
 #print axioms nextLoad_find_bb0
 #print axioms nextLoad_find_bb1
-#print axioms signExtend_ofNat_toNat
 #print axioms readBytes_succ
 #print axioms readBytes_one_of_readByte
-#print axioms readByte_map_range
-#print axioms nextLoad_gep_eval
 #print axioms loadValue_ptr
 #print axioms nextLoad_load_eval
 #print axioms nextLoad_code

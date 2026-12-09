@@ -1059,28 +1059,9 @@ def revFinalMem : Mem :=
   writeBytes (writeBytes revMem (revBase + nextOffset) (reverseBytes revPlacement none))
     (revBase + 64 + nextOffset) (reverseBytes revPlacement (some ⟨0, 0⟩))
 
-private theorem readByte_range_map (l : List Nat) (base j : Nat) (f : Nat → UInt8)
-    (hnd : l.Nodup) (hjl : j ∈ l) :
-    readByte (l.map (fun k => (base + k, f k))) (base + j) = some (f j) := by
-  induction l with
-  | nil => simp at hjl
-  | cons a rest ih =>
-      simp only [List.map_cons, readByte]
-      rcases List.mem_cons.mp hjl with rfl | hjl'
-      · simp
-      · have ha : a ∉ rest := (List.nodup_cons.mp hnd).1
-        have hne : base + a ≠ base + j := by
-          intro hb
-          have hmem : a ∈ rest := by
-            rw [show j = a from (Nat.add_left_cancel hb).symm] at hjl'
-            exact hjl'
-          exact ha hmem
-        rw [ite_eq_right hne]
-        exact ih (List.nodup_cons.mp hnd).2 hjl'
-
 private theorem readByte_revMem {j : Nat} (hj : j < revExtent) :
     readByte revMem (revBase + j) = some (revAlloc.bytes j) :=
-  readByte_range_map (List.range revExtent) revBase j revAlloc.bytes
+  readByte_map_range (List.range revExtent) revBase j revAlloc.bytes
     List.nodup_range (List.mem_range.mpr hj)
 
 private theorem u8_get_eq_getD {l : List UInt8} {k : Nat} (hk : k < l.length) :
