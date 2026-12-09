@@ -20,7 +20,30 @@ All three are wanted. They are not one change: extraction is the proven size win
 - No counting general laws against a single client; report client and framework ledgers separately.
 - No dual code paths or compatibility shims after a phase is accepted.
 
-## 3. Target invariants
+## 3. Naming policy
+
+Generic laws move under `Zigolean/Semantics/Model/StoreFacts.lean` and the
+`Zigolean.Semantics.Model` namespace, next to `Heap.lean` and `Slice.lean`.
+Declarations are named by the object they act on:
+
+- `Heap.setByte_lookup_self`, `Heap.setByte_byte?_of_alloc_ne`,
+  `Heap.setByte_initialized_of_off_ne`.
+- `Ptr.storeLoop_byte?_outside`, `Ptr.storeLoop_byte?_in_range`,
+  `Ptr.storeBytes_byte?_outside`.
+- `Ptr.storeBytes_lookup_some`, `Ptr.storeBytes_lookup_none`,
+  `Ptr.storeBytes_lookup_other_alloc`.
+- `Ptr.readFault?_eq_none_iff`, `Ptr.read?_eq_of_heapFrame`,
+  `Ptr.read?_storeBytes_disjoint`.
+- `HeapFrame.trans`.
+
+Rules: action before observation; `_self` for the same address/allocation;
+`_of_alloc_ne`/`_of_off_ne` for disjointness; `_outside`/`_in_range` for a
+store loop; `_other_alloc` for a lookup frame. Keep `_aux` helpers private.
+Do not keep public aliases or old `Zigolean.Writer` names. JSON-specific
+`u32`/entry/tape names stay in `Writer`/`Entries` or a writer-specific
+`TapePrefix` module.
+
+## 4. Target invariants
 
 Every phase must keep these exact:
 
@@ -33,14 +56,14 @@ Every phase must keep these exact:
 
 A phase fails if any target statement, axiom set, or normal-completion result weakens.
 
-## 4. Migration order
+## 5. Migration order
 
 ### Phase 0 — Rebase and canonical interface
 
 - Re-apply H1/H3 patches to current `main`; H2 can be re-created from its module.
 - Re-run the H0 baseline harness on the rebased target files.
 - Freeze module names and namespaces:
-  - `Zigolean/Semantics/Heap/StoreFacts.lean` — generic byte/store/read/frame laws.
+  - `Zigolean/Semantics/Model/StoreFacts.lean` — generic byte/store/read/frame laws.
   - `Zigolean/Theory/Hoare/Spatial.lean` — generic points-to/range/frame core.
   - `Zigolean/Theory/Hoare/Triple.lean` — statement triples and rules.
   - `Zigolean/Writer/TapePrefix.lean` — writer-specific `TapePrefix` footprint and `tapePrefix_storeBytes_disjoint`.
@@ -99,7 +122,7 @@ A phase fails if any target statement, axiom set, or normal-completion result we
 - Re-run `#print axioms` for every target; allowed axioms only.
 - Keep the legacy proof files only if they serve a different consumer; otherwise delete them.
 
-## 5. Parallel work
+## 6. Parallel work
 
 After Phase 0:
 
@@ -112,7 +135,7 @@ After Phase 0:
 
 Do not let lanes edit the same client files concurrently. Each lane owns its module set; integration is a separate branch/worktree. The client application of triples waits for Phase 2, even if `Triple.lean` is ready earlier.
 
-## 6. Validation gates
+## 7. Validation gates
 
 For each phase:
 
@@ -125,7 +148,7 @@ For each phase:
 - No duplicate law names or dual paths.
 - H1/H3 combined totals only after Phase 4 deduplication.
 
-## 7. Risks and controls
+## 8. Risks and controls
 
 | Risk | Control |
 |---|---|
@@ -137,6 +160,6 @@ For each phase:
 | Old and new proof paths coexist | Clean cutover after acceptance; no shims |
 | Whole-suite claims from source counts | H0 harness + dependency manifest; no untracked percentage |
 
-## 8. Decision
+## 9. Decision
 
 Proceed with the migration in this order: **extraction → spatial core → triples → deduplication → clean cutover**. The first merge candidate is Phase 1 alone. Do not merge H1/H2/H3 as one branch, and do not publish a combined saving until the deduplicated union is measured.
