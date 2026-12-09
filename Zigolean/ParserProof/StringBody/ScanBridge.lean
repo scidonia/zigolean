@@ -533,33 +533,6 @@ theorem BodyShape_skip4 {a b c d : Nat} {rest : List Nat}
   BodyShape_ordinary (BodyShape_ordinary (BodyShape_ordinary
     (BodyShape_ordinary h ha ha') hb hb') hc hc') hd hd'
 
-/-- A high-surrogate window that does not have the pair shape is a lone surrogate. -/
-theorem bodyVerdictFrom_pair_fail {h0 h1 h2 h3 hi : Nat} {rest2 : List Nat} {p : Nat}
-    (hx : hex4Nat h0 h1 h2 h3 = some hi) (hhi : 0xD800 ≤ hi ∧ hi ≤ 0xDBFF)
-    (hfail : ∀ l0 l1 l2 l3 rest3, rest2 ≠ 0x5C :: 0x75 :: l0 :: l1 :: l2 :: l3 :: rest3) :
-    bodyVerdictFrom (0x5C :: 0x75 :: h0 :: h1 :: h2 :: h3 :: rest2) p =
-      some (.unpairedSurrogate, p) := by
-  cases rest2 with
-  | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
-  | cons z0 r1 => cases r1 with
-    | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
-    | cons z1 r2 => cases r2 with
-      | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
-      | cons z2 r3 => cases r3 with
-        | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
-        | cons z3 r4 => cases r4 with
-          | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
-          | cons z4 r5 => cases r5 with
-            | nil => simp [bodyVerdictFrom, isEscByte, hx, hhi]
-            | cons z5 r6 =>
-                by_cases hz0 : z0 = 0x5C
-                · subst hz0
-                  by_cases hz1 : z1 = 0x75
-                  · subst hz1
-                    exact absurd rfl (hfail z2 z3 z4 z5 r6)
-                  · simp [bodyVerdictFrom, isEscByte, hx, hhi, hz1]
-                · simp [bodyVerdictFrom, isEscByte, hx, hhi, hz0]
-
 /-! ## The body-scan equivalence -/
 
 private theorem bytesOf_body_one (b : Nat) (rest tail : List Nat) :
@@ -1208,13 +1181,6 @@ theorem getD_eq_getElem {l : List Nat} {i : Nat} (h : i < l.length) :
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h]
   rfl
 
-/-- A delimiter preceded by the body is a quote. -/
-private theorem spanFrom_quote_local (rest : List Nat) (base : Nat) :
-    spanFrom (0x22 :: rest) base = some base := by
-  cases rest with
-  | nil => rw [spanFrom.eq_2]; simp
-  | cons a rest1 => rw [spanFrom.eq_3]; simp
-
 /-- The delimiter scan never returns a position before its base. -/
 private theorem spanFrom_ge {l : List Nat} {a c : Nat} (h : spanFrom l a = some c) :
     a ≤ c := by
@@ -1229,7 +1195,7 @@ private theorem spanFrom_ge {l : List Nat} {a c : Nat} (h : spanFrom l a = some 
       | cons b rest =>
         by_cases hq : b = 0x22
         · subst hq
-          rw [spanFrom_quote_local rest a] at h
+          rw [spanFrom_quote rest a] at h
           cases h; omega
         · by_cases hs : b = 0x5C
           · subst hs
@@ -1315,7 +1281,7 @@ theorem bodyShape_of_span : ∀ (body tail : List Nat) (b : Nat),
         · subst hq
           exfalso
           have h2 := h
-          rw [List.cons_append, spanFrom_quote_local] at h2
+          rw [List.cons_append, spanFrom_quote] at h2
           simp only [Option.some.injEq, List.length_cons] at h2
           omega
         · by_cases hs : hd = 0x5C
