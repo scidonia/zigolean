@@ -9,19 +9,11 @@
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(32.4 218.4)">
 <title>ProofLayerMigration</title>
 <polygon fill="#0b0e13" stroke="transparent" points="-32.4,32.4 -32.4,-218.4 1470.4,-218.4 1470.4,32.4 -32.4,32.4"/>
-<text text-anchor="start" x="116" y="-171" font-family="Inter" font-weight="bold" font-size="15.00" fill="#e6edf5">Proof&#45;layer migration</text>
-<text text-anchor="start" x="8" y="-159.2" font-family="Inter" font-size="11.00" fill="#94a3b8">main 8cb0e46 · extraction → spatial core → triples → dedup → cutover</text>
-<text text-anchor="start" x="118" y="-130" font-family="Inter" font-size="15.00" fill="#4ade80">*</text>
-<text text-anchor="start" x="126" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
-<text text-anchor="start" x="131" y="-130" font-family="Inter" font-size="11.00" fill="#cbd5e1">done</text>
-<text text-anchor="start" x="159" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
-<text text-anchor="start" x="164" y="-130" font-family="Inter" font-size="15.00" fill="#fbbf24">*</text>
-<text text-anchor="start" x="172" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
-<text text-anchor="start" x="177" y="-130" font-family="Inter" font-size="11.00" fill="#cbd5e1">active</text>
-<text text-anchor="start" x="209" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
-<text text-anchor="start" x="214" y="-130" font-family="Inter" font-size="15.00" fill="#64748b">*</text>
-<text text-anchor="start" x="222" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
-<text text-anchor="start" x="227" y="-130" font-family="Inter" font-size="11.00" fill="#cbd5e1">blocked</text>
+<text text-anchor="start" x="101.5" y="-171" font-family="Inter" font-weight="bold" font-size="15.00" fill="#e6edf5">Proof&#45;layer migration</text>
+<text text-anchor="start" x="8" y="-159.2" font-family="Inter" font-size="11.00" fill="#94a3b8">8cb0e46 · extraction → spatial core → triples → dedup → cutover</text>
+<text text-anchor="start" x="159" y="-130" font-family="Inter" font-size="15.00" fill="#4ade80">*</text>
+<text text-anchor="start" x="167" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
+<text text-anchor="start" x="172" y="-130" font-family="Inter" font-size="11.00" fill="#cbd5e1">done</text>
 <!-- P0 -->
 <g id="node1" class="node">
 <title>P0</title>
@@ -81,10 +73,10 @@
 <!-- P4 -->
 <g id="node5" class="node">
 <title>P4</title>
-<path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M1188,-87C1188,-87 1032,-87 1032,-87 1026,-87 1020,-81 1020,-75 1020,-75 1020,-47 1020,-47 1020,-41 1026,-35 1032,-35 1032,-35 1188,-35 1188,-35 1194,-35 1200,-41 1200,-47 1200,-47 1200,-75 1200,-75 1200,-81 1194,-87 1188,-87"/>
-<text text-anchor="start" x="1102" y="-70.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">P4</text>
-<text text-anchor="start" x="1052" y="-58.4" font-family="Inter" font-size="12.00" fill="#fef3c7">H1/H3 deduplication</text>
-<text text-anchor="start" x="1088.5" y="-46.4" font-family="Inter" font-size="12.00" fill="#fbbf24">ACTIVE</text>
+<path fill="#14532d" stroke="#4ade80" stroke-width="1.5" d="M1188,-87C1188,-87 1032,-87 1032,-87 1026,-87 1020,-81 1020,-75 1020,-75 1020,-47 1020,-47 1020,-41 1026,-35 1032,-35 1032,-35 1188,-35 1188,-35 1194,-35 1200,-41 1200,-47 1200,-47 1200,-75 1200,-75 1200,-81 1194,-87 1188,-87"/>
+<text text-anchor="start" x="1102" y="-70.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#dcfce7">P4</text>
+<text text-anchor="start" x="1052" y="-58.4" font-family="Inter" font-size="12.00" fill="#dcfce7">H1/H3 deduplication</text>
+<text text-anchor="start" x="1092.5" y="-46.4" font-family="Inter" font-size="12.00" fill="#4ade80">DONE</text>
 </g>
 <!-- P2&#45;&gt;P4 -->
 <g id="edge5" class="edge">
@@ -101,10 +93,10 @@
 <!-- P5 -->
 <g id="node6" class="node">
 <title>P5</title>
-<path fill="#1e293b" stroke="#64748b" stroke-width="1.5" d="M1426,-87C1426,-87 1270,-87 1270,-87 1264,-87 1258,-81 1258,-75 1258,-75 1258,-47 1258,-47 1258,-41 1264,-35 1270,-35 1270,-35 1426,-35 1426,-35 1432,-35 1438,-41 1438,-47 1438,-47 1438,-75 1438,-75 1438,-81 1432,-87 1426,-87"/>
-<text text-anchor="start" x="1340" y="-70.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#cbd5e1">P5</text>
-<text text-anchor="start" x="1283" y="-58.4" font-family="Inter" font-size="12.00" fill="#cbd5e1">clean cutover + review</text>
-<text text-anchor="start" x="1319" y="-46.4" font-family="Inter" font-size="12.00" fill="#94a3b8">BLOCKED</text>
+<path fill="#14532d" stroke="#4ade80" stroke-width="1.5" d="M1426,-87C1426,-87 1270,-87 1270,-87 1264,-87 1258,-81 1258,-75 1258,-75 1258,-47 1258,-47 1258,-41 1264,-35 1270,-35 1270,-35 1426,-35 1426,-35 1432,-35 1438,-41 1438,-47 1438,-47 1438,-75 1438,-75 1438,-81 1432,-87 1426,-87"/>
+<text text-anchor="start" x="1340" y="-70.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#dcfce7">P5</text>
+<text text-anchor="start" x="1283" y="-58.4" font-family="Inter" font-size="12.00" fill="#dcfce7">clean cutover + review</text>
+<text text-anchor="start" x="1330.5" y="-46.4" font-family="Inter" font-size="12.00" fill="#4ade80">DONE</text>
 </g>
 <!-- P4&#45;&gt;P5 -->
 <g id="edge7" class="edge">

@@ -380,3 +380,40 @@ harness and publish a single table with:
   duplicate frame-transitivity presentation;
 - `tapePrefix_storeBytes_disjoint` reported separately as writer-specific;
 - no summed H1+H3 savings.
+
+## 9. Migration outcome
+
+The migration adopted H1 and H3 and deduplicated them into the canonical
+modules; H2 was initially measured negative in §3 and was subsequently adopted
+in Phase 3 as general infrastructure plus a writer application. The measured
+tables in §§2–3 remain the `a66f156` record; the counts below are the delivered
+ones.
+
+H1 was adopted and deduplicated into
+`Zigolean/Semantics/Model/StoreFacts.lean`: 46 declarations, 389 body lines /
+3542 tokens. The generic namespace replaces the pre-migration writer path.
+
+H3 was adopted as `Zigolean/Theory/Hoare/Spatial.lean` — 3 theorems, 20 / 150,
+plus 3 witness definitions. The 32 relocated helpers were folded into
+`StoreFacts` rather than kept as a second copy; the two overlap witnesses
+remain as evidence. The 33 shared names and 29 identical bodies were reduced
+to one copy each.
+
+For H2, §5 recommendation 2 is superseded by Phase 3. `Triple.lean` was
+adopted with 13 theorems, 107 body lines / 1274 tokens, and `pushRec_correct`
+is proved through `SSpec`/`STriple` with its statement unchanged. The framework
+cost is reported in the framework ledger; no client saving is claimed.
+
+The predicates `TapePrefix` and `PrefixDisjoint` are defined once in
+`Zigolean/Writer/PushRecDefs.lean`. `TapePrefix` is reused by the
+entry/consumer/caller/writer proofs, and `PrefixDisjoint` by the writer and the
+release-safety proof at `Zigolean/ReleaseFast/Safety/Alloc.lean:121`. Only
+`tapePrefix_storeBytes_disjoint` is writer-specific.
+
+Final counts: 52 union names, 33 shared, 29 identical bodies, 50 canonical
+theorem instances (46 + 3 + 1); zero identical-body pairs, zero alias/export
+declarations, zero old public names. No additive H1+H3 figure is published.
+
+The `Triple.lean:14` import of `Zigolean.JsonSurface.DenoteExt.Machine` is
+generic surface-machine vocabulary and residual interface debt; the separate
+JSON example re-layering item owns the move.

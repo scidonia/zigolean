@@ -1,8 +1,12 @@
 # Hoare and separation layer for the Zigolean source semantics
 
-**Status:** proposed design. This plan adds a proof-engineering layer above the
-existing operational semantics. It does not change the semantics, the surface
-language, or the memory-safety claims already landed.
+**Status:** delivered as a subset of this proposed design.
+`Zigolean/Semantics/Model/StoreFacts.lean`,
+`Zigolean/Theory/Hoare/Spatial.lean`, and
+`Zigolean/Theory/Hoare/Triple.lean` are the delivered modules. H4 and H6
+were not delivered; `BasicRules.lean`, `Frame.lean`, `Separation.lean`,
+`MemorySafe.lean`, and `Witness.lean` were not created. The delivered
+disposition is §10; the design above remains the original proposal.
 
 ## 1. Why
 
@@ -143,7 +147,7 @@ pre/post and frame.
 | `Zigolean/Writer/Hoare.lean` (later) | `pushRec` retrofit |
 | `Zigolean/Theory/Source/PackNonzeroHoare.lean` (later) | `packNonzero` retrofit |
 
-The first five modules are the framework. The last two are adoption evidence.
+The first five modules are the framework. The last two are adoption evidence. This table is the original proposal; §10 records which modules were delivered, folded into another module, or not created.
 
 ## 5. Work plan
 
@@ -259,3 +263,31 @@ design before building separation syntax.
    expose `l`, `h`, and frames explicitly?
 
 Resolve 1-3 before H2 starts; resolve 4 before H1 stabilises.
+
+## 10. Delivered subset and disposition
+
+| Proposed | Disposition |
+|---|---|
+| `Zigolean/Theory/Hoare/Triple.lean` | Delivered as a continuation-indexed layer over the surface machine: `SSpec`/`STriple`, skip, sequence, block, pointer/dereference store, consequence, branch, loop, and spatial-frame adapters (13 theorems). It is not the proposed `Triple` over `Config`/`SourceTotalCorrect`; the writer target statement is unchanged and is proved through this layer. |
+| `Zigolean/Theory/Hoare/BasicRules.lean` | Not created; its branch, store, and loop rules live in `Triple.lean`. |
+| `Zigolean/Theory/Hoare/Frame.lean` | Not created; the frame adapters `frame_spec` and `frame_spec_heapFrame` live in `Triple.lean`. |
+| `Zigolean/Theory/Hoare/Separation.lean` | Not created; no separating conjunction was introduced. `Spatial.lean` supplies `HeapFrame.mono` and the overlap witnesses, and `StoreFacts.lean` supplies the byte/read disjointness laws the clients use. |
+| `Zigolean/Theory/Hoare/MemorySafe.lean` | Not created; H4 was not delivered. |
+| `Zigolean/Theory/Hoare/Witness.lean` | Not created. `Zigolean/Semantics/Model/Witness.lean` is the pre-existing heap/slice model witness, not the proposed Hoare witness module. |
+| `Zigolean/Writer/Hoare.lean` | Not created; the writer application lives in `Zigolean/Writer/PushRecProof.lean`. |
+| `Zigolean/Theory/Source/PackNonzeroHoare.lean` | Not created; `packNonzero` was not retrofitted. |
+
+| Stage | Disposition |
+|---|---|
+| H0 interface and soundness | Delivered as `SSpec`/`STriple` and `triple_of_spec` over the surface machine; the layer is not defeq to `SourceTotalCorrect` because it acts on `SStmt`/`SSteps`, not the core `Config`. |
+| H1 sequential rules | Delivered: skip, sequence, block, branch, store contracts. |
+| H2 frame and heap regions | Initially measured negative at `a66f156`; adopted in Phase 3 as general infrastructure and applied to `pushRec_correct`. The framework ledger is separate; no client break-even claim is made. |
+| H3 separation instances | Partially delivered: `HeapFrame.mono`, the byte/read disjointness laws, and the overlap counterexample; no separating conjunction and no `Separation.lean`. |
+| H4 memory-safety specialization | Not delivered. The existing `ENoMemFault`/`MemSafe` claims remain the release contract, and no client consumed a composed `MemorySafe` triple. |
+| H5 adoption | `pushRec` delivered through the triple layer; `packNonzero` not retrofitted. |
+| H6 JSON use | Not delivered; now the separate JSON example re-layering item, which also owns the `Zigolean.JsonSurface.DenoteExt.Machine` move. No whole-JSON safety claim is made. |
+
+The delivered subset changes no public theorem statement and no release claim.
+The generic modules are `Zigolean/Semantics/Model/StoreFacts.lean`,
+`Zigolean/Theory/Hoare/Spatial.lean`, and `Zigolean/Theory/Hoare/Triple.lean`;
+the writer-specific tape law stays in `Zigolean/Writer/PushRecDefs.lean`.
