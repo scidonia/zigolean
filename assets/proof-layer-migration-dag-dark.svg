@@ -9,19 +9,19 @@
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(32.4 218.4)">
 <title>ProofLayerMigration</title>
 <polygon fill="#0b0e13" stroke="transparent" points="-32.4,32.4 -32.4,-218.4 1470.4,-218.4 1470.4,32.4 -32.4,32.4"/>
-<text text-anchor="start" x="115" y="-171" font-family="Inter" font-weight="bold" font-size="15.00" fill="#e6edf5">Proof&#45;layer migration</text>
-<text text-anchor="start" x="8" y="-159.2" font-family="Inter" font-size="11.00" fill="#94a3b8">main e8cd7ca · extraction → spatial core → triples → dedup → cutover</text>
-<text text-anchor="start" x="117" y="-130" font-family="Inter" font-size="15.00" fill="#4ade80">*</text>
-<text text-anchor="start" x="125" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
-<text text-anchor="start" x="130" y="-130" font-family="Inter" font-size="11.00" fill="#cbd5e1">done</text>
-<text text-anchor="start" x="158" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
-<text text-anchor="start" x="163" y="-130" font-family="Inter" font-size="15.00" fill="#fbbf24">*</text>
-<text text-anchor="start" x="171" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
-<text text-anchor="start" x="176" y="-130" font-family="Inter" font-size="11.00" fill="#cbd5e1">active</text>
-<text text-anchor="start" x="208" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
-<text text-anchor="start" x="213" y="-130" font-family="Inter" font-size="15.00" fill="#64748b">*</text>
-<text text-anchor="start" x="221" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
-<text text-anchor="start" x="226" y="-130" font-family="Inter" font-size="11.00" fill="#cbd5e1">blocked</text>
+<text text-anchor="start" x="113" y="-171" font-family="Inter" font-weight="bold" font-size="15.00" fill="#e6edf5">Proof&#45;layer migration</text>
+<text text-anchor="start" x="8" y="-159.2" font-family="Inter" font-size="11.00" fill="#94a3b8">main c0d0f1a · extraction → spatial core → triples → dedup → cutover</text>
+<text text-anchor="start" x="115" y="-130" font-family="Inter" font-size="15.00" fill="#4ade80">*</text>
+<text text-anchor="start" x="123" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
+<text text-anchor="start" x="128" y="-130" font-family="Inter" font-size="11.00" fill="#cbd5e1">done</text>
+<text text-anchor="start" x="156" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
+<text text-anchor="start" x="161" y="-130" font-family="Inter" font-size="15.00" fill="#fbbf24">*</text>
+<text text-anchor="start" x="169" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
+<text text-anchor="start" x="174" y="-130" font-family="Inter" font-size="11.00" fill="#cbd5e1">active</text>
+<text text-anchor="start" x="206" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
+<text text-anchor="start" x="211" y="-130" font-family="Inter" font-size="15.00" fill="#64748b">*</text>
+<text text-anchor="start" x="219" y="-130" font-family="Inter" font-size="15.00" fill="#e6edf5"> </text>
+<text text-anchor="start" x="224" y="-130" font-family="Inter" font-size="11.00" fill="#cbd5e1">blocked</text>
 <!-- P0 -->
 <g id="node1" class="node">
 <title>P0</title>
@@ -33,10 +33,10 @@
 <!-- P1 -->
 <g id="node2" class="node">
 <title>P1</title>
-<path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M449,-87C449,-87 269,-87 269,-87 263,-87 257,-81 257,-75 257,-75 257,-47 257,-47 257,-41 263,-35 269,-35 269,-35 449,-35 449,-35 455,-35 461,-41 461,-47 461,-47 461,-75 461,-75 461,-81 455,-87 449,-87"/>
-<text text-anchor="start" x="352.5" y="-70.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">P1</text>
-<text text-anchor="start" x="270" y="-58.4" font-family="Inter" font-size="12.00" fill="#fef3c7">canonical StoreFacts extraction</text>
-<text text-anchor="start" x="318" y="-46.4" font-family="Inter" font-size="12.00" fill="#fbbf24">ACTIVE · 55%</text>
+<path fill="#14532d" stroke="#4ade80" stroke-width="1.5" d="M449,-87C449,-87 269,-87 269,-87 263,-87 257,-81 257,-75 257,-75 257,-47 257,-47 257,-41 263,-35 269,-35 269,-35 449,-35 449,-35 455,-35 461,-41 461,-47 461,-47 461,-75 461,-75 461,-81 455,-87 449,-87"/>
+<text text-anchor="start" x="352.5" y="-70.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#dcfce7">P1</text>
+<text text-anchor="start" x="270" y="-58.4" font-family="Inter" font-size="12.00" fill="#dcfce7">canonical StoreFacts extraction</text>
+<text text-anchor="start" x="341.5" y="-46.4" font-family="Inter" font-size="12.00" fill="#4ade80">DONE</text>
 </g>
 <!-- P0&#45;&gt;P1 -->
 <g id="edge1" class="edge">
@@ -47,10 +47,10 @@
 <!-- P2 -->
 <g id="node3" class="node">
 <title>P2</title>
-<path fill="#1e293b" stroke="#64748b" stroke-width="1.5" d="M688,-52C688,-52 531,-52 531,-52 525,-52 519,-46 519,-40 519,-40 519,-12 519,-12 519,-6 525,0 531,0 531,0 688,0 688,0 694,0 700,-6 700,-12 700,-12 700,-40 700,-40 700,-46 694,-52 688,-52"/>
-<text text-anchor="start" x="601.5" y="-35.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#cbd5e1">P2</text>
-<text text-anchor="start" x="532" y="-23.4" font-family="Inter" font-size="12.00" fill="#cbd5e1">spatial core + client frames</text>
-<text text-anchor="start" x="580.5" y="-11.4" font-family="Inter" font-size="12.00" fill="#94a3b8">BLOCKED</text>
+<path fill="#78350f" stroke="#fbbf24" stroke-width="1.5" d="M688,-52C688,-52 531,-52 531,-52 525,-52 519,-46 519,-40 519,-40 519,-12 519,-12 519,-6 525,0 531,0 531,0 688,0 688,0 694,0 700,-6 700,-12 700,-12 700,-40 700,-40 700,-46 694,-52 688,-52"/>
+<text text-anchor="start" x="601.5" y="-35.4" font-family="Inter" font-weight="bold" font-size="12.00" fill="#fef3c7">P2</text>
+<text text-anchor="start" x="532" y="-23.4" font-family="Inter" font-size="12.00" fill="#fef3c7">spatial core + client frames</text>
+<text text-anchor="start" x="588" y="-11.4" font-family="Inter" font-size="12.00" fill="#fbbf24">ACTIVE</text>
 </g>
 <!-- P1&#45;&gt;P2 -->
 <g id="edge2" class="edge">
