@@ -64,3 +64,21 @@ strings. Full 510/mutation conformance and packaging remain.
 The backend now dominates or matches orjson on booleans, nulls, plain/escaped
 strings, empty containers, and wide objects. Small ints are near parity; large
 ints and floats remain 6-11% behind. That is the remaining number-parser gap.
+
+## Object-heavy and tiny-document results
+
+Same bytes input, same process, pinned CPU, 5 paired rounds:
+
+| workload | fast/orjson |
+|---|---:|
+| repeated-key objects | **1.074x** |
+| small objects | **1.049x** |
+| empty-object arrays | **1.002x** |
+| empty-array arrays | **0.995x** |
+| wide object | **1.274x** |
+| tiny `[]` | **0.912x time** |
+| tiny `{}` | **0.932x time** |
+| tiny `""` | **0.994x time** |
+
+The object path now uses a presized dict, a bounded short-key Unicode cache,
+known-hash insertion, a bytes input fast path, and empty-document returns.
