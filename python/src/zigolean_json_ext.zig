@@ -49,6 +49,7 @@ const PyModuleDef = extern struct {
 };
 
 const METH_VARARGS: c_int = 0x0001;
+const METH_FASTCALL: c_int = 0x0080;
 const PYTHON_API_VERSION: c_int = 1013;
 
 extern fn PyArg_ParseTuple(args: ?*PyObject, format: [*:0]const u8, ...) c_int;
@@ -70,10 +71,14 @@ extern fn PyOS_string_to_double(s: [*:0]const u8, endptr: ?*?[*:0]u8, overflow_e
 extern fn PyErr_NewException(name: [*:0]const u8, base: ?*PyObject, dict: ?*PyObject) ?*PyObject;
 extern fn PyErr_SetString(t: ?*PyObject, msg: [*:0]const u8) void;
 extern fn PyErr_NoMemory() ?*PyObject;
+extern fn PyErr_Format(t: ?*PyObject, format: [*:0]const u8, ...) ?*PyObject;
 extern fn PyErr_Occurred() ?*PyObject;
+extern fn PyErr_Clear() void;
+extern fn PyTuple_Pack(n: isize, ...) ?*PyObject;
 extern fn PyModule_Create2(def: ?*PyModuleDef, apiver: c_int) ?*PyObject;
 extern fn PyModule_AddObjectRef(m: ?*PyObject, name: [*:0]const u8, o: ?*PyObject) c_int;
 extern var PyExc_ValueError: ?*PyObject;
+extern var PyExc_TypeError: ?*PyObject;
 extern var _Py_NoneStruct: PyObject;
 extern var _Py_TrueStruct: PyObject;
 extern var _Py_FalseStruct: PyObject;
@@ -885,14 +890,31 @@ extern fn zigolean_fused_materialize(
 /// The fused path: its own single-pass parser, which builds Python values
 /// where it recognises them instead of staging positions and walking them.
 /// Not the default entry point; `_loads_fused` exists for measurement.
-fn pyLoadsFused(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
-    var data: ?*PyObject = null;
-    if (PyArg_ParseTuple(args, "S", &data) == 0) return null;
-    const p = bytesArg(data) catch |e| {
-        raiseFail(e);
+/// The one argument arrives directly (`METH_FASTCALL`), so a tiny document's
+/// call pays no argument-tuple allocation.  An argument count other than one
+/// raises the same TypeError text `PyArg_ParseTuple` raised before the
+/// calling-convention change, and a refused argument is converted once more
+/// through that conversion so its text is unchanged too.
+fn pyLoadsFused(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize) callconv(.c) ?*PyObject {
+    if (nargs != 1) {
+        _ = PyErr_Format(PyExc_TypeError, "function takes exactly 1 argument (%zd given)", nargs);
+        return null;
+    }
+    const p = PyBytes_AsString(args[0]) orelse {
+        // `PyBytes_AsString` words a non-bytes refusal as "expected bytes, X
+        // found", while the retained hook's argument conversion words it as
+        // "argument 1 must be bytes, not X".  The conversion is the only
+        // place the caller-visible sentence is produced, so the refused
+        // argument goes through it once.
+        PyErr_Clear();
+        if (PyTuple_Pack(1, args[0])) |tuple| {
+            var data: ?*PyObject = null;
+            _ = PyArg_ParseTuple(tuple, "S", &data);
+            Py_DecRef(tuple);
+        }
         return null;
     };
-    const len = PyBytes_Size(data);
+    const len = PyBytes_Size(args[0]);
     if (len < 0) return null;
     const n: u64 = @intCast(len);
 
@@ -997,7 +1019,7 @@ var methods = [_]PyMethodDef{
     .{
         .ml_name = "_loads_fused",
         .ml_meth = @ptrCast(&pyLoadsFused),
-        .ml_flags = METH_VARARGS,
+        .ml_flags = METH_FASTCALL,
         .ml_doc = "Decode through the parser sink with values built at their events; measurement hook.",
     },
     .{
