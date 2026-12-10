@@ -129,6 +129,7 @@ arithmetic, allocation extents, disjointness, and frame reasoning meet.
 | Executable semantics | Small-step machine over configurations, frames, continuation resumption, and fuel |
 | Heap/slice model | Allocations, access validity, byte-level writes, slice descriptors, and the generic byte/store/read and `HeapFrame` laws in `Zigolean/Semantics/Model/StoreFacts.lean` |
 | Source proof calculus | Composition rules for sequence, branch, load, store, and the counted loop |
+| Source contracts | First-class `SourceContract` pre/post/frame and the `SourceTriple` → `SourceTotalCorrect` bridge in `Zigolean/Theory/Source/Contract.lean` |
 | Spatial frame core | `HeapFrame.mono` and the disjointness overlap witnesses in `Zigolean/Theory/Hoare/Spatial.lean` |
 | Statement triples | Continuation-indexed `SSpec`/`STriple` with sequence, branch, loop, consequence, and frame rules in `Zigolean/Theory/Hoare/Triple.lean` |
 | Denotational layer | IR machine and simulation lemmas connecting surface denotation to core evaluation |
