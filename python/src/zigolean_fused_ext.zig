@@ -95,6 +95,51 @@ fn isNoncharacter(cp: u32) bool {
     return (cp >= 0xFDD0 and cp <= 0xFDEF) or (cp & 0xFFFE) == 0xFFFE;
 }
 
+/// A JSON string body's special bytes: the closing quote, a backslash, or a
+/// control character.  One 32-byte block yields their positions as a mask.
+inline fn specialMask(v: @Vector(32, u8)) u32 {
+    const qm = v == @as(@Vector(32, u8), @splat('"'));
+    const bm = v == @as(@Vector(32, u8), @splat('\\'));
+    const cm = v < @as(@Vector(32, u8), @splat(0x20));
+    return @bitCast(qm | bm | cm);
+}
+
+/// A hex digit's value, or `0xFF` when the byte is not one.
+const hex_nibble: [256]u8 = blk: {
+    var t: [256]u8 = @splat(0xFF);
+    var c: usize = 0;
+    while (c < 256) : (c += 1) {
+        const b: u8 = @intCast(c);
+        t[c] = switch (b) {
+            '0'...'9' => b - '0',
+            'a'...'f' => b - 'a' + 10,
+            'A'...'F' => b - 'A' + 10,
+            else => 0xFF,
+        };
+    }
+    break :blk t;
+};
+
+/// Four hex digits at `p`, which must have four readable bytes.  `ok` is
+/// false when any digit is not hexadecimal.
+const Hex4 = struct {
+    cp: u32,
+    ok: bool,
+};
+
+inline fn hex4At(p: [*]const u8) Hex4 {
+    const w = @as(*align(1) const u32, @ptrCast(p)).*;
+    const h0: u32 = hex_nibble[@intCast(w & 0xFF)];
+    const h1: u32 = hex_nibble[@intCast((w >> 8) & 0xFF)];
+    const h2: u32 = hex_nibble[@intCast((w >> 16) & 0xFF)];
+    const h3: u32 = hex_nibble[@intCast(w >> 24)];
+    // An invalid byte is 0xFF, so the OR exceeds a nibble exactly then.
+    return .{
+        .cp = (h0 << 12) | (h1 << 8) | (h2 << 4) | h3,
+        .ok = (h0 | h1 | h2 | h3) < 16,
+    };
+}
+
 /// The exact powers of ten a decimal's binary scaling can use.  Each is
 /// representable, so a product or quotient of two of them with an exact
 /// mantissa is the correctly rounded decimal value.
@@ -212,7 +257,15 @@ const Parser = struct {
         }
         try self.snk.beginArray();
         while (true) {
-            try self.parseValueHere(depth + 1);
+            // A value position that holds a literal starts a literal run: the
+            // run consumes its own commas, so a flat literal array pays one
+            // dispatch per run rather than one per element.
+            const lead = if (self.i < self.n) self.doc[@intCast(self.i)] else 0;
+            if (lead == 't' or lead == 'f' or lead == 'n') {
+                try self.parseLiteralRun();
+            } else {
+                try self.parseValueHere(depth + 1);
+            }
             self.skipWs();
             const i = self.i;
             if (i >= self.n) return self.fail(sink.reason_expected_comma, i);
@@ -293,6 +346,75 @@ const Parser = struct {
         return p[0..need];
     }
 
+    /// The closing quote of a body whose first special byte is at `pos`, in
+    /// the block starting at `base` with special-byte mask `mask`.  A
+    /// backslash escapes exactly the next byte, so an escaped quote never
+    /// closes the body.  Only a block's special positions are examined.
+    fn findClose(self: *Parser, base0: u64, mask0: u32, pos0: u64) ScanError!u64 {
+        const d = self.doc;
+        const n = self.n;
+        var base = base0;
+        var mask = mask0;
+        var pos = pos0;
+        while (true) {
+            const c = d[@intCast(pos)];
+            if (c == '"') return pos;
+            var advance = false;
+            if (c == '\\') {
+                // The escaped byte is at `pos + 1`; resume past it.
+                const next = pos + 2;
+                if (next >= base + 32) {
+                    base = next;
+                    advance = true;
+                } else {
+                    const clear: u5 = @intCast(next - base);
+                    mask &= ~((@as(u32, 1) << clear) - 1);
+                }
+            } else {
+                // A control byte does not end the body; the decoder reports
+                // it at its own offset.
+                mask &= mask - 1;
+            }
+            if (!advance and mask != 0) {
+                pos = base + @as(u64, @ctz(mask));
+                continue;
+            }
+            // The current block is spent: load the next one.
+            if (advance) {
+                if (base + 32 > n) return self.tailClose(base);
+            } else {
+                base += 32;
+                if (base + 32 > n) return self.tailClose(base);
+            }
+            const p = d + @as(usize, @intCast(base));
+            mask = specialMask(@as(*align(1) const @Vector(32, u8), @ptrCast(p)).*);
+            while (mask == 0) {
+                base += 32;
+                if (base + 32 > n) return self.tailClose(base);
+                const q = d + @as(usize, @intCast(base));
+                mask = specialMask(@as(*align(1) const @Vector(32, u8), @ptrCast(q)).*);
+            }
+            pos = base + @as(u64, @ctz(mask));
+        }
+    }
+
+    /// The document's tail, where fewer than 32 bytes remain.
+    fn tailClose(self: *Parser, start: u64) ScanError!u64 {
+        const d = self.doc;
+        const n = self.n;
+        var j = start;
+        while (j < n) {
+            const c = d[@intCast(j)];
+            if (c == '"') return j;
+            if (c == '\\') {
+                j += 2;
+                continue;
+            }
+            j += 1;
+        }
+        return self.fail(sink.reason_unexpected_end, self.i);
+    }
+
     fn parseString(self: *Parser) ScanError!void {
         const d = self.doc;
         const n = self.n;
@@ -305,41 +427,51 @@ const Parser = struct {
         // loads record the body's high bytes, which decide the string's
         // construction and whether the raw-noncharacter policy must run.
         var hv: @Vector(32, u8) = @splat(0);
+        var close: u64 = 0;
+        var special = false;
+        var high = false;
+        var found = false;
         while (i + 32 <= n) {
             const p = d + @as(usize, @intCast(i));
             const v = @as(*align(1) const @Vector(32, u8), @ptrCast(p)).*;
             hv |= v;
-            const qm = v == @as(@Vector(32, u8), @splat('"'));
-            const bm = v == @as(@Vector(32, u8), @splat('\\'));
-            const cm = v < @as(@Vector(32, u8), @splat(0x20));
-            const m: u32 = @bitCast(qm | bm | cm);
+            const m = specialMask(v);
             if (m == 0) {
                 i += 32;
                 continue;
             }
-            i += @as(u64, @ctz(m));
+            const at = i + @as(u64, @ctz(m));
+            if (d[@intCast(at)] == '"') {
+                // The first special byte is an unescaped quote: every byte
+                // before it is ordinary, so no escape or control byte exists.
+                close = at;
+                found = true;
+                break;
+            }
+            // A backslash or control byte: the closing quote lies past it.
+            special = true;
+            close = try self.findClose(i, m, at);
+            found = true;
             break;
         }
-
-        // Byte at a time to the closing quote.  A backslash escapes exactly
-        // the byte after it, the parity the staged quote mask uses, so an
-        // escaped quote never closes the string.
-        var special = false;
-        var high = false;
-        while (true) {
-            if (i >= n) return self.fail(sink.reason_unexpected_end, q);
-            const c = d[@intCast(i)];
-            if (c == '"') break;
-            if (c == '\\') {
-                special = true;
-                i += 2;
-                continue;
+        if (!found) {
+            // Fewer than 32 bytes remain, or no special byte was found.
+            var j = i;
+            while (true) {
+                if (j >= n) return self.fail(sink.reason_unexpected_end, q);
+                const c = d[@intCast(j)];
+                if (c == '"') break;
+                if (c == '\\') {
+                    special = true;
+                    j += 2;
+                    continue;
+                }
+                if (c < 0x20) special = true;
+                if (c >= 0x80) high = true;
+                j += 1;
             }
-            if (c < 0x20) special = true;
-            if (c >= 0x80) high = true;
-            i += 1;
+            close = j;
         }
-        const close = i;
 
         if (!special) {
             if ((@reduce(.Or, hv) & 0x80) != 0) high = true;
@@ -362,15 +494,21 @@ const Parser = struct {
         // escape decoder already knows each code point, so the string is
         // filled from them directly, with no UTF-8 round trip.
         const max_codes: usize = @intCast(close - body_start + 1);
-        const codes = try self.codeBuf(max_codes);
+        var stack_codes: [64]u32 = undefined;
+        const codes: []u32 = if (max_codes <= stack_codes.len)
+            stack_codes[0..max_codes]
+        else
+            try self.codeBuf(max_codes);
         var o: usize = 0;
         var maxchar: u32 = 0;
         var raw_high = false;
         i = body_start;
-        while (true) {
-            if (i >= n) return self.fail(sink.reason_unexpected_end, q);
+        // The closing quote is known, so the loop needs no end-of-document or
+        // quote test: a bare quote cannot appear before `close`.  A `\u`
+        // escape still checks the document's end for the staged validator's
+        // unterminated-string verdict.
+        while (i < close) {
             const c = d[@intCast(i)];
-            if (c == '"') break;
             if (c < 0x20) return self.fail(sink.reason_control_character, i);
             if (c != '\\') {
                 if (c < 0x80) {
@@ -449,46 +587,59 @@ const Parser = struct {
                     // reports at the backslash; reaching the document's end
                     // instead means the string itself was never terminated.
                     var cp: u32 = 0;
-                    var t: u64 = 1;
-                    while (t <= 4) : (t += 1) {
-                        const p = i + t;
-                        if (p >= n) return self.fail(sink.reason_unexpected_end, q);
-                        const hx: u32 = switch (d[@intCast(p)]) {
-                            '0'...'9' => d[@intCast(p)] - '0',
-                            'a'...'f' => d[@intCast(p)] - 'a' + 10,
-                            'A'...'F' => d[@intCast(p)] - 'A' + 10,
-                            else => return self.fail(sink.reason_bad_escape, qpos),
-                        };
-                        cp = (cp << 4) | hx;
-                    }
-                    i += 5;
-                    if (cp >= 0xD800 and cp <= 0xDBFF) {
-                        // A high surrogate is only accepted as the first half
-                        // of a pair; anything else before the body's end is
-                        // an unpaired surrogate at the first escape.
-                        if (i >= n) return self.fail(sink.reason_unexpected_end, q);
-                        if (d[@intCast(i)] != '\\') return self.fail(sink.reason_unpaired_surrogate, qpos);
-                        if (i + 1 >= n) return self.fail(sink.reason_unexpected_end, q);
-                        if (d[@intCast(i + 1)] != 'u') return self.fail(sink.reason_unpaired_surrogate, qpos);
-                        var lo: u32 = 0;
-                        var lt: u64 = 2;
-                        while (lt <= 5) : (lt += 1) {
-                            const p = i + lt;
+                    if (i + 4 < n) {
+                        const hx = hex4At(d + @as(usize, @intCast(i + 1)));
+                        if (!hx.ok) return self.fail(sink.reason_bad_escape, qpos);
+                        cp = hx.cp;
+                    } else {
+                        // Near the document's end the digit-by-digit order
+                        // decides between `unexpected_end` and a bad digit.
+                        var t: u64 = 1;
+                        while (t <= 4) : (t += 1) {
+                            const p = i + t;
                             if (p >= n) return self.fail(sink.reason_unexpected_end, q);
                             const hx: u32 = switch (d[@intCast(p)]) {
                                 '0'...'9' => d[@intCast(p)] - '0',
                                 'a'...'f' => d[@intCast(p)] - 'a' + 10,
                                 'A'...'F' => d[@intCast(p)] - 'A' + 10,
-                                else => return self.fail(sink.reason_unpaired_surrogate, qpos),
+                                else => return self.fail(sink.reason_bad_escape, qpos),
                             };
-                            lo = (lo << 4) | hx;
+                            cp = (cp << 4) | hx;
+                        }
+                    }
+                    i += 5;
+                    if (cp >= 0xD800 and cp <= 0xDFFF) {
+                        if (cp >= 0xDC00) return self.fail(sink.reason_unpaired_surrogate, qpos);
+                        // A high surrogate is only accepted as the first half of
+                        // a pair; anything else before the body's end is an
+                        // unpaired surrogate at the first escape.
+                        if (i >= n) return self.fail(sink.reason_unexpected_end, q);
+                        if (d[@intCast(i)] != '\\') return self.fail(sink.reason_unpaired_surrogate, qpos);
+                        if (i + 1 >= n) return self.fail(sink.reason_unexpected_end, q);
+                        if (d[@intCast(i + 1)] != 'u') return self.fail(sink.reason_unpaired_surrogate, qpos);
+                        var lo: u32 = 0;
+                        if (i + 5 < n) {
+                            const hx = hex4At(d + @as(usize, @intCast(i + 2)));
+                            if (!hx.ok) return self.fail(sink.reason_unpaired_surrogate, qpos);
+                            lo = hx.cp;
+                        } else {
+                            var lt: u64 = 2;
+                            while (lt <= 5) : (lt += 1) {
+                                const p = i + lt;
+                                if (p >= n) return self.fail(sink.reason_unexpected_end, q);
+                                const hx: u32 = switch (d[@intCast(p)]) {
+                                    '0'...'9' => d[@intCast(p)] - '0',
+                                    'a'...'f' => d[@intCast(p)] - 'a' + 10,
+                                    'A'...'F' => d[@intCast(p)] - 'A' + 10,
+                                    else => return self.fail(sink.reason_unpaired_surrogate, qpos),
+                                };
+                                lo = (lo << 4) | hx;
+                            }
                         }
                         if (lo < 0xDC00 or lo > 0xDFFF)
                             return self.fail(sink.reason_unpaired_surrogate, qpos);
                         cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
                         i += 6;
-                    } else if (cp >= 0xDC00 and cp <= 0xDFFF) {
-                        return self.fail(sink.reason_unpaired_surrogate, qpos);
                     }
                     if (isNoncharacter(cp)) return self.fail(sink.reason_noncharacter, qpos);
                     codes[o] = cp;
@@ -506,50 +657,122 @@ const Parser = struct {
         self.i = close + 1;
     }
 
+    /// A validated literal: the cursor after it and the cached singleton it
+    /// denotes.
+    const Literal = struct {
+        after: u64,
+        obj: *PyObject,
+    };
+
     inline fn parseLiteral(self: *Parser) ScanError!void {
-        const d = self.doc;
-        const n = self.n;
-        const start = self.i;
-        const c0 = d[@intCast(start)];
-        const lit: []const u8 = switch (c0) {
-            't' => "true",
-            'f' => "false",
-            else => "null",
+        const lit = try literalAt(self, self.doc, self.n, self.i);
+        self.i = lit.after;
+        try self.snk.pushCached(lit.obj);
+    }
+
+    /// Check the literal at `start` and return its cached singleton.  The
+    /// literal's own bytes and the byte that ends the token come from one
+    /// eight-byte load when the literal and that byte are in the document;
+    /// the byte loop stays the refusal path that names the differing offset.
+    inline fn literalAt(
+        self: *Parser,
+        d: [*]const u8,
+        n: u64,
+        start: u64,
+    ) ScanError!Literal {
+        return switch (d[@intCast(start)]) {
+            't' => literalWord(self, d, n, start, "true", 0x65757274, dom.cached_true),
+            'f' => literalWord(self, d, n, start, "false", 0x65736C6166, dom.cached_false),
+            else => literalWord(self, d, n, start, "null", 0x6C6C756E, dom.cached_none),
         };
-        const ln: u64 = lit.len;
-        const lit_word: u64 = switch (c0) {
-            't' => 0x65757274,
-            'f' => 0x65736C6166,
-            else => 0x6C6C756E,
-        };
+    }
+
+    inline fn literalWord(
+        self: *Parser,
+        d: [*]const u8,
+        n: u64,
+        start: u64,
+        comptime text: []const u8,
+        comptime word: u64,
+        obj: *PyObject,
+    ) ScanError!Literal {
+        const ln: u64 = text.len;
+        const after = start + ln;
         if (start + 8 <= n) {
-            // The whole literal as one word; the byte loop stays the refusal
-            // path that names the differing offset.
             const w = @as(*align(1) const u64, @ptrCast(d + @as(usize, @intCast(start)))).*;
-            const mask: u64 = (@as(u64, 1) << @as(u6, @intCast(8 * ln))) - 1;
-            if ((w & mask) != lit_word) {
-                var e: u64 = 0;
-                while (e < ln) : (e += 1) {
-                    if (d[@intCast(start + e)] != lit[@intCast(e)])
+            const mask: u64 = (@as(u64, 1) << @as(u6, 8 * ln)) - 1;
+            if ((w & mask) != word) {
+                inline for (0..ln) |e| {
+                    if (d[@intCast(start + e)] != text[e])
                         return self.fail(sink.reason_bad_literal, start + e);
                 }
             }
+            const sep: u8 = @intCast((w >> @as(u6, 8 * ln)) & 0xFF);
+            if (!isRunEnd(sep)) return self.fail(sink.reason_bad_literal, after);
         } else {
-            var e: u64 = 0;
-            while (e < ln) : (e += 1) {
-                if (start + e >= n or d[@intCast(start + e)] != lit[@intCast(e)])
+            inline for (0..ln) |e| {
+                if (start + e >= n or d[@intCast(start + e)] != text[e])
                     return self.fail(sink.reason_bad_literal, start + e);
             }
+            if (after < n and !isRunEnd(d[@intCast(after)]))
+                return self.fail(sink.reason_bad_literal, after);
         }
-        const after = start + ln;
-        if (after < n and !isRunEnd(d[@intCast(after)]))
-            return self.fail(sink.reason_bad_literal, after);
-        self.i = after;
-        switch (c0) {
-            't' => try self.snk.pushBuilt(dom.newTrue()),
-            'f' => try self.snk.pushBuilt(dom.newFalse()),
-            else => try self.snk.pushBuilt(dom.newNone()),
+        return .{ .after = after, .obj = obj };
+    }
+
+    /// A run of literals in an array.  The caller enters at a literal's first
+    /// byte; after each literal only whitespace and a comma can precede the
+    /// next one, so the run keeps its cursor, the document and the sink's
+    /// stack in locals and consumes those bytes and every dispatch between
+    /// them.  It stops on the first token that is not a literal, leaving the
+    /// cursor where the array loop expects it: on the token that ends the run,
+    /// or on the comma whose successor is not a literal.
+    fn parseLiteralRun(self: *Parser) ScanError!void {
+        const d = self.doc;
+        const n = self.n;
+        const snk = self.snk;
+        var stack = snk.stack;
+        var count = snk.stack_len;
+        var i = self.i;
+        // The run is entered from inside an array frame, so every pushed
+        // value belongs on that frame's stack.  The run writes past
+        // `snk.stack_len` and only ever calls `reserve` after publishing that
+        // length, so growth copies the values it already stored; a refusal
+        // publishes the length too, so teardown releases them.
+        errdefer snk.stack_len = count;
+        while (true) {
+            const lit = try literalAt(self, d, n, i);
+            if (count == stack.len) {
+                snk.stack_len = count;
+                try snk.reserve(count + 1);
+                stack = snk.stack;
+            }
+            dom.retainCached(lit.obj);
+            stack[count] = lit.obj;
+            count += 1;
+            i = lit.after;
+
+            var j = i;
+            while (j < n and isWs(d[@intCast(j)])) j += 1;
+            if (j >= n or d[@intCast(j)] != ',') {
+                i = j;
+                break;
+            }
+            var k = j + 1;
+            while (k < n and isWs(d[@intCast(k)])) k += 1;
+            if (k >= n) {
+                i = j;
+                break;
+            }
+            const c = d[@intCast(k)];
+            if (c != 't' and c != 'f' and c != 'n') {
+                i = j;
+                break;
+            }
+            i = k;
         }
+        snk.stack_len = count;
+        self.i = i;
     }
 
     inline fn parseNumber(self: *Parser) ScanError!void {
@@ -724,21 +947,82 @@ fn isAscii(doc: [*]const u8, n: u64) bool {
     return true;
 }
 
+/// Strict UTF-8 validity for a document of at most 64 bytes: an overlong
+/// form, a surrogate, a code point past U+10FFFF, a stray continuation byte
+/// and a truncated sequence are all invalid, the same verdict the staged word
+/// and its tail rule reach.  A short body is walked in place, which avoids
+/// staging three bytes before it and a whole 64-byte block after it.
+fn shortUtf8(p: [*]const u8, n: u64) bool {
+    var i: u64 = 0;
+    while (i < n) {
+        const c = p[@intCast(i)];
+        if (c < 0x80) {
+            i += 1;
+            continue;
+        }
+        var need: u64 = 0;
+        var lo: u8 = 0x80;
+        var hi: u8 = 0xBF;
+        switch (c) {
+            0xC2...0xDF => need = 2,
+            0xE0 => {
+                need = 3;
+                lo = 0xA0;
+            },
+            0xE1...0xEC => need = 3,
+            0xED => {
+                need = 3;
+                hi = 0x9F;
+            },
+            0xEE...0xEF => need = 3,
+            0xF0 => {
+                need = 4;
+                lo = 0x90;
+            },
+            0xF1...0xF3 => need = 4,
+            0xF4 => {
+                need = 4;
+                hi = 0x8F;
+            },
+            else => return false,
+        }
+        if (i + need > n) return false;
+        const second = p[@intCast(i + 1)];
+        if (second < lo or second > hi) return false;
+        var k: u64 = 2;
+        while (k < need) : (k += 1) {
+            if ((p[@intCast(i + k)] & 0xC0) != 0x80) return false;
+        }
+        i += need;
+    }
+    return true;
+}
+
 /// `leanllvm_json_utf8` reads three bytes before its body and whole 64-byte
 /// blocks through the end, so a non-ASCII document is copied into the padded
-/// shape it expects.  ASCII documents never reach here.
+/// shape it expects.  ASCII documents never reach here, and a document of at
+/// most 64 bytes is walked in place.  A longer one is copied, into this
+/// frame's buffer while it fits and otherwise onto the heap.
 fn validUtf8(doc: [*]const u8, n: u64) Fail!bool {
+    if (n <= 64) return shortUtf8(doc, n);
     const before: usize = 3;
     const after: usize = 64;
     const len: usize = @intCast(n);
     const total = before + len + after;
-    const raw = malloc(total) orelse return error.NoMemory;
-    defer free(raw);
-    const mem: [*]u8 = @ptrCast(raw);
-    @memset(mem[0..before], 0);
-    @memset(mem[before + len .. total], 0);
-    @memcpy(mem[before .. before + len], doc[0..len]);
-    const win = mem + before;
+    var stack: [512]u8 = undefined;
+    var raw: [*]u8 = undefined;
+    var heap: ?*anyopaque = null;
+    if (total <= stack.len) {
+        raw = &stack;
+    } else {
+        heap = malloc(total) orelse return error.NoMemory;
+        raw = @ptrCast(heap.?);
+    }
+    defer if (heap) |p| free(p);
+    @memset(raw[0..before], 0);
+    @memset(raw[before + len .. total], 0);
+    @memcpy(raw[before .. before + len], doc[0..len]);
+    const win = raw + before;
     if (leanllvm_json_utf8(win, n, 0) != 0) return false;
     return sink.utf8TailComplete(win, n);
 }
@@ -760,6 +1044,39 @@ fn materializeInner(doc: [*]const u8, n: u64, out: *sink.Outcome) Fail!?*PyObjec
         out.status = sink.status_invalid;
         out.reason = sink.reject_byte_order_mark;
         return null;
+    }
+
+    // A whole document that is one exact tiny form needs neither the frame
+    // nor the parser: the empty containers, the empty string and the three
+    // literal documents are built at once.  Surrounding whitespace is the
+    // only other thing such a document may hold.  The pre-scan is bounded to
+    // a small document so the general pass pays nothing for it.  Every other
+    // document, including every refusal, falls through to the single pass
+    // below with its original first-offending-byte verdict.
+    if (n <= 64) {
+        var s: u64 = 0;
+        while (s < n and isWs(doc[@intCast(s)])) s += 1;
+        var e: u64 = n;
+        while (e > s and isWs(doc[@intCast(e - 1)])) e -= 1;
+        const len = e - s;
+        if (len == 2) {
+            if (doc[@intCast(s)] == '[' and doc[@intCast(s + 1)] == ']')
+                return try dom.newEmptyList();
+            if (doc[@intCast(s)] == '{' and doc[@intCast(s + 1)] == '}')
+                return try dom.newEmptyDict();
+            if (doc[@intCast(s)] == '"' and doc[@intCast(s + 1)] == '"')
+                return try dom.newAsciiString(doc + @as(usize, @intCast(s + 1)), 0);
+        }
+        if (len == 4 and doc[@intCast(s)] == 't' and doc[@intCast(s + 1)] == 'r' and
+            doc[@intCast(s + 2)] == 'u' and doc[@intCast(s + 3)] == 'e')
+            return try dom.newTrue();
+        if (len == 5 and doc[@intCast(s)] == 'f' and doc[@intCast(s + 1)] == 'a' and
+            doc[@intCast(s + 2)] == 'l' and doc[@intCast(s + 3)] == 's' and
+            doc[@intCast(s + 4)] == 'e')
+            return try dom.newFalse();
+        if (len == 4 and doc[@intCast(s)] == 'n' and doc[@intCast(s + 1)] == 'u' and
+            doc[@intCast(s + 2)] == 'l' and doc[@intCast(s + 3)] == 'l')
+            return try dom.newNone();
     }
 
     var snk = Fused.init();

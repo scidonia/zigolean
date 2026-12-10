@@ -10,8 +10,8 @@ The fast Python path must use our parser and Zig. No C parser and no yyjson.
 | ZP1 | Typed DOM in Zig over the existing parser output | done; non-default measurement hook; aggregate 1.147x slower than `loads` |
 | ZP2 | Direct CPython builder in Zig: presized lists/dicts, known-hash inserts, key cache | done; wins escaped/wide, aggregate 1.80x slower than orjson |
 | ZP3 | Parser sink that emits typed nodes directly, removing the token tape from Python | done; `_loads_dom_direct` non-default, 0.949x vs loads, 1.83x orjson |
-| ZP4 | Differential corpus and like-for-like performance medians | done; one-pass `_loads_fused` non-default. Time-weighted fused/orjson **0.943-0.976**; equal-weight geomean **~1.18**; fused/direct **~0.505** |
-| ZP5 | Wheel packaging and cutover | blocked: geomean/tiny docs still below parity; deferred multi-failure message differs from `loads` |
+| ZP4 | Differential corpus and like-for-like performance medians | done; integrated one-pass + literal-run + tiny-doc + scalar fast paths. Equal-weight geomean **0.9376/0.9343**; time-weighted aggregate **0.9435/0.9375**; large ints **0.915-0.967** |
+| ZP5 | Wheel packaging and cutover | pending: hook is non-default; decide public `loads` cutover, CPython 3.12 pin, and multi-failure message policy |
 
 ## Constraints
 
@@ -38,3 +38,25 @@ The fast Python path must use our parser and Zig. No C parser and no yyjson.
 
 Aggregation must always be named: time-weighted aggregate and per-workload
 geomean answer different questions and must not be quoted interchangeably.
+
+## Integrated geomean result
+
+The accepted literal-run, tiny-document, scalar escape/float/plain-string
+patches were integrated with the single-pass fused path. The scalar compact
+number path was removed because it regressed large ints; `parseNumber` is the
+HEAD path verbatim.
+
+- Equal-weight geomean: **0.9376 / 0.9343** (two runs, 34 rows).
+- Time-weighted aggregate: **0.9435 / 0.9375**.
+- Base control: geomean **1.2410 / 1.2344**, aggregate 0.9469/0.9398.
+- Large ints: 1.175-1.203 -> **0.915-0.967**.
+- Residual rows above parity: nested 1.203, corpus/utf8-plain 1.095,
+  empty objects 1.090, floats 1.058, corpus/nested 1.057, escaped 1.054,
+  small ints 1.037, corpus/utf8-anyhi-mixed 1.035.
+- All correctness/differential/leak/audit gates green; `loads` and
+  `_loads_dom_direct` unchanged.
+- Evidence worker: CPython 3.12.16, orjson 3.11.7; absolute ratios are not
+  interchangeable with the earlier orjson 3.13.0 runs.
+- `_loads_fused` remains a hidden non-default hook. Cutover requires deciding
+  the public error-text policy for multi-failure input and the CPython 3.12
+  `retainCached` pin.

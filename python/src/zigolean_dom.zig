@@ -73,6 +73,26 @@ extern fn Py_DecRef(o: ?*PyObject) void;
 extern var _Py_NoneStruct: PyObject;
 extern var _Py_TrueStruct: PyObject;
 extern var _Py_FalseStruct: PyObject;
+
+/// The interpreter's own immortals, which the fused literal path pushes
+/// directly instead of constructing a value.
+pub const cached_none: *PyObject = &_Py_NoneStruct;
+pub const cached_true: *PyObject = &_Py_TrueStruct;
+pub const cached_false: *PyObject = &_Py_FalseStruct;
+
+/// CPython 3.12's `Py_INCREF` on a 64-bit little-endian target: a saturated
+/// add on the reference count's low 32-bit lane.  An immortal singleton's
+/// lane is all ones, so the add wraps to zero and leaves it unchanged.
+pub inline fn retainCached(obj: *PyObject) void {
+    const split: *[2]u32 = @ptrCast(&obj.ob_refcnt);
+    const next = split[0] +% 1;
+    if (next != 0) split[0] = next;
+}
+
+comptime {
+    if (@import("builtin").target.cpu.arch.endian() != .little)
+        @compileError("the split reference count assumes a little-endian target");
+}
 extern fn malloc(n: usize) ?*anyopaque;
 extern fn free(p: ?*anyopaque) void;
 
@@ -162,12 +182,18 @@ fn allocSlice(comptime T: type, len: usize) Fail![]T {
 // ---------------------------------------------------------------------------
 
 pub const Scratch = struct {
+    /// Bodies up to this size are decoded in the object's own frame, so a
+    /// short escaped string or lexeme costs no allocation.  Only a longer
+    /// body reaches the heap.  `ensure` can return this buffer's address, so
+    /// the owning object must not be copied after its first `ensure`.
+    frame_buf: [256]u8 align(8) = undefined,
     ptr: ?[*]u8 = null,
     cap: usize = 0,
 
     pub fn ensure(self: *Scratch, len: usize) Fail![]u8 {
         if (len > self.cap) {
-            var new_cap: usize = if (self.cap == 0) 256 else self.cap;
+            if (self.ptr == null and len <= self.frame_buf.len) return self.frame_buf[0..len];
+            var new_cap: usize = if (self.cap == 0) self.frame_buf.len else self.cap;
             while (new_cap < len) {
                 if (new_cap > std.math.maxInt(usize) / 2) return error.NoMemory;
                 new_cap *= 2;
@@ -177,7 +203,8 @@ pub const Scratch = struct {
             self.ptr = @ptrCast(raw);
             self.cap = new_cap;
         }
-        return self.ptr.?[0..len];
+        if (self.ptr) |p| return p[0..len];
+        return self.frame_buf[0..len];
     }
 
     pub fn deinit(self: *Scratch) void {
@@ -985,7 +1012,14 @@ pub inline fn newAsciiString(p: [*]const u8, len: usize) Fail!*PyObject {
     if (len != 0) {
         const base: [*]u8 = @ptrCast(u);
         const data = base + @sizeOf(PyASCIIObject);
-        @memcpy(data[0..len], p[0..len]);
+        if (len <= 16) {
+            // A variable-length `@memcpy` is a compiler-rt call even for one
+            // byte; a short copy is cheaper as stores.
+            var k: usize = 0;
+            while (k < len) : (k += 1) data[k] = p[k];
+        } else {
+            @memcpy(data[0..len], p[0..len]);
+        }
     }
     return u;
 }
@@ -1071,7 +1105,7 @@ pub inline fn newEmptyDict() Fail!*PyObject {
     return PyDict_New() orelse error.PyError;
 }
 
-pub fn newUnicodeFromCodes(codes: [*]const u32, nchars: usize, maxchar: u32) Fail!*PyObject {
+pub inline fn newUnicodeFromCodes(codes: [*]const u32, nchars: usize, maxchar: u32) Fail!*PyObject {
     const width = unicodeWidth(maxchar);
     const u = PyUnicode_New(@intCast(nchars), if (width == 0) 0x7F else width) orelse
         return error.PyError;
@@ -1124,7 +1158,7 @@ inline fn unicodeWidth(maxchar: u32) u32 {
 
 /// A non-ASCII validated body: measure its code-point count and widest code
 /// point once, then fill the compact object at that width.
-pub fn newUnicodeFromUtf8(p: [*]const u8, len: usize) Fail!*PyObject {
+pub inline fn newUnicodeFromUtf8(p: [*]const u8, len: usize) Fail!*PyObject {
     var nchars: usize = 0;
     var maxchar: u32 = 0;
     var i: usize = 0;
@@ -1294,9 +1328,18 @@ const FusedFrame = struct {
     failed: bool,
 };
 
+/// Value slots the fused stack holds in the builder's own frame.  A tiny
+/// document's children never reach the heap; a larger one grows straight to
+/// a heap slice.
+const fused_inline_nodes = 64;
+
 pub const Fused = struct {
+    /// `stack` points at this array after the first push and at a heap slice
+    /// after growth, so a `Fused` must not be copied once it has been used.
+    inline_stack: [fused_inline_nodes]?*PyObject = undefined,
     stack: []?*PyObject,
     stack_len: usize = 0,
+    on_heap: bool = false,
     frames: [max_frames]FusedFrame = undefined,
     depth: usize = 0,
     root: ?*PyObject = null,
@@ -1314,9 +1357,10 @@ pub const Fused = struct {
             Py_DecRef(r);
             self.root = null;
         }
-        freeSlice(?*PyObject, self.stack);
+        if (self.on_heap) freeSlice(?*PyObject, self.stack);
         self.scratch.deinit();
         self.stack = @constCast(&[_]?*PyObject{});
+        self.on_heap = false;
     }
 
     fn releaseRange(self: *Fused, start: usize, len: usize) void {
@@ -1331,18 +1375,24 @@ pub const Fused = struct {
 
     fn ensure(self: *Fused, need: usize) Fail!void {
         if (need <= self.stack.len) return;
+        if (!self.on_heap and need <= fused_inline_nodes) {
+            self.stack = self.inline_stack[0..];
+            return;
+        }
         // Fourfold growth keeps a deep sibling run to a handful of copies:
         // the doubling growth a large flat array forces moves about three
         // times as many pointers over its lifetime.
-        var cap: usize = if (self.stack.len == 0) initial_nodes else self.stack.len;
+        var cap: usize = if (self.stack.len == 0) fused_inline_nodes else self.stack.len;
         while (cap < need) {
             if (cap > std.math.maxInt(usize) / 4) return error.NoMemory;
+
             cap *= 4;
         }
         const grown = try allocSlice(?*PyObject, cap);
         if (self.stack_len != 0) @memcpy(grown[0..self.stack_len], self.stack[0..self.stack_len]);
-        freeSlice(?*PyObject, self.stack);
+        if (self.on_heap) freeSlice(?*PyObject, self.stack);
         self.stack = grown;
+        self.on_heap = true;
     }
 
     /// Record the first construction failure's kind.  A Python failure already
@@ -1376,6 +1426,29 @@ pub const Fused = struct {
             return self.push(null);
         };
         return self.push(value);
+    }
+
+    /// Reserve total room for `need` stack entries.  A caller that has written
+    /// past `stack_len` must publish that length first: growth copies only
+    /// `[0..stack_len)` and frees the old buffer.
+    pub fn reserve(self: *Fused, need: usize) Fail!void {
+        try self.ensure(need);
+    }
+
+    /// Hand one cached singleton to the enclosing container.  The object is
+    /// never null and no construction runs, so this is the literal path's
+    /// push: the reference is taken only after growth has succeeded, so a
+    /// failed reservation leaves the caller the reference it held.
+    pub inline fn pushCached(self: *Fused, obj: *PyObject) Fail!void {
+        if (self.depth == 0) {
+            retainCached(obj);
+            self.root = obj;
+            return;
+        }
+        if (self.stack_len == self.stack.len) try self.ensure(self.stack_len + 1);
+        retainCached(obj);
+        self.stack[self.stack_len] = obj;
+        self.stack_len += 1;
     }
 
     inline fn push(self: *Fused, value: ?*PyObject) Fail!void {
