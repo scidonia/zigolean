@@ -874,6 +874,47 @@ fn pyLoadsDomDirect(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
     return null;
 }
 
+/// The fused construction entry point, compiled as its own object so the
+/// generic walk's direct-sink instantiation keeps its own code layout.
+extern fn zigolean_fused_materialize(
+    doc: [*]const u8,
+    n: u64,
+    out: *sink.Outcome,
+) ?*PyObject;
+
+/// The fused path: its own single-pass parser, which builds Python values
+/// where it recognises them instead of staging positions and walking them.
+/// Not the default entry point; `_loads_fused` exists for measurement.
+fn pyLoadsFused(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
+    var data: ?*PyObject = null;
+    if (PyArg_ParseTuple(args, "S", &data) == 0) return null;
+    const p = bytesArg(data) catch |e| {
+        raiseFail(e);
+        return null;
+    };
+    const len = PyBytes_Size(data);
+    if (len < 0) return null;
+    const n: u64 = @intCast(len);
+
+    var out = sink.Outcome{ .status = 0, .reason = 0, .offset = 0 };
+    const value = zigolean_fused_materialize(p, n, &out);
+    if (value) |v| return v;
+    switch (out.status) {
+        sink.fail_py_error => return null,
+        sink.fail_no_memory => {
+            _ = PyErr_NoMemory();
+            return null;
+        },
+        sink.fail_bad_tape => {
+            PyErr_SetString(PyExc_ValueError, "invalid tape");
+            return null;
+        },
+        else => {},
+    }
+    raiseParseFailure(.{ .status = out.status, .reason = out.reason, .offset = out.offset, .count = 0, .recs = null });
+    return null;
+}
+
 fn pyTimeParse(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
     var data: ?*PyObject = null;
     var iters: isize = 0;
@@ -952,6 +993,12 @@ var methods = [_]PyMethodDef{
         .ml_meth = @ptrCast(&pyLoadsDomDirect),
         .ml_flags = METH_VARARGS,
         .ml_doc = "Decode through the parser sink and direct builder; measurement hook.",
+    },
+    .{
+        .ml_name = "_loads_fused",
+        .ml_meth = @ptrCast(&pyLoadsFused),
+        .ml_flags = METH_VARARGS,
+        .ml_doc = "Decode through the parser sink with values built at their events; measurement hook.",
     },
     .{
         .ml_name = "_time_parse",

@@ -43,6 +43,8 @@ SOURCES = [
     "Zigolean/ReleaseFast/Export/tape_utf8.zig",
     "Zigolean/ReleaseFast/Export/tape_helpers.zig",
     "json-surface/checks/kernel/json/zig/walk_matched.zig",
+    # Last: the fused parser's own object must not shift the retained objects.
+    "python/src/zigolean_fused_ext.zig",
 ]
 
 SUMMARY = "JSON decoder with a Zig parser and direct CPython object construction"
@@ -121,13 +123,13 @@ def _init_source() -> str:
         "  and exact Lean diagnostic parity is not claimed.  A native allocation\n"
         "  failure raises ``MemoryError``.\n"
         "* ``_parse_tape``, ``_loads_tape``, ``_loads_dom``, ``_loads_dom_tape``,\n"
-        "  ``_loads_dom_direct`` and ``_time_parse`` are measurement hooks.\n"
-        "  ``_loads_dom`` and ``_loads_dom_direct`` use the typed DOM and direct\n"
-        "  builder and are not the package's decode path; ``_loads_dom_direct``\n"
-        "  reads the parser sink and materialises no token tape.  ``_loads_tape``\n"
-        "  checks the tape's structure and span shape and\n"
-        "  decodes escapes, but trusts the producer for document policy such as\n"
-        "  noncharacter refusal; neither is a public parsing entry point.\n"
+        "  ``_loads_dom_direct``, ``_loads_fused`` and ``_time_parse`` are measurement\n"
+        "  hooks.  ``_loads_dom`` and ``_loads_dom_direct`` use the typed DOM and\n"
+        "  direct builder; ``_loads_fused`` builds each value at its parser event.\n"
+        "  None of them is the package's decode path.  ``_loads_dom_direct`` reads\n"
+        "  the parser sink and materialises no token tape.  ``_loads_tape`` checks\n"
+        "  the tape's structure and span shape and decodes escapes, but trusts the\n"
+        "  producer for document policy such as noncharacter refusal.\n"
         "* Limits are fixed: 1 MiB input, nesting depth 128, 1 MiB tokens;\n"
         "  exceeding one is a ``DecodeError`` with reason ``input_too_long`` or\n"
         "  ``depth_exceeded``.\n"

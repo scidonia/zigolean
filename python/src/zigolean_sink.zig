@@ -57,43 +57,43 @@ const LoadsError = extern struct {
 /// `TAPE_INPUT_BOUND`: a record holds 30-bit offsets.
 const input_bound: u64 = (1 << 30) - 1;
 
-const max_input: u64 = 1048576;
-const max_depth: u64 = 128;
+pub const max_input: u64 = 1048576;
+pub const max_depth: u64 = 128;
 const max_tokens: u64 = 1048576;
 
 /// The extension's `tape_outcome` statuses.
 pub const status_ok: u64 = 0;
-const status_invalid: u64 = 1;
-const status_input_too_long: u64 = 2;
-const status_depth_exceeded: u64 = 3;
+pub const status_invalid: u64 = 1;
+pub const status_input_too_long: u64 = 2;
+pub const status_depth_exceeded: u64 = 3;
 const status_out_of_capacity: u64 = 4;
 
 const reject_none: u64 = 0;
 const reject_unexpected_byte: u64 = 2;
 const reject_bad_literal: u64 = 3;
 const reject_noncharacter: u64 = 9;
-const reject_byte_order_mark: u64 = 16;
+pub const reject_byte_order_mark: u64 = 16;
 
 /// `loads_reason`, `tape_sink.h`.  The numbers are not the `tape_reject_of`
 /// image: the mapping is by name, so both sets are spelled out.
 const reason_none: c_int = 0;
-const reason_unexpected_end: c_int = 1;
-const reason_unexpected_byte: c_int = 2;
-const reason_bad_literal: c_int = 3;
-const reason_bad_number: c_int = 4;
+pub const reason_unexpected_end: c_int = 1;
+pub const reason_unexpected_byte: c_int = 2;
+pub const reason_bad_literal: c_int = 3;
+pub const reason_bad_number: c_int = 4;
 const reason_unterminated_string: c_int = 5;
-const reason_bad_escape: c_int = 6;
-const reason_bad_utf8: c_int = 7;
-const reason_unpaired_surrogate: c_int = 8;
-const reason_control_character: c_int = 9;
-const reason_expected_colon: c_int = 10;
-const reason_expected_comma: c_int = 11;
+pub const reason_bad_escape: c_int = 6;
+pub const reason_bad_utf8: c_int = 7;
+pub const reason_unpaired_surrogate: c_int = 8;
+pub const reason_control_character: c_int = 9;
+pub const reason_expected_colon: c_int = 10;
+pub const reason_expected_comma: c_int = 11;
 const reason_expected_close_bracket: c_int = 12;
 const reason_expected_close_brace: c_int = 13;
-const reason_trailing_data: c_int = 14;
-const reason_byte_order_mark: c_int = 15;
-const reason_noncharacter: c_int = 16;
-const reason_depth_exceeded: c_int = 18;
+pub const reason_trailing_data: c_int = 14;
+pub const reason_byte_order_mark: c_int = 15;
+pub const reason_noncharacter: c_int = 16;
+pub const reason_depth_exceeded: c_int = 18;
 const reason_sink_abort: c_int = 20;
 
 /// Walk return codes, `walk.zig`'s four plus an out-of-band sink failure.
@@ -174,7 +174,7 @@ fn ensureEntryTable() void {
 
 /// `tape_native.c`'s check: the document's final character is complete; the
 /// block scan accepted, so the bytes before the final lead are valid.
-fn utf8TailComplete(b: [*]const u8, n: u64) bool {
+pub fn utf8TailComplete(b: [*]const u8, n: u64) bool {
     if (n == 0) return true;
     var i = n - 1;
     var cont: u64 = 0;
@@ -198,7 +198,7 @@ fn utf8TailComplete(b: [*]const u8, n: u64) bool {
 
 /// `tw_has_nonchar_byte`: every noncharacter's UTF-8 encoding holds 0xB7 or
 /// 0xBF, and a document without either byte needs no per-body policy scan.
-fn hasNoncharByte(p: [*]const u8, n: u64) bool {
+pub fn hasNoncharByte(p: [*]const u8, n: u64) bool {
     var i: u64 = 0;
     while (i + 32 <= n) : (i += 32) {
         const v = @as(*align(1) const @Vector(32, u8), @ptrCast(p + @as(usize, @intCast(i)))).*;
@@ -214,7 +214,7 @@ fn hasNoncharByte(p: [*]const u8, n: u64) bool {
 }
 
 /// `tape_reject_of`: the walk's reason as `Reject`'s constructor number.
-fn rejectOf(r: c_int) u64 {
+pub fn rejectOf(r: c_int) u64 {
     return switch (r) {
         reason_unexpected_end => 1,
         reason_unexpected_byte => reject_unexpected_byte,
@@ -237,7 +237,8 @@ fn rejectOf(r: c_int) u64 {
 }
 
 /// The extension's refusal fields, filled before `materialize` returns null.
-pub const Outcome = struct {
+/// Crosses the extension-to-fused-object boundary, so it keeps the C layout.
+pub const Outcome = extern struct {
     status: u64,
     reason: u64,
     offset: u64,
@@ -250,23 +251,25 @@ pub const Outcome = struct {
 // walk's; the record writer's `pushRec` calls are the sink events.
 // ---------------------------------------------------------------------------
 
-const Ctx = struct {
-    sink: *Sink,
-    win: [*]const u8,
-    n: u64,
-    b: [*]const u8,
-    ep: [*]const u32,
-    xp: [*]const u32,
-    nxp: u64,
-    depth_lim: u64,
-    k: u64,
-    xj: u64,
-    any_hi: bool,
-    refuse_reason: *u64,
-    refuse_offset: *u64,
-    sink_error: *?Fail,
-    err: *LoadsError,
-};
+fn Ctx(comptime S: type) type {
+    return struct {
+        sink: *S,
+        win: [*]const u8,
+        n: u64,
+        b: [*]const u8,
+        ep: [*]const u32,
+        xp: [*]const u32,
+        nxp: u64,
+        depth_lim: u64,
+        k: u64,
+        xj: u64,
+        any_hi: bool,
+        refuse_reason: *u64,
+        refuse_offset: *u64,
+        sink_error: *?Fail,
+        err: *LoadsError,
+    };
+}
 
 fn walkInvalid(err: *LoadsError, reason: c_int, offset: u64) c_int {
     err.result = walk_invalid;
@@ -282,7 +285,7 @@ fn walkLimit(err: *LoadsError, reason: c_int, offset: u64) c_int {
     return walk_limit;
 }
 
-inline fn sinkFail(c: *Ctx, e: Fail) c_int {
+inline fn sinkFail(c: anytype, e: Fail) c_int {
     c.sink_error.* = e;
     return walk_failed;
 }
@@ -377,7 +380,7 @@ inline fn neLit(q: [*]const u8, n: u64, lit: u64, ln: u32, ei: *u64) bool {
 inline fn walkBody(
     comptime empty: bool,
     comptime policy: bool,
-    c: *Ctx,
+    c: anytype,
     quote: u32,
     close: u32,
     is_key: bool,
@@ -422,7 +425,7 @@ inline fn walkBody(
 inline fn stringValueAt(
     comptime empty: bool,
     comptime policy: bool,
-    c: *Ctx,
+    c: anytype,
     p: u32,
     close: u32,
     n: u64,
@@ -433,7 +436,7 @@ inline fn stringValueAt(
 }
 
 /// `value`: consume `ep[k++]`, then dispatch on the first byte.
-fn parseValueAt(comptime empty: bool, comptime policy: bool, c: *Ctx, depth: u64) c_int {
+fn parseValueAt(comptime empty: bool, comptime policy: bool, c: anytype, depth: u64) c_int {
     const p: u32 = c.ep[@intCast(c.k)];
     c.k += 1;
     var k: u64 = c.k;
@@ -446,7 +449,7 @@ fn parseValueAt(comptime empty: bool, comptime policy: bool, c: *Ctx, depth: u64
 inline fn valueAtToken(
     comptime empty: bool,
     comptime policy: bool,
-    c: *Ctx,
+    c: anytype,
     p: u32,
     depth: u64,
     k: *u64,
@@ -482,7 +485,7 @@ inline fn valueAtToken(
 
 /// `{` member* `}`: the opening sink event is already emitted and `depth`
 /// counts this container.
-fn objectLoop(comptime empty: bool, comptime policy: bool, c: *Ctx, depth: u64) c_int {
+fn objectLoop(comptime empty: bool, comptime policy: bool, c: anytype, depth: u64) c_int {
     var k: u64 = c.k;
     const b = c.b;
     const n = c.n;
@@ -549,7 +552,7 @@ fn objectLoop(comptime empty: bool, comptime policy: bool, c: *Ctx, depth: u64) 
 
 /// `[` value* `]`: the opening sink event is already emitted and `depth`
 /// counts this container.
-fn arrayLoop(comptime empty: bool, comptime policy: bool, c: *Ctx, depth: u64) c_int {
+fn arrayLoop(comptime empty: bool, comptime policy: bool, c: anytype, depth: u64) c_int {
     var k: u64 = c.k;
     const b = c.b;
     const n = c.n;
@@ -593,7 +596,7 @@ fn arrayLoop(comptime empty: bool, comptime policy: bool, c: *Ctx, depth: u64) c
 /// `scalar`: the number or literal at `p`, then the second-token check in the
 /// same gap.
 inline fn scalarAt(
-    c: *Ctx,
+    c: anytype,
     p: u32,
     ip: u64,
     k: u64,
@@ -672,6 +675,7 @@ inline fn scalarAt(
 }
 
 fn walk(
+    comptime S: type,
     comptime empty: bool,
     comptime policy: bool,
     win: [*]const u8,
@@ -681,13 +685,13 @@ fn walk(
     nxp: u64,
     any_hi: bool,
     lim: *const LoadsLimits,
-    sink: *Sink,
+    sink: *S,
     refuse_reason: *u64,
     refuse_offset: *u64,
     sink_error: *?Fail,
     err: *LoadsError,
 ) c_int {
-    var c = Ctx{
+    var c = Ctx(S){
         .sink = sink,
         .win = win,
         .n = n,
@@ -728,6 +732,19 @@ fn walk(
 // ---------------------------------------------------------------------------
 
 pub fn materialize(doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {
+    return materializeWith(Sink, doc, n, out);
+}
+
+/// Failure kinds the fused entry point reports through `Outcome.status` for
+/// errors that are not a document refusal.
+pub const fail_no_memory: u64 = 100;
+pub const fail_bad_tape: u64 = 101;
+pub const fail_py_error: u64 = 102;
+
+/// The staged parse and walk, generic in the sink; the direct path is its
+/// one instantiation.  The fused construction path in `zigolean_fused_ext.zig`
+/// is a separate parser and no longer instantiates this walk.
+pub fn materializeWith(comptime S: type, doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {
     out.status = status_ok;
     out.reason = reject_none;
     out.offset = 0;
@@ -853,10 +870,8 @@ pub fn materialize(doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {
     // and the document scan is not needed.
     const any_hi = !ascii_doc and hasNoncharByte(doc, n);
 
-    // The sink's spans address the caller's document, never the padded window:
-    // `buildValue` reads `Dom.doc` after this staging buffer is freed.
-    var sink = Sink.init(doc, n);
-    defer sink.deinit();
+    var snk = S.init(doc, n);
+    defer snk.deinit();
 
     var err: LoadsError = undefined;
     var refuse_reason: u64 = 0;
@@ -868,17 +883,15 @@ pub fn materialize(doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {
     // It is built policy-free, so a document the noncharacter scan must see
     // takes the guarding walk.
     if (nxp == 0 and !any_hi) {
-        r = walk(true, false, win, n, ep, xp, nxp, false, &lim, &sink, &refuse_reason, &refuse_offset, &sink_error, &err);
+        r = walk(S, true, false, win, n, ep, xp, nxp, false, &lim, &snk, &refuse_reason, &refuse_offset, &sink_error, &err);
     } else if (any_hi) {
-        r = walk(false, true, win, n, ep, xp, nxp, true, &lim, &sink, &refuse_reason, &refuse_offset, &sink_error, &err);
+        r = walk(S, false, true, win, n, ep, xp, nxp, true, &lim, &snk, &refuse_reason, &refuse_offset, &sink_error, &err);
     } else {
-        r = walk(false, false, win, n, ep, xp, nxp, false, &lim, &sink, &refuse_reason, &refuse_offset, &sink_error, &err);
+        r = walk(S, false, false, win, n, ep, xp, nxp, false, &lim, &snk, &refuse_reason, &refuse_offset, &sink_error, &err);
     }
 
     if (r == walk_ok) {
-        var d = try sink.finish();
-        defer d.deinit();
-        return try dom.buildValue(&d);
+        return try snk.finishValue();
     }
     if (r == walk_invalid) {
         out.status = status_invalid;

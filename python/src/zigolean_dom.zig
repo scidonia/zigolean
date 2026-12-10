@@ -41,6 +41,20 @@ const PyASCIIObject = extern struct {
     state: u32,
 };
 
+/// The compact non-ASCII layout: `PyUnicode_New`'s data begins after this
+/// header, not after `PyASCIIObject`, and the header carries the cached UTF-8
+/// view's length and pointer.
+const PyCompactUnicodeObject = extern struct {
+    _base: PyASCIIObject,
+    utf8_length: isize,
+    utf8: ?*anyopaque,
+};
+
+comptime {
+    if (@sizeOf(PyASCIIObject) != 40) @compileError("PyASCIIObject layout");
+    if (@sizeOf(PyCompactUnicodeObject) != 56) @compileError("PyCompactUnicodeObject layout");
+}
+
 extern fn PyUnicode_New(size: isize, maxchar: u32) ?*PyObject;
 extern fn PyUnicode_FromStringAndSize(s: [*]const u8, n: isize) ?*PyObject;
 extern fn PyList_New(n: isize) ?*PyObject;
@@ -147,11 +161,11 @@ fn allocSlice(comptime T: type, len: usize) Fail![]T {
 // String-body scratch for escaped strings and NUL-terminated fallback spans.
 // ---------------------------------------------------------------------------
 
-const Scratch = struct {
+pub const Scratch = struct {
     ptr: ?[*]u8 = null,
     cap: usize = 0,
 
-    fn ensure(self: *Scratch, len: usize) Fail![]u8 {
+    pub fn ensure(self: *Scratch, len: usize) Fail![]u8 {
         if (len > self.cap) {
             var new_cap: usize = if (self.cap == 0) 256 else self.cap;
             while (new_cap < len) {
@@ -166,7 +180,7 @@ const Scratch = struct {
         return self.ptr.?[0..len];
     }
 
-    fn deinit(self: *Scratch) void {
+    pub fn deinit(self: *Scratch) void {
         if (self.ptr) |p| free(p);
         self.ptr = null;
         self.cap = 0;
@@ -790,6 +804,15 @@ pub const Sink = struct {
         errdefer freeSlice(u32, layout);
         return layoutDom(self.doc, nodes, layout, self.node_count, root);
     }
+
+    /// Lay the recorded DOM out and construct the Python tree.  The walk drives
+    /// either sink through this method, so the DOM's two post-walk steps stay
+    /// behind the same boundary as the fused sink's single constructed root.
+    pub fn finishValue(self: *Sink) Fail!*PyObject {
+        var d = try self.finish();
+        defer d.deinit();
+        return buildValue(&d);
+    }
 };
 
 // ---------------------------------------------------------------------------
@@ -817,18 +840,8 @@ fn unicodeFromUtf8(p: [*]const u8, len: usize) Fail!*PyObject {
             }
         }
     }
-    if (ascii) {
-        const u = PyUnicode_New(@intCast(len), 0x7F) orelse return error.PyError;
-        // `PyUnicode_New` allocates `len + 1` data bytes and leaves the last
-        // one zero, so copying the body alone keeps the string terminated.
-        if (len != 0) {
-            const base: [*]u8 = @ptrCast(u);
-            const data = base + @sizeOf(PyASCIIObject);
-            @memcpy(data[0..len], p[0..len]);
-        }
-        return u;
-    }
-    return PyUnicode_FromStringAndSize(p, @intCast(len)) orelse error.PyError;
+    if (ascii) return newAsciiString(p, len);
+    return newUtf8String(p, len);
 }
 
 fn decodeEscaped(body: [*]const u8, len: usize, scratch: *Scratch) Fail![]u8 {
@@ -915,32 +928,229 @@ fn cString(doc: [*]const u8, start: u64, len: usize, scratch: *Scratch) Fail![*:
     return @ptrCast(buf.ptr);
 }
 
-fn buildScalar(dom: *const Dom, node: Node, scratch: *Scratch) Fail!*PyObject {
+// ---------------------------------------------------------------------------
+// Scalar construction.  The tape fold reaches these from a typed node and the
+// single-pass parser reaches them from a lexeme, so a value's Python type,
+// range and float rounding have one implementation.
+// ---------------------------------------------------------------------------
+
+pub inline fn newNone() Fail!*PyObject {
+    Py_IncRef(&_Py_NoneStruct);
+    return &_Py_NoneStruct;
+}
+
+pub inline fn newTrue() Fail!*PyObject {
+    Py_IncRef(&_Py_TrueStruct);
+    return &_Py_TrueStruct;
+}
+
+pub inline fn newFalse() Fail!*PyObject {
+    Py_IncRef(&_Py_FalseStruct);
+    return &_Py_FalseStruct;
+}
+
+pub inline fn newUnsigned(v: u64) Fail!*PyObject {
+    return PyLong_FromUnsignedLongLong(v) orelse error.PyError;
+}
+
+pub inline fn newSigned(v: i64) Fail!*PyObject {
+    return PyLong_FromLongLong(v) orelse error.PyError;
+}
+
+pub inline fn newFloat(d: f64) Fail!*PyObject {
+    return PyFloat_FromDouble(d) orelse error.PyError;
+}
+
+/// An integer lexeme whose magnitude does not fit the 64-bit fast paths.  The
+/// interpreter's own digit limit is what refuses it, so the failure is a
+/// `PyError` carrying CPython's exception.
+pub fn newBigInt(doc: [*]const u8, start: u64, len: usize, scratch: *Scratch) Fail!*PyObject {
+    const z = try cString(doc, start, len, scratch);
+    return PyLong_FromString(z, null, 10) orelse error.PyError;
+}
+
+/// A numeric lexeme the parser's exact fast path declined; CPython's own
+/// conversion preserves the overflow, underflow and rounding behaviour.
+pub fn newFloatLexeme(doc: [*]const u8, start: u64, len: usize, scratch: *Scratch) Fail!*PyObject {
+    const z = try cString(doc, start, len, scratch);
+    const d = PyOS_string_to_double(z, null, null);
+    if (PyErr_Occurred() != null) return error.PyError;
+    return newFloat(d);
+}
+
+/// A known-ASCII body: the compact ASCII layout is filled directly, which
+/// avoids the UTF-8 decode `PyUnicode_FromStringAndSize` would run.
+pub inline fn newAsciiString(p: [*]const u8, len: usize) Fail!*PyObject {
+    const u = PyUnicode_New(@intCast(len), 0x7F) orelse return error.PyError;
+    if (len != 0) {
+        const base: [*]u8 = @ptrCast(u);
+        const data = base + @sizeOf(PyASCIIObject);
+        @memcpy(data[0..len], p[0..len]);
+    }
+    return u;
+}
+
+pub fn newUtf8String(p: [*]const u8, len: usize) Fail!*PyObject {
+    return PyUnicode_FromStringAndSize(p, @intCast(len)) orelse error.PyError;
+}
+
+/// The length of the UTF-8 sequence a lead byte starts; the document (and this
+/// module's escape output) is validated UTF-8, so every lead is complete.
+pub inline fn utf8SeqLen(c: u8) usize {
+    if (c < 0x80) return 1;
+    if (c < 0xE0) return 2;
+    if (c < 0xF0) return 3;
+    return 4;
+}
+
+/// Decode one validated UTF-8 sequence into its code point.
+pub inline fn utf8SeqCp(p: [*]const u8) u32 {
+    const c = p[0];
+    if (c < 0x80) return c;
+    if (c < 0xE0) return (@as(u32, c & 0x1F) << 6) | @as(u32, p[1] & 0x3F);
+    if (c < 0xF0)
+        return (@as(u32, c & 0x0F) << 12) |
+            (@as(u32, p[1] & 0x3F) << 6) |
+            @as(u32, p[2] & 0x3F);
+    return (@as(u32, c & 0x07) << 18) |
+        (@as(u32, p[1] & 0x3F) << 12) |
+        (@as(u32, p[2] & 0x3F) << 6) |
+        @as(u32, p[3] & 0x3F);
+}
+
+/// Build a string whose code-point count and widest code point the caller
+/// already knows: `PyUnicode_New` allocates the compact object at that width
+/// and the validated UTF-8 body is written into its units directly, with no
+/// second UTF-8 scan.
+pub fn newUnicodeKnown(p: [*]const u8, byte_len: usize, nchars: usize, maxchar: u32) Fail!*PyObject {
+    const width = unicodeWidth(maxchar);
+    if (width <= 0x7F) return newAsciiString(p, byte_len);
+    const u = PyUnicode_New(@intCast(nchars), width) orelse return error.PyError;
+    if (nchars == 0) return u;
+    const base: [*]u8 = @ptrCast(u);
+    const data = base + @sizeOf(PyCompactUnicodeObject);
+    var i: usize = 0;
+    if (width < 0x100) {
+        var o: usize = 0;
+        while (i < byte_len) {
+            const step = utf8Step(p, i, byte_len);
+            i += step.len;
+            data[o] = @intCast(step.cp & 0xFF);
+            o += 1;
+        }
+    } else if (width < 0x10000) {
+        const units: [*]u16 = @ptrCast(@alignCast(data));
+        var o: usize = 0;
+        while (i < byte_len) {
+            const step = utf8Step(p, i, byte_len);
+            i += step.len;
+            units[o] = @intCast(step.cp & 0xFFFF);
+            o += 1;
+        }
+    } else {
+        const units: [*]u32 = @ptrCast(@alignCast(data));
+        var o: usize = 0;
+        while (i < byte_len) {
+            const step = utf8Step(p, i, byte_len);
+            i += step.len;
+            units[o] = step.cp;
+            o += 1;
+        }
+    }
+    return u;
+}
+
+/// Build a string from decoded code points: the parser's escape decoder
+/// already produced them, so the object is filled without an intermediate
+/// UTF-8 encoding and decoding.
+pub inline fn newEmptyList() Fail!*PyObject {
+    return PyList_New(0) orelse error.PyError;
+}
+
+pub inline fn newEmptyDict() Fail!*PyObject {
+    return PyDict_New() orelse error.PyError;
+}
+
+pub fn newUnicodeFromCodes(codes: [*]const u32, nchars: usize, maxchar: u32) Fail!*PyObject {
+    const width = unicodeWidth(maxchar);
+    const u = PyUnicode_New(@intCast(nchars), if (width == 0) 0x7F else width) orelse
+        return error.PyError;
+    if (nchars == 0) return u;
+    const base: [*]u8 = @ptrCast(u);
+    if (width <= 0x7F) {
+        const data = base + @sizeOf(PyASCIIObject);
+        var o: usize = 0;
+        while (o < nchars) : (o += 1) data[o] = @intCast(codes[o] & 0x7F);
+    } else if (width < 0x100) {
+        // `PyUnicode_New`'s one-byte kind also covers Latin-1, whose data
+        // begins after the compact header.
+        const data = base + @sizeOf(PyCompactUnicodeObject);
+        var o: usize = 0;
+        while (o < nchars) : (o += 1) data[o] = @intCast(codes[o] & 0xFF);
+    } else if (width < 0x10000) {
+        const units: [*]u16 = @ptrCast(@alignCast(base + @sizeOf(PyCompactUnicodeObject)));
+        var o: usize = 0;
+        while (o < nchars) : (o += 1) units[o] = @intCast(codes[o] & 0xFFFF);
+    } else {
+        const units: [*]u32 = @ptrCast(@alignCast(base + @sizeOf(PyCompactUnicodeObject)));
+        var o: usize = 0;
+        while (o < nchars) : (o += 1) units[o] = codes[o];
+    }
+    return u;
+}
+
+/// One code point of a body, bounded by the body's extent: a sequence that
+/// would cross the end is not valid UTF-8, and the document check refuses such
+/// a document, so the constructors only need a placeholder that keeps every
+/// write in bounds.
+const Utf8Step = struct {
+    cp: u32,
+    len: usize,
+};
+
+inline fn utf8Step(p: [*]const u8, i: usize, len: usize) Utf8Step {
+    const sl = utf8SeqLen(p[i]);
+    if (i + sl > len) return .{ .cp = 0, .len = 1 };
+    return .{ .cp = utf8SeqCp(p + i), .len = sl };
+}
+
+/// `PyUnicode_New` rejects a widest code point past the Unicode range; a valid
+/// body cannot produce one, and an invalid body is refused by the document
+/// check, so the builder clamps instead of relying on the interpreter's
+/// out-of-range behaviour.
+inline fn unicodeWidth(maxchar: u32) u32 {
+    return if (maxchar > 0x10FFFF) 0x10FFFF else maxchar;
+}
+
+/// A non-ASCII validated body: measure its code-point count and widest code
+/// point once, then fill the compact object at that width.
+pub fn newUnicodeFromUtf8(p: [*]const u8, len: usize) Fail!*PyObject {
+    var nchars: usize = 0;
+    var maxchar: u32 = 0;
+    var i: usize = 0;
+    while (i < len) {
+        const step = utf8Step(p, i, len);
+        i += step.len;
+        nchars += 1;
+        if (step.cp > maxchar) maxchar = step.cp;
+    }
+    return newUnicodeKnown(p, len, nchars, maxchar);
+}
+
+fn buildScalar(doc: [*]const u8, node: Node, scratch: *Scratch) Fail!*PyObject {
     switch (node.tag) {
-        .null_value => {
-            Py_IncRef(&_Py_NoneStruct);
-            return &_Py_NoneStruct;
-        },
-        .true_value => {
-            Py_IncRef(&_Py_TrueStruct);
-            return &_Py_TrueStruct;
-        },
-        .false_value => {
-            Py_IncRef(&_Py_FalseStruct);
-            return &_Py_FalseStruct;
-        },
-        .uint_value => return PyLong_FromUnsignedLongLong(node.aux) orelse error.PyError,
-        .int_value => return PyLong_FromLongLong(@as(i64, @bitCast(node.aux))) orelse error.PyError,
-        .float_value => return PyFloat_FromDouble(@as(f64, @bitCast(node.aux))) orelse error.PyError,
-        .int_span => {
-            const z = try cString(dom.doc, node.aux, node.len, scratch);
-            return PyLong_FromString(z, null, 10) orelse error.PyError;
-        },
+        .null_value => return newNone(),
+        .true_value => return newTrue(),
+        .false_value => return newFalse(),
+        .uint_value => return newUnsigned(node.aux),
+        .int_value => return newSigned(@as(i64, @bitCast(node.aux))),
+        .float_value => return newFloat(@as(f64, @bitCast(node.aux))),
+        .int_span => return newBigInt(doc, node.aux, node.len, scratch),
         .string => {
-            const body = dom.doc + node.aux;
+            const body = doc + node.aux;
             if (node.flags == 0) return unicodeFromUtf8(body, node.len);
             const decoded = try decodeEscaped(body, node.len, scratch);
-            return PyUnicode_FromStringAndSize(decoded.ptr, @intCast(decoded.len)) orelse error.PyError;
+            return newUtf8String(decoded.ptr, decoded.len);
         },
         else => return error.BadTape,
     }
@@ -1038,7 +1248,7 @@ pub fn buildValue(dom: *const Dom) Fail!*PyObject {
         values[cursor] = switch (node.tag) {
             .array => try buildArray(dom, node, values),
             .object => try buildObject(dom, node, values),
-            else => try buildScalar(dom, node, &scratch),
+            else => try buildScalar(dom.doc, node, &scratch),
         };
     }
 
@@ -1061,3 +1271,233 @@ pub fn materialize(
     defer dom.deinit();
     return buildValue(&dom);
 }
+
+// ---------------------------------------------------------------------------
+// Fused construction.  The single-pass parser calls one event per value, so a
+// scalar is built where it is parsed and a container at its close, when its
+// length is known.  One value stack holds completed children: a frame
+// remembers the stack height at its open, and its close consumes exactly that
+// run.  No Node array, no layout pass and no reverse sweep remain.
+//
+// The parser must still reach the document's end before a construction error
+// wins: `pending` records the first failure kind while parsing continues, and
+// the failing value leaves a null placeholder that poisons its containers.
+// A later refusal therefore still surfaces as the same `DecodeError` the
+// unfused path raises, and a successful document raises a recorded error.
+// Python's error indicator can reflect a later conversion failure, so the
+// deferred message is not guaranteed to match `loads` on multi-failure input.
+// ---------------------------------------------------------------------------
+
+const FusedFrame = struct {
+    is_object: bool,
+    start: usize,
+    failed: bool,
+};
+
+pub const Fused = struct {
+    stack: []?*PyObject,
+    stack_len: usize = 0,
+    frames: [max_frames]FusedFrame = undefined,
+    depth: usize = 0,
+    root: ?*PyObject = null,
+    pending: ?Fail = null,
+    scratch: Scratch = .{},
+
+    pub fn init() Fused {
+        return .{ .stack = @constCast(&[_]?*PyObject{}) };
+    }
+
+    pub fn deinit(self: *Fused) void {
+        self.releaseRange(0, self.stack_len);
+        self.stack_len = 0;
+        if (self.root) |r| {
+            Py_DecRef(r);
+            self.root = null;
+        }
+        freeSlice(?*PyObject, self.stack);
+        self.scratch.deinit();
+        self.stack = @constCast(&[_]?*PyObject{});
+    }
+
+    fn releaseRange(self: *Fused, start: usize, len: usize) void {
+        var i = start;
+        while (i < start + len) : (i += 1) {
+            if (self.stack[i]) |o| {
+                Py_DecRef(o);
+                self.stack[i] = null;
+            }
+        }
+    }
+
+    fn ensure(self: *Fused, need: usize) Fail!void {
+        if (need <= self.stack.len) return;
+        // Fourfold growth keeps a deep sibling run to a handful of copies:
+        // the doubling growth a large flat array forces moves about three
+        // times as many pointers over its lifetime.
+        var cap: usize = if (self.stack.len == 0) initial_nodes else self.stack.len;
+        while (cap < need) {
+            if (cap > std.math.maxInt(usize) / 4) return error.NoMemory;
+            cap *= 4;
+        }
+        const grown = try allocSlice(?*PyObject, cap);
+        if (self.stack_len != 0) @memcpy(grown[0..self.stack_len], self.stack[0..self.stack_len]);
+        freeSlice(?*PyObject, self.stack);
+        self.stack = grown;
+    }
+
+    /// Record the first construction failure's kind.  A Python failure already
+    /// has its exception set; the walk continues so a later refusal can win.
+    /// A later failure does not replace the kind, so if a native `NoMemory`
+    /// precedes a Python failure the caller still raises `MemoryError`.
+    fn note(self: *Fused, e: Fail) void {
+        if (self.pending == null) self.pending = e;
+    }
+
+    fn listSoft(self: *Fused, start: usize, len: usize) ?*PyObject {
+        return self.buildList(start, len) catch |e| {
+            self.note(e);
+            return null;
+        };
+    }
+
+    fn dictSoft(self: *Fused, start: usize, pairs: usize) ?*PyObject {
+        return self.buildDict(start, pairs) catch |e| {
+            self.note(e);
+            return null;
+        };
+    }
+
+    /// Hand one completed value to the enclosing container.  A scalar's
+    /// construction failure keeps its exception and leaves a null
+    /// placeholder, so scanning continues to a later document refusal.
+    pub inline fn pushBuilt(self: *Fused, built: Fail!*PyObject) Fail!void {
+        const value = built catch |e| {
+            self.note(e);
+            return self.push(null);
+        };
+        return self.push(value);
+    }
+
+    inline fn push(self: *Fused, value: ?*PyObject) Fail!void {
+        if (self.depth == 0) {
+            self.root = value;
+            return;
+        }
+        if (self.stack_len == self.stack.len) {
+            self.ensure(self.stack_len + 1) catch |e| {
+                // The caller transfers its reference here; growth is the one
+                // path where the value never reaches the stack, so release it.
+                if (value) |o| Py_DecRef(o);
+                return e;
+            };
+        }
+        self.stack[self.stack_len] = value;
+        self.stack_len += 1;
+        if (value == null) self.frames[self.depth - 1].failed = true;
+    }
+
+    fn begin(self: *Fused, is_object: bool) Fail!void {
+        if (self.depth == max_frames) return error.BadTape;
+        self.frames[self.depth] = .{
+            .is_object = is_object,
+            .start = self.stack_len,
+            .failed = false,
+        };
+        self.depth += 1;
+    }
+
+    pub fn beginArray(self: *Fused) Fail!void {
+        return self.begin(false);
+    }
+
+    pub fn beginObject(self: *Fused) Fail!void {
+        return self.begin(true);
+    }
+
+    fn buildList(self: *Fused, start: usize, len: usize) Fail!*PyObject {
+        const list = PyList_New(@intCast(len)) orelse return error.PyError;
+        // A frame that recorded no failure holds only built children, and the
+        // slots move into the list in one copy: the frame's run is discarded
+        // by `end` straight after this, so the stack copy is not cleared.
+        if (len != 0) {
+            const lp: *PyListObject = @ptrCast(@alignCast(list));
+            @memcpy(lp.ob_item.?[0..len], self.stack[start .. start + len]);
+        }
+        return list;
+    }
+
+    fn buildDict(self: *Fused, start: usize, pairs: usize) Fail!*PyObject {
+        const dict = if (pairs == 0)
+            (PyDict_New() orelse return error.PyError)
+        else
+            (_PyDict_NewPresized(@intCast(pairs)) orelse return error.PyError);
+
+        var p: usize = 0;
+        while (p < pairs) : (p += 1) {
+            const ki = start + 2 * p;
+            const vi = ki + 1;
+            // `end` only builds a frame with no recorded failure, so both
+            // entries are built values.
+            const kobj = self.stack[ki].?;
+            const vobj = self.stack[vi].?;
+            const hash = PyObject_Hash(kobj);
+            if (hash == -1) {
+                Py_DecRef(dict);
+                return error.PyError;
+            }
+            if (_PyDict_SetItem_KnownHash(dict, kobj, vobj, hash) != 0) {
+                Py_DecRef(dict);
+                return error.PyError;
+            }
+            // The dict holds its own references; the stack must not release
+            // them again if a later insertion fails.
+            Py_DecRef(kobj);
+            self.stack[ki] = null;
+            Py_DecRef(vobj);
+            self.stack[vi] = null;
+        }
+        return dict;
+    }
+
+    fn end(self: *Fused, is_object: bool) Fail!void {
+        if (self.depth == 0) return error.BadTape;
+        const frame = self.frames[self.depth - 1];
+        if (frame.is_object != is_object) return error.BadTape;
+        self.depth -= 1;
+        const count = self.stack_len - frame.start;
+        var value: ?*PyObject = null;
+        if (!frame.failed) {
+            if (is_object) {
+                if (count % 2 != 0) return error.BadTape;
+                value = self.dictSoft(frame.start, count / 2);
+            } else {
+                value = self.listSoft(frame.start, count);
+            }
+        }
+        if (value == null) self.releaseRange(frame.start, count);
+        self.stack_len = frame.start;
+        try self.push(value);
+    }
+
+    pub fn endArray(self: *Fused) Fail!void {
+        return self.end(false);
+    }
+
+    pub fn endObject(self: *Fused) Fail!void {
+        return self.end(true);
+    }
+
+    /// Surface the root or the first deferred construction failure after the
+    /// whole document has been scanned and accepted.
+    pub fn finishValue(self: *Fused) Fail!*PyObject {
+        if (self.depth != 0) return error.BadTape;
+        if (self.pending) |e| {
+            self.releaseRange(0, self.stack_len);
+            self.stack_len = 0;
+            return e;
+        }
+        const root = self.root orelse return error.BadTape;
+        self.root = null;
+        return root;
+    }
+};
