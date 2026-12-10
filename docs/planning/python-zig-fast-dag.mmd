@@ -1,0 +1,26 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b0e13","primaryColor":"#1e293b","primaryTextColor":"#e6edf5","lineColor":"#64748b"}}}%%
+flowchart LR
+  subgraph Foundation
+    ZP0["ZP0 · remove C+yyjson<br/>DONE"]
+  end
+  subgraph ZigHot["Zig hot path"]
+    ZP1["ZP1 · typed DOM over our tape<br/>ACTIVE"]
+    ZP2["ZP2 · Zig direct builder<br/>BLOCKED"]
+    ZP3["ZP3 · parser sink: drop tape<br/>BLOCKED"]
+  end
+  subgraph Gate
+    ZP4["ZP4 · differential + parity<br/>BLOCKED"]
+    ZP5["ZP5 · wheel + cutover<br/>BLOCKED"]
+  end
+  ZP0 --> ZP1
+  ZP1 --> ZP2
+  ZP1 --> ZP3
+  ZP2 --> ZP4
+  ZP3 --> ZP4
+  ZP4 --> ZP5
+  classDef done fill:#14532d,stroke:#4ade80,color:#dcfce7
+  classDef active fill:#78350f,stroke:#fbbf24,color:#fef3c7
+  classDef blocked fill:#1e293b,stroke:#64748b,color:#cbd5e1
+  class ZP0 done
+  class ZP1 active
+  class ZP2,ZP3,ZP4,ZP5 blocked

@@ -1,0 +1,28 @@
+digraph PythonZigFastDAG {
+  graph [rankdir=LR, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.45, nodesep=0.38, ranksep=0.8, compound=true,
+    label=<<B>Python Zig fast path</B><BR/><FONT POINT-SIZE="11" COLOR="#94a3b8">our parser + Zig builder · no C · no yyjson · main 7858c1f</FONT>>,
+    labelloc=t, labeljust=l];
+  node [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, fontcolor="#e6edf5", color="#64748b", penwidth=1.5, margin="0.18,0.11", width=2.15];
+  edge [color="#64748b", penwidth=1.2, arrowsize=0.7];
+  subgraph cluster_zp0 {
+    label="Foundation"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
+    ZP0 [label=<<B>ZP0</B><BR/>remove C+yyjson<BR/><FONT COLOR="#4ade80">DONE</FONT>>, fillcolor="#14532d", color="#4ade80", fontcolor="#dcfce7"];
+  }
+  subgraph cluster_build {
+    label="Zig hot path"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
+    ZP1 [label=<<B>ZP1</B><BR/>typed DOM over our tape<BR/><FONT COLOR="#fbbf24">ACTIVE</FONT>>, fillcolor="#78350f", color="#fbbf24", fontcolor="#fef3c7"];
+    ZP2 [label=<<B>ZP2</B><BR/>Zig direct builder<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+    ZP3 [label=<<B>ZP3</B><BR/>parser sink: drop tape<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  }
+  subgraph cluster_gate {
+    label="Gate"; fontcolor="#94a3b8"; color="#334155"; style="rounded";
+    ZP4 [label=<<B>ZP4</B><BR/>differential + parity<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+    ZP5 [label=<<B>ZP5</B><BR/>wheel + cutover<BR/><FONT COLOR="#94a3b8">BLOCKED</FONT>>, fillcolor="#1e293b", color="#64748b", fontcolor="#cbd5e1"];
+  }
+  ZP0 -> ZP1;
+  ZP1 -> ZP2;
+  ZP1 -> ZP3;
+  ZP2 -> ZP4;
+  ZP3 -> ZP4;
+  ZP4 -> ZP5;
+}
