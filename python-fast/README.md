@@ -41,3 +41,16 @@ ints 1.02, large ints 1.06, floats 1.05, plain strings 1.09, escaped strings
 The pool allocator alone did not move escaped strings; the direct Unicode
 builder did. The remaining work is packaging, the full 510/mutation conformance,
 and singleton/object-builder tuning.
+
+## Second-gate result
+
+After handling null/true/false directly in the container loops, the remaining
+singleton gap is gone:
+
+| bools | nulls | small ints | large ints | floats | plain strings | escaped | empty arr | empty obj | wide obj |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.85x | 1.02x | 1.10x | 1.05x | 1.05x | 1.11x | 1.01x | 1.05x | 1.06x | 0.85x |
+
+The fast backend now beats orjson on bools and wide objects, is at parity on
+nulls/strings/escapes/containers, and is within ~10% on small ints and plain
+strings. Full 510/mutation conformance and packaging remain.
