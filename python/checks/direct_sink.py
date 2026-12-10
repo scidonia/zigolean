@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Differential and same-process timing for the parser-sink path.
+"""Differential and same-process timing for the parser-sink paths.
 
 `_loads_dom_direct` runs the parser sink: the staging pass and the
-validate-only walk emit typed nodes without producing a token tape.  This
-script compares it with `loads`, `_loads_dom`, `_loads_tape` over
-`_parse_tape`, the standard library and, when importable, orjson, on the
-deterministic generated corpus, the tracked repository corpus, the numeric
-boundaries, refusal fixtures and truncated documents.  It then prints
-per-document medians (warmup, nine repetitions) and writes JSONL with `--out`.
+validate-only walk emit typed nodes without producing a token tape.
+`_loads_fused` is a separate single-pass parser that builds each Python value
+where it recognises it, without a staging pass, DOM layout or reverse sweep.  This script compares both
+with `loads`, `_loads_dom`, `_loads_tape` over `_parse_tape`, the standard
+library and, when importable, orjson, on the deterministic generated corpus,
+the tracked repository corpus, the numeric boundaries, refusal fixtures and
+truncated documents.  It then prints per-document medians (warmup, nine
+repetitions) and writes JSONL with `--out`.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from zigolean_json import DecodeError, loads
 from zigolean_json._zigolean_json import (
     _loads_dom,
     _loads_dom_direct,
+    _loads_fused,
     _loads_tape,
     _parse_tape,
 )
@@ -104,6 +107,8 @@ def compare(
     assert dom == default, (doc, default, dom)
     direct = outcome(_loads_dom_direct, doc)
     assert direct == default, (doc, default, direct)
+    fused = outcome(_loads_fused, doc)
+    assert fused == default, (doc, default, fused)
     assert tape_outcome(doc) == default, doc
     if default[0] == "ok":
         if expect_json:
@@ -147,6 +152,15 @@ NUMERIC = [
     b"0." + b"1" * 300 + b"e-300", b"1" * 5000,
 ]
 
+# A duplicate key keeps its first insertion position and takes the last value.
+# The generated corpus comes from Python dicts and never carries one.
+DUPLICATE_KEYS = [
+    b'{"a":1,"a":2}',
+    b'{"a":1,"\\u0061":2}',
+    b'{"\\u0061":1,"a":2}',
+    b"{" + b",".join(b'"k%d":%d' % (i % 100, i) for i in range(20_000)) + b"}",
+]
+
 REFUSALS = [
     b"",
     b'{"a":',
@@ -168,11 +182,28 @@ REFUSALS = [
     b"[" * 129 + b"0" + b"]" * 129,
     b'"unterminated',
     b'"\\q"',
+    # A multi-byte lead that crosses the closing quote is invalid UTF-8; the
+    # trailing document makes an overrun visible instead of silent.
+    b'["a\\n\xc3",' + b"1" * 1000 + b"]",
+    b'"\xf0"',
+    b'["\xc3"]',
+    b'["\xf0\x9f"]',
+    b'"\xf0\x9f\xbf"',
+    b'["a", "\xf0"]',
+    b'"\xc3\\n"',
+    b'["\xe0\x80\xaf"]',
+    b'"\xf4\xbf\xbf\xbf"',
+    b'"\xc3\x28"',
     b"[][",
     b'{"a" 1}',
     b"-",
     b"1e",
     b" " * (1048576 + 1),
+    # A construction failure (the integer digit limit) is deferred; the later
+    # syntax refusal must still win with the same DecodeError as `loads`.
+    b"[" + b"1" * 5000 + b"] x",
+    b"[" + b"1" * 5000 + b",]",
+    b'{"a":' + b"1" * 5000 + b',"b":}',
 ]
 
 TRUNCATION_SOURCES = [
@@ -192,7 +223,7 @@ def truncations():
 def compare_refusal(doc: bytes, checked: list[int]) -> None:
     want = outcome(loads, doc)
     assert want[0] == "err", (doc, want)
-    for fn in (_loads_dom, _loads_dom_direct):
+    for fn in (_loads_dom, _loads_dom_direct, _loads_fused):
         got = outcome(fn, doc)
         assert got == want, (doc, want, got)
     assert tape_outcome(doc) == want, doc
@@ -212,24 +243,25 @@ def leak_check(checked: list[int]) -> None:
     partial = b"[" + b"1" * 5000 + b"," + b'"x",' * 200 + b'"x"]'
     truncated = b'{"a":[1,2,3],"b":{"c":true}}'[:-2]
 
-    def refuse() -> None:
+    def refuse(fn) -> None:
         try:
-            _loads_dom_direct(truncated)
+            fn(truncated)
         except DecodeError:
             return
         raise AssertionError("truncated document was accepted")
 
-    def fail_partial() -> None:
+    def fail_partial(fn) -> None:
         try:
-            _loads_dom_direct(partial)
+            fn(partial)
         except ValueError:
             return
         raise AssertionError("digit-limit document was accepted")
 
-    for _ in range(50):
-        _loads_dom_direct(doc)
-        refuse()
-        fail_partial()
+    for fn in (_loads_dom_direct, _loads_fused):
+        for _ in range(50):
+            fn(doc)
+            refuse(fn)
+            fail_partial(fn)
     gc.collect()
 
     def rss() -> int:
@@ -237,14 +269,18 @@ def leak_check(checked: list[int]) -> None:
             return int(handle.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
 
     before = rss()
-    for _ in range(3000):
-        _loads_dom_direct(doc)
-        refuse()
-        fail_partial()
+    for fn in (_loads_dom_direct, _loads_fused):
+        for _ in range(3000):
+            fn(doc)
+            refuse(fn)
+            fail_partial(fn)
     gc.collect()
     grown = rss() - before
     assert grown < 20 * 1024 * 1024, grown
-    print(f"direct-leak: {grown} bytes over 3000 success+refusal+partial-failure iterations")
+    print(
+        f"leak: {grown} bytes over 6000 success+refusal+partial-failure "
+        "iterations across the direct and fused builders"
+    )
     checked[0] += 1
 
 
@@ -299,8 +335,10 @@ def mbps(size: int, ns: float) -> float:
 def measure(out_path: Path | None) -> None:
     print(f"orjson: {'unavailable' if orjson is None else orjson.__version__}")
     print(
-        "workload\tbytes\tloads_ns\tdom_ns\tdirect_ns\tdirect/loads\t"
-        "loads_MBps\tdom_MBps\tdirect_MBps\tstdlib_ns\torjson_ns\tdirect/orjson"
+        "workload\tbytes\tloads_ns\tdom_ns\tdirect_ns\tfused_ns\t"
+        "direct/loads\tfused/loads\tfused/direct\t"
+        "loads_MBps\tdom_MBps\tdirect_MBps\tfused_MBps\t"
+        "stdlib_ns\torjson_ns\tdirect/orjson\tfused/orjson"
     )
     records = []
     gc.disable()
@@ -313,6 +351,7 @@ def measure(out_path: Path | None) -> None:
                 continue
             assert typed(_loads_dom(doc)) == want, doc
             assert typed(_loads_dom_direct(doc)) == want, doc
+            assert typed(_loads_fused(doc)) == want, doc
             if orjson is not None:
                 try:
                     other = typed(orjson.loads(doc))
@@ -325,6 +364,7 @@ def measure(out_path: Path | None) -> None:
                 "loads": median_ns(loads, doc),
                 "dom": median_ns(_loads_dom, doc),
                 "direct": median_ns(_loads_dom_direct, doc),
+                "fused": median_ns(_loads_fused, doc),
                 "stdlib": median_ns(json.loads, doc),
                 "orjson": None if orjson is None else median_ns(orjson.loads, doc),
             }
@@ -333,14 +373,20 @@ def measure(out_path: Path | None) -> None:
             direct_orjson = (
                 "-" if timings["orjson"] is None else f"{timings['direct'] / timings['orjson']:.2f}"
             )
+            fused_orjson = (
+                "-" if timings["orjson"] is None else f"{timings['fused'] / timings['orjson']:.2f}"
+            )
             ratio = timings["direct"] / timings["loads"]
+            fused_ratio = timings["fused"] / timings["loads"]
+            fused_direct = timings["fused"] / timings["direct"]
             print(
                 f"{name}\t{size}\t"
                 f"{timings['loads']:.1f}\t{timings['dom']:.1f}\t{timings['direct']:.1f}\t"
-                f"{ratio:.3f}\t"
+                f"{timings['fused']:.1f}\t"
+                f"{ratio:.3f}\t{fused_ratio:.3f}\t{fused_direct:.3f}\t"
                 f"{mbps(size, timings['loads']):.1f}\t{mbps(size, timings['dom']):.1f}\t"
-                f"{mbps(size, timings['direct']):.1f}\t"
-                f"{timings['stdlib']:.1f}\t{orjson_ns}\t{direct_orjson}"
+                f"{mbps(size, timings['direct']):.1f}\t{mbps(size, timings['fused']):.1f}\t"
+                f"{timings['stdlib']:.1f}\t{orjson_ns}\t{direct_orjson}\t{fused_orjson}"
             )
             records.append(
                 {
@@ -349,12 +395,16 @@ def measure(out_path: Path | None) -> None:
                     "loads_ns": timings["loads"],
                     "dom_ns": timings["dom"],
                     "direct_ns": timings["direct"],
+                    "fused_ns": timings["fused"],
                     "stdlib_ns": timings["stdlib"],
                     "orjson_ns": timings["orjson"],
                     "direct_over_loads": ratio,
+                    "fused_over_loads": fused_ratio,
+                    "fused_over_direct": fused_direct,
                     "loads_MBps": mbps(size, timings["loads"]),
                     "dom_MBps": mbps(size, timings["dom"]),
                     "direct_MBps": mbps(size, timings["direct"]),
+                    "fused_MBps": mbps(size, timings["fused"]),
                 }
             )
     finally:
@@ -380,6 +430,8 @@ def main() -> None:
         # orjson maps integers outside 64 bits to float, so it is not an
         # oracle for these literals; the typed equality above still is.
         compare(doc, checked, expect_json=False, compare_orjson=False)
+    for doc in DUPLICATE_KEYS:
+        compare(doc, checked)
     files = sorted(path for pattern in CORPUS_GLOBS for path in REPO.glob(pattern))
     for path in files:
         compare(path.read_bytes(), checked, expect_json=False)
