@@ -213,6 +213,93 @@ fn encodeUtf8(cp: u32, out: []u8) usize {
 }
 
 // ---------------------------------------------------------------------------
+// Span classification.  The tape fold and the parser sink both turn a
+// document span into a typed node here, so int/float/big-integer typing and
+// the escape flag have one implementation.
+// ---------------------------------------------------------------------------
+
+/// Classify a string span that carries both quotes into a `.string` node.
+fn classifyString(doc: [*]const u8, n: u64, start: u64, stop: u64) Fail!Node {
+    if (stop > n or start + 2 > stop) return error.BadTape;
+    if (doc[start] != '"' or doc[stop - 1] != '"') return error.BadTape;
+    const body_start = start + 1;
+    const body_len = stop - start - 2;
+    const body = doc + body_start;
+    var has_escape = false;
+    var k: usize = 0;
+    while (k < body_len) : (k += 1) {
+        if (body[k] == '\\') {
+            has_escape = true;
+            break;
+        }
+    }
+    return .{
+        .aux = body_start,
+        .len = @intCast(body_len),
+        .tag = .string,
+        .flags = if (has_escape) 1 else 0,
+    };
+}
+
+fn integerNode(p: [*]const u8, len: usize) ?Node {
+    if (len == 0) return null;
+    var i: usize = 0;
+    var neg = false;
+    if (p[0] == '-') {
+        neg = true;
+        i = 1;
+        if (i == len) return null;
+    }
+    var mag: u64 = 0;
+    while (i < len) : (i += 1) {
+        const ch = p[i];
+        if (ch < '0' or ch > '9') return null;
+        const d: u64 = @intCast(ch - '0');
+        if (mag > (std.math.maxInt(u64) - d) / 10) return null;
+        mag = mag * 10 + d;
+    }
+    if (neg) {
+        if (mag > (@as(u64, 1) << 63)) return null;
+        if (mag == (@as(u64, 1) << 63)) {
+            return .{ .aux = @as(u64, @bitCast(@as(i64, std.math.minInt(i64)))), .len = 0, .tag = .int_value, .flags = 0 };
+        }
+        return .{ .aux = @as(u64, @bitCast(-@as(i64, @intCast(mag)))), .len = 0, .tag = .int_value, .flags = 0 };
+    }
+    return .{ .aux = mag, .len = 0, .tag = .uint_value, .flags = 0 };
+}
+
+/// Classify a number lexeme into an integer, a float, or an integer span the
+/// direct builder still has to convert.
+fn classifyNumber(doc: [*]const u8, n: u64, start: u64, stop: u64, scratch: *Scratch) Fail!Node {
+    if (stop > n or start >= stop) return error.BadTape;
+    const p = doc + start;
+    const len: usize = @intCast(stop - start);
+    // The same lexical filter the tape fold applies before handing a span
+    // to `PyLong_FromString`, whose grammar is wider than JSON's.
+    if (p[0] != '-' and (p[0] < '0' or p[0] > '9')) return error.BadTape;
+    var k: usize = 0;
+    var is_float = false;
+    while (k < len) : (k += 1) {
+        switch (p[k]) {
+            '0'...'9', '-', '+', '.', 'e', 'E' => {},
+            else => return error.BadTape,
+        }
+        if (p[k] == '.' or p[k] == 'e' or p[k] == 'E') is_float = true;
+    }
+    if (!is_float) {
+        if (integerNode(p, len)) |node| return node;
+        return .{ .aux = start, .len = @intCast(len), .tag = .int_span, .flags = 0 };
+    }
+    // The DOM carries a typed float.  CPython's own conversion preserves the
+    // tape fold's exact overflow, underflow and rounding behaviour and keeps
+    // the object out of the libc symbol surface.
+    const z = try cString(doc, start, len, scratch);
+    const d = PyOS_string_to_double(z, null, null);
+    if (PyErr_Occurred() != null) return error.PyError;
+    return .{ .aux = @as(u64, @bitCast(d)), .len = 0, .tag = .float_value, .flags = 0 };
+}
+
+// ---------------------------------------------------------------------------
 // DOM construction.  The state machine mirrors the token stream exactly, so
 // a tampered tape with a trailing comma, a close token in a value position,
 // or a cut in the middle is refused with `BadTape`.
@@ -270,85 +357,22 @@ const DomBuilder = struct {
     }
 
     fn stringNode(self: *DomBuilder, w: u64, parent: u32) Fail!u32 {
-        const start = (w >> 4) & span_mask;
-        const stop = (w >> 34) & span_mask;
-        if (stop > self.n or start + 2 > stop) return error.BadTape;
-        if (self.doc[start] != '"' or self.doc[stop - 1] != '"') return error.BadTape;
-        const body_start = start + 1;
-        const body_len = stop - start - 2;
-        const body = self.doc + body_start;
-        var has_escape = false;
-        var k: usize = 0;
-        while (k < body_len) : (k += 1) {
-            if (body[k] == '\\') {
-                has_escape = true;
-                break;
-            }
-        }
-        return self.addNode(.{
-            .aux = body_start,
-            .len = @intCast(body_len),
-            .tag = .string,
-            .flags = if (has_escape) 1 else 0,
-        }, parent);
-    }
-
-    fn integerNode(p: [*]const u8, len: usize) ?Node {
-        if (len == 0) return null;
-        var i: usize = 0;
-        var neg = false;
-        if (p[0] == '-') {
-            neg = true;
-            i = 1;
-            if (i == len) return null;
-        }
-        var mag: u64 = 0;
-        while (i < len) : (i += 1) {
-            const ch = p[i];
-            if (ch < '0' or ch > '9') return null;
-            const d: u64 = @intCast(ch - '0');
-            if (mag > (std.math.maxInt(u64) - d) / 10) return null;
-            mag = mag * 10 + d;
-        }
-        if (neg) {
-            if (mag > (@as(u64, 1) << 63)) return null;
-            if (mag == (@as(u64, 1) << 63)) {
-                return .{ .aux = @as(u64, @bitCast(@as(i64, std.math.minInt(i64)))), .len = 0, .tag = .int_value, .flags = 0 };
-            }
-            return .{ .aux = @as(u64, @bitCast(-@as(i64, @intCast(mag)))), .len = 0, .tag = .int_value, .flags = 0 };
-        }
-        return .{ .aux = mag, .len = 0, .tag = .uint_value, .flags = 0 };
+        return self.addNode(try classifyString(
+            self.doc,
+            self.n,
+            (w >> 4) & span_mask,
+            (w >> 34) & span_mask,
+        ), parent);
     }
 
     fn numberNode(self: *DomBuilder, w: u64, parent: u32) Fail!u32 {
-        const start = (w >> 4) & span_mask;
-        const stop = (w >> 34) & span_mask;
-        if (stop > self.n or start >= stop) return error.BadTape;
-        const p = self.doc + start;
-        const len: usize = @intCast(stop - start);
-        // The same lexical filter the tape fold applies before handing a span
-        // to `PyLong_FromString`, whose grammar is wider than JSON's.
-        if (p[0] != '-' and (p[0] < '0' or p[0] > '9')) return error.BadTape;
-        var k: usize = 0;
-        var is_float = false;
-        while (k < len) : (k += 1) {
-            switch (p[k]) {
-                '0'...'9', '-', '+', '.', 'e', 'E' => {},
-                else => return error.BadTape,
-            }
-            if (p[k] == '.' or p[k] == 'e' or p[k] == 'E') is_float = true;
-        }
-        if (!is_float) {
-            if (integerNode(p, len)) |node| return self.addNode(node, parent);
-            return self.addNode(.{ .aux = start, .len = @intCast(len), .tag = .int_span, .flags = 0 }, parent);
-        }
-        // The DOM carries a typed float.  CPython's own conversion preserves
-        // the tape fold's exact overflow, underflow and rounding behaviour and
-        // keeps the object out of the libc symbol surface.
-        const z = try cString(self.doc, start, len, &self.scratch);
-        const d = PyOS_string_to_double(z, null, null);
-        if (PyErr_Occurred() != null) return error.PyError;
-        return self.addNode(.{ .aux = @as(u64, @bitCast(d)), .len = 0, .tag = .float_value, .flags = 0 }, parent);
+        return self.addNode(try classifyNumber(
+            self.doc,
+            self.n,
+            (w >> 4) & span_mask,
+            (w >> 34) & span_mask,
+            &self.scratch,
+        ), parent);
     }
 
     /// Consume one value record.  A scalar becomes a node and is returned; a
@@ -520,50 +544,68 @@ pub fn buildDom(
 
     if (b.i != b.count) return error.BadTape;
     const root = b.root orelse return error.BadTape;
+    return layoutDom(doc, nodes, layout, b.node_count, root);
+}
+
+/// Turn per-parent child counts into disjoint offsets, allocate the child
+/// index array and fill each parent's run in node order (keys precede their
+/// values).  `layout` holds the parents in its first `nodes.len` slots and
+/// the counts in the rest; on success ownership of `nodes` moves into the
+/// `Dom` and `layout` is freed, on error both stay with the caller.
+fn layoutDom(
+    doc: [*]const u8,
+    nodes: []Node,
+    layout: []u32,
+    node_count: u32,
+    root: u32,
+) Fail!Dom {
+    const cap = nodes.len;
+    if (layout.len != cap * 2) return error.BadTape;
+    if (node_count == 0 or node_count > cap or root >= node_count) return error.BadTape;
+    const parents = layout[0..cap];
+    const counts = layout[cap..];
 
     // Every non-root node has exactly one parent, so the direct children of
-    // all containers total `node_count - 1` entries.  Turn the per-parent
-    // counts into disjoint offsets, then fill each parent's run in node order
-    // (keys precede their values), giving the builder contiguous children.
+    // all containers total `node_count - 1` entries.
     var running: u32 = 0;
     var idx: u32 = 0;
-    while (idx < b.node_count) : (idx += 1) {
-        const cnt = b.counts[idx];
-        switch (b.nodes[idx].tag) {
+    while (idx < node_count) : (idx += 1) {
+        const cnt = counts[idx];
+        switch (nodes[idx].tag) {
             .array => {
-                b.nodes[idx].len = cnt;
-                b.nodes[idx].aux = running;
+                nodes[idx].len = cnt;
+                nodes[idx].aux = running;
                 running += cnt;
             },
             .object => {
                 if (cnt % 2 != 0) return error.BadTape;
-                b.nodes[idx].len = cnt / 2;
-                b.nodes[idx].aux = running;
+                nodes[idx].len = cnt / 2;
+                nodes[idx].aux = running;
                 running += cnt;
             },
             else => if (cnt != 0) return error.BadTape,
         }
     }
-    if (running != b.node_count - 1) return error.BadTape;
+    if (running != node_count - 1) return error.BadTape;
 
     const kids = try allocSlice(u32, running);
     errdefer freeSlice(u32, kids);
     idx = 0;
-    while (idx < b.node_count) : (idx += 1) {
-        b.counts[idx] = switch (b.nodes[idx].tag) {
-            .array, .object => @intCast(b.nodes[idx].aux),
+    while (idx < node_count) : (idx += 1) {
+        counts[idx] = switch (nodes[idx].tag) {
+            .array, .object => @intCast(nodes[idx].aux),
             else => 0,
         };
     }
     idx = 0;
-    while (idx < b.node_count) : (idx += 1) {
-        const parent = b.parents[idx];
+    while (idx < node_count) : (idx += 1) {
+        const parent = parents[idx];
         if (parent != no_parent) {
-            if (parent >= b.node_count) return error.BadTape;
-            const pos = b.counts[parent];
+            if (parent >= node_count) return error.BadTape;
+            const pos = counts[parent];
             if (pos >= running) return error.BadTape;
             kids[pos] = idx;
-            b.counts[parent] = pos + 1;
+            counts[parent] = pos + 1;
         }
     }
 
@@ -571,12 +613,184 @@ pub fn buildDom(
     freeSlice(u32, layout);
     return .{
         .doc = doc,
-        .nodes = nodes,
+        .nodes = nodes[0..node_count],
         .kids = kids,
-        .node_count = b.node_count,
+        .node_count = node_count,
         .root = root,
     };
 }
+
+// ---------------------------------------------------------------------------
+// Parser sink.  The validate-only walk emits container, key, string, number
+// and literal events instead of packed records; the sink records the same
+// nodes, parents and per-container counts `DomBuilder` does and lays them out
+// with `layoutDom`.  Its `doc` is the caller's document, which outlives the
+// walk (the staging window is freed before `buildValue` reads the spans).
+// ---------------------------------------------------------------------------
+
+const SinkFrame = struct {
+    is_object: bool,
+    node: u32,
+};
+
+const initial_nodes = 64;
+
+pub const Sink = struct {
+    doc: [*]const u8,
+    n: u64,
+    nodes: []Node,
+    layout: []u32,
+    node_count: u32 = 0,
+    frames: [max_frames]SinkFrame = undefined,
+    depth: usize = 0,
+    root: ?u32 = null,
+    scratch: Scratch = .{},
+
+    pub fn init(doc: [*]const u8, n: u64) Sink {
+        return .{
+            .doc = doc,
+            .n = n,
+            .nodes = @constCast(&[_]Node{}),
+            .layout = @constCast(&[_]u32{}),
+        };
+    }
+
+    pub fn deinit(self: *Sink) void {
+        freeSlice(Node, self.nodes);
+        freeSlice(u32, self.layout);
+        self.scratch.deinit();
+        self.nodes = @constCast(&[_]Node{});
+        self.layout = @constCast(&[_]u32{});
+    }
+
+    fn grow(self: *Sink) Fail!void {
+        const old_cap = self.nodes.len;
+        const cap = if (old_cap == 0) initial_nodes else old_cap * 2;
+        if (cap <= old_cap or cap > std.math.maxInt(u32)) return error.NoMemory;
+        const new_nodes = try allocSlice(Node, cap);
+        errdefer freeSlice(Node, new_nodes);
+        const new_layout = try allocSlice(u32, cap * 2);
+        errdefer freeSlice(u32, new_layout);
+        // Zero the counts half first, then move the parents and the nonzero
+        // counts across.
+        @memset(new_layout[cap..], 0);
+        if (self.node_count != 0) {
+            const used: usize = self.node_count;
+            @memcpy(new_nodes[0..used], self.nodes[0..used]);
+            @memcpy(new_layout[0..used], self.layout[0..used]);
+            @memcpy(new_layout[cap .. cap + used], self.layout[old_cap .. old_cap + used]);
+        }
+        freeSlice(Node, self.nodes);
+        freeSlice(u32, self.layout);
+        self.nodes = new_nodes;
+        self.layout = new_layout;
+    }
+
+    fn currentParent(self: *Sink) u32 {
+        return if (self.depth == 0) no_parent else self.frames[self.depth - 1].node;
+    }
+
+    fn addNode(self: *Sink, node: Node, parent: u32) Fail!u32 {
+        if (self.node_count == self.nodes.len) try self.grow();
+        const idx = self.node_count;
+        self.nodes[idx] = node;
+        self.layout[idx] = parent;
+        self.node_count += 1;
+        if (parent != no_parent) {
+            if (parent >= idx) return error.BadTape;
+            const counts = self.layout[self.nodes.len..];
+            if (counts[parent] == std.math.maxInt(u32)) return error.BadTape;
+            counts[parent] += 1;
+        }
+        return idx;
+    }
+
+    fn addValue(self: *Sink, node: Node) Fail!void {
+        const parent = self.currentParent();
+        const idx = try self.addNode(node, parent);
+        if (self.depth == 0) self.root = idx;
+    }
+
+    fn beginContainer(self: *Sink, is_object: bool) Fail!void {
+        if (self.depth == max_frames) return error.BadTape;
+        const parent = self.currentParent();
+        const idx = try self.addNode(.{
+            .aux = 0,
+            .len = 0,
+            .tag = if (is_object) .object else .array,
+            .flags = 0,
+        }, parent);
+        self.frames[self.depth] = .{ .is_object = is_object, .node = idx };
+        self.depth += 1;
+    }
+
+    fn endContainer(self: *Sink, is_object: bool) Fail!void {
+        if (self.depth == 0) return error.BadTape;
+        const frame = self.frames[self.depth - 1];
+        if (frame.is_object != is_object) return error.BadTape;
+        self.depth -= 1;
+        if (self.depth == 0) self.root = frame.node;
+    }
+
+    pub fn beginArray(self: *Sink) Fail!void {
+        try self.beginContainer(false);
+    }
+
+    pub fn beginObject(self: *Sink) Fail!void {
+        try self.beginContainer(true);
+    }
+
+    pub fn endArray(self: *Sink) Fail!void {
+        try self.endContainer(false);
+    }
+
+    pub fn endObject(self: *Sink) Fail!void {
+        try self.endContainer(true);
+    }
+
+    /// An object member's key: a string node whose parent is the object.
+    pub fn key(self: *Sink, quote: u32, close: u32) Fail!void {
+        if (self.depth == 0) return error.BadTape;
+        const frame = self.frames[self.depth - 1];
+        if (!frame.is_object) return error.BadTape;
+        const node = try classifyString(self.doc, self.n, quote, @as(u64, close) + 1);
+        _ = try self.addNode(node, frame.node);
+    }
+
+    pub fn string(self: *Sink, quote: u32, close: u32) Fail!void {
+        try self.addValue(try classifyString(self.doc, self.n, quote, @as(u64, close) + 1));
+    }
+
+    pub fn number(self: *Sink, start: u32, stop: u32) Fail!void {
+        try self.addValue(try classifyNumber(self.doc, self.n, start, stop, &self.scratch));
+    }
+
+    pub fn boolean(self: *Sink, value: bool) Fail!void {
+        try self.addValue(.{
+            .aux = 0,
+            .len = 0,
+            .tag = if (value) .true_value else .false_value,
+            .flags = 0,
+        });
+    }
+
+    pub fn nullValue(self: *Sink) Fail!void {
+        try self.addValue(.{ .aux = 0, .len = 0, .tag = .null_value, .flags = 0 });
+    }
+
+    pub fn finish(self: *Sink) Fail!Dom {
+        if (self.depth != 0) return error.BadTape;
+        const root = self.root orelse return error.BadTape;
+        if (self.node_count == 0) return error.BadTape;
+        const nodes = self.nodes;
+        const layout = self.layout;
+        self.nodes = @constCast(&[_]Node{});
+        self.layout = @constCast(&[_]u32{});
+        errdefer freeSlice(Node, nodes);
+        errdefer freeSlice(u32, layout);
+        return layoutDom(self.doc, nodes, layout, self.node_count, root);
+    }
+};
 
 // ---------------------------------------------------------------------------
 // Direct CPython construction.
@@ -799,7 +1013,7 @@ fn buildObject(dom: *const Dom, node: Node, values: []?*PyObject) Fail!*PyObject
 /// Construct the Python tree bottom-up.  A node's children always have a
 /// higher index, so a reverse sweep sees every child before its parent and
 /// each child reference moves exactly once into its container.
-fn buildValue(dom: *const Dom) Fail!*PyObject {
+pub fn buildValue(dom: *const Dom) Fail!*PyObject {
     const count: usize = dom.node_count;
     if (dom.root >= dom.node_count) return error.BadTape;
     const values = try allocSlice(?*PyObject, count);
