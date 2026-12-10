@@ -3,22 +3,21 @@
 // One call parses a complete JSON document with the pinned Zig staging pass
 // and walk (`leanllvm_json_tape_flat_zig`) and folds the packed tape into
 // ordinary Python values.  The parser owns its scratch and the record buffer;
-// CPython owns every returned object.  The C API is declared here rather than
-// imported so the build needs no Python headers; the declarations are the
-// version-specific public ABI for CPython 3.12 on x86-64 Linux.
+// CPython owns every returned object.  The C API is declared rather than
+// imported so the build needs no Python headers; the shared PyObject type and
+// the direct builder's declarations live in `zigolean_dom.zig`, and all of them
+// are the version-specific public ABI for CPython 3.12 on x86-64 Linux.
 //
 // Value and error policy is frozen in `__init__.py` and the package README.
 
 const std = @import("std");
+const dom = @import("zigolean_dom.zig");
 
 // ---------------------------------------------------------------------------
 // CPython 3.12 public C API (version-specific, no Py_LIMITED_API).
 // ---------------------------------------------------------------------------
 
-const PyObject = extern struct {
-    ob_refcnt: isize,
-    ob_type: ?*anyopaque,
-};
+const PyObject = dom.PyObject;
 
 const PyCFunction = *const fn (?*PyObject, ?*PyObject) callconv(.c) ?*PyObject;
 
@@ -249,7 +248,7 @@ const Scratch = struct {
     }
 };
 
-const Fail = error{ PyError, NoMemory, BadTape };
+const Fail = dom.Fail;
 
 // ---------------------------------------------------------------------------
 // String bodies.  The producer has already validated the body: escapes are
@@ -794,6 +793,62 @@ fn pyLoadsTape(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
     };
 }
 
+/// The typed-DOM path over a freshly produced tape.  Not the default entry
+/// point: `loads` stays the measured baseline until this path wins its
+/// comparison.
+fn pyLoadsDom(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
+    var data: ?*PyObject = null;
+    if (PyArg_ParseTuple(args, "S", &data) == 0) return null;
+    const p = bytesArg(data) catch |e| {
+        raiseFail(e);
+        return null;
+    };
+    const len = PyBytes_Size(data);
+    if (len < 0) return null;
+    const n: u64 = @intCast(len);
+
+    const parsed = parseTape(p, n);
+    if (parsed.status != status_ok) {
+        raiseParseFailure(parsed);
+        return null;
+    }
+    defer free(parsed.recs.?);
+    const recs: [*]align(1) const u64 = parsed.recs.?;
+    return dom.materialize(p, n, recs, @intCast(parsed.count)) catch |e| {
+        raiseFail(e);
+        return null;
+    };
+}
+
+/// The typed-DOM path over a caller-supplied packed tape, for measuring the
+/// construction change against `_loads_tape` without re-parsing.
+fn pyLoadsDomTape(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
+    var doc_obj: ?*PyObject = null;
+    var tape_obj: ?*PyObject = null;
+    if (PyArg_ParseTuple(args, "SS", &doc_obj, &tape_obj) == 0) return null;
+    const doc = bytesArg(doc_obj) catch |e| {
+        raiseFail(e);
+        return null;
+    };
+    const tape = bytesArg(tape_obj) catch |e| {
+        raiseFail(e);
+        return null;
+    };
+    const doc_len = PyBytes_Size(doc_obj);
+    const tape_len = PyBytes_Size(tape_obj);
+    if (doc_len < 0 or tape_len < 0) return null;
+    if (tape_len < 16 or @mod(tape_len - 16, 8) != 0) {
+        PyErr_SetString(PyExc_ValueError, "invalid tape");
+        return null;
+    }
+    const count: usize = @intCast(@divTrunc(tape_len - 16, 8));
+    const recs: [*]align(1) const u64 = @ptrCast(tape + 16);
+    return dom.materialize(doc, @intCast(doc_len), recs, count) catch |e| {
+        raiseFail(e);
+        return null;
+    };
+}
+
 fn pyTimeParse(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
     var data: ?*PyObject = null;
     var iters: isize = 0;
@@ -854,6 +909,18 @@ var methods = [_]PyMethodDef{
         .ml_meth = @ptrCast(&pyLoadsTape),
         .ml_flags = METH_VARARGS,
         .ml_doc = "Materialise a packed tape; measurement hook.",
+    },
+    .{
+        .ml_name = "_loads_dom",
+        .ml_meth = @ptrCast(&pyLoadsDom),
+        .ml_flags = METH_VARARGS,
+        .ml_doc = "Decode through the typed DOM and direct builder; measurement hook.",
+    },
+    .{
+        .ml_name = "_loads_dom_tape",
+        .ml_meth = @ptrCast(&pyLoadsDomTape),
+        .ml_flags = METH_VARARGS,
+        .ml_doc = "Materialise a packed tape through the typed DOM; measurement hook.",
     },
     .{
         .ml_name = "_time_parse",
