@@ -42,10 +42,32 @@ static int utf8_next(const unsigned char *s, size_t len, size_t *i, Py_UCS4 *out
     return -1;
 }
 
+static int
+all_ascii(const unsigned char *s, size_t len)
+{
+    size_t i = 0;
+    while (i + 8 <= len) {
+        uint64_t w;
+        memcpy(&w, s + i, 8);
+        if (w & UINT64_C(0x8080808080808080)) return 0;
+        i += 8;
+    }
+    while (i < len) {
+        if (s[i++] & 0x80) return 0;
+    }
+    return 1;
+}
+
 static PyObject *
 unicode_from_utf8(const char *buf, size_t len)
 {
     const unsigned char *s = (const unsigned char *)buf;
+    if (all_ascii(s, len)) {
+        PyObject *u = PyUnicode_New((Py_ssize_t)len, 0x7F);
+        if (u == NULL) return NULL;
+        if (len != 0) memcpy(PyUnicode_DATA(u), s, len);
+        return u;
+    }
     size_t i = 0, n = 0;
     Py_UCS4 max = 0;
     while (i < len) {
@@ -84,6 +106,10 @@ unicode_from_utf8(const char *buf, size_t len)
 
 static PyObject *
 build_value(yyjson_val *val);
+static PyObject *
+build_array(yyjson_val *val);
+static PyObject *
+build_object(yyjson_val *val);
 
 static PyObject *
 build_array(yyjson_val *val)
@@ -96,6 +122,9 @@ build_array(yyjson_val *val)
     PyObject *list = PyList_New((Py_ssize_t)n);
     if (list == NULL) {
         return NULL;
+    }
+    if (n == 0) {
+        return list;
     }
 
     yyjson_arr_iter iter = yyjson_arr_iter_with(val);
@@ -110,8 +139,35 @@ build_array(yyjson_val *val)
         case YYJSON_TYPE_BOOL:
             item = Py_NewRef(yyjson_get_bool(child) ? Py_True : Py_False);
             break;
+        case YYJSON_TYPE_STR:
+            item = unicode_from_utf8(yyjson_get_str(child), yyjson_get_len(child));
+            break;
+        case YYJSON_TYPE_ARR: {
+            size_t n = yyjson_arr_size(child);
+            item = n == 0 ? PyList_New(0) : build_array(child);
+            break;
+        }
+        case YYJSON_TYPE_OBJ: {
+            size_t n = yyjson_obj_size(child);
+            item = n == 0 ? PyDict_New() : build_object(child);
+            break;
+        }
+        case YYJSON_TYPE_RAW:
+            item = PyLong_FromString(yyjson_get_raw(child), NULL, 10);
+            break;
+        case YYJSON_TYPE_NUM:
+            if (yyjson_is_uint(child)) {
+                item = PyLong_FromUnsignedLongLong(yyjson_get_uint(child));
+            } else if (yyjson_is_sint(child)) {
+                item = PyLong_FromLongLong(yyjson_get_sint(child));
+            } else if (yyjson_is_real(child)) {
+                item = PyFloat_FromDouble(yyjson_get_real(child));
+            } else {
+                item = NULL;
+            }
+            break;
         default:
-            item = build_value(child);
+            item = NULL;
             break;
         }
         if (item == NULL) {
@@ -127,9 +183,13 @@ build_array(yyjson_val *val)
 static PyObject *
 build_object(yyjson_val *val)
 {
+    const size_t n = yyjson_obj_size(val);
     PyObject *dict = PyDict_New();
     if (dict == NULL) {
         return NULL;
+    }
+    if (n == 0) {
+        return dict;
     }
 
     yyjson_obj_iter iter = yyjson_obj_iter_with(val);
@@ -150,8 +210,35 @@ build_object(yyjson_val *val)
         case YYJSON_TYPE_BOOL:
             pv = Py_NewRef(yyjson_get_bool(child) ? Py_True : Py_False);
             break;
+        case YYJSON_TYPE_STR:
+            pv = unicode_from_utf8(yyjson_get_str(child), yyjson_get_len(child));
+            break;
+        case YYJSON_TYPE_ARR: {
+            size_t n = yyjson_arr_size(child);
+            pv = n == 0 ? PyList_New(0) : build_array(child);
+            break;
+        }
+        case YYJSON_TYPE_OBJ: {
+            size_t n = yyjson_obj_size(child);
+            pv = n == 0 ? PyDict_New() : build_object(child);
+            break;
+        }
+        case YYJSON_TYPE_RAW:
+            pv = PyLong_FromString(yyjson_get_raw(child), NULL, 10);
+            break;
+        case YYJSON_TYPE_NUM:
+            if (yyjson_is_uint(child)) {
+                pv = PyLong_FromUnsignedLongLong(yyjson_get_uint(child));
+            } else if (yyjson_is_sint(child)) {
+                pv = PyLong_FromLongLong(yyjson_get_sint(child));
+            } else if (yyjson_is_real(child)) {
+                pv = PyFloat_FromDouble(yyjson_get_real(child));
+            } else {
+                pv = NULL;
+            }
+            break;
         default:
-            pv = build_value(child);
+            pv = NULL;
             break;
         }
         if (pv == NULL) {
