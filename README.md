@@ -48,14 +48,26 @@ def PackInv ... (n : Nat) (l : Env) (h : Heap) : Prop :=
 def PackPost ... (v : Value) (h : Heap) : Prop :=
   v = .scalar (.usize (UInt64.ofNat (countNZ f srcLen))) ∧ ...
 
-theorem packNonzero_correct ... :
-    SourceTotalCorrect start PackInv PackPost R
+def packNonzeroContract ... : SourceContract where
+  pre := fun l h =>
+    PackPre ... ∧ l = kernelEnv ... ∧ h = heapAt ... 0 0 base
+  post := fun v h => PackPost ... v h
+  frame := R
+
+theorem packNonzero_triple ... :
+    SourceTriple (packNonzeroContract ...) packNonzeroBody
+
+theorem packNonzero_satisfied ... :
+    (packNonzeroContract ...).Satisfied start :=
+  sourceTotalCorrect_of_sourceTriple
+    (packNonzero_triple ...) ...
 ```
 
-The proof establishes return value, final heap, the untouched source allocation,
-and existence of a finite execution together. The invariant is indexed by a
-decreasing variant; composition rules for sequence, branch, load, store, and the
-counted loop turn the kernel body into one total-correctness theorem.
+The public contract is the `SourceContract`; `SourceTriple` is bridged to
+`SourceTotalCorrect` by `sourceTotalCorrect_of_sourceTriple`. `PackInv` is the
+loop invariant used inside the proof, not the contract precondition. The proof
+establishes return value, final heap, the untouched source allocation, and
+existence of a finite execution together.
 
 ## A real pointer-arithmetic kernel
 
@@ -98,7 +110,9 @@ structure PushRecPost ... where
 every state satisfying `PushRecPre` reaches a normal void completion with
 `PushRecPost`: the record is written at `rec[k]`, the count advances, and every
 byte outside that slot and count cell is unchanged. This is where pointer
-arithmetic, allocation extents, disjointness, and frame reasoning meet.
+arithmetic, allocation extents, disjointness, and frame reasoning meet. The
+writer example is on the extended writer machine and carries its own pre/post;
+it is not a core `SourceContract`.
 
 *Infographic: [the same Zig source and abridged Lean contract](assets/pushrec-zig-lean-dark.png).*
 
