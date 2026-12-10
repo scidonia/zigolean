@@ -9,7 +9,7 @@
 | F2 | Differential corpus and numeric boundaries | prototype: 414 docs agree; full 510 + mutations pending |
 | F3 | Wheel packaging, clean install, audit | pending |
 | F4 | orjson parity gate: same corpus, same process | bools 1.05x, nulls 1.05x, strings/containers parity, wide 1.21x; numbers/floats 0.89-0.99x remain |
-| F5 | Full conformance, key cache, presized dicts, cutover decision | pending |
+| F5 | Full conformance, key cache, presized dicts, cutover decision | key cache/presized dicts landed; full 510/mutation and packaging pending |
 
 First benchmark (MB/s, fast / orjson):
 

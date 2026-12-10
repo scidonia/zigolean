@@ -108,6 +108,75 @@ static PyObject *
 build_value(yyjson_val *val);
 static PyObject *
 build_array(yyjson_val *val);
+
+#define KEY_CACHE_CAP 2048
+#define KEY_CACHE_MASK (KEY_CACHE_CAP - 1)
+
+typedef struct {
+    PyObject *key;
+    Py_hash_t pyhash;
+    uint64_t rawhash;
+} KeyCacheEntry;
+
+static KeyCacheEntry key_cache[KEY_CACHE_CAP];
+static int key_cache_count = 0;
+
+static uint64_t
+raw_hash(const char *s, size_t len)
+{
+    uint64_t h = 1469598103934665603ULL;
+    for (size_t i = 0; i < len; i++) {
+        h ^= (unsigned char)s[i];
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+static PyObject *
+key_from_json(const char *s, size_t len, Py_hash_t *hash_out)
+{
+    uint64_t rh = raw_hash(s, len);
+    size_t slot = (size_t)(rh ^ (rh >> 32)) & KEY_CACHE_MASK;
+    if (len <= 64 && key_cache_count < KEY_CACHE_CAP) {
+        for (size_t probe = 0; probe < KEY_CACHE_CAP; probe++) {
+            size_t i = (slot + probe) & KEY_CACHE_MASK;
+            KeyCacheEntry *e = &key_cache[i];
+            if (e->key == NULL) break;
+            if (e->rawhash != rh) continue;
+            Py_ssize_t got = 0;
+            const char *u = PyUnicode_AsUTF8AndSize(e->key, &got);
+            if (u != NULL && (size_t)got == len && memcmp(u, s, len) == 0) {
+                Py_INCREF(e->key);
+                *hash_out = e->pyhash;
+                return e->key;
+            }
+            if (u == NULL) PyErr_Clear();
+        }
+    }
+    PyObject *key = unicode_from_utf8(s, len);
+    if (key == NULL) return NULL;
+    Py_hash_t ph = PyObject_Hash(key);
+    if (ph == -1) {
+        Py_DECREF(key);
+        return NULL;
+    }
+    *hash_out = ph;
+    if (len <= 64 && key_cache_count < KEY_CACHE_CAP) {
+        for (size_t probe = 0; probe < KEY_CACHE_CAP; probe++) {
+            size_t i = (slot + probe) & KEY_CACHE_MASK;
+            if (key_cache[i].key == NULL) {
+                Py_INCREF(key);
+                key_cache[i].key = key;
+                key_cache[i].rawhash = rh;
+                key_cache[i].pyhash = ph;
+                key_cache_count++;
+                break;
+            }
+        }
+    }
+    return key;
+}
+
 static PyObject *
 build_object(yyjson_val *val);
 
@@ -180,11 +249,12 @@ build_array(yyjson_val *val)
     return list;
 }
 
+
 static PyObject *
 build_object(yyjson_val *val)
 {
     const size_t n = yyjson_obj_size(val);
-    PyObject *dict = PyDict_New();
+    PyObject *dict = n == 0 ? PyDict_New() : _PyDict_NewPresized((Py_ssize_t)n);
     if (dict == NULL) {
         return NULL;
     }
@@ -196,8 +266,9 @@ build_object(yyjson_val *val)
     yyjson_val *key;
     while ((key = yyjson_obj_iter_next(&iter)) != NULL) {
         yyjson_val *child = yyjson_obj_iter_get_val(key);
-        PyObject *pk = unicode_from_utf8(yyjson_get_str(key),
-                                         yyjson_get_len(key));
+        Py_hash_t key_hash;
+        PyObject *pk = key_from_json(yyjson_get_str(key),
+                                     yyjson_get_len(key), &key_hash);
         if (pk == NULL) {
             Py_DECREF(dict);
             return NULL;
@@ -246,7 +317,7 @@ build_object(yyjson_val *val)
             Py_DECREF(dict);
             return NULL;
         }
-        int rc = PyDict_SetItem(dict, pk, pv);
+        int rc = _PyDict_SetItem_KnownHash(dict, pk, pv, key_hash);
         Py_DECREF(pk);
         Py_DECREF(pv);
         if (rc != 0) {
@@ -307,19 +378,44 @@ static PyObject *
 fast_loads(PyObject *self, PyObject *arg)
 {
     Py_buffer view;
-    if (PyObject_GetBuffer(arg, &view, PyBUF_SIMPLE) != 0) {
+    int have_view = 0;
+    const char *data;
+    Py_ssize_t data_len;
+    if (PyBytes_Check(arg)) {
+        data = PyBytes_AS_STRING(arg);
+        data_len = PyBytes_GET_SIZE(arg);
+    } else if (PyObject_GetBuffer(arg, &view, PyBUF_SIMPLE) == 0) {
+        data = (const char *)view.buf;
+        data_len = view.len;
+        have_view = 1;
+    } else {
         return NULL;
     }
 
-    const size_t cap = pool_capacity((size_t)view.len);
+    if (data_len == 2) {
+        if (data[0] == '[' && data[1] == ']') {
+            if (have_view) PyBuffer_Release(&view);
+            return PyList_New(0);
+        }
+        if (data[0] == '{' && data[1] == '}') {
+            if (have_view) PyBuffer_Release(&view);
+            return PyDict_New();
+        }
+        if (data[0] == '"' && data[1] == '"') {
+            if (have_view) PyBuffer_Release(&view);
+            return PyUnicode_FromStringAndSize("", 0);
+        }
+    }
+
+    const size_t cap = pool_capacity((size_t)data_len);
     if (cap == 0) {
-        PyBuffer_Release(&view);
+        if (have_view) PyBuffer_Release(&view);
         PyErr_NoMemory();
         return NULL;
     }
     void *pool = PyMem_Malloc(cap);
     if (pool == NULL) {
-        PyBuffer_Release(&view);
+        if (have_view) PyBuffer_Release(&view);
         PyErr_NoMemory();
         return NULL;
     }
@@ -327,9 +423,9 @@ fast_loads(PyObject *self, PyObject *arg)
     yyjson_alc_pool_init(&alc, pool, cap);
 
     yyjson_read_err err;
-    yyjson_doc *doc = yyjson_read_opts((char *)view.buf, (size_t)view.len,
+    yyjson_doc *doc = yyjson_read_opts((char *)data, (size_t)data_len,
                                        YYJSON_READ_BIGNUM_AS_RAW, &alc, &err);
-    PyBuffer_Release(&view);
+    if (have_view) PyBuffer_Release(&view);
     if (doc == NULL) {
         const char *msg = err.msg != NULL ? err.msg : "invalid JSON";
         PyMem_Free(pool);
