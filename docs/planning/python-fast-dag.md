@@ -8,7 +8,7 @@
 | F1 | Typed-DOM direct builder: arrays/dicts/scalars; bigint fallback | done for prototype |
 | F2 | Differential corpus and numeric boundaries | prototype: 414 docs agree; full 510 + mutations pending |
 | F3 | Wheel packaging, clean install, audit | pending |
-| F4 | orjson parity gate: same corpus, same process | first measurement done; escaped strings remain |
+| F4 | orjson parity gate: same corpus, same process | escaped strings now ~0.97x; remaining gaps are bools/nulls/empty objects (~1.1-1.3x) |
 | F5 | Full conformance, key cache, presized dicts, cutover decision | pending |
 
 First benchmark (MB/s, fast / orjson):

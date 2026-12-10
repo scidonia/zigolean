@@ -8,7 +8,79 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include <stdint.h>
+#include <string.h>
 #include <yyjson.h>
+
+
+static int utf8_next(const unsigned char *s, size_t len, size_t *i, Py_UCS4 *out)
+{
+    size_t j = *i;
+    if (j >= len) return 0;
+    unsigned c = s[j];
+    if (c < 0x80) { *out = c; *i = j + 1; return 1; }
+    if (c >= 0xC2 && c <= 0xDF) {
+        if (j + 1 >= len || (s[j+1] & 0xC0) != 0x80) return -1;
+        *out = ((Py_UCS4)(c & 0x1F) << 6) | (s[j+1] & 0x3F);
+        *i = j + 2; return 1;
+    }
+    if (c >= 0xE0 && c <= 0xEF) {
+        if (j + 2 >= len || (s[j+1] & 0xC0) != 0x80 || (s[j+2] & 0xC0) != 0x80) return -1;
+        Py_UCS4 cp = ((Py_UCS4)(c & 0x0F) << 12) |
+                     ((Py_UCS4)(s[j+1] & 0x3F) << 6) | (s[j+2] & 0x3F);
+        if (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF)) return -1;
+        *out = cp; *i = j + 3; return 1;
+    }
+    if (c >= 0xF0 && c <= 0xF4) {
+        if (j + 3 >= len || (s[j+1] & 0xC0) != 0x80 ||
+            (s[j+2] & 0xC0) != 0x80 || (s[j+3] & 0xC0) != 0x80) return -1;
+        Py_UCS4 cp = ((Py_UCS4)(c & 0x07) << 18) |
+                     ((Py_UCS4)(s[j+1] & 0x3F) << 12) |
+                     ((Py_UCS4)(s[j+2] & 0x3F) << 6) | (s[j+3] & 0x3F);
+        if (cp < 0x10000 || cp > 0x10FFFF) return -1;
+        *out = cp; *i = j + 4; return 1;
+    }
+    return -1;
+}
+
+static PyObject *
+unicode_from_utf8(const char *buf, size_t len)
+{
+    const unsigned char *s = (const unsigned char *)buf;
+    size_t i = 0, n = 0;
+    Py_UCS4 max = 0;
+    while (i < len) {
+        Py_UCS4 cp;
+        int r = utf8_next(s, len, &i, &cp);
+        if (r <= 0) {
+            PyErr_SetString(PyExc_ValueError, "invalid UTF-8");
+            return NULL;
+        }
+        if (cp > max) max = cp;
+        n++;
+    }
+    if (max <= 0x7F) {
+        PyObject *u = PyUnicode_New((Py_ssize_t)n, 0x7F);
+        if (u == NULL) return NULL;
+        if (n != 0) memcpy(PyUnicode_DATA(u), s, n);
+        return u;
+    }
+    PyObject *u = PyUnicode_New((Py_ssize_t)n, max);
+    if (u == NULL) return NULL;
+    int kind = PyUnicode_KIND(u);
+    void *data = PyUnicode_DATA(u);
+    i = 0;
+    Py_ssize_t k = 0;
+    while (i < len) {
+        Py_UCS4 cp;
+        if (utf8_next(s, len, &i, &cp) <= 0) {
+            Py_DECREF(u);
+            PyErr_SetString(PyExc_ValueError, "invalid UTF-8");
+            return NULL;
+        }
+        PyUnicode_WRITE(kind, data, k++, cp);
+    }
+    return u;
+}
 
 static PyObject *
 build_value(yyjson_val *val);
@@ -61,8 +133,8 @@ build_object(yyjson_val *val)
     yyjson_val *key;
     while ((key = yyjson_obj_iter_next(&iter)) != NULL) {
         yyjson_val *child = yyjson_obj_iter_get_val(key);
-        PyObject *pk = PyUnicode_FromStringAndSize(yyjson_get_str(key),
-                                                   (Py_ssize_t)yyjson_get_len(key));
+        PyObject *pk = unicode_from_utf8(yyjson_get_str(key),
+                                         yyjson_get_len(key));
         if (pk == NULL) {
             Py_DECREF(dict);
             return NULL;
@@ -83,6 +155,7 @@ build_object(yyjson_val *val)
     }
     return dict;
 }
+
 
 static PyObject *
 build_value(yyjson_val *val)
@@ -106,8 +179,7 @@ build_value(yyjson_val *val)
         return PyLong_FromString(yyjson_get_raw(val), NULL, 10);
     }
     if (yyjson_is_str(val)) {
-        return PyUnicode_FromStringAndSize(yyjson_get_str(val),
-                                           (Py_ssize_t)yyjson_get_len(val));
+        return unicode_from_utf8(yyjson_get_str(val), yyjson_get_len(val));
     }
     if (yyjson_is_arr(val)) {
         return build_array(val);
@@ -119,6 +191,17 @@ build_value(yyjson_val *val)
     return NULL;
 }
 
+static size_t
+pool_capacity(size_t len)
+{
+    /* orjson's yyjson pool bound. */
+    const size_t minimum = 4096;
+    if (len > (SIZE_MAX - 256 - (minimum - 1)) / 12) {
+        return 0;
+    }
+    return (((len / 2) * 24) + 256 + (minimum - 1)) & ~(minimum - 1);
+}
+
 static PyObject *
 fast_loads(PyObject *self, PyObject *arg)
 {
@@ -127,18 +210,34 @@ fast_loads(PyObject *self, PyObject *arg)
         return NULL;
     }
 
+    const size_t cap = pool_capacity((size_t)view.len);
+    if (cap == 0) {
+        PyBuffer_Release(&view);
+        PyErr_NoMemory();
+        return NULL;
+    }
+    void *pool = PyMem_Malloc(cap);
+    if (pool == NULL) {
+        PyBuffer_Release(&view);
+        PyErr_NoMemory();
+        return NULL;
+    }
+    yyjson_alc alc;
+    yyjson_alc_pool_init(&alc, pool, cap);
+
     yyjson_read_err err;
-    yyjson_doc *doc = yyjson_read_opts((char *)view.buf, (size_t)view.len, YYJSON_READ_BIGNUM_AS_RAW,
-                                       NULL, &err);
+    yyjson_doc *doc = yyjson_read_opts((char *)view.buf, (size_t)view.len,
+                                       YYJSON_READ_BIGNUM_AS_RAW, &alc, &err);
     PyBuffer_Release(&view);
     if (doc == NULL) {
         const char *msg = err.msg != NULL ? err.msg : "invalid JSON";
+        PyMem_Free(pool);
         PyErr_Format(PyExc_ValueError, "%s at byte %zu", msg, (size_t)err.pos);
         return NULL;
     }
 
     PyObject *out = build_value(yyjson_doc_get_root(doc));
-    yyjson_doc_free(doc);
+    PyMem_Free(pool);
     return out;
 }
 
