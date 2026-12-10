@@ -102,7 +102,18 @@ build_array(yyjson_val *val)
     yyjson_val *child;
     Py_ssize_t i = 0;
     while ((child = yyjson_arr_iter_next(&iter)) != NULL) {
-        PyObject *item = build_value(child);
+        PyObject *item;
+        switch (yyjson_get_type(child)) {
+        case YYJSON_TYPE_NULL:
+            item = Py_NewRef(Py_None);
+            break;
+        case YYJSON_TYPE_BOOL:
+            item = Py_NewRef(yyjson_get_bool(child) ? Py_True : Py_False);
+            break;
+        default:
+            item = build_value(child);
+            break;
+        }
         if (item == NULL) {
             Py_DECREF(list);
             return NULL;
@@ -116,16 +127,8 @@ build_array(yyjson_val *val)
 static PyObject *
 build_object(yyjson_val *val)
 {
-    size_t n = yyjson_obj_size(val);
     PyObject *dict = PyDict_New();
     if (dict == NULL) {
-        return NULL;
-    }
-    /* Kept at PyDict_New for this first prototype; the next slice uses a
-     * presized/known-hash builder. */
-    if (n > 0 && !PyDict_Check(dict)) {
-        Py_DECREF(dict);
-        PyErr_SetString(PyExc_SystemError, "dict construction failed");
         return NULL;
     }
 
@@ -139,7 +142,18 @@ build_object(yyjson_val *val)
             Py_DECREF(dict);
             return NULL;
         }
-        PyObject *pv = build_value(child);
+        PyObject *pv;
+        switch (yyjson_get_type(child)) {
+        case YYJSON_TYPE_NULL:
+            pv = Py_NewRef(Py_None);
+            break;
+        case YYJSON_TYPE_BOOL:
+            pv = Py_NewRef(yyjson_get_bool(child) ? Py_True : Py_False);
+            break;
+        default:
+            pv = build_value(child);
+            break;
+        }
         if (pv == NULL) {
             Py_DECREF(pk);
             Py_DECREF(dict);
@@ -164,7 +178,7 @@ build_value(yyjson_val *val)
         Py_RETURN_NONE;
     }
     if (yyjson_is_bool(val)) {
-        return PyBool_FromLong(yyjson_get_bool(val));
+        return Py_NewRef(yyjson_get_bool(val) ? Py_True : Py_False);
     }
     if (yyjson_is_uint(val)) {
         return PyLong_FromUnsignedLongLong(yyjson_get_uint(val));
