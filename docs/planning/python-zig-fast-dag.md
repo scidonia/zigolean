@@ -9,9 +9,9 @@ The fast Python path must use our parser and Zig. No C parser and no yyjson.
 | ZP0 | Remove C+yyjson prototype; retain `python/` Zig extension as the base | done |
 | ZP1 | Typed DOM in Zig over the existing parser output | done; non-default measurement hook; aggregate 1.147x slower than `loads` |
 | ZP2 | Direct CPython builder in Zig: presized lists/dicts, known-hash inserts, key cache | done; wins escaped/wide, aggregate 1.80x slower than orjson |
-| ZP3 | Parser sink that emits typed nodes directly, removing the token tape from Python | next |
-| ZP4 | Differential corpus and like-for-like performance medians | blocked on ZP2 |
-| ZP5 | Wheel packaging and cutover | blocked on ZP4 |
+| ZP3 | Parser sink that emits typed nodes directly, removing the token tape from Python | done; `_loads_dom_direct` non-default, 0.949x vs loads, 1.83x orjson |
+| ZP4 | Differential corpus and like-for-like performance medians | direct sink differential 5094/5094; parity gate still behind orjson |
+| ZP5 | Wheel packaging and cutover | pending |
 
 ## Constraints
 

@@ -12,6 +12,7 @@
 
 const std = @import("std");
 const dom = @import("zigolean_dom.zig");
+const sink = @import("zigolean_sink.zig");
 
 // ---------------------------------------------------------------------------
 // CPython 3.12 public C API (version-specific, no Py_LIMITED_API).
@@ -849,6 +850,30 @@ fn pyLoadsDomTape(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
     };
 }
 
+/// The typed-DOM path straight from the parser sink.  The walk emits value
+/// events instead of packed records, so no token tape is produced.  Not the
+/// default entry point: `loads` stays the measured baseline.
+fn pyLoadsDomDirect(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
+    var data: ?*PyObject = null;
+    if (PyArg_ParseTuple(args, "S", &data) == 0) return null;
+    const p = bytesArg(data) catch |e| {
+        raiseFail(e);
+        return null;
+    };
+    const len = PyBytes_Size(data);
+    if (len < 0) return null;
+    const n: u64 = @intCast(len);
+
+    var out = sink.Outcome{ .status = 0, .reason = 0, .offset = 0 };
+    const value = sink.materialize(p, n, &out) catch |e| {
+        raiseFail(e);
+        return null;
+    };
+    if (value) |v| return v;
+    raiseParseFailure(.{ .status = out.status, .reason = out.reason, .offset = out.offset, .count = 0, .recs = null });
+    return null;
+}
+
 fn pyTimeParse(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
     var data: ?*PyObject = null;
     var iters: isize = 0;
@@ -921,6 +946,12 @@ var methods = [_]PyMethodDef{
         .ml_meth = @ptrCast(&pyLoadsDomTape),
         .ml_flags = METH_VARARGS,
         .ml_doc = "Materialise a packed tape through the typed DOM; measurement hook.",
+    },
+    .{
+        .ml_name = "_loads_dom_direct",
+        .ml_meth = @ptrCast(&pyLoadsDomDirect),
+        .ml_flags = METH_VARARGS,
+        .ml_doc = "Decode through the parser sink and direct builder; measurement hook.",
     },
     .{
         .ml_name = "_time_parse",
