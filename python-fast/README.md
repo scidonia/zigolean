@@ -54,3 +54,13 @@ singleton gap is gone:
 The fast backend now beats orjson on bools and wide objects, is at parity on
 nulls/strings/escapes/containers, and is within ~10% on small ints and plain
 strings. Full 510/mutation conformance and packaging remain.
+
+## Median parity result (5 rounds, pinned CPU)
+
+| bools | nulls | small ints | large ints | floats | plain strings | escaped | empty arr | empty obj | wide obj |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1.054x | 1.047x | 0.985x | 0.936x | 0.885x | 1.002x | 1.061x | 0.984x | 0.992x | 1.209x |
+
+The backend now dominates or matches orjson on booleans, nulls, plain/escaped
+strings, empty containers, and wide objects. Small ints are near parity; large
+ints and floats remain 6-11% behind. That is the remaining number-parser gap.
