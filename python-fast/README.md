@@ -29,3 +29,15 @@ The build needs CPython 3.12 headers and a C compiler.
   (`~1.2-1.3x`) remain.
 - Packaging, full 510-document/mutation conformance, key cache, presized dicts,
   and the final parity gate are not done.
+
+## Updated first-gate result
+
+After adding orjson's yyjson pool allocator and a direct compact-Unicode builder
+(`PyUnicode_New` + one UTF-8 pass), escaped strings moved from ~2.3x slower to
+~0.97x orjson. Current fast/orjson MB/s ratios: bools 1.20, nulls 1.28, small
+ints 1.02, large ints 1.06, floats 1.05, plain strings 1.09, escaped strings
+0.97, empty arrays 1.03, empty objects 1.11, wide object 0.88.
+
+The pool allocator alone did not move escaped strings; the direct Unicode
+builder did. The remaining work is packaging, the full 510/mutation conformance,
+and singleton/object-builder tuning.
