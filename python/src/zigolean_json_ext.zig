@@ -63,6 +63,8 @@ extern fn PyDict_New() ?*PyObject;
 extern fn PyDict_SetItem(d: ?*PyObject, k: ?*PyObject, v: ?*PyObject) c_int;
 extern fn PyUnicode_DecodeUTF8(s: [*]const u8, n: isize, errors: [*:0]const u8) ?*PyObject;
 extern fn PyLong_FromString(s: [*:0]const u8, pend: ?*?[*:0]u8, base: c_int) ?*PyObject;
+extern fn PyLong_FromLongLong(v: c_longlong) ?*PyObject;
+extern fn PyLong_FromUnsignedLongLong(v: c_ulonglong) ?*PyObject;
 extern fn PyFloat_FromDouble(d: f64) ?*PyObject;
 extern fn PyOS_string_to_double(s: [*:0]const u8, endptr: ?*?[*:0]u8, overflow_exception: ?*PyObject) f64;
 extern fn PyErr_NewException(name: [*:0]const u8, base: ?*PyObject, dict: ?*PyObject) ?*PyObject;
@@ -393,6 +395,37 @@ fn decodeString(doc: [*]const u8, n: u64, start: u64, stop: u64, scratch: *Scrat
     return PyUnicode_DecodeUTF8(out.ptr, @intCast(o), "strict") orelse error.PyError;
 }
 
+/// Parse a JSON integer span directly into a CPython int when it fits `u64`
+/// or a signed `i64`. The lexical filter in `decodeNumber` has already
+/// excluded non-number characters; this only handles the decimal digits and
+/// one leading minus. Overflow falls back to `PyLong_FromString`.
+fn fastInteger(p: [*]const u8, len: usize) ?*PyObject {
+    if (len == 0) return null;
+    var i: usize = 0;
+    var neg = false;
+    if (p[0] == '-') {
+        neg = true;
+        i = 1;
+        if (i == len) return null;
+    }
+    var mag: u64 = 0;
+    while (i < len) : (i += 1) {
+        const ch = p[i];
+        if (ch < '0' or ch > '9') return null;
+        const d: u64 = @intCast(ch - '0');
+        if (mag > (std.math.maxInt(u64) - d) / 10) return null;
+        mag = mag * 10 + d;
+    }
+    if (neg) {
+        if (mag > (@as(u64, 1) << 63)) return null;
+        if (mag == (@as(u64, 1) << 63)) {
+            return PyLong_FromLongLong(std.math.minInt(i64)) orelse null;
+        }
+        return PyLong_FromLongLong(-@as(i64, @intCast(mag))) orelse null;
+    }
+    return PyLong_FromUnsignedLongLong(mag) orelse null;
+}
+
 fn decodeNumber(doc: [*]const u8, n: u64, start: u64, stop: u64, scratch: *Scratch) Fail!*PyObject {
     if (stop > n or start >= stop) return error.BadTape;
     const p = doc + start;
@@ -414,6 +447,9 @@ fn decodeNumber(doc: [*]const u8, n: u64, start: u64, stop: u64, scratch: *Scrat
             is_float = true;
             break;
         }
+    }
+    if (!is_float) {
+        if (fastInteger(p, len)) |v| return v;
     }
     const buf = try scratch.ensure(len + 1);
     @memcpy(buf[0..len], p[0..len]);
