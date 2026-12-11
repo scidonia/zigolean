@@ -87,3 +87,17 @@ Unsupported/refused shapes unwind into the existing single pass.
 - Full 17,123,545 UTF-8 differential, 184,766 tiny fuzz docs, wheel/conformance/ZPS/direct/DOM/leak/audit green.
 - C7 (`utf8-plain <=1.0`) is now met by this slice; the earlier single-pass
   validation miss remains recorded as superseded for this row.
+
+## Coverage bounds
+
+The Python lane now matches the requested operational coverage:
+
+- No 1 MiB input or token cap. The only bound is the 30-bit record-span limit
+  `2**30 - 1` bytes/tokens; allocation may still fail earlier.
+- Nesting: 1024 containers accepted; the 1025th is `depth_exceeded`.
+- Raw invalid UTF-8 surrogates and lone escaped surrogates are rejected;
+  valid paired escapes are accepted.
+- `json-surface` pinned walk, manifest/spec/census and Lean model are untouched;
+  the Python lane builds a documented fork with only the depth bound changed.
+- Both `loads` and `_loads_fused` share the behavior; `loads` remains the
+  default.

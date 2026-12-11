@@ -105,7 +105,7 @@ extern fn free(p: ?*anyopaque) void;
 // Tape vocabulary.  `Token.tag` in `ParseNative.lean`.
 // ---------------------------------------------------------------------------
 
-const max_frames = 128;
+pub const max_frames = 1024;
 const span_mask: u64 = 0x3FFFFFFF;
 
 const tag_open_bracket: u64 = 0;

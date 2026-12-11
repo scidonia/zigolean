@@ -181,7 +181,7 @@ REFUSALS = [
     b'{"a":1} x',
     b'{"a":[1,2,3],"b":}',
     b'{"a":{"b":[true,false,null]},"c":',
-    b"[" * 129 + b"0" + b"]" * 129,
+    b"[" * 1025 + b"0" + b"]" * 1025,
     b'"unterminated',
     b'"\\q"',
     # A multi-byte lead that crosses the closing quote is invalid UTF-8; the
@@ -200,7 +200,6 @@ REFUSALS = [
     b'{"a" 1}',
     b"-",
     b"1e",
-    b" " * (1048576 + 1),
     # A construction failure (the integer digit limit) is deferred; the later
     # syntax refusal must still win with the same DecodeError as `loads`.
     b"[" + b"1" * 5000 + b"] x",

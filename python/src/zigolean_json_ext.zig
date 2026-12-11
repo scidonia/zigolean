@@ -125,10 +125,13 @@ fn monotonicNanos() i128 {
     return @as(i128, ts.sec) * 1_000_000_000 + @as(i128, ts.nsec);
 }
 
-/// `Limits.default` of the pinned public entry.
-const max_input: u64 = 1048576;
-const max_depth: u64 = 128;
-const max_tokens: u64 = 1048576;
+/// The producer's representational bounds: a record names its span in 30-bit
+/// fields, so a document may not exceed that span, and one token consumes at
+/// least one byte, so `n` bytes bound the token count too.  The nesting limit
+/// is the decoder's own.
+const max_input: u64 = sink.max_input;
+const max_depth: u64 = sink.max_depth;
+const max_tokens: u64 = sink.max_input;
 
 const status_ok: u64 = 0;
 const status_invalid: u64 = 1;
@@ -488,9 +491,15 @@ const Frame = struct {
     key: ?*PyObject,
 };
 
-/// The pinned producer refuses a 129th opening container at depth 128, so a
-/// tape that opens more is a tape the producer did not write.
-const max_frames = 128;
+/// The producer refuses a container beyond the nesting limit, so a tape that
+/// opens more is a tape the producer did not write.  The frame array must be
+/// at least as deep as the producer's limit.
+const max_frames: usize = sink.max_depth;
+
+comptime {
+    if (dom.max_frames < sink.max_depth)
+        @compileError("DOM frame capacity is below the nesting limit");
+}
 
 fn attach(f: *Frame, val: *PyObject) Fail!void {
     switch (f.kind) {
