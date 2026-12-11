@@ -1439,6 +1439,58 @@ const FusedFrame = struct {
 /// a heap slice.
 const fused_inline_nodes = 64;
 
+/// A document repeats its member names across records, so the fused parser
+/// keeps the short key strings it has already built.  A member name longer
+/// than the cache's own bound is not cached; neither is a key written with an
+/// escape, whose decoded bytes are not the document's.
+pub const key_cache_max_key = 512;
+
+/// Open-addressed slots.  Insertion stops at `key_cache_max_load`, so a probe
+/// always meets an empty slot before the table is full.
+const key_cache_slots = 512;
+const key_cache_max_load = 384;
+
+/// A document shorter than this never pays for the cache.  The cache's
+/// worst case is a run of distinct names, bounded by the table fill plus the
+/// miss cutoff below; only a document large enough for that bound to be a
+/// small fraction of its decode is offered the cache.  Medium documents keep
+/// the plain construction path.
+pub const key_cache_min_document: u64 = 256 * 1024;
+
+/// A full table with this many consecutive misses is a document of many
+/// distinct names: looking up more of them would cost more than the hits it
+/// could still find, so the cache stops probing.
+const key_cache_disable_after: u32 = 256;
+
+const KeyEntry = struct {
+    /// The member name's bytes in the caller's document, which outlives the
+    /// cache.
+    ptr: [*]const u8,
+    len: u32,
+    obj: *PyObject,
+};
+
+const KeyCache = struct {
+    slots: [key_cache_slots]?KeyEntry,
+    used: u32 = 0,
+    /// Consecutive misses since the last hit, counted only once the table is
+    /// full.
+    miss_streak: u32 = 0,
+    disabled: bool = false,
+};
+
+/// FNV-1a over the member name; short keys are a handful of bytes, so a
+/// multiply per byte is cheaper than the setup a wide hash needs.
+inline fn keyHash(p: [*]const u8, len: usize) usize {
+    var h: usize = 0xcbf29ce484222325;
+    var i: usize = 0;
+    while (i < len) : (i += 1) {
+        h ^= p[i];
+        h *%= 0x100000001b3;
+    }
+    return h;
+}
+
 pub const Fused = struct {
     /// `stack` points at this array after the first push and at a heap slice
     /// after growth, so a `Fused` must not be copied once it has been used.
@@ -1451,9 +1503,16 @@ pub const Fused = struct {
     root: ?*PyObject = null,
     pending: ?Fail = null,
     scratch: Scratch = .{},
+    /// Built lazily, on the first cacheable member name, and only for a
+    /// document large enough to amortise it.
+    key_cache: ?*KeyCache = null,
+    cache_enabled: bool = true,
 
-    pub fn init() Fused {
-        return .{ .stack = @constCast(&[_]?*PyObject{}) };
+    pub fn init(doc_len: u64) Fused {
+        return .{
+            .stack = @constCast(&[_]?*PyObject{}),
+            .cache_enabled = doc_len >= key_cache_min_document,
+        };
     }
 
     pub fn deinit(self: *Fused) void {
@@ -1464,9 +1523,77 @@ pub const Fused = struct {
             self.root = null;
         }
         if (self.on_heap) freeSlice(?*PyObject, self.stack);
+        if (self.key_cache) |cache| {
+            for (&cache.slots) |*maybe| {
+                if (maybe.*) |entry| Py_DecRef(entry.obj);
+            }
+            freeSlice(KeyCache, cache[0..1]);
+            self.key_cache = null;
+        }
         self.scratch.deinit();
         self.stack = @constCast(&[_]?*PyObject{});
         self.on_heap = false;
+    }
+
+    /// The cached string for a member name's bytes, or null.  The returned
+    /// reference is the cache's; the caller retains its own before pushing.
+    pub fn findKey(self: *Fused, p: [*]const u8, len: usize) ?*PyObject {
+        if (!self.cache_enabled or len > key_cache_max_key) return null;
+        const cache = self.key_cache orelse return null;
+        if (cache.disabled) return null;
+        const want: u32 = @intCast(len);
+        var slot = keyHash(p, len) & (key_cache_slots - 1);
+        var probes: usize = 0;
+        while (probes < key_cache_slots) : (probes += 1) {
+            const entry = cache.slots[slot] orelse {
+                if (cache.used >= key_cache_max_load) {
+                    cache.miss_streak += 1;
+                    if (cache.miss_streak >= key_cache_disable_after) cache.disabled = true;
+                }
+                return null;
+            };
+            if (entry.len == want and std.mem.eql(u8, entry.ptr[0..len], p[0..len])) {
+                cache.miss_streak = 0;
+                return entry.obj;
+            }
+            slot = (slot + 1) & (key_cache_slots - 1);
+        }
+        return null;
+    }
+
+    /// Keep one reference to `obj` for a member name's bytes.  The cache is an
+    /// optimization, so a full table, a disabled cache or a failed allocation
+    /// leaves it uncached without failing the parse.
+    pub fn rememberKey(self: *Fused, p: [*]const u8, len: usize, obj: *PyObject) void {
+        if (!self.cache_enabled or len > key_cache_max_key) return;
+        const cache = self.keyCache() orelse return;
+        if (cache.disabled or cache.used >= key_cache_max_load) return;
+        var slot = keyHash(p, len) & (key_cache_slots - 1);
+        while (cache.slots[slot] != null) slot = (slot + 1) & (key_cache_slots - 1);
+        cache.slots[slot] = .{ .ptr = p, .len = @intCast(len), .obj = obj };
+        cache.used += 1;
+        retainCached(obj);
+    }
+
+    fn keyCache(self: *Fused) ?*KeyCache {
+        if (self.key_cache) |cache| return cache;
+        const pieces = allocSlice(KeyCache, 1) catch return null;
+        const cache = &pieces[0];
+        @memset(cache.slots[0..], null);
+        cache.used = 0;
+        cache.miss_streak = 0;
+        cache.disabled = false;
+        self.key_cache = cache;
+        return cache;
+    }
+
+    /// Whether a lookup or an insert could do anything.  The caller checks
+    /// this per key, so a small document and a disabled cache pay one branch
+    /// and no call.
+    pub inline fn cacheUsable(self: *const Fused) bool {
+        if (!self.cache_enabled) return false;
+        const cache = self.key_cache orelse return true;
+        return !cache.disabled;
     }
 
     fn releaseRange(self: *Fused, start: usize, len: usize) void {
