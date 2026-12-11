@@ -53,9 +53,54 @@ const METH_KEYWORDS: c_int = 0x0002;
 const METH_FASTCALL: c_int = 0x0080;
 const PYTHON_API_VERSION: c_int = 1013;
 
+/// The version-specific `Py_buffer` layout for CPython 3.12 on x86-64.  The
+/// extension only reads `buf` and `len`; the remaining fields are the
+/// exporter's and `PyBuffer_Release` reads them back.
+const Py_buffer = extern struct {
+    buf: ?*anyopaque,
+    obj: ?*PyObject,
+    len: isize,
+    itemsize: isize,
+    readonly: c_int,
+    ndim: c_int,
+    format: ?[*:0]u8,
+    shape: ?[*]isize,
+    strides: ?[*]isize,
+    suboffsets: ?[*]isize,
+    internal: ?*anyopaque,
+};
+
+comptime {
+    if (@sizeOf(Py_buffer) != 80) @compileError("Py_buffer layout");
+}
+
+/// A type object is only ever used by address (`PyType_IsSubtype`); its
+/// fields are never read, so the prefix layout is enough.
+const PyTypeObject = extern struct {
+    ob_refcnt: isize,
+    ob_type: ?*anyopaque,
+};
+
+/// `PyBUF_ND` is `PyBUF_CONTIG_RO` in CPython's flags: a C-contiguous,
+/// read-only byte span, possibly with more than one dimension.  An exporter
+/// refuses a non-contiguous view with `BufferError`.
+const PyBUF_CONTIG_RO: c_int = 0x0008;
+
 extern fn PyArg_ParseTuple(args: ?*PyObject, format: [*:0]const u8, ...) c_int;
 extern fn PyBytes_AsString(o: ?*PyObject) ?[*]u8;
+extern fn PyBytes_AsStringAndSize(o: ?*PyObject, buf: *?[*]u8, len: *isize) c_int;
 extern fn PyBytes_Size(o: ?*PyObject) isize;
+extern fn PyByteArray_AsString(o: ?*PyObject) ?[*]u8;
+extern fn PyByteArray_Size(o: ?*PyObject) isize;
+extern fn PyUnicode_AsUTF8AndSize(o: ?*PyObject, len: *isize) ?[*]const u8;
+extern fn PyObject_GetBuffer(o: ?*PyObject, view: *Py_buffer, flags: c_int) c_int;
+extern fn PyBuffer_Release(view: *Py_buffer) void;
+extern fn PyType_IsSubtype(a: *PyTypeObject, b: *PyTypeObject) c_int;
+extern fn PyErr_ExceptionMatches(t: ?*PyObject) c_int;
+extern var PyBytes_Type: PyTypeObject;
+extern var PyByteArray_Type: PyTypeObject;
+extern var PyUnicode_Type: PyTypeObject;
+extern var PyMemoryView_Type: PyTypeObject;
 extern fn PyBytes_FromStringAndSize(s: ?[*]const u8, n: isize) ?*PyObject;
 extern fn Py_IncRef(o: ?*PyObject) void;
 extern fn Py_DecRef(o: ?*PyObject) void;
@@ -75,12 +120,12 @@ extern fn PyErr_NoMemory() ?*PyObject;
 extern fn PyErr_Format(t: ?*PyObject, format: [*:0]const u8, ...) ?*PyObject;
 extern fn PyErr_Occurred() ?*PyObject;
 extern fn PyErr_Clear() void;
-extern fn PyTuple_Pack(n: isize, ...) ?*PyObject;
 extern fn PyTuple_Size(o: ?*PyObject) isize;
 extern fn PyModule_Create2(def: ?*PyModuleDef, apiver: c_int) ?*PyObject;
 extern fn PyModule_AddObjectRef(m: ?*PyObject, name: [*:0]const u8, o: ?*PyObject) c_int;
 extern var PyExc_ValueError: ?*PyObject;
 extern var PyExc_TypeError: ?*PyObject;
+extern var PyExc_BufferError: ?*PyObject;
 extern var _Py_NoneStruct: PyObject;
 extern var _Py_TrueStruct: PyObject;
 extern var _Py_FalseStruct: PyObject;
@@ -738,6 +783,90 @@ fn raiseFusedFailure(out: *sink.Outcome) void {
     }
 }
 
+/// The one sentence every refused object gets.  It names the accepted surface
+/// rather than the object's own type, so the message is the same for every
+/// unsupported argument.
+const input_type_message = "Input must be bytes, bytearray, memoryview, or str";
+
+/// A borrowed byte span over the caller's argument.  The view never copies:
+/// `bytes`, `bytearray` and `str` expose their own bytes, and a `memoryview`
+/// is read through the buffer protocol.  The argument reference keeps the
+/// underlying object alive, and the GIL is held for the whole decode, so a
+/// writable `bytearray` or view cannot change underneath the parser.
+const DocView = struct {
+    ptr: [*]const u8,
+    len: usize,
+    /// Present only for the buffer-protocol branch; released on every path.
+    buffer: ?Py_buffer = null,
+
+    fn deinit(self: *DocView) void {
+        if (self.buffer) |*b| PyBuffer_Release(b);
+    }
+};
+
+/// An empty document still needs a defined, non-null pointer for the parser's
+/// ABI, so zero-length inputs share this byte.
+const empty_document = [1]u8{0};
+
+fn isSubtype(obj: *PyObject, t: *PyTypeObject) bool {
+    const ty: *PyTypeObject = @ptrCast(@alignCast(obj.ob_type orelse return false));
+    return PyType_IsSubtype(ty, t) != 0;
+}
+
+/// Borrow the document bytes from one argument.  On failure a Python
+/// exception is already set and `null` is returned.
+fn docView(obj: ?*PyObject) ?DocView {
+    const o = obj orelse {
+        PyErr_SetString(PyExc_TypeError, input_type_message);
+        return null;
+    };
+    if (isSubtype(o, &PyUnicode_Type)) {
+        var len: isize = 0;
+        const p = PyUnicode_AsUTF8AndSize(o, &len) orelse return null;
+        if (len < 0) return null;
+        const n: usize = @intCast(len);
+        return .{ .ptr = if (n == 0) &empty_document else p, .len = n };
+    }
+    if (isSubtype(o, &PyBytes_Type)) {
+        var p: ?[*]u8 = null;
+        var len: isize = 0;
+        if (PyBytes_AsStringAndSize(o, &p, &len) != 0) return null;
+        const n: usize = @intCast(len);
+        return .{ .ptr = if (n == 0) &empty_document else p.?, .len = n };
+    }
+    if (isSubtype(o, &PyByteArray_Type)) {
+        const p = PyByteArray_AsString(o) orelse return null;
+        const len = PyByteArray_Size(o);
+        if (len < 0) return null;
+        const n: usize = @intCast(len);
+        return .{ .ptr = if (n == 0) &empty_document else p, .len = n };
+    }
+    if (isSubtype(o, &PyMemoryView_Type)) {
+        var buffer = std.mem.zeroes(Py_buffer);
+        if (PyObject_GetBuffer(o, &buffer, PyBUF_CONTIG_RO) != 0) {
+            // A non-contiguous view is an input-shape refusal, so it takes the
+            // same class as the other refusals while keeping CPython's exact
+            // sentence.  Every other exporter failure keeps its own exception.
+            if (PyErr_ExceptionMatches(PyExc_BufferError) != 0) {
+                PyErr_Clear();
+                PyErr_SetString(PyExc_TypeError, "memoryview: underlying buffer is not C-contiguous");
+            }
+            return null;
+        }
+        const len = buffer.len;
+        if (len < 0) {
+            PyBuffer_Release(&buffer);
+            PyErr_SetString(PyExc_ValueError, "negative buffer length");
+            return null;
+        }
+        const n: usize = @intCast(len);
+        const p: [*]const u8 = if (n == 0) &empty_document else @ptrCast(buffer.buf.?);
+        return .{ .ptr = p, .len = n, .buffer = buffer };
+    }
+    PyErr_SetString(PyExc_TypeError, input_type_message);
+    return null;
+}
+
 /// Decode the one positional argument with the fused single-pass parser,
 /// which builds Python values where it recognises them instead of staging
 /// positions and walking them.  Its offsets are 64-bit, so memory, not the
@@ -745,26 +874,11 @@ fn raiseFusedFailure(out: *sink.Outcome) void {
 /// short document (at most 64 bytes) is offered first to a bounded direct
 /// builder, which hands anything it cannot build back to this parser.
 fn fusedLoads(args: [*]const ?*PyObject) ?*PyObject {
-    const p = PyBytes_AsString(args[0]) orelse {
-        // `PyBytes_AsString` words a non-bytes refusal as "expected bytes, X
-        // found", while the argument conversion words it as "argument 1 must
-        // be bytes, not X".  The conversion is the only place the
-        // caller-visible sentence is produced, so the refused argument goes
-        // through it once.
-        PyErr_Clear();
-        if (PyTuple_Pack(1, args[0])) |tuple| {
-            var data: ?*PyObject = null;
-            _ = PyArg_ParseTuple(tuple, "S", &data);
-            Py_DecRef(tuple);
-        }
-        return null;
-    };
-    const len = PyBytes_Size(args[0]);
-    if (len < 0) return null;
-    const n: u64 = @intCast(len);
+    var view = docView(args[0]) orelse return null;
+    defer view.deinit();
 
     var out = sink.Outcome{ .status = 0, .reason = 0, .offset = 0 };
-    const value = zigolean_fused_materialize(p, n, &out);
+    const value = zigolean_fused_materialize(view.ptr, @intCast(view.len), &out);
     if (value) |v| return v;
     raiseFusedFailure(&out);
     return null;
@@ -772,10 +886,9 @@ fn fusedLoads(args: [*]const ?*PyObject) ?*PyObject {
 
 /// The public entry.  The argument arrives directly (`METH_FASTCALL`), so a
 /// tiny document's call pays no argument-tuple allocation.  Keyword arguments
-/// are refused here with the sentence `PyArg_ParseTuple` produced for the
-/// previous `METH_VARARGS` signature; an argument count other than one raises
-/// that conversion's own TypeError text, and a refused argument is converted
-/// through it so its text is unchanged too.
+/// and an argument count other than one are refused here; the accepted
+/// argument is borrowed by `docView`, which raises the fixed input
+/// `TypeError` for an unsupported object.
 fn pyLoads(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*PyObject) callconv(.c) ?*PyObject {
     if (kwnames) |names| {
         if (PyTuple_Size(names) != 0) {
@@ -995,7 +1108,7 @@ var methods = [_]PyMethodDef{
         .ml_name = "loads",
         .ml_meth = @ptrCast(&pyLoads),
         .ml_flags = METH_FASTCALL | METH_KEYWORDS,
-        .ml_doc = "loads(data: bytes) -> object\n\nDecode one complete JSON document.",
+        .ml_doc = "loads(data, /) -> object\n\nDecode one complete JSON document from bytes, bytearray, memoryview, or str.",
     },
     .{
         .ml_name = "_parse_tape",
