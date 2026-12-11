@@ -57,8 +57,16 @@ extern fn llzig_body_scan(p: [*]const u8, n: u64, nc: *u64, sur: *u64) c_uint;
 extern fn malloc(n: usize) ?*anyopaque;
 extern fn free(p: ?*anyopaque) void;
 
+/// The bounded direct builder for short documents, in its own translation
+/// unit so its code does not shift this parser's hot functions.  It returns
+/// a value, or null after unwinding so this parser decides the document.
+extern fn zigolean_tiny_materialize(doc: [*]const u8, n: u64) ?*PyObject;
+
 /// `TAPE_INPUT_BOUND`: the retained producer's 30-bit offset bound.
 const input_bound: u64 = (1 << 30) - 1;
+
+/// Documents at most this long are offered to the bounded direct builder.
+const tiny_bound: u64 = dom.tiny_document_bytes;
 
 /// The raw-noncharacter bit `tape_bodyscan.h` reports.
 const body_noncharacter: c_uint = 1;
@@ -1055,7 +1063,7 @@ fn materializeInner(doc: [*]const u8, n: u64, out: *sink.Outcome) Fail!?*PyObjec
     // a small document so the general pass pays nothing for it.  Every other
     // document, including every refusal, falls through to the single pass
     // below with its original first-offending-byte verdict.
-    if (n <= 64) {
+    if (n <= tiny_bound) {
         var s: u64 = 0;
         while (s < n and isWs(doc[@intCast(s)])) s += 1;
         var e: u64 = n;
@@ -1079,6 +1087,14 @@ fn materializeInner(doc: [*]const u8, n: u64, out: *sink.Outcome) Fail!?*PyObjec
         if (len == 4 and doc[@intCast(s)] == 'n' and doc[@intCast(s + 1)] == 'u' and
             doc[@intCast(s + 2)] == 'l' and doc[@intCast(s + 3)] == 'l')
             return try dom.newNone();
+    }
+
+    // A short document that the exact tiny forms did not cover is built
+    // directly: no value stack, no frames, no per-event dispatch.  The
+    // builder is accept-only, so a document it cannot build is decoded again
+    // by the single pass below, whose refusal is the caller-visible one.
+    if (n > 0 and n <= tiny_bound) {
+        if (zigolean_tiny_materialize(doc, n)) |value| return value;
     }
 
     var snk = Fused.init();

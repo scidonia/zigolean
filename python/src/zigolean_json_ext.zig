@@ -889,7 +889,9 @@ extern fn zigolean_fused_materialize(
 
 /// The fused path: its own single-pass parser, which builds Python values
 /// where it recognises them instead of staging positions and walking them.
-/// Not the default entry point; `_loads_fused` exists for measurement.
+/// A short document (at most 64 bytes) is offered first to a bounded direct
+/// builder, which hands anything it cannot build back to this parser.  Not
+/// the default entry point; `_loads_fused` exists for measurement.
 /// The one argument arrives directly (`METH_FASTCALL`), so a tiny document's
 /// call pays no argument-tuple allocation.  An argument count other than one
 /// raises the same TypeError text `PyArg_ParseTuple` raised before the

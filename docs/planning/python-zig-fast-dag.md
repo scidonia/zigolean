@@ -73,3 +73,17 @@ remains only on refusal, preserving bad_UTF-8-before-structural precedence.
 - 17,123,545 UTF-8 differential checks; wheel/conformance/ZPS/leak/audit green.
 - Remaining ~20 ns is fastcall + parser dispatch + Unicode construction, not
   the removed validation pass.
+
+## Short-document builder
+
+A bounded general builder handles any valid JSON document up to 64 bytes
+without `Fused` init, the value stack, container frames, or per-event dispatch.
+Unsupported/refused shapes unwind into the existing single pass.
+
+- `utf8-plain`: **0.822-0.830** orjson.
+- Tiny UTF-8 rows: 0.42-0.88.
+- 45-row tiny-bench geomean: 0.68-0.69.
+- All-34 geomean: **0.8666**; aggregate: **0.9367**.
+- Full 17,123,545 UTF-8 differential, 184,766 tiny fuzz docs, wheel/conformance/ZPS/direct/DOM/leak/audit green.
+- C7 (`utf8-plain <=1.0`) is now met by this slice; the earlier single-pass
+  validation miss remains recorded as superseded for this row.
