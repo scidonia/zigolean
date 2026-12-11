@@ -42,7 +42,7 @@ SOURCES = [
     "Zigolean/ReleaseFast/Export/tape_escape.zig",
     "Zigolean/ReleaseFast/Export/tape_utf8.zig",
     "Zigolean/ReleaseFast/Export/tape_helpers.zig",
-    "json-surface/checks/kernel/json/zig/walk_matched.zig",
+    "python/src/zigolean_walk_matched.zig",
     # Last: the fused parser's own object must not shift the retained objects.
     "python/src/zigolean_fused_ext.zig",
     # The bounded short-document builder, after the fused parser.
@@ -134,9 +134,13 @@ def _init_source() -> str:
         "  the parser sink and materialises no token tape.  ``_loads_tape`` checks\n"
         "  the tape's structure and span shape and decodes escapes, but trusts the\n"
         "  producer for document policy such as noncharacter refusal.\n"
-        "* Limits are fixed: 1 MiB input, nesting depth 128, 1 MiB tokens;\n"
-        "  exceeding one is a ``DecodeError`` with reason ``input_too_long`` or\n"
-        "  ``depth_exceeded``.\n"
+        "* Limits are representational: a document may not exceed the producer's\n"
+        "  30-bit record span (2**30 - 1 bytes), and one token consumes at least\n"
+        "  one byte, so the token count is bounded only by the document's own\n"
+        "  size; memory, not a token counter, is the limit.  Nesting is limited\n"
+        "  to 1024 containers.  A document past a representational bound is a\n"
+        "  ``DecodeError`` with reason\n"
+        "  ``input_too_long``; a 1025th open container is ``depth_exceeded``.\n"
         '"""\n'
         "\n"
         "from ._zigolean_json import DecodeError, loads\n"

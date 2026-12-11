@@ -141,11 +141,11 @@ def tampered_tape(checked: list[int]) -> None:
         (b'{:"a"}', tape([rec(2, 0, 1), rec(5, 1, 2), rec(10, 2, 5), rec(3, 5, 6)])),
     ]
     depth = (
-        [rec(0, i, i + 1) for i in range(129)]
-        + [rec(9, 129, 130)]
-        + [rec(1, i, i + 1) for i in range(130, 259)]
+        [rec(0, i, i + 1) for i in range(1025)]
+        + [rec(9, 1025, 1026)]
+        + [rec(1, i, i + 1) for i in range(1026, 2051)]
     )
-    cases.append((b"[" * 129 + b"0" + b"]" * 129, tape(depth)))
+    cases.append((b"[" * 1025 + b"0" + b"]" * 1025, tape(depth)))
     for doc, words in cases:
         default = outcome(_loads_tape, doc, words)
         dom = outcome(_loads_dom_tape, doc, words)

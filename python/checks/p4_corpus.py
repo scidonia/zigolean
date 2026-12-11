@@ -75,7 +75,7 @@ def corpus() -> list[tuple[str, str, bytes]]:
         ("repeated-keys", "valid", _repeated_keys()),
         ("long-numbers", "valid", _long_numbers()),
         ("negative-zero", "valid", b"[-0.0,0.0,-0,1e999,-1e999,1e-999]"),
-        ("nested-arrays-128", "valid", b"[" * 128 + b"0" + b"]" * 128),
+        ("nested-arrays-1024", "valid", b"[" * 1024 + b"0" + b"]" * 1024),
         ("nested-objects", "valid", _nested(60)),
         ("late-trailing", "invalid", _late(b'"end"] x')),
         ("late-close", "invalid", _late(b'"end"}')),
@@ -94,8 +94,8 @@ def corpus() -> list[tuple[str, str, bytes]]:
         ("escaped-noncharacter", "invalid", b'"\\ufdd0"'),
         ("bad-utf8", "invalid", b'"\xff"'),
         ("byte-order-mark", "invalid", b"\xef\xbb\xbf{}"),
-        ("depth-129", "invalid", b"[" * 129 + b"0" + b"]" * 129),
-        ("input-too-long", "invalid", b" " * (1_048_576 + 1)),
+        ("depth-1025", "invalid", b"[" * 1025 + b"0" + b"]" * 1025),
+        ("whitespace-only-large", "invalid", b" " * (1_048_576 + 1)),
     ]
     return entries
 

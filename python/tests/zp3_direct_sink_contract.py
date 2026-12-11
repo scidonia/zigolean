@@ -69,7 +69,7 @@ REFUSAL_LITERALS = [
     b"[1,]",  # expected comma
     b"01",  # bad number
     b"tru",  # bad literal
-    b"[" * 129 + b"]" * 129,  # depth 129
+    b"[" * 1025 + b"0" + b"]" * 1025,  # depth 1025
 ]
 
 NUMERIC_LITERALS = [
@@ -231,11 +231,28 @@ def zps3_numeric_typing_and_dict_order() -> None:
         assert left == expected_value, (doc, left, expected_value)
 
 
+def zps4_depth_boundary() -> None:
+    """The last accepted nesting and the first refused one match the oracle."""
+    direct = _zigolean_json._loads_dom_direct
+    accepted = b"[" * 1024 + b"0" + b"]" * 1024
+    for fn in (loads, direct):
+        value = fn(accepted)
+        for _ in range(1024):
+            assert isinstance(value, list) and len(value) == 1
+            value = value[0]
+        assert value == 0
+    refused = b"[" * 1025 + b"0" + b"]" * 1025
+    expected = outcome(loads, refused)
+    assert expected == ("err", "DecodeError", "depth_exceeded at byte 1024"), expected
+    assert outcome(direct, refused) == expected, refused
+
+
 def main() -> None:
     zps1_accepted_documents_agree_with_loads()
     zps2_refusals_match_loads()
     zps3_numeric_typing_and_dict_order()
-    print("ZPS1 ZPS2 ZPS3: the direct sink agrees with loads")
+    zps4_depth_boundary()
+    print("ZPS1 ZPS2 ZPS3 ZPS4: the direct sink agrees with loads")
 
 
 if __name__ == "__main__":

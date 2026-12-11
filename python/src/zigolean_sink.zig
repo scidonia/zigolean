@@ -3,13 +3,14 @@
 // record writer.
 //
 // The staging is `Zigolean/ReleaseFast/Export/tape_flat.zig`'s and the walk is
-// `json-surface/checks/kernel/json/zig/walk.zig` at the validate-only
-// configurations `walk_matched.zig` exports.  Both are transcribed here
-// because the pinned walk's only output is the packed tape; the transcription
-// keeps every refusal reason, offset and dispatch choice identical and replaces
-// `pushRec` with `zigolean_dom.Sink` events.  The sink records spans into the
-// caller's document, so the staging window may be freed before the Python tree
-// is built.
+// `python/src/zigolean_walk.zig` (the Python lane's copy of the pinned
+// `json-surface/checks/kernel/json/zig/walk.zig`, with the 1024-container
+// depth bound) at the validate-only configurations `zigolean_walk_matched.zig`
+// exports.  Both are transcribed here because that walk's only output is the
+// packed tape; the transcription keeps every refusal reason, offset and
+// dispatch choice identical and replaces `pushRec` with `zigolean_dom.Sink`
+// events.  The sink records spans into the caller's document, so the staging
+// window may be freed before the Python tree is built.
 //
 // This module is imported by `zigolean_json_ext.zig` and compiled through it;
 // it is not a build root and not a `SOURCES` entry.
@@ -57,9 +58,15 @@ const LoadsError = extern struct {
 /// `TAPE_INPUT_BOUND`: a record holds 30-bit offsets.
 const input_bound: u64 = (1 << 30) - 1;
 
-pub const max_input: u64 = 1048576;
-pub const max_depth: u64 = 128;
-const max_tokens: u64 = 1048576;
+/// The only document-length bound is the record's 30-bit span: a document
+/// longer than `input_bound` cannot be named in an `ep` word, and the walk's
+/// staging has no other reason to refuse one.
+pub const max_input: u64 = input_bound;
+pub const max_depth: u64 = 1024;
+/// A token consumes at least one input byte, so `n` tokens fit in `n` bytes;
+/// the token bound is the same representational bound and cannot fire for a
+/// document the input bound admits.
+const max_tokens: u64 = input_bound;
 
 /// The extension's `tape_outcome` statuses.
 pub const status_ok: u64 = 0;
@@ -115,8 +122,10 @@ const pad_after: u64 = 128;
 /// count, so eight are inside `ep`'s slack.
 const flat_sentinels: u64 = 8;
 
-/// `stage2.c`'s `MAXD`; the walk's own cap on the caller's depth limit.
-const max_depth_bound: u64 = 520;
+/// The walk's own cap on the caller's depth limit.  The walk recurses, so the
+/// bound only has to stay inside the thread stack; the sink's depth limit is
+/// the one a document sees.
+const max_depth_bound: u64 = 1024;
 
 extern fn leanllvm_json_s1_masks(p: [*]const u8, carry: *S1Carry, out: *S1Masks) void;
 extern fn leanllvm_json_escape_list(

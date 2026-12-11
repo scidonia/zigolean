@@ -53,7 +53,7 @@ promises.
 - **When.** The caller decodes each refusal fixture: byte-order mark, invalid
   UTF-8, a lone surrogate escape, a raw noncharacter (U+FDD0), an escaped
   noncharacter, a raw control character, trailing data, a truncated document,
-  an expected colon, an expected comma, a bad number, a bad literal, depth 129,
+  an expected colon, an expected comma, a bad number, a bad literal, depth 1025,
   and every generated mutation that the oracle refuses.
 - **Then.** For each document, `outcome(_loads_dom_direct, doc) ==
   outcome(loads, doc)`, where `outcome` is `("err", type(exc).__name__,
@@ -82,6 +82,15 @@ promises.
   spelling of one key are one key in the first insertion position.
 - **Absent hook.** The guarded `hasattr` assertion in ZPS1 fails first.
 
+## ZPS4 — the depth boundary
+
+- **When.** The caller decodes a document of 1024 nested arrays with
+  `loads` and with `_loads_dom_direct`.
+- **Then.** Both return 1024 nested one-element lists ending in `0`.
+- **When.** The caller decodes a document of 1025 nested arrays.
+- **Then.** Both refuse it with `DecodeError: depth_exceeded at byte 1024`;
+  the boundary is the producer's 1024-container nesting limit.
+
 ## Running
 
 From the repository root, with the built extension installed:
@@ -90,6 +99,6 @@ From the repository root, with the built extension installed:
 dist/zp3/venv/bin/python python/tests/zp3_direct_sink_contract.py
 ```
 
-A clean run runs the three groups in order and exits 0 after printing
-`ZPS1 ZPS2 ZPS3: the direct sink agrees with loads`. A failure is the first
+A clean run runs the four groups in order and exits 0 after printing
+`ZPS1 ZPS2 ZPS3 ZPS4: the direct sink agrees with loads`. A failure is the first
 failing assertion, with its document printed.

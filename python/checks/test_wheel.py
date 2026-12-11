@@ -103,10 +103,10 @@ class Values(unittest.TestCase):
         with self.assertRaises(ValueError):
             json.loads(doc)
 
-    def test_accepted_input_at_limit(self):
-        body = b"a" * (1048576 - 2)
+    def test_accepted_multimebibyte_input(self):
+        body = b"a" * (2 * 1048576 - 2)
         value = loads(b'"' + body + b'"')
-        self.assertEqual(len(value), 1048576 - 2)
+        self.assertEqual(len(value), 2 * 1048576 - 2)
 
     def test_repeated_success_does_not_leak(self):
         import gc
@@ -161,9 +161,9 @@ class Values(unittest.TestCase):
             self.assertEqual(typed(loads(doc)), typed(json.loads(doc)))
 
     def test_nested_depth_inside_limit(self):
-        doc = b"[" * 128 + b"0" + b"]" * 128
+        doc = b"[" * 1024 + b"0" + b"]" * 1024
         value = loads(doc)
-        for _ in range(128):
+        for _ in range(1024):
             self.assertIsInstance(value, list)
             value = value[0]
         self.assertEqual(value, 0)
@@ -219,12 +219,15 @@ class Refusals(unittest.TestCase):
         self.assert_refused(b'{"a":[1,2,3],"b":}', "unexpected_byte")
         self.assert_refused(b'{"a":{"b":[true,false,null]},"c":', "unexpected_byte", 33)
 
-    def test_input_limit(self):
-        self.assert_refused(b" " * (1048576 + 1), "input_too_long")
+    def test_input_size_is_representational(self):
+        # Only the producer's 30-bit record span bounds the document; a
+        # multi-mebibyte document is not refused for size.
+        doc = b'"' + b"a" * (2 * 1048576 - 2) + b'"'
+        self.assertEqual(len(loads(doc)), 2 * 1048576 - 2)
 
     def test_depth_limit(self):
-        doc = b"[" * 129 + b"0" + b"]" * 129
-        self.assert_refused(doc, "depth_exceeded")
+        doc = b"[" * 1025 + b"0" + b"]" * 1025
+        self.assert_refused(doc, "depth_exceeded", 1024)
 
     def test_bytes_only(self):
         with self.assertRaises(TypeError):
@@ -264,14 +267,14 @@ class Refusals(unittest.TestCase):
             _zigolean_json._loads_tape(b"1_0", tape([rec(9, 0, 3)]))
         with self.assertRaises(ValueError):
             _zigolean_json._loads_tape(b" 1", tape([rec(9, 0, 2)]))
-        # Deeper than the producer's 128-container limit.
+        # Deeper than the producer's 1024-container limit.
         words = (
-            [rec(0, i, i + 1) for i in range(129)]
-            + [rec(9, 129, 130)]
-            + [rec(1, i, i + 1) for i in range(130, 259)]
+            [rec(0, i, i + 1) for i in range(1025)]
+            + [rec(9, 1025, 1026)]
+            + [rec(1, i, i + 1) for i in range(1026, 2051)]
         )
         with self.assertRaises(ValueError):
-            _zigolean_json._loads_tape(b"[" * 129 + b"0" + b"]" * 129, tape(words))
+            _zigolean_json._loads_tape(b"[" * 1025 + b"0" + b"]" * 1025, tape(words))
 
     def test_materializer_unwinds_truncated_tape(self):
         from zigolean_json import _zigolean_json
