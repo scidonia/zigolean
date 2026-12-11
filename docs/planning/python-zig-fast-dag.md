@@ -11,7 +11,7 @@ The fast Python path must use our parser and Zig. No C parser and no yyjson.
 | ZP2 | Direct CPython builder in Zig: presized lists/dicts, known-hash inserts, key cache | done; wins escaped/wide, aggregate 1.80x slower than orjson |
 | ZP3 | Parser sink that emits typed nodes directly, removing the token tape from Python | done; `_loads_dom_direct` non-default, 0.949x vs loads, 1.83x orjson |
 | ZP4 | Differential corpus and like-for-like performance medians | done; integrated one-pass + literal-run + tiny-doc + scalar fast paths. Equal-weight geomean **0.9376/0.9343**; time-weighted aggregate **0.9435/0.9375**; large ints **0.915-0.967** |
-| ZP5 | Wheel packaging and cutover | pending: hook is non-default; decide public `loads` cutover, CPython 3.12 pin, and multi-failure message policy |
+| ZP5 | Wheel packaging and cutover | done: public `loads` is the fused path |
 
 ## Constraints
 
@@ -25,7 +25,7 @@ The fast Python path must use our parser and Zig. No C parser and no yyjson.
 ## One-pass result
 
 `_loads_fused` is the single-pass Zig parser plus in-walk construction. It is
-**not** the default and is not used by `loads`.
+the public `loads` path; the hook name is retained for measurement.
 
 - Time-weighted aggregate: fused/orjson **0.943-0.976** over four post-fix runs.
 - Equal-weight geomean: **~1.18**.
@@ -93,10 +93,10 @@ Unsupported/refused shapes unwind into the existing single pass.
 The Python lane now matches the requested operational coverage:
 
 - No 1 MiB input or token cap. The public entry points have no representational
-  document-length bound: `loads` uses the 30-bit tape path up to `2**30 - 1`
-  bytes and the fused parser beyond it, so memory is the only bound (allocation
-  may still fail first). The tape producer itself remains 30-bit, and its
-  measurement hooks refuse a larger document as `input_too_long`.
+  document-length bound: `loads` decodes every document with the fused parser,
+  whose offsets are 64-bit, so memory is the only bound (allocation may still
+  fail first). The tape producer itself remains 30-bit, and its measurement
+  hooks refuse a larger document as `input_too_long`.
 - Nesting: 1024 containers accepted; the 1025th is `depth_exceeded`.
 - Raw invalid UTF-8 surrogates and lone escaped surrogates are rejected;
   valid paired escapes are accepted.
@@ -124,5 +124,5 @@ With the bounded short-key cache and presized/known-hash dicts:
   adaptive disable after 256 consecutive misses; no cache reference survives.
 - All gates on the final wheel: 41 tests, conformance 510, UTF-8 17.1M,
   direct 1199, DOM 1094, limits 19, fuzz 240k, leak 0, audit PASS.
-- `_loads_fused` remains non-default; public `loads` is still the old tape path
-  (~1.9-2.1x orjson on these documents).
+- `_loads_fused` and public `loads` are one path; the hook name remains a
+  measurement alias.

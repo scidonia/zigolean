@@ -49,6 +49,7 @@ const PyModuleDef = extern struct {
 };
 
 const METH_VARARGS: c_int = 0x0001;
+const METH_KEYWORDS: c_int = 0x0002;
 const METH_FASTCALL: c_int = 0x0080;
 const PYTHON_API_VERSION: c_int = 1013;
 
@@ -75,6 +76,7 @@ extern fn PyErr_Format(t: ?*PyObject, format: [*:0]const u8, ...) ?*PyObject;
 extern fn PyErr_Occurred() ?*PyObject;
 extern fn PyErr_Clear() void;
 extern fn PyTuple_Pack(n: isize, ...) ?*PyObject;
+extern fn PyTuple_Size(o: ?*PyObject) isize;
 extern fn PyModule_Create2(def: ?*PyModuleDef, apiver: c_int) ?*PyObject;
 extern fn PyModule_AddObjectRef(m: ?*PyObject, name: [*:0]const u8, o: ?*PyObject) c_int;
 extern var PyExc_ValueError: ?*PyObject;
@@ -736,39 +738,67 @@ fn raiseFusedFailure(out: *sink.Outcome) void {
     }
 }
 
-fn pyLoads(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
-    var data: ?*PyObject = null;
-    if (PyArg_ParseTuple(args, "S", &data) == 0) return null;
-    const p = bytesArg(data) catch |e| {
-        raiseFail(e);
+/// Decode the one positional argument with the fused single-pass parser,
+/// which builds Python values where it recognises them instead of staging
+/// positions and walking them.  Its offsets are 64-bit, so memory, not the
+/// tape producer's 30-bit record span, is the only document-length bound.  A
+/// short document (at most 64 bytes) is offered first to a bounded direct
+/// builder, which hands anything it cannot build back to this parser.
+fn fusedLoads(args: [*]const ?*PyObject) ?*PyObject {
+    const p = PyBytes_AsString(args[0]) orelse {
+        // `PyBytes_AsString` words a non-bytes refusal as "expected bytes, X
+        // found", while the argument conversion words it as "argument 1 must
+        // be bytes, not X".  The conversion is the only place the
+        // caller-visible sentence is produced, so the refused argument goes
+        // through it once.
+        PyErr_Clear();
+        if (PyTuple_Pack(1, args[0])) |tuple| {
+            var data: ?*PyObject = null;
+            _ = PyArg_ParseTuple(tuple, "S", &data);
+            Py_DecRef(tuple);
+        }
         return null;
     };
-    const len = PyBytes_Size(data);
+    const len = PyBytes_Size(args[0]);
     if (len < 0) return null;
     const n: u64 = @intCast(len);
 
-    // A record names its span in 30-bit fields, so the tape path cannot
-    // represent a larger document.  The fused parser names every offset in
-    // 64-bit fields and stages no tape; it decodes those documents, leaving
-    // memory as the only document-length bound.
-    if (n > max_input) {
-        var out = sink.Outcome{ .status = 0, .reason = 0, .offset = 0 };
-        if (zigolean_fused_materialize(p, n, &out)) |value| return value;
-        raiseFusedFailure(&out);
-        return null;
-    }
+    var out = sink.Outcome{ .status = 0, .reason = 0, .offset = 0 };
+    const value = zigolean_fused_materialize(p, n, &out);
+    if (value) |v| return v;
+    raiseFusedFailure(&out);
+    return null;
+}
 
-    const parsed = parseTape(p, n);
-    if (parsed.status != status_ok) {
-        raiseParseFailure(parsed);
+/// The public entry.  The argument arrives directly (`METH_FASTCALL`), so a
+/// tiny document's call pays no argument-tuple allocation.  Keyword arguments
+/// are refused here with the sentence `PyArg_ParseTuple` produced for the
+/// previous `METH_VARARGS` signature; an argument count other than one raises
+/// that conversion's own TypeError text, and a refused argument is converted
+/// through it so its text is unchanged too.
+fn pyLoads(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*PyObject) callconv(.c) ?*PyObject {
+    if (kwnames) |names| {
+        if (PyTuple_Size(names) != 0) {
+            PyErr_SetString(PyExc_TypeError, "loads() takes no keyword arguments");
+            return null;
+        }
+    }
+    if (nargs != 1) {
+        _ = PyErr_Format(PyExc_TypeError, "function takes exactly 1 argument (%zd given)", nargs);
         return null;
     }
-    defer free(parsed.recs.?);
-    const recs: [*]align(1) const u64 = parsed.recs.?;
-    return materialize(p, n, recs, @intCast(parsed.count)) catch |e| {
-        raiseFail(e);
+    return fusedLoads(args);
+}
+
+/// The measurement hook over the same fused parser.  It keeps the fixed-signature
+/// calling convention it had before the public entry changed, so the two
+/// entries are timed through the same path.
+fn pyLoadsFused(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize) callconv(.c) ?*PyObject {
+    if (nargs != 1) {
+        _ = PyErr_Format(PyExc_TypeError, "function takes exactly 1 argument (%zd given)", nargs);
         return null;
-    };
+    }
+    return fusedLoads(args);
 }
 
 fn pyParseTape(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
@@ -918,46 +948,6 @@ extern fn zigolean_fused_materialize(
     out: *sink.Outcome,
 ) ?*PyObject;
 
-/// The fused path: its own single-pass parser, which builds Python values
-/// where it recognises them instead of staging positions and walking them.
-/// A short document (at most 64 bytes) is offered first to a bounded direct
-/// builder, which hands anything it cannot build back to this parser.  Not
-/// the default entry point; `_loads_fused` exists for measurement.
-/// The one argument arrives directly (`METH_FASTCALL`), so a tiny document's
-/// call pays no argument-tuple allocation.  An argument count other than one
-/// raises the same TypeError text `PyArg_ParseTuple` raised before the
-/// calling-convention change, and a refused argument is converted once more
-/// through that conversion so its text is unchanged too.
-fn pyLoadsFused(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize) callconv(.c) ?*PyObject {
-    if (nargs != 1) {
-        _ = PyErr_Format(PyExc_TypeError, "function takes exactly 1 argument (%zd given)", nargs);
-        return null;
-    }
-    const p = PyBytes_AsString(args[0]) orelse {
-        // `PyBytes_AsString` words a non-bytes refusal as "expected bytes, X
-        // found", while the retained hook's argument conversion words it as
-        // "argument 1 must be bytes, not X".  The conversion is the only
-        // place the caller-visible sentence is produced, so the refused
-        // argument goes through it once.
-        PyErr_Clear();
-        if (PyTuple_Pack(1, args[0])) |tuple| {
-            var data: ?*PyObject = null;
-            _ = PyArg_ParseTuple(tuple, "S", &data);
-            Py_DecRef(tuple);
-        }
-        return null;
-    };
-    const len = PyBytes_Size(args[0]);
-    if (len < 0) return null;
-    const n: u64 = @intCast(len);
-
-    var out = sink.Outcome{ .status = 0, .reason = 0, .offset = 0 };
-    const value = zigolean_fused_materialize(p, n, &out);
-    if (value) |v| return v;
-    raiseFusedFailure(&out);
-    return null;
-}
-
 fn pyTimeParse(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
     var data: ?*PyObject = null;
     var iters: isize = 0;
@@ -1004,7 +994,7 @@ var methods = [_]PyMethodDef{
     .{
         .ml_name = "loads",
         .ml_meth = @ptrCast(&pyLoads),
-        .ml_flags = METH_VARARGS,
+        .ml_flags = METH_FASTCALL | METH_KEYWORDS,
         .ml_doc = "loads(data: bytes) -> object\n\nDecode one complete JSON document.",
     },
     .{
@@ -1041,7 +1031,7 @@ var methods = [_]PyMethodDef{
         .ml_name = "_loads_fused",
         .ml_meth = @ptrCast(&pyLoadsFused),
         .ml_flags = METH_FASTCALL,
-        .ml_doc = "Decode through the parser sink with values built at their events; measurement hook.",
+        .ml_doc = "Decode through the fused single-pass parser; measurement hook over the `loads` path.",
     },
     .{
         .ml_name = "_time_parse",
