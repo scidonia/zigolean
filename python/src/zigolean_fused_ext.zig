@@ -205,6 +205,9 @@ const Parser = struct {
     /// can, so this is exactly "the document is not ASCII".
     saw_high: bool = false,
     refusal: Refusal = .{},
+    /// Whether object keys take the caching constructor.  The cache can only
+    /// become unusable, so the plain path is selected once and never left.
+    cache_on: bool = false,
 
     fn fail(self: *Parser, reason: c_int, offset: u64) ScanError {
         self.refusal = .{ .reason = reason, .offset = offset };
@@ -228,6 +231,7 @@ const Parser = struct {
     }
 
     fn run(self: *Parser) ScanError!void {
+        self.cache_on = self.snk.cacheUsable();
         self.skipWs();
         try self.parseValueHere(0);
         self.skipWs();
@@ -248,7 +252,7 @@ const Parser = struct {
                 if (depth >= sink.max_depth) return self.failDepth(i);
                 return self.parseArray(depth);
             },
-            '"' => return self.parseString(),
+            '"' => return self.parseString(false),
             '-', '0'...'9' => return self.parseNumber(),
             't', 'f', 'n' => return self.parseLiteral(),
             else => return self.fail(sink.reason_unexpected_byte, i),
@@ -300,8 +304,17 @@ const Parser = struct {
         }
         if (self.doc[@intCast(i)] != '"') return self.fail(sink.reason_unexpected_byte, i);
         try self.snk.beginObject();
+        // The cache can only become unusable, never usable again inside this
+        // object, so one check selects the key constructor for the whole
+        // object.  A document below the cache bound keeps the plain
+        // instantiation, whose key path carries no cache code.
+        if (self.cache_on) self.cache_on = self.snk.cacheUsable();
+        const cache_keys = self.cache_on;
         while (true) {
-            try self.parseString(); // the key
+            if (cache_keys)
+                try self.parseString(true) // the key
+            else
+                try self.parseString(false); // the key
             self.skipWs();
             i = self.i;
             if (i >= self.n) return self.fail(sink.reason_expected_colon, i);
@@ -423,7 +436,12 @@ const Parser = struct {
         return self.fail(sink.reason_unexpected_end, self.i);
     }
 
-    fn parseString(self: *Parser) ScanError!void {
+    /// The one string constructor.  `cache_keys` selects the key-caching
+    /// specialization; the plain one carries no cache code, so a document
+    /// below the cache bound runs the value/plain-key body unchanged.  It
+    /// stays out of line so the cache-aware copy does not grow the object
+    /// loop, which every document runs.
+    noinline fn parseString(self: *Parser, comptime cache_keys: bool) ScanError!void {
         const d = self.doc;
         const n = self.n;
         const q = self.i;
@@ -485,14 +503,45 @@ const Parser = struct {
             if ((@reduce(.Or, hv) & 0x80) != 0) high = true;
             const len: usize = @intCast(close - body_start);
             const body = d + @as(usize, @intCast(body_start));
+            const cacheable = if (cache_keys)
+                len <= dom.key_cache_max_key and self.snk.cacheUsable()
+            else
+                false;
+            if (cacheable) {
+                if (self.snk.findKey(body, len)) |key| {
+                    // `pushCached` takes the reference it hands the stack.
+                    try self.snk.pushCached(key);
+                    self.i = close + 1;
+                    return;
+                }
+            }
             if (high) {
                 self.saw_high = true;
                 const m = dom.scanUtf8Body(body, len);
                 if (!m.ok) return self.fail(sink.reason_bad_utf8, n);
                 try self.policyCheck(body_start, close, true);
-                try self.snk.pushBuilt(dom.newUnicodeKnown(body, len, m.nchars, m.maxchar));
+                // A construction failure is deferred exactly as a value's is:
+                // `pushBuilt` records it and leaves a null placeholder, so a
+                // later document refusal still wins.  Only a built key is
+                // cached.
+                const built: Fail!*PyObject =
+                    dom.newUnicodeKnown(body, len, m.nchars, m.maxchar);
+                try self.snk.pushBuilt(built);
+                if (cache_keys) {
+                    const obj: ?*PyObject = built catch null;
+                    if (obj) |key| {
+                        if (cacheable) self.snk.rememberKey(body, len, key);
+                    }
+                }
             } else {
-                try self.snk.pushBuilt(dom.newAsciiString(body, len));
+                const built: Fail!*PyObject = dom.newAsciiString(body, len);
+                try self.snk.pushBuilt(built);
+                if (cache_keys) {
+                    const obj: ?*PyObject = built catch null;
+                    if (obj) |key| {
+                        if (cacheable) self.snk.rememberKey(body, len, key);
+                    }
+                }
             }
             self.i = close + 1;
             return;
@@ -1090,7 +1139,7 @@ fn materializeInner(doc: [*]const u8, n: u64, out: *sink.Outcome) Fail!?*PyObjec
         if (zigolean_tiny_materialize(doc, n)) |value| return value;
     }
 
-    var snk = Fused.init();
+    var snk = Fused.init(n);
     defer snk.deinit();
     var parser = Parser{ .doc = doc, .n = n, .snk = &snk };
 

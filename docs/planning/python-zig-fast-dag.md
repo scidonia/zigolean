@@ -104,3 +104,25 @@ The Python lane now matches the requested operational coverage:
   the Python lane builds a documented fork with only the depth bound changed.
 - Both `loads` and `_loads_fused` share the behavior; `loads` remains the
   default.
+
+## Real-data result
+
+Real-data benchmarks: NYC 311 (73 MB), GHArchive 50k events (153 MB),
+USGS all-month GeoJSON (7.6 MB).
+
+With the bounded short-key cache and presized/known-hash dicts:
+
+| document | fused/orjson | candidate/base |
+|---|---:|---:|
+| NYC 311 | 0.771-0.787 | 0.751-0.780 |
+| GHArchive | 0.803-0.809 | 0.798-0.806 |
+| USGS GeoJSON | 0.736-0.747 | 0.739-0.797 |
+
+- Cache gate: 256 KiB documents and larger; below the gate the plain key path
+  is compiled, so small/unique-key documents stay at parity.
+- Runtime limit with real policy: key cache is per-parse, 512 slots/384 entries,
+  adaptive disable after 256 consecutive misses; no cache reference survives.
+- All gates on the final wheel: 41 tests, conformance 510, UTF-8 17.1M,
+  direct 1199, DOM 1094, limits 19, fuzz 240k, leak 0, audit PASS.
+- `_loads_fused` remains non-default; public `loads` is still the old tape path
+  (~1.9-2.1x orjson on these documents).
