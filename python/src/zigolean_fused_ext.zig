@@ -8,9 +8,10 @@
 // escape-position list and no classification pass over an already-scanned
 // span: a scalar's span is scanned once, by the code that converts it.  The
 // retained path's document copy and position stream are gone; the one read it
-// still shares is the UTF-8 validator's padded copy, needed only by a document
-// holding a high byte.  A non-ASCII string body is read again by the width
-// measurement and the compact fill, which CPython's own constructor runs too.
+// still shares is the UTF-8 validator's padded copy, and only a refused
+// document reaches it.  A non-ASCII string body is read again by the walk that
+// validates it and measures its width, and by the compact fill; CPython's own
+// constructor makes the same second read.
 //
 // What the retained walk establishes, this module establishes too, with the
 // same refusal reason and offset:
@@ -19,8 +20,9 @@
 //     anything else;
 //   * the document's UTF-8 validity ahead of any structural verdict, so an
 //     invalid byte anywhere refuses at `n` even when the parser stopped
-//     earlier for a structural reason (a refused document re-checks the whole
-//     document; an accepted one validates after its single pass);
+//     earlier for a structural reason: a string body is validated by the walk
+//     that measures it, and a refused document re-checks the whole document
+//     before its structural verdict;
 //   * the raw-noncharacter policy over string bodies: a noncharacter's UTF-8
 //     encoding always holds `0xB7` or `0xBF`, so only a body with a high byte
 //     can hold one, and the staged walk's document-wide trigger scans the
@@ -475,14 +477,14 @@ const Parser = struct {
 
         if (!special) {
             if ((@reduce(.Or, hv) & 0x80) != 0) high = true;
-            if (high) {
-                self.saw_high = true;
-                try self.policyCheck(body_start, close, true);
-            }
             const len: usize = @intCast(close - body_start);
             const body = d + @as(usize, @intCast(body_start));
             if (high) {
-                try self.snk.pushBuilt(dom.newUnicodeFromUtf8(body, len));
+                self.saw_high = true;
+                const m = dom.scanUtf8Body(body, len);
+                if (!m.ok) return self.fail(sink.reason_bad_utf8, n);
+                try self.policyCheck(body_start, close, true);
+                try self.snk.pushBuilt(dom.newUnicodeKnown(body, len, m.nchars, m.maxchar));
             } else {
                 try self.snk.pushBuilt(dom.newAsciiString(body, len));
             }
@@ -518,21 +520,19 @@ const Parser = struct {
                     if (c > maxchar) maxchar = c;
                 } else {
                     raw_high = true;
-                    const sl = dom.utf8SeqLen(c);
-                    if (i + sl > close) {
-                        // The sequence would cross the closing quote, which
-                        // is not a continuation byte, so the document's UTF-8
-                        // is invalid there.  The staged validator reports that
-                        // verdict at the document's end, before any structural
-                        // one, so no code point is consumed past the body.
+                    const step = dom.utf8StepStrict(d, @intCast(i), @intCast(close)) orelse {
+                        // The encoding is invalid, or would cross the closing
+                        // quote, which is not a continuation byte.  The
+                        // staged validator reports that verdict at the
+                        // document's end, before any structural one, so no
+                        // code point is consumed past the body.
                         self.saw_high = true;
                         return self.fail(sink.reason_bad_utf8, n);
-                    }
-                    const cp = dom.utf8SeqCp(d + @as(usize, @intCast(i)));
-                    codes[o] = cp;
+                    };
+                    codes[o] = step.cp;
                     o += 1;
-                    i += sl;
-                    if (cp > maxchar) maxchar = cp;
+                    i += step.len;
+                    if (step.cp > maxchar) maxchar = step.cp;
                 }
                 continue;
             }
@@ -930,8 +930,9 @@ const Parser = struct {
 };
 
 /// A whole-document ASCII test.  The staged walk learns this from the lanes it
-/// already loads; here it is one vector read of the document, and it decides
-/// whether a string body needs the UTF-8 decoder at all.
+/// already loads; here it is one vector read of the document.  It decides
+/// whether a refused document needs the whole-document UTF-8 recheck: a
+/// document of pure ASCII cannot hold an invalid encoding.
 fn isAscii(doc: [*]const u8, n: u64) bool {
     var i: u64 = 0;
     var acc: @Vector(32, u8) = @splat(0);
@@ -1000,9 +1001,10 @@ fn shortUtf8(p: [*]const u8, n: u64) bool {
 
 /// `leanllvm_json_utf8` reads three bytes before its body and whole 64-byte
 /// blocks through the end, so a non-ASCII document is copied into the padded
-/// shape it expects.  ASCII documents never reach here, and a document of at
-/// most 64 bytes is walked in place.  A longer one is copied, into this
-/// frame's buffer while it fits and otherwise onto the heap.
+/// shape it expects.  Only a refused document reaches this check, and the
+/// caller has established that it is not pure ASCII.  A document of at most
+/// 64 bytes is walked in place.  A longer one is copied, into this frame's
+/// buffer while it fits and otherwise onto the heap.
 fn validUtf8(doc: [*]const u8, n: u64) Fail!bool {
     if (n <= 64) return shortUtf8(doc, n);
     const before: usize = 3;
@@ -1110,14 +1112,6 @@ fn materializeInner(doc: [*]const u8, n: u64, out: *sink.Outcome) Fail!?*PyObjec
         error.NoMemory => return error.NoMemory,
         error.BadTape => return error.BadTape,
     };
-    // A string body is the only place a high byte can appear, so this is the
-    // document's UTF-8 check, run once after the single pass.
-    if (parser.saw_high and !try validUtf8(doc, n)) {
-        out.status = sink.status_invalid;
-        out.reason = sink.reason_bad_utf8;
-        out.offset = n;
-        return null;
-    }
     return try snk.finishValue();
 }
 

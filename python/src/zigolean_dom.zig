@@ -1028,8 +1028,8 @@ pub fn newUtf8String(p: [*]const u8, len: usize) Fail!*PyObject {
     return PyUnicode_FromStringAndSize(p, @intCast(len)) orelse error.PyError;
 }
 
-/// The length of the UTF-8 sequence a lead byte starts; the document (and this
-/// module's escape output) is validated UTF-8, so every lead is complete.
+/// The length of the UTF-8 sequence a lead byte starts.  Used only to fill a
+/// body the caller has already validated, so every lead is complete.
 pub inline fn utf8SeqLen(c: u8) usize {
     if (c < 0x80) return 1;
     if (c < 0xE0) return 2;
@@ -1133,11 +1133,8 @@ pub inline fn newUnicodeFromCodes(codes: [*]const u32, nchars: usize, maxchar: u
     return u;
 }
 
-/// One code point of a body, bounded by the body's extent: a sequence that
-/// would cross the end is not valid UTF-8, and the document check refuses such
-/// a document, so the constructors only need a placeholder that keeps every
-/// write in bounds.
-const Utf8Step = struct {
+/// One code point of a body the caller has already validated as UTF-8.
+pub const Utf8Step = struct {
     cp: u32,
     len: usize,
 };
@@ -1148,27 +1145,77 @@ inline fn utf8Step(p: [*]const u8, i: usize, len: usize) Utf8Step {
     return .{ .cp = utf8SeqCp(p + i), .len = sl };
 }
 
-/// `PyUnicode_New` rejects a widest code point past the Unicode range; a valid
-/// body cannot produce one, and an invalid body is refused by the document
-/// check, so the builder clamps instead of relying on the interpreter's
-/// out-of-range behaviour.
-inline fn unicodeWidth(maxchar: u32) u32 {
-    return if (maxchar > 0x10FFFF) 0x10FFFF else maxchar;
+/// One strict UTF-8 sequence at `p[i..end]`, or null when the encoding is
+/// overlong, a surrogate, past U+10FFFF, starts with a stray continuation, or
+/// would cross `end`.  Nothing at or past `end` is read.
+pub inline fn utf8StepStrict(p: [*]const u8, i: usize, end: usize) ?Utf8Step {
+    if (i >= end) return null;
+    const c = p[i];
+    if (c < 0x80) return .{ .cp = c, .len = 1 };
+    var need: usize = 0;
+    var lo: u8 = 0x80;
+    var hi: u8 = 0xBF;
+    switch (c) {
+        0xC2...0xDF => need = 2,
+        0xE0 => {
+            need = 3;
+            lo = 0xA0;
+        },
+        0xE1...0xEC => need = 3,
+        0xED => {
+            need = 3;
+            hi = 0x9F;
+        },
+        0xEE...0xEF => need = 3,
+        0xF0 => {
+            need = 4;
+            lo = 0x90;
+        },
+        0xF1...0xF3 => need = 4,
+        0xF4 => {
+            need = 4;
+            hi = 0x8F;
+        },
+        else => return null,
+    }
+    if (i + need > end) return null;
+    const second = p[i + 1];
+    if (second < lo or second > hi) return null;
+    var k: usize = 2;
+    while (k < need) : (k += 1) {
+        if ((p[i + k] & 0xC0) != 0x80) return null;
+    }
+    return .{ .cp = utf8SeqCp(p + i), .len = need };
 }
 
-/// A non-ASCII validated body: measure its code-point count and widest code
-/// point once, then fill the compact object at that width.
-pub inline fn newUnicodeFromUtf8(p: [*]const u8, len: usize) Fail!*PyObject {
+/// A body's code-point count and widest code point, validated in the same
+/// walk.  `ok` is false at the first invalid sequence.
+pub const Utf8Body = struct {
+    nchars: usize,
+    maxchar: u32,
+    ok: bool,
+};
+
+pub inline fn scanUtf8Body(p: [*]const u8, len: usize) Utf8Body {
     var nchars: usize = 0;
     var maxchar: u32 = 0;
     var i: usize = 0;
     while (i < len) {
-        const step = utf8Step(p, i, len);
+        const step = utf8StepStrict(p, i, len) orelse
+            return .{ .nchars = 0, .maxchar = 0, .ok = false };
         i += step.len;
         nchars += 1;
         if (step.cp > maxchar) maxchar = step.cp;
     }
-    return newUnicodeKnown(p, len, nchars, maxchar);
+    return .{ .nchars = nchars, .maxchar = maxchar, .ok = true };
+}
+
+/// `PyUnicode_New` rejects a widest code point past the Unicode range; a
+/// validated body cannot produce one, and an invalid body is refused by the
+/// body's UTF-8 scan, so the builder clamps instead of relying on the
+/// interpreter's out-of-range behaviour.
+inline fn unicodeWidth(maxchar: u32) u32 {
+    return if (maxchar > 0x10FFFF) 0x10FFFF else maxchar;
 }
 
 fn buildScalar(doc: [*]const u8, node: Node, scratch: *Scratch) Fail!*PyObject {
