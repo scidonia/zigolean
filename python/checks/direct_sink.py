@@ -4,12 +4,14 @@
 `_loads_dom_direct` runs the parser sink: the staging pass and the
 validate-only walk emit typed nodes without producing a token tape.
 `_loads_fused` is a separate single-pass parser that builds each Python value
-where it recognises it, without a staging pass, DOM layout or reverse sweep.  This script compares both
-with `loads`, `_loads_dom`, `_loads_tape` over `_parse_tape`, the standard
-library and, when importable, orjson, on the deterministic generated corpus,
-the tracked repository corpus, the numeric boundaries, refusal fixtures and
-truncated documents.  It then prints per-document medians (warmup, nine
-repetitions) and writes JSONL with `--out`.
+where it recognises it, without a staging pass, DOM layout or reverse sweep.
+A short document (at most 64 bytes) is built by a bounded direct builder,
+which returns anything it cannot build to the single pass.  This script
+compares both with `loads`, `_loads_dom`, `_loads_tape` over `_parse_tape`,
+the standard library and, when importable, orjson, on the deterministic
+generated corpus, the tracked repository corpus, the numeric boundaries,
+refusal fixtures and truncated documents.  It then prints per-document
+medians (warmup, nine repetitions) and writes JSONL with `--out`.
 """
 
 from __future__ import annotations

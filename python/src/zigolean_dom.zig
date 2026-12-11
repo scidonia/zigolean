@@ -18,6 +18,10 @@ const std = @import("std");
 
 pub const Fail = error{ PyError, NoMemory, BadTape };
 
+/// The longest document the bounded direct builder is offered, shared by the
+/// trigger in the single pass and the builder's slot bound.
+pub const tiny_document_bytes: u64 = 64;
+
 // ---------------------------------------------------------------------------
 // CPython 3.12 ABI.
 // ---------------------------------------------------------------------------
@@ -68,6 +72,7 @@ extern fn PyLong_FromString(s: [*:0]const u8, pend: ?*?[*:0]u8, base: c_int) ?*P
 extern fn PyFloat_FromDouble(d: f64) ?*PyObject;
 extern fn PyOS_string_to_double(s: [*:0]const u8, endptr: ?*?[*:0]u8, overflow_exception: ?*PyObject) f64;
 extern fn PyErr_Occurred() ?*PyObject;
+extern fn PyErr_Clear() void;
 extern fn Py_IncRef(o: ?*PyObject) void;
 extern fn Py_DecRef(o: ?*PyObject) void;
 extern var _Py_NoneStruct: PyObject;
@@ -1353,6 +1358,60 @@ pub fn materialize(
     return buildValue(&dom);
 }
 
+/// Drop one reference the caller owns.
+pub inline fn release(o: *PyObject) void {
+    Py_DecRef(o);
+}
+
+/// Discard a pending construction failure so a caller can retry the work.
+pub inline fn clearError() void {
+    PyErr_Clear();
+}
+
+/// A list that takes ownership of every reference in `items`.  The caller
+/// leaves the slots populated on success and releases them itself on failure.
+pub fn newListFromRefs(items: []const ?*PyObject) Fail!*PyObject {
+    const list = PyList_New(@intCast(items.len)) orelse return error.PyError;
+    if (items.len != 0) {
+        const lp: *PyListObject = @ptrCast(@alignCast(list));
+        @memcpy(lp.ob_item.?[0..items.len], items);
+    }
+    return list;
+}
+
+/// A dict that takes ownership of the key/value pairs in `items` (two slots
+/// per pair).  Each inserted pair's slots are cleared, so a failure leaves
+/// exactly the untransferred references for the caller to release.
+pub fn newDictFromRefs(items: []?*PyObject) Fail!*PyObject {
+    const pairs = items.len / 2;
+    const dict = if (pairs == 0)
+        (PyDict_New() orelse return error.PyError)
+    else
+        (_PyDict_NewPresized(@intCast(pairs)) orelse return error.PyError);
+
+    var p: usize = 0;
+    while (p < pairs) : (p += 1) {
+        const ki = 2 * p;
+        const vi = ki + 1;
+        const kobj = items[ki].?;
+        const vobj = items[vi].?;
+        const hash = PyObject_Hash(kobj);
+        if (hash == -1) {
+            Py_DecRef(dict);
+            return error.PyError;
+        }
+        if (_PyDict_SetItem_KnownHash(dict, kobj, vobj, hash) != 0) {
+            Py_DecRef(dict);
+            return error.PyError;
+        }
+        Py_DecRef(kobj);
+        items[ki] = null;
+        Py_DecRef(vobj);
+        items[vi] = null;
+    }
+    return dict;
+}
+
 // ---------------------------------------------------------------------------
 // Fused construction.  The single-pass parser calls one event per value, so a
 // scalar is built where it is parsed and a container at its close, when its
@@ -1535,48 +1594,11 @@ pub const Fused = struct {
     }
 
     fn buildList(self: *Fused, start: usize, len: usize) Fail!*PyObject {
-        const list = PyList_New(@intCast(len)) orelse return error.PyError;
-        // A frame that recorded no failure holds only built children, and the
-        // slots move into the list in one copy: the frame's run is discarded
-        // by `end` straight after this, so the stack copy is not cleared.
-        if (len != 0) {
-            const lp: *PyListObject = @ptrCast(@alignCast(list));
-            @memcpy(lp.ob_item.?[0..len], self.stack[start .. start + len]);
-        }
-        return list;
+        return newListFromRefs(self.stack[start .. start + len]);
     }
 
     fn buildDict(self: *Fused, start: usize, pairs: usize) Fail!*PyObject {
-        const dict = if (pairs == 0)
-            (PyDict_New() orelse return error.PyError)
-        else
-            (_PyDict_NewPresized(@intCast(pairs)) orelse return error.PyError);
-
-        var p: usize = 0;
-        while (p < pairs) : (p += 1) {
-            const ki = start + 2 * p;
-            const vi = ki + 1;
-            // `end` only builds a frame with no recorded failure, so both
-            // entries are built values.
-            const kobj = self.stack[ki].?;
-            const vobj = self.stack[vi].?;
-            const hash = PyObject_Hash(kobj);
-            if (hash == -1) {
-                Py_DecRef(dict);
-                return error.PyError;
-            }
-            if (_PyDict_SetItem_KnownHash(dict, kobj, vobj, hash) != 0) {
-                Py_DecRef(dict);
-                return error.PyError;
-            }
-            // The dict holds its own references; the stack must not release
-            // them again if a later insertion fails.
-            Py_DecRef(kobj);
-            self.stack[ki] = null;
-            Py_DecRef(vobj);
-            self.stack[vi] = null;
-        }
-        return dict;
+        return newDictFromRefs(self.stack[start .. start + 2 * pairs]);
     }
 
     fn end(self: *Fused, is_object: bool) Fail!void {

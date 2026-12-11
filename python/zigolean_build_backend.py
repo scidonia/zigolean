@@ -45,6 +45,8 @@ SOURCES = [
     "json-surface/checks/kernel/json/zig/walk_matched.zig",
     # Last: the fused parser's own object must not shift the retained objects.
     "python/src/zigolean_fused_ext.zig",
+    # The bounded short-document builder, after the fused parser.
+    "python/src/zigolean_tiny_ext.zig",
 ]
 
 SUMMARY = "JSON decoder with a Zig parser and direct CPython object construction"
@@ -125,7 +127,9 @@ def _init_source() -> str:
         "* ``_parse_tape``, ``_loads_tape``, ``_loads_dom``, ``_loads_dom_tape``,\n"
         "  ``_loads_dom_direct``, ``_loads_fused`` and ``_time_parse`` are measurement\n"
         "  hooks.  ``_loads_dom`` and ``_loads_dom_direct`` use the typed DOM and\n"
-        "  direct builder; ``_loads_fused`` builds each value at its parser event.\n"
+        "  direct builder; ``_loads_fused`` builds each value at its parser event,\n"
+        "  and a short document (at most 64 bytes) is built by a bounded direct\n"
+        "  builder that falls back to that parser.\n"
         "  None of them is the package's decode path.  ``_loads_dom_direct`` reads\n"
         "  the parser sink and materialises no token tape.  ``_loads_tape`` checks\n"
         "  the tape's structure and span shape and decodes escapes, but trusts the\n"
