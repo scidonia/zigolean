@@ -725,6 +725,17 @@ fn bytesArg(obj: ?*PyObject) Fail![*]const u8 {
     return p;
 }
 
+/// Turn a fused-materialisation failure into the Python exception the
+/// retained entry points raise.  A `fail_py_error` already has one set.
+fn raiseFusedFailure(out: *sink.Outcome) void {
+    switch (out.status) {
+        sink.fail_py_error => {},
+        sink.fail_no_memory => _ = PyErr_NoMemory(),
+        sink.fail_bad_tape => PyErr_SetString(PyExc_ValueError, "invalid tape"),
+        else => raiseParseFailure(.{ .status = out.status, .reason = out.reason, .offset = out.offset, .count = 0, .recs = null }),
+    }
+}
+
 fn pyLoads(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
     var data: ?*PyObject = null;
     if (PyArg_ParseTuple(args, "S", &data) == 0) return null;
@@ -735,6 +746,17 @@ fn pyLoads(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
     const len = PyBytes_Size(data);
     if (len < 0) return null;
     const n: u64 = @intCast(len);
+
+    // A record names its span in 30-bit fields, so the tape path cannot
+    // represent a larger document.  The fused parser names every offset in
+    // 64-bit fields and stages no tape; it decodes those documents, leaving
+    // memory as the only document-length bound.
+    if (n > max_input) {
+        var out = sink.Outcome{ .status = 0, .reason = 0, .offset = 0 };
+        if (zigolean_fused_materialize(p, n, &out)) |value| return value;
+        raiseFusedFailure(&out);
+        return null;
+    }
 
     const parsed = parseTape(p, n);
     if (parsed.status != status_ok) {
@@ -932,19 +954,7 @@ fn pyLoadsFused(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize) callconv
     var out = sink.Outcome{ .status = 0, .reason = 0, .offset = 0 };
     const value = zigolean_fused_materialize(p, n, &out);
     if (value) |v| return v;
-    switch (out.status) {
-        sink.fail_py_error => return null,
-        sink.fail_no_memory => {
-            _ = PyErr_NoMemory();
-            return null;
-        },
-        sink.fail_bad_tape => {
-            PyErr_SetString(PyExc_ValueError, "invalid tape");
-            return null;
-        },
-        else => {},
-    }
-    raiseParseFailure(.{ .status = out.status, .reason = out.reason, .offset = out.offset, .count = 0, .recs = null });
+    raiseFusedFailure(&out);
     return null;
 }
 

@@ -1,22 +1,37 @@
 #!/usr/bin/env python3
 """Coverage for the decoder's bounds and its surrogate policy.
 
-The decoder has no fixed 1 MiB input or token cap: the only document-length
-bound is the producer's 30-bit record span, and a token consumes at least one
-input byte.  Nesting is bounded at 1024 containers.  Raw UTF-8 surrogate
-encodings, and escapes that spell a lone surrogate, are refused; a paired
-escape is accepted.  `loads` and `_loads_fused` must agree on every outcome,
-including the refusal reason and offset.
+The decoder has no fixed 1 MiB input or token cap.  The public entry points
+have no representational document-length bound either: `loads` uses the tape
+path within the producer's 30-bit record span (2**30 - 1 bytes) and the fused
+parser beyond it, and `_loads_fused` always uses the fused parser, whose
+offsets are 64-bit.  Only memory limits them.  A token consumes at least one
+input byte, so the token count is bounded by the document's own size.  The
+tape producer itself remains 30-bit.  Nesting is bounded at 1024 containers.
+Raw UTF-8 surrogate encodings, and escapes that spell a lone surrogate, are
+refused; a paired escape is accepted.  `loads` and `_loads_fused` must agree
+on every outcome, including the refusal reason and offset.
 
 Run with the interpreter that installed the wheel:
 
     python checks/limits_coverage.py
+
+An input past 2**30 - 1 bytes exercises the routing from `loads` to the fused
+parser, but allocates more than a gibibyte, so it runs only when asked for:
+
+    ZIGOLEAN_LARGE_MIB=1100 python checks/limits_coverage.py
 """
 
 from __future__ import annotations
 
+import os
+
 from zigolean_json import DecodeError, loads
 from zigolean_json._zigolean_json import _loads_fused
+
+# A document past the tape producer's 30-bit span is the only one that takes
+# `loads`' fused branch; it is too large for an ordinary run.
+LARGE_MIB = int(os.environ.get("ZIGOLEAN_LARGE_MIB", "0"))
 
 
 def outcome(fn, doc):
@@ -66,6 +81,34 @@ def check_sizes() -> int:
         assert default == fused
         checked += 1
     return checked
+
+
+def check_large() -> int:
+    """A document past the tape producer's 30-bit record span.
+
+    `loads` routes it to the fused parser, and `_loads_fused` decodes it
+    directly.  Both must return the string's full length; the two results are
+    checked and released in turn so the run does not hold both at once.
+    """
+    if LARGE_MIB <= 1024:
+        return 0
+    body = b"a" * (LARGE_MIB * 1024 * 1024 - 2)
+    doc = b'"' + body + b'"'
+    del body
+    for fn in (loads, _loads_fused):
+        value = fn(doc)
+        assert type(value) is str
+        assert len(value) == len(doc) - 2
+        assert value[:4] == "aaaa" and value[-4:] == "aaaa"
+        del value
+    # Both entry points report the document's own verdict past the tape bound,
+    # not `input_too_long`: `loads` has handed the document to the fused parser.
+    bad = doc + b"0"
+    del doc
+    expected = ("err", DecodeError.__name__, f"trailing_data at byte {len(bad) - 1}")
+    assert outcome(loads, bad) == expected
+    assert outcome(_loads_fused, bad) == expected
+    return 1
 
 
 def check_tokens() -> int:
@@ -139,7 +182,13 @@ def check_surrogates() -> int:
 
 
 def main() -> None:
-    checked = check_sizes() + check_tokens() + check_depth() + check_surrogates()
+    checked = (
+        check_sizes()
+        + check_tokens()
+        + check_depth()
+        + check_surrogates()
+        + check_large()
+    )
     print(f"limits coverage: {checked} cases agree across both entry points")
 
 
