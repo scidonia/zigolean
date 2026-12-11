@@ -16,8 +16,9 @@
 // What the retained walk establishes, this module establishes too, with the
 // same refusal reason and offset:
 //
-//   * the document length bound and the leading byte-order mark, before
-//     anything else;
+//   * the leading byte-order mark, before anything else; the fused parser
+//     names every offset in 64-bit fields, so its only document-length bound
+//     is the allocation the value graph needs;
 //   * the document's UTF-8 validity ahead of any structural verdict, so an
 //     invalid byte anywhere refuses at `n` even when the parser stopped
 //     earlier for a structural reason: a string body is validated by the walk
@@ -61,9 +62,6 @@ extern fn free(p: ?*anyopaque) void;
 /// unit so its code does not shift this parser's hot functions.  It returns
 /// a value, or null after unwinding so this parser decides the document.
 extern fn zigolean_tiny_materialize(doc: [*]const u8, n: u64) ?*PyObject;
-
-/// `TAPE_INPUT_BOUND`: the retained producer's 30-bit offset bound.
-const input_bound: u64 = (1 << 30) - 1;
 
 /// Documents at most this long are offered to the bounded direct builder.
 const tiny_bound: u64 = dom.tiny_document_bytes;
@@ -1045,11 +1043,6 @@ fn materializeInner(doc: [*]const u8, n: u64, out: *sink.Outcome) Fail!?*PyObjec
     out.reason = 0;
     out.offset = 0;
 
-    if (n > sink.max_input or n > input_bound) {
-        out.status = sink.status_input_too_long;
-        out.offset = n;
-        return null;
-    }
     if (n >= 3 and doc[0] == 0xEF and doc[1] == 0xBB and doc[2] == 0xBF) {
         out.status = sink.status_invalid;
         out.reason = sink.reject_byte_order_mark;

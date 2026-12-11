@@ -92,8 +92,11 @@ Unsupported/refused shapes unwind into the existing single pass.
 
 The Python lane now matches the requested operational coverage:
 
-- No 1 MiB input or token cap. The only bound is the 30-bit record-span limit
-  `2**30 - 1` bytes/tokens; allocation may still fail earlier.
+- No 1 MiB input or token cap. The public entry points have no representational
+  document-length bound: `loads` uses the 30-bit tape path up to `2**30 - 1`
+  bytes and the fused parser beyond it, so memory is the only bound (allocation
+  may still fail first). The tape producer itself remains 30-bit, and its
+  measurement hooks refuse a larger document as `input_too_long`.
 - Nesting: 1024 containers accepted; the 1025th is `depth_exceeded`.
 - Raw invalid UTF-8 surrogates and lone escaped surrogates are rejected;
   valid paired escapes are accepted.

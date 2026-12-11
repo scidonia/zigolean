@@ -220,8 +220,8 @@ class Refusals(unittest.TestCase):
         self.assert_refused(b'{"a":{"b":[true,false,null]},"c":', "unexpected_byte", 33)
 
     def test_input_size_is_representational(self):
-        # Only the producer's 30-bit record span bounds the document; a
-        # multi-mebibyte document is not refused for size.
+        # A multi-mebibyte document is not refused for size; the tape path
+        # represents it, and larger documents are routed to the fused parser.
         doc = b'"' + b"a" * (2 * 1048576 - 2) + b'"'
         self.assertEqual(len(loads(doc)), 2 * 1048576 - 2)
 
