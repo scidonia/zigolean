@@ -60,3 +60,16 @@ HEAD path verbatim.
 - `_loads_fused` remains a hidden non-default hook. Cutover requires deciding
   the public error-text policy for multi-failure input and the CPython 3.12
   `retainCached` pin.
+
+## UTF-8 single-pass
+
+The fused success path no longer revalidates the whole document. Raw UTF-8 is
+validated inside both string-construction paths; the document-wide recheck
+remains only on refusal, preserving bad_UTF-8-before-structural precedence.
+
+- `utf8-plain`: 1.181x -> **1.169x** orjson; candidate/base **0.979x**.
+- Target 1.00x for this row: **missed and recorded**.
+- Corpus candidate/base geomean 0.976, aggregate 0.989; no regression.
+- 17,123,545 UTF-8 differential checks; wheel/conformance/ZPS/leak/audit green.
+- Remaining ~20 ns is fastcall + parser dispatch + Unicode construction, not
+  the removed validation pass.
