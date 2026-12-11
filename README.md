@@ -196,7 +196,7 @@ tabulated medians and per-document rows are in
 [`python/`](python) builds `zigolean_json`, a CPython 3.12 manylinux extension
 that parses UTF-8 JSON bytes and constructs ordinary Python values. The current
 wheel is the tape-fold implementation (`9c1f83f6…`), not the rejected streaming
-construction; it has 41 wheel tests and 510-document conformance.
+construction; it has 48 wheel tests and 510-document conformance.
 
 The Python comparison is separate from the native chart: on a shared policy
 subset it measured **175.1 MB/s** for Zigolean, **164.8 MB/s** for

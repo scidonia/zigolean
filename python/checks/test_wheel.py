@@ -229,13 +229,70 @@ class Refusals(unittest.TestCase):
         doc = b"[" * 1025 + b"0" + b"]" * 1025
         self.assert_refused(doc, "depth_exceeded", 1024)
 
-    def test_bytes_only(self):
-        with self.assertRaises(TypeError):
-            loads("{}")
-        with self.assertRaises(TypeError):
-            loads(bytearray(b"{}"))
-        with self.assertRaises(TypeError):
-            loads(memoryview(b"{}"))
+    def test_input_types(self):
+        doc = b'{"a":[1,true,null],"b":"caf\\u00e9"}'
+        want = json.loads(doc)
+        for obj in (doc, bytearray(doc), memoryview(doc), doc.decode()):
+            self.assertEqual(loads(obj), want)
+        padded = b"  " + doc + b"  "
+        for obj in (
+            padded[2:-2],
+            bytearray(padded)[2:-2],
+            memoryview(padded)[2:-2],
+            padded.decode()[2:-2],
+        ):
+            self.assertEqual(loads(obj), want)
+
+    def test_input_subclasses(self):
+        class B(bytes):
+            pass
+
+        class BA(bytearray):
+            pass
+
+        self.assertEqual(loads(B(b"{}")), {})
+        self.assertEqual(loads(BA(b"{}")), {})
+
+    def test_empty_input_types(self):
+        for obj in (b"", bytearray(), memoryview(b""), ""):
+            self.assert_refused(obj, "unexpected_byte", 0)
+
+    def test_refused_input_types(self):
+        import array
+
+        for obj in (None, 1, 1.5, [], {}, object(), array.array("B", b"{}")):
+            with self.assertRaisesRegex(
+                TypeError, r"^Input must be bytes, bytearray, memoryview, or str$"
+            ):
+                loads(obj)
+
+    def test_non_contiguous_memoryview(self):
+        with self.assertRaisesRegex(TypeError, "not C-contiguous"):
+            loads(memoryview(bytearray(b"abcdef"))[::2])
+
+    def test_lone_surrogate_str(self):
+        with self.assertRaises(UnicodeEncodeError):
+            loads('"\ud800"')
+
+    def test_keyword_and_arity(self):
+        with self.assertRaisesRegex(TypeError, r"^loads\(\) takes no keyword arguments$"):
+            loads(data=b"{}")
+        with self.assertRaisesRegex(TypeError, r"exactly 1 argument \(0 given\)"):
+            loads()
+        with self.assertRaisesRegex(TypeError, r"exactly 1 argument \(2 given\)"):
+            loads(b"1", b"2")
+
+    def test_mutable_input_is_released(self):
+        ba = bytearray(b'{"a":1}')
+        self.assertEqual(loads(memoryview(ba)), {"a": 1})
+        # A live export would make this re-size raise BufferError.
+        ba.extend(b" ")
+        self.assertEqual(len(ba), 8)
+        bad = bytearray(b"bad")
+        with self.assertRaises(DecodeError):
+            loads(memoryview(bad))
+        bad.extend(b" ")
+        self.assertEqual(len(bad), 4)
 
     def test_tampered_tape_is_structurally_rejected(self):
         import struct
