@@ -3,9 +3,11 @@
 The differential cases are built from literals and fixed loops only: no clock,
 random generator, network, or temporary file is read.  A case either must be
 accepted (``errors`` is empty) or must be refused with one of the named
-exception classes.  Cycles and non-JSON objects are the refusals; adapter
-types (datetime, UUID, dataclasses, numpy) are deliberately absent because
-those belong to a later work item.
+exception classes.  Cycles and non-JSON objects are the refusals.  The
+extension adapters (``datetime``, ``uuid.UUID``, ``enum.Enum`` and dataclass
+instances) and the ``default`` callable are covered here with literal
+expected bytes for the runs where orjson is unavailable.  numpy arrays are
+not supported by this build and are deliberately absent.
 
 Benchmark workloads are representative payload shapes rather than corpus edge
 cases: a small object, a deeply nested value, a wide object, a large scalar
@@ -14,7 +16,10 @@ array, a text-heavy value, and a list of ordinary API records.
 
 from __future__ import annotations
 
+import datetime
+import enum
 import math
+import uuid
 from dataclasses import dataclass
 from typing import Any
 
@@ -24,6 +29,9 @@ class Case:
     name: str
     value: Any
     errors: tuple[str, ...] = ()
+    default: Any = None
+    # Literal expected bytes for a value the standard library cannot encode.
+    expected: bytes | None = None
 
 
 def _nested(depth: int) -> Any:
@@ -53,6 +61,77 @@ def _mutual_cycle() -> Any:
     mapping: dict[str, Any] = {"array": array}
     array.append(mapping)
     return array
+
+
+@dataclass
+class _Point:
+    x: int
+    y: int = 0
+
+
+@dataclass
+class _Wrapped:
+    z: int
+    inner: dict
+
+
+@dataclass(slots=True)
+class _SlotPoint:
+    x: int
+    y: int
+
+
+class _Colour(enum.Enum):
+    RED = 1
+    BLUE = "blue"
+
+
+class _Number(enum.IntEnum):
+    TWO = 2
+
+
+class _Word(enum.StrEnum):
+    ALPHA = "alpha"
+
+
+class _Thing:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+def _nonstr_point() -> _Point:
+    """A dataclass whose instance `__dict__` holds a non-`str` key."""
+    point = _Point(1, 2)
+    point.__dict__[1] = 3
+    return point
+
+
+def _thing_default(value: Any) -> Any:
+    if isinstance(value, _Thing):
+        return {"thing": value.name}
+    raise TypeError("no default")
+
+
+def _raising_default(value: Any) -> Any:
+    raise RuntimeError("default failed")
+
+
+class DefaultChain:
+    """One link in a `default` chain that ends at a fixed depth."""
+
+    def __init__(self, n: int) -> None:
+        self.n = n
+
+
+def default_chain(limit: int):
+    """A callback that resolves at `limit` calls and recurses below it."""
+
+    def chain(value: Any) -> Any:
+        if value.n >= limit:
+            return "done"
+        return DefaultChain(value.n + 1)
+
+    return chain
 
 
 def differential_cases() -> list[Case]:
@@ -125,6 +204,108 @@ def differential_cases() -> list[Case]:
         Case("error-float-inf-list", [math.inf], ("ValueError",)),
         Case("error-float-nan-dict", {"k": math.nan}, ("ValueError",)),
         Case("error-float-nan-tuple", (1.0, math.nan), ("ValueError",)),
+        # Extension adapters.
+        Case(
+            "adapter-date",
+            datetime.date(2026, 1, 2),
+            expected=b'"2026-01-02"',
+        ),
+        Case(
+            "adapter-datetime",
+            datetime.datetime(2026, 1, 2, 3, 4, 5),
+            expected=b'"2026-01-02T03:04:05"',
+        ),
+        Case(
+            "adapter-datetime-microsecond",
+            datetime.datetime(2026, 1, 2, 3, 4, 5, 6),
+            expected=b'"2026-01-02T03:04:05.000006"',
+        ),
+        Case(
+            "adapter-datetime-utc",
+            datetime.datetime(2026, 1, 2, 3, 4, 5, tzinfo=datetime.timezone.utc),
+            expected=b'"2026-01-02T03:04:05+00:00"',
+        ),
+        Case(
+            "adapter-datetime-offset",
+            datetime.datetime(
+                2026,
+                1,
+                2,
+                3,
+                4,
+                5,
+                tzinfo=datetime.timezone(
+                    datetime.timedelta(hours=-3, minutes=-30)
+                ),
+            ),
+            expected=b'"2026-01-02T03:04:05-03:30"',
+        ),
+        Case(
+            "adapter-time",
+            datetime.time(3, 4, 5),
+            expected=b'"03:04:05"',
+        ),
+        Case(
+            "adapter-time-microsecond",
+            datetime.time(3, 4, 5, 6),
+            expected=b'"03:04:05.000006"',
+        ),
+        Case(
+            "adapter-uuid",
+            uuid.UUID("12345678-1234-5678-1234-567812345678"),
+            expected=b'"12345678-1234-5678-1234-567812345678"',
+        ),
+        Case("adapter-enum-int", _Colour.RED, expected=b"1"),
+        Case("adapter-enum-str", _Colour.BLUE, expected=b'"blue"'),
+        Case("adapter-int-enum", _Number.TWO, expected=b"2"),
+        Case("adapter-str-enum", _Word.ALPHA, expected=b'"alpha"'),
+        Case("adapter-dataclass", _Point(1, 2), expected=b'{"x":1,"y":2}'),
+        Case(
+            "adapter-dataclass-slots",
+            _SlotPoint(1, 2),
+            expected=b'{"x":1,"y":2}',
+        ),
+        Case(
+            "default-object",
+            _Thing("a"),
+            default=_thing_default,
+            expected=b'{"thing":"a"}',
+        ),
+        Case(
+            "default-nested",
+            [_Thing("a"), {"wrapped": _Thing("b")}],
+            default=_thing_default,
+            expected=b'[{"thing":"a"},{"wrapped":{"thing":"b"}}]',
+        ),
+        Case(
+            "error-aware-time",
+            datetime.time(1, tzinfo=datetime.timezone.utc),
+            errors=("TypeError",),
+        ),
+        Case(
+            "error-default-raises",
+            _Thing("a"),
+            default=_raising_default,
+            errors=("TypeError",),
+        ),
+        Case(
+            "error-default-depth",
+            object(),
+            default=lambda value: [value],
+            errors=("TypeError",),
+        ),
+        Case(
+            "default-chain-255-calls",
+            DefaultChain(0),
+            default=default_chain(254),
+            expected=b'"done"',
+        ),
+        Case(
+            "default-chain-256-calls",
+            DefaultChain(0),
+            default=default_chain(255),
+            errors=("TypeError",),
+        ),
     ]
 
 
@@ -136,6 +317,7 @@ class OptionCase:
     value: Any
     options: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
+    default: Any = None
 
 
 def option_cases() -> list[OptionCase]:
@@ -231,6 +413,62 @@ def option_cases() -> list[OptionCase]:
             "nonstr-strict-key",
             {2**53: 1},
             ("OPT_NON_STR_KEYS", "OPT_STRICT_INTEGER"),
+        ),
+        # Extension adapters under options.
+        OptionCase("adapter-dataclass-indent", _Point(1, 2), ("OPT_INDENT_2",)),
+        OptionCase(
+            "adapter-dataclass-sort",
+            _Wrapped(1, {"b": 2, "a": 3}),
+            ("OPT_SORT_KEYS",),
+        ),
+        OptionCase(
+            "adapter-dataclass-nonstr-key",
+            _nonstr_point(),
+            ("OPT_NON_STR_KEYS",),
+            ("TypeError",),
+        ),
+        OptionCase(
+            "adapter-keys-nonstr",
+            {
+                datetime.date(2026, 1, 2): 1,
+                datetime.datetime(2026, 1, 2, 3, 4, 5): 2,
+                datetime.time(3, 4, 5): 3,
+                uuid.UUID("12345678-1234-5678-1234-567812345678"): 4,
+                _Colour.RED: 5,
+            },
+            ("OPT_NON_STR_KEYS",),
+        ),
+        OptionCase(
+            "adapter-keys-nonstr-sort",
+            {
+                datetime.datetime(2026, 1, 2, 3, 4, 5): 1,
+                datetime.datetime(2019, 1, 2, 3, 4, 5): 2,
+            },
+            ("OPT_SORT_KEYS", "OPT_NON_STR_KEYS"),
+        ),
+        OptionCase(
+            "adapter-aware-time-key",
+            {datetime.time(1, tzinfo=datetime.timezone.utc): 1},
+            ("OPT_NON_STR_KEYS",),
+            ("TypeError",),
+        ),
+        OptionCase(
+            "adapter-default-indent",
+            _Thing("a"),
+            ("OPT_INDENT_2",),
+            default=_thing_default,
+        ),
+        OptionCase(
+            "adapter-default-sort",
+            {"b": _Thing("a"), "a": 1},
+            ("OPT_SORT_KEYS",),
+            default=_thing_default,
+        ),
+        OptionCase(
+            "adapter-default-newline",
+            _Thing("a"),
+            ("OPT_APPEND_NEWLINE",),
+            default=_thing_default,
         ),
         # OPT_STRICT_INTEGER.
         OptionCase("strict-bound", 2**53 - 1, ("OPT_STRICT_INTEGER",)),
@@ -338,4 +576,42 @@ def benchmark_workloads() -> list[tuple[str, Any]]:
             [f'café ☃ 😀 "quoted" \\ tab\t{index}' for index in range(1000)],
         ),
         ("records", [_record(index) for index in range(300)]),
+    ]
+
+
+def _default_record(value: Any) -> Any:
+    if isinstance(value, _Thing):
+        return {"thing": value.name, "length": len(value.name)}
+    raise TypeError("no default")
+
+
+def adapter_benchmark_workloads() -> list[tuple[str, Any, Any]]:
+    """Adapter values, each with the `default` its candidate row needs."""
+    return [
+        (
+            "datetime-aware",
+            [
+                datetime.datetime(
+                    2026, 1, 1, 12, 0, 0, index % 1_000_000, tzinfo=datetime.timezone.utc
+                )
+                for index in range(1000)
+            ],
+            None,
+        ),
+        (
+            "date",
+            [
+                datetime.date(2026, (index % 12) + 1, (index % 28) + 1)
+                for index in range(2000)
+            ],
+            None,
+        ),
+        ("uuid", [uuid.UUID(int=index) for index in range(1000)], None),
+        ("enum", [_Colour.RED, _Colour.BLUE] * 1000, None),
+        ("dataclass", [_Point(index, index + 1) for index in range(1000)], None),
+        (
+            "default",
+            [_Thing(f"name-{index}") for index in range(1000)],
+            _default_record,
+        ),
     ]

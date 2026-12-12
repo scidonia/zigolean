@@ -32,6 +32,8 @@ pub const EncodeError = error{
     DepthExceeded,
     NonFiniteFloat,
     UnbalancedContainer,
+    DefaultRecursionLimit,
+    TimeTzinfoSet,
 };
 
 /// The option bits the encoder acts on.  The values are orjson's public
@@ -165,8 +167,9 @@ const max_short_float = 32;
 pub const scalar_room = 64;
 
 /// Room for the text of one non-`str` object key: a signed 64-bit integer
-/// needs twenty bytes and a float's scientific spelling at most twenty-four.
-pub const key_text_cap = 32;
+/// needs twenty bytes, a float's scientific spelling at most twenty-four,
+/// and the canonical `uuid.UUID` text is thirty-six.
+pub const key_text_cap = 40;
 
 /// `2^53 - 1`, the largest integer `OPT_STRICT_INTEGER` admits.
 pub const max_strict_integer: u64 = 9007199254740991;
