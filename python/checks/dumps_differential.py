@@ -22,7 +22,7 @@ import builtins
 import json
 import sys
 
-from dumps_corpus import Case, differential_cases
+from dumps_corpus import Case, OptionCase, differential_cases, option_cases
 
 
 class Pairs(list):
@@ -33,6 +33,13 @@ class Pairs(list):
         keys = [key for key, _ in self]
         if len(keys) != len(set(keys)):
             raise AssertionError(f"duplicate object key(s) in emitted JSON: {keys!r}")
+
+
+class AnyPairs(Pairs):
+    """The same ordered pairs, allowing two serialized keys that coincide."""
+
+    def __init__(self, items):
+        list.__init__(self, items)
 
 
 def _refuse_constant(text: str):
@@ -73,6 +80,13 @@ def ordered(value):
 
 def strict_loads(data):
     return json.loads(data, object_pairs_hook=Pairs, parse_constant=_refuse_constant)
+
+
+def ordered_loads(data):
+    """Decode emitted bytes preserving order and repeated serialized keys."""
+    return ordered(
+        json.loads(data, object_pairs_hook=AnyPairs, parse_constant=_refuse_constant)
+    )
 
 
 def first_diff(got, want, path="root"):
@@ -167,6 +181,116 @@ def check_refused(case: Case, dumps, failures: list[str]) -> bool:
     return False
 
 
+def option_mask(module, names) -> int:
+    mask = 0
+    for name in names:
+        mask |= getattr(module, name)
+    return mask
+
+
+def check_option_case(
+    case: OptionCase,
+    dumps,
+    loads,
+    orjson,
+    zigolean_json,
+    failures: list[str],
+) -> tuple[bool, bool]:
+    """Check one option case; return (passed, byte-identical to orjson)."""
+    mask = option_mask(zigolean_json, case.options)
+    reference = None
+    reference_error = None
+    if orjson is not None:
+        orjson_mask = option_mask(orjson, case.options)
+        if orjson_mask != mask:
+            failures.append(
+                f"{case.name}: option mask {mask} != orjson {orjson_mask}"
+            )
+            return False, False
+        try:
+            reference = orjson.dumps(case.value, option=orjson_mask)
+        except Exception as exc:  # noqa: BLE001 - a refusal is a possible outcome
+            reference_error = exc
+
+    encoded = None
+    error = None
+    try:
+        encoded = dumps(case.value, option=mask)
+    except Exception as exc:  # noqa: BLE001
+        error = exc
+
+    if case.errors:
+        expected = tuple(getattr(builtins, name) for name in case.errors)
+        if error is None:
+            failures.append(
+                f"{case.name}: accepted and emitted {len(encoded)} bytes; "
+                f"expected {' or '.join(case.errors)}"
+            )
+            return False, False
+        if not isinstance(error, expected):
+            failures.append(
+                f"{case.name}: refused with {type(error).__name__}: {error}; "
+                f"expected {' or '.join(case.errors)}"
+            )
+            return False, False
+        if orjson is not None and reference_error is None:
+            failures.append(f"{case.name}: orjson accepted but the option case refuses")
+            return False, False
+        return True, False
+
+    if error is not None:
+        failures.append(f"{case.name}: unexpected {type(error).__name__}: {error}")
+        return False, False
+    if orjson is not None and reference_error is not None:
+        failures.append(
+            f"{case.name}: orjson refused with {type(reference_error).__name__}: "
+            f"{reference_error}"
+        )
+        return False, False
+    if not isinstance(encoded, bytes):
+        failures.append(
+            f"{case.name}: dumps returned {type(encoded).__name__}, expected bytes"
+        )
+        return False, False
+    try:
+        got = ordered_loads(encoded)
+    except Exception as exc:  # noqa: BLE001
+        failures.append(f"{case.name}: emitted bytes are not strict JSON: {exc}")
+        return False, False
+
+    identical = False
+    if reference is not None:
+        try:
+            want = ordered_loads(reference)
+        except Exception as exc:  # noqa: BLE001
+            failures.append(f"{case.name}: orjson bytes are not strict JSON: {exc}")
+            return False, False
+        if got != want:
+            failures.append(
+                f"{case.name}: value/order mismatch vs orjson: {first_diff(got, want)}"
+            )
+            return False, False
+        identical = encoded == reference
+
+    try:
+        via_package = loads(encoded)
+    except Exception as exc:  # noqa: BLE001
+        failures.append(f"{case.name}: package loads refused its own output: {exc}")
+        return False, False
+    try:
+        via_stdlib = json.loads(encoded)
+    except Exception as exc:  # noqa: BLE001
+        failures.append(f"{case.name}: stdlib json refused the bytes: {exc}")
+        return False, False
+    if typed(via_package) != typed(via_stdlib):
+        failures.append(
+            f"{case.name}: package loads disagrees with json.loads: "
+            f"{first_diff(typed(via_package), typed(via_stdlib))}"
+        )
+        return False, False
+    return True, identical
+
+
 def main() -> int:
     dumps, reason = public_dumps()
     if dumps is None:
@@ -185,6 +309,7 @@ def main() -> int:
     accepted = 0
     refused = 0
     failures: list[str] = []
+    option_stats: dict[str, dict[str, int]] = {}
     for case in cases:
         if not case.errors:
             if check_accepted(case, dumps, loads, orjson, failures):
@@ -196,6 +321,32 @@ def main() -> int:
         f"dumps differential: {len(cases)} cases, {accepted} accepted, {refused} refused; "
         f"orjson {'available' if orjson is not None else 'unavailable'}"
     )
+    if orjson is not None:
+        for case in option_cases():
+            group = "+".join(case.options) if case.options else "none"
+            stats = option_stats.setdefault(
+                group, {"cases": 0, "accepted": 0, "refused": 0, "identical": 0}
+            )
+            stats["cases"] += 1
+            passed, identical = check_option_case(
+                case, dumps, loads, orjson, zigolean_json, failures
+            )
+            if passed:
+                if case.errors:
+                    stats["refused"] += 1
+                else:
+                    stats["accepted"] += 1
+            stats["identical"] += int(identical)
+        total_identical = sum(row["identical"] for row in option_stats.values())
+        print(
+            f"dumps options differential: {sum(row['cases'] for row in option_stats.values())} "
+            f"cases; {total_identical} byte-identical to orjson"
+        )
+        for group, row in option_stats.items():
+            print(
+                f"  {group}: {row['cases']} cases, {row['accepted']} accepted, "
+                f"{row['refused']} refused, {row['identical']} byte-identical"
+            )
     if failures:
         for failure in failures:
             print(f"FAIL: {failure}")

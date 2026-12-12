@@ -26,13 +26,42 @@ class DumpsContract(unittest.TestCase):
         self.assertIs(dumps, zigolean_json._zigolean_json.dumps)
         self.assertIn("dumps", zigolean_json.__all__)
         self.assertIs(type(dumps(None)), bytes)
+        flags = {
+            "OPT_INDENT_2": 1,
+            "OPT_NON_STR_KEYS": 4,
+            "OPT_SORT_KEYS": 32,
+            "OPT_STRICT_INTEGER": 64,
+            "OPT_APPEND_NEWLINE": 1024,
+        }
+        for name, value in flags.items():
+            self.assertIn(name, zigolean_json.__all__)
+            self.assertEqual(getattr(zigolean_json, name), value)
+            self.assertEqual(
+                getattr(zigolean_json._zigolean_json, name), value, name
+            )
 
     def test_arity_keywords(self):
         cases = [
-            (lambda: dumps(), "function takes exactly 1 argument (0 given)"),
-            (lambda: dumps(1, 2), "function takes exactly 1 argument (2 given)"),
-            (lambda: dumps(obj=None), "dumps() takes no keyword arguments"),
-            (lambda: dumps(None, extra=1), "dumps() takes no keyword arguments"),
+            (lambda: dumps(), "dumps() missing 1 required positional argument: 'obj'"),
+            (
+                lambda: dumps(obj=None),
+                "dumps() got an unexpected keyword argument 'obj'",
+            ),
+            (
+                lambda: dumps(None, extra=1),
+                "dumps() got an unexpected keyword argument 'extra'",
+            ),
+            (
+                lambda: dumps(1, 0, 1),
+                "dumps() takes from 1 to 2 positional arguments but 3 were given",
+            ),
+            (
+                lambda: dumps(1, 0, option=0),
+                "dumps() got multiple values for argument 'option'",
+            ),
+            (lambda: dumps(1, option="x"), "Invalid opts"),
+            (lambda: dumps(1, option=True), "Invalid opts"),
+            (lambda: dumps(1, option=-1), "Invalid opts"),
         ]
         for call, expected in cases:
             with self.assertRaises(TypeError) as caught:
@@ -104,9 +133,9 @@ class DumpsContract(unittest.TestCase):
         long_escaped = "abé" * 300 + "\n\"\\"
         self.assertEqual(json.loads(dumps([long_escaped])), [long_escaped])
 
-    def assert_refused(self, exc_type, value, message):
+    def assert_refused(self, exc_type, value, message, option=0):
         with self.assertRaises(exc_type) as caught:
-            dumps(value)
+            dumps(value, option=option)
         self.assertIs(type(caught.exception), exc_type)
         self.assertEqual(str(caught.exception), message)
 
@@ -144,6 +173,188 @@ class DumpsContract(unittest.TestCase):
         x = [1]
         self.assertEqual(dumps([x, x]), b"[[1],[1]]")
 
+    def test_options_default_bytes(self):
+        values = [
+            [1, True, None],
+            {"b": 1, "a": [2.5, "x"]},
+            (1, (2, 3)),
+            {"é": "☃"},
+            list(range(100)),
+        ]
+        for value in values:
+            expected = dumps(value)
+            self.assertEqual(dumps(value, option=0), expected)
+            self.assertEqual(dumps(value, 0), expected)
+            self.assertEqual(dumps(value, option=None), expected)
+        self.assertEqual(
+            dumps("x", option=zigolean_json.OPT_APPEND_NEWLINE), b'"x"\n'
+        )
+        # A bit this build does not implement is accepted and ignored.
+        self.assertEqual(dumps([1], option=1 << 30), b"[1]")
+
+    def test_indent(self):
+        I = zigolean_json.OPT_INDENT_2
+        self.assertEqual(dumps([], option=I), b"[]")
+        self.assertEqual(dumps({}, option=I), b"{}")
+        self.assertEqual(dumps(1, option=I), b"1")
+        self.assertEqual(dumps([1, 2], option=I), b"[\n  1,\n  2\n]")
+        self.assertEqual(dumps((1,), option=I), b"[\n  1\n]")
+        self.assertEqual(
+            dumps({"a": [1, {"b": 2}], "c": {}}, option=I),
+            b'{\n  "a": [\n    1,\n    {\n      "b": 2\n    }\n  ],\n  "c": {}\n}',
+        )
+        self.assertEqual(
+            dumps([[[1]]], option=I),
+            b"[\n  [\n    [\n      1\n    ]\n  ]\n]",
+        )
+        self.assertEqual(
+            dumps({"a": 1}, option=I | zigolean_json.OPT_APPEND_NEWLINE),
+            b'{\n  "a": 1\n}\n',
+        )
+
+    def test_sort_keys(self):
+        S = zigolean_json.OPT_SORT_KEYS
+        self.assertEqual(
+            dumps({"b": 1, "a": 2, "aa": 3, "A": 4, "é": 5}, option=S),
+            b'{"A":4,"a":2,"aa":3,"b":1,"\xc3\xa9":5}',
+        )
+        self.assertEqual(
+            dumps({"b": [1, 2], "a": {"z": 1, "y": 2}}, option=S),
+            b'{"a":{"y":2,"z":1},"b":[1,2]}',
+        )
+        self.assertEqual(dumps({}, option=S), b"{}")
+        self.assertEqual(
+            dumps(
+                {2: "a", "10": "b", 1: "c"},
+                option=S | zigolean_json.OPT_NON_STR_KEYS,
+            ),
+            b'{"1":"c","10":"b","2":"a"}',
+        )
+        # A str key sorts by its value bytes, not by its escaped spelling.
+        self.assertEqual(
+            dumps({"\u0001": 1, "!": 2}, option=S), b'{"\\u0001":1,"!":2}'
+        )
+        # Two keys that serialize alike keep insertion order.
+        self.assertEqual(
+            dumps({1.5: 1, "1.5": 2}, option=S | zigolean_json.OPT_NON_STR_KEYS),
+            b'{"1.5":1,"1.5":2}',
+        )
+        d = {"a": 1, "b": 2}
+        del d["a"]
+        d["c"] = 3
+        self.assertEqual(dumps(d, option=S), b'{"b":2,"c":3}')
+        class Holder:
+            pass
+        holder = Holder()
+        holder.x = 1
+        self.assertEqual(dumps(holder.__dict__, option=S), b'{"x":1}')
+
+    def test_non_str_keys(self):
+        N = zigolean_json.OPT_NON_STR_KEYS
+        self.assertEqual(
+            dumps({1: 2, -3: 4, 0: 5}, option=N), b'{"1":2,"-3":4,"0":5}'
+        )
+        self.assertEqual(
+            dumps({True: 1, False: 2, None: 3}, option=N),
+            b'{"true":1,"false":2,"null":3}',
+        )
+        self.assertEqual(
+            dumps({1.5: 1, 1.0: 2, -0.0: 3, 1e300: 4, 1e-5: 5, 1e20: 6}, option=N),
+            b'{"1.5":1,"1.0":2,"-0.0":3,"1e+300":4,"0.00001":5,"1e+20":6}',
+        )
+        for value in (float("nan"), float("inf"), float("-inf")):
+            self.assertEqual(dumps({value: 1}, option=N), b'{"null":1}')
+        self.assertEqual(
+            dumps(
+                {2**64 - 1: 1, -(2**63): 2},
+                option=N,
+            ),
+            b'{"18446744073709551615":1,"-9223372036854775808":2}',
+        )
+        self.assertEqual(
+            dumps({2**63: 1}, option=N), b'{"9223372036854775808":1}'
+        )
+        self.assert_refused(
+            TypeError,
+            {2**64: 1},
+            "Dict integer key must be within 64-bit range",
+            option=N,
+        )
+        self.assert_refused(
+            TypeError,
+            {-(2**63) - 1: 1},
+            "Dict integer key must be within 64-bit range",
+            option=N,
+        )
+        self.assert_refused(
+            TypeError,
+            {(1, 2): 3},
+            "Dict key must be a type serializable with OPT_NON_STR_KEYS",
+            option=N,
+        )
+        self.assert_refused(
+            TypeError, {b"x": 1},
+            "Dict key must be a type serializable with OPT_NON_STR_KEYS",
+            option=N,
+        )
+        self.assert_refused(TypeError, {1: 2}, "Dict keys must be str, not int")
+        # OPT_STRICT_INTEGER never applies to a key.
+        self.assertEqual(
+            dumps({2**53: 1}, option=N | zigolean_json.OPT_STRICT_INTEGER),
+            b'{"9007199254740992":1}',
+        )
+
+    def test_strict_integer(self):
+        T = zigolean_json.OPT_STRICT_INTEGER
+        self.assertEqual(dumps(2**53 - 1, option=T), b"9007199254740991")
+        self.assertEqual(dumps(-(2**53) + 1, option=T), b"-9007199254740991")
+        for value in (2**53, -(2**53), 10**100):
+            self.assert_refused(
+                TypeError, value, "Integer exceeds 53-bit range", option=T
+            )
+        self.assert_refused(
+            TypeError, [2**53], "Integer exceeds 53-bit range", option=T
+        )
+        self.assert_refused(
+            TypeError, {"k": -(2**53)}, "Integer exceeds 53-bit range", option=T
+        )
+        # The default keeps the arbitrary-size integer surface.
+        self.assertEqual(dumps(10**100), str(10**100).encode())
+
+    def test_option_combinations(self):
+        value = {"z": [1, 2], "a": {"y": 1, "x": 2}}
+        I = zigolean_json.OPT_INDENT_2
+        S = zigolean_json.OPT_SORT_KEYS
+        A = zigolean_json.OPT_APPEND_NEWLINE
+        self.assertEqual(
+            dumps(value, option=I | S),
+            b'{\n  "a": {\n    "x": 2,\n    "y": 1\n  },\n  "z": [\n    1,\n    2\n  ]\n}',
+        )
+        self.assertEqual(
+            dumps(value, option=I | S | A),
+            b'{\n  "a": {\n    "x": 2,\n    "y": 1\n  },\n  "z": [\n    1,\n    2\n  ]\n}\n',
+        )
+        combined = (
+            zigolean_json.OPT_NON_STR_KEYS
+            | I
+            | S
+            | A
+        )
+        self.assertEqual(
+            dumps({2: "a", True: [1, 2], None: {}}, option=combined),
+            b'{\n  "2": "a",\n  "null": {},\n  "true": [\n    1,\n    2\n  ]\n}\n',
+        )
+        expected = {"z": [1, 2], "a": {"x": 2, "y": 1}}
+        for option in (0, I, S, A, I | S, I | A, S | A, I | S | A):
+            self.assertEqual(json.loads(dumps(value, option=option)), expected)
+        nonstr = {(1, 2): "tuple", 3: "int"}
+        self.assert_refused(
+            TypeError,
+            nonstr,
+            "Dict key must be a type serializable with OPT_NON_STR_KEYS",
+            option=combined,
+        )
+
     def test_depth(self):
         node = 0
         for _ in range(1024):
@@ -161,23 +372,37 @@ import gc, os, sys
 from zigolean_json import dumps
 big = "x" * 8192
 success_payload = [big]
+option_payload = {"z": [big], "a": [1, 2]}
+nonstr_payload = {index: big for index in range(16)}
+strict_payload = [big, 2**60]
 for _ in range(500):
     dumps(success_payload)
+    dumps(option_payload, option=1 | 32)
+    dumps(nonstr_payload, option=4 | 32)
 gc.collect()
 def rss():
     with open("/proc/self/statm") as f:
         return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
 before = rss()
-for _ in range(5000):
+for _ in range(3000):
     dumps(success_payload)
+    dumps(option_payload, option=1 | 32 | 1024)
+    dumps(nonstr_payload, option=4 | 32 | 1)
 failure_payload = [big, object()]
-for _ in range(5000):
+for _ in range(3000):
     try:
         dumps(failure_payload)
     except TypeError:
         pass
     else:
         print("unsupported object accepted")
+        sys.exit(2)
+    try:
+        dumps(strict_payload, option=64)
+    except TypeError:
+        pass
+    else:
+        print("strict integer accepted")
         sys.exit(2)
 gc.collect()
 grown = rss() - before

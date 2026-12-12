@@ -25,10 +25,40 @@ pub const EncodeError = error{
     NoMemory,
     UnsupportedType,
     NonStringKey,
+    NonStringKeyType,
+    IntKeyRange,
+    StrictInteger,
     CircularReference,
     DepthExceeded,
     NonFiniteFloat,
     UnbalancedContainer,
+};
+
+/// The option bits the encoder acts on.  The values are orjson's public
+/// `OPT_*` values, so a caller can pass the same integer to either library.
+pub const opt_indent_2: u64 = 1;
+pub const opt_non_str_keys: u64 = 4;
+pub const opt_sort_keys: u64 = 32;
+pub const opt_strict_integer: u64 = 64;
+pub const opt_append_newline: u64 = 1024;
+
+/// The flags a `dumps` call sets, decoded once at the adapter boundary.
+pub const Options = struct {
+    indent_2: bool = false,
+    non_str_keys: bool = false,
+    sort_keys: bool = false,
+    strict_integer: bool = false,
+    append_newline: bool = false,
+
+    pub fn fromBits(bits: u64) Options {
+        return .{
+            .indent_2 = bits & opt_indent_2 != 0,
+            .non_str_keys = bits & opt_non_str_keys != 0,
+            .sort_keys = bits & opt_sort_keys != 0,
+            .strict_integer = bits & opt_strict_integer != 0,
+            .append_newline = bits & opt_append_newline != 0,
+        };
+    }
 };
 
 // ---------------------------------------------------------------------------
@@ -134,9 +164,130 @@ const max_short_float = 32;
 /// float form's margin.
 pub const scalar_room = 64;
 
+/// Room for the text of one non-`str` object key: a signed 64-bit integer
+/// needs twenty bytes and a float's scientific spelling at most twenty-four.
+pub const key_text_cap = 32;
+
+/// `2^53 - 1`, the largest integer `OPT_STRICT_INTEGER` admits.
+pub const max_strict_integer: u64 = 9007199254740991;
+
 /// Total bytes of the decimal spelling of one `u64` magnitude, sign included.
 inline fn digitCount(negative: bool, magnitude: u64) usize {
     return decimalDigitCount(magnitude) + @intFromBool(negative);
+}
+
+/// Write `magnitude` as decimal text, with an optional minus sign, into
+/// `out`, and return the bytes written.  A non-`str` object key uses this.
+pub fn writeIntText(out: *[key_text_cap]u8, negative: bool, magnitude: u64) []const u8 {
+    return out[0..writeDigits(out, negative, magnitude)];
+}
+
+/// Whether a decimal spelling is within `OPT_STRICT_INTEGER`'s bound.
+pub fn decimalWithin53(text: []const u8) bool {
+    const body = if (text.len > 0 and text[0] == '-') text[1..] else text;
+    const limit = "9007199254740991";
+    if (body.len != limit.len) return body.len < limit.len;
+    return std.mem.order(u8, body, limit) != .gt;
+}
+
+/// Whether a decimal spelling is within the 64-bit range that
+/// `OPT_NON_STR_KEYS` admits for an integer key: `[-2^63, 2^64 - 1]`, the
+/// same asymmetric range orjson accepts.
+pub fn decimalWithin64(text: []const u8, negative: bool) bool {
+    const body = if (text.len > 0 and text[0] == '-') text[1..] else text;
+    const limit = if (negative) "9223372036854775808" else "18446744073709551615";
+    if (body.len != limit.len) return body.len < limit.len;
+    return std.mem.order(u8, body, limit) != .gt;
+}
+
+/// The key text of a float under `OPT_NON_STR_KEYS`.  orjson writes the
+/// shortest round-trip digits positionally while the decimal exponent is in
+/// `[-5, 16)` and scientifically outside it, with an explicit sign on a
+/// positive exponent and a trailing `.0` on an integer-valued positional
+/// form.  A non-finite value is the key `null`, which is what orjson writes.
+pub fn keyFloatText(out: *[key_text_cap]u8, value: f64) EncodeError![]const u8 {
+    if (!std.math.isFinite(value)) return "null";
+    var sci_buf: [64]u8 = undefined;
+    const sci = std.fmt.float.render(&sci_buf, value, .{ .mode = .scientific }) catch
+        return error.NoMemory;
+    var w: usize = 0;
+    var i: usize = 0;
+    if (sci[0] == '-') {
+        out[w] = '-';
+        w += 1;
+        i = 1;
+    }
+    var e_pos = i;
+    while (sci[e_pos] != 'e') : (e_pos += 1) {}
+    const exp = std.fmt.parseInt(i32, sci[e_pos + 1 ..], 10) catch return error.NoMemory;
+
+    var digits: [24]u8 = undefined;
+    var nd: usize = 0;
+    for (sci[i..e_pos]) |ch| {
+        if (ch == '.') continue;
+        digits[nd] = ch;
+        nd += 1;
+    }
+
+    if (exp >= -5 and exp < 16) {
+        if (exp < 0) {
+            out[w] = '0';
+            out[w + 1] = '.';
+            w += 2;
+            var zeros: i32 = -exp - 1;
+            while (zeros > 0) : (zeros -= 1) {
+                out[w] = '0';
+                w += 1;
+            }
+            @memcpy(out[w..][0..nd], digits[0..nd]);
+            w += nd;
+        } else {
+            const int_len: usize = @intCast(exp + 1);
+            if (nd <= int_len) {
+                @memcpy(out[w..][0..nd], digits[0..nd]);
+                w += nd;
+                var zeros = int_len - nd;
+                while (zeros > 0) : (zeros -= 1) {
+                    out[w] = '0';
+                    w += 1;
+                }
+                out[w] = '.';
+                out[w + 1] = '0';
+                w += 2;
+            } else {
+                @memcpy(out[w..][0..int_len], digits[0..int_len]);
+                w += int_len;
+                out[w] = '.';
+                w += 1;
+                const rest = nd - int_len;
+                @memcpy(out[w..][0..rest], digits[int_len..nd]);
+                w += rest;
+            }
+        }
+    } else {
+        out[w] = digits[0];
+        w += 1;
+        if (nd > 1) {
+            out[w] = '.';
+            w += 1;
+            @memcpy(out[w..][0..nd - 1], digits[1..nd]);
+            w += nd - 1;
+        }
+        out[w] = 'e';
+        w += 1;
+        if (exp < 0) {
+            out[w] = '-';
+        } else {
+            out[w] = '+';
+        }
+        w += 1;
+        const magnitude: u32 = if (exp < 0) @intCast(-@as(i64, exp)) else @intCast(exp);
+        var num_buf: [8]u8 = undefined;
+        const num = std.fmt.bufPrint(&num_buf, "{d}", .{magnitude}) catch return error.NoMemory;
+        @memcpy(out[w..][0..num.len], num);
+        w += num.len;
+    }
+    return out[0..w];
 }
 
 /// Write the decimal spelling of `magnitude`, with an optional minus sign,
@@ -260,6 +411,19 @@ pub const Cursor = struct {
         if (self.p == self.end) try self.refill(16);
         self.p[0] = b;
         self.p += 1;
+    }
+
+    /// Start a pretty-printed item: a newline and `width` spaces.
+    pub fn putNewlineIndent(self: *Cursor, width: usize) EncodeError!void {
+        try self.putByte('\n');
+        var left = width;
+        while (left != 0) {
+            if (self.room() == 0) try self.refill(@min(left, 256));
+            const chunk = @min(left, self.room());
+            @memset(self.p[0..chunk], ' ');
+            self.p += chunk;
+            left -= chunk;
+        }
     }
 
     /// Append `s` whole.  A caller that writes one scalar after another
@@ -558,6 +722,9 @@ pub const Encoder = struct {
     buf: Buffer = .{},
     guard: Guard = .{},
     kinds: [max_depth]ContainerKind = undefined,
+    /// Whether the open container at the same depth has written an item.
+    has_items: [max_depth]bool = undefined,
+    opts: Options = .{},
 
     pub fn deinit(self: *Encoder) void {
         self.buf.deinit();
@@ -566,6 +733,7 @@ pub const Encoder = struct {
     fn open(self: *Encoder, id: *const anyopaque, kind: ContainerKind) EncodeError!void {
         try self.guard.push(id);
         self.kinds[self.guard.depth - 1] = kind;
+        self.has_items[self.guard.depth - 1] = false;
     }
 
     inline fn top(self: *Encoder, kind: ContainerKind) EncodeError!usize {
@@ -587,7 +755,9 @@ pub const Encoder = struct {
 
     pub inline fn endArrayAt(self: *Encoder, c: *Cursor) EncodeError!void {
         _ = try self.top(.array);
+        const depth = self.guard.depth - 1;
         self.guard.pop();
+        if (self.opts.indent_2 and self.has_items[depth]) try c.putNewlineIndent(depth * 2);
         if (c.room() == 0) try c.refill(scalar_room);
         c.p[0] = ']';
         c.p += 1;
@@ -603,7 +773,9 @@ pub const Encoder = struct {
 
     pub inline fn endObjectAt(self: *Encoder, c: *Cursor) EncodeError!void {
         _ = try self.top(.object);
+        const depth = self.guard.depth - 1;
         self.guard.pop();
+        if (self.opts.indent_2 and self.has_items[depth]) try c.putNewlineIndent(depth * 2);
         if (c.room() == 0) try c.refill(scalar_room);
         c.p[0] = '}';
         c.p += 1;
@@ -621,11 +793,13 @@ pub const Encoder = struct {
     /// Decimal spelling of an integer whose magnitude is one `u64`, written
     /// straight into the output buffer after one capacity check.
     pub inline fn intMagnitude(self: *Encoder, negative: bool, magnitude: u64) EncodeError!void {
+        if (self.opts.strict_integer and magnitude > max_strict_integer) return error.StrictInteger;
         try self.buf.appendInt(negative, magnitude);
     }
 
     /// `value` is base-10 ASCII, already converted by the interpreter.
     pub fn intDecimal(self: *Encoder, value: []const u8) EncodeError!void {
+        if (self.opts.strict_integer and !decimalWithin53(value)) return error.StrictInteger;
         try self.buf.appendSlice(value);
     }
 
