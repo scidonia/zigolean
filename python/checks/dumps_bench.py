@@ -32,7 +32,11 @@ import time
 import tracemalloc
 from pathlib import Path
 
-from dumps_corpus import benchmark_workloads, option_benchmark_workloads
+from dumps_corpus import (
+    adapter_benchmark_workloads,
+    benchmark_workloads,
+    option_benchmark_workloads,
+)
 
 TARGET_NS = 50_000_000
 MAX_ITERS = 100_000
@@ -208,6 +212,96 @@ def run_option_bench(dumps, orjson, reps: int) -> int:
         print(
             f"# option summary {label}: median zig/orjson "
             f"{fmt(percentile_median(ratios))}"
+        )
+    return 0
+
+
+def _adapter_call(fn, value, default):
+    if default is None:
+        return fn(value)
+    return fn(value, default=default)
+
+
+def calibrate_adapter(fn, value, default) -> int:
+    _adapter_call(fn, value, default)
+    start = time.perf_counter_ns()
+    _adapter_call(fn, value, default)
+    one = max(1, time.perf_counter_ns() - start)
+    iters = 1
+    while iters * one < TARGET_NS and iters < MAX_ITERS:
+        iters *= 2
+    return iters
+
+
+def sample_adapter(fn, value, default, iters: int) -> float:
+    start = time.perf_counter_ns()
+    for _ in range(iters):
+        _adapter_call(fn, value, default)
+    return (time.perf_counter_ns() - start) / iters
+
+
+def run_adapter_bench(dumps, orjson, reps: int) -> int:
+    """Time the adapter types and the `default` callable on fixed values."""
+    print("\n# adapter benchmark: same-process paired when orjson is available")
+    print("workload\tzig_out_B\tzig_ns\torjson_ns\tzig/orjson")
+    for name, value, default in adapter_benchmark_workloads():
+        try:
+            zig_out = _adapter_call(dumps, value, default)
+            json.loads(zig_out)
+        except Exception as exc:  # noqa: BLE001 - an unexpected refusal is the failure
+            print(f"FAIL: {name}: {type(exc).__name__}: {exc}")
+            return 1
+        zig_iters = calibrate_adapter(dumps, value, default)
+        if orjson is None:
+            zig_samples = [
+                sample_adapter(dumps, value, default, zig_iters) for _ in range(reps)
+            ]
+            print(
+                "\t".join(
+                    [
+                        name,
+                        str(len(zig_out)),
+                        fmt(percentile_median(zig_samples)),
+                        "-",
+                        "-",
+                    ]
+                )
+            )
+            continue
+        try:
+            orjson_out = _adapter_call(orjson.dumps, value, default)
+        except Exception as exc:  # noqa: BLE001
+            print(f"FAIL: {name}/orjson: {type(exc).__name__}: {exc}")
+            return 1
+        if zig_out != orjson_out:
+            print(f"FAIL: {name}: emitted {zig_out!r} != orjson {orjson_out!r}")
+            return 1
+        orjson_iters = calibrate_adapter(orjson.dumps, value, default)
+        zig_samples: list[float] = []
+        orjson_samples: list[float] = []
+        for repetition in range(reps):
+            if repetition % 2 == 0:
+                zig_samples.append(sample_adapter(dumps, value, default, zig_iters))
+                orjson_samples.append(
+                    sample_adapter(orjson.dumps, value, default, orjson_iters)
+                )
+            else:
+                orjson_samples.append(
+                    sample_adapter(orjson.dumps, value, default, orjson_iters)
+                )
+                zig_samples.append(sample_adapter(dumps, value, default, zig_iters))
+        zig_ns = percentile_median(zig_samples)
+        orjson_ns = percentile_median(orjson_samples)
+        print(
+            "\t".join(
+                [
+                    name,
+                    str(len(zig_out)),
+                    fmt(zig_ns),
+                    fmt(orjson_ns),
+                    fmt(zig_ns / orjson_ns),
+                ]
+            )
         )
     return 0
 
@@ -445,6 +539,9 @@ def main() -> int:
                 f"# iters {name}: "
                 + " ".join(f"{candidate}={iters[candidate]}" for candidate, _ in candidates)
             )
+        status = run_adapter_bench(dumps, orjson, args.reps)
+        if status != 0:
+            return status
         status = run_option_bench(dumps, orjson, args.option_reps)
         if status != 0:
             return status

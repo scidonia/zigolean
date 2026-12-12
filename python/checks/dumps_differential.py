@@ -22,7 +22,14 @@ import builtins
 import json
 import sys
 
-from dumps_corpus import Case, OptionCase, differential_cases, option_cases
+from dumps_corpus import (
+    Case,
+    DefaultChain,
+    OptionCase,
+    default_chain,
+    differential_cases,
+    option_cases,
+)
 
 
 class Pairs(list):
@@ -125,13 +132,50 @@ def public_dumps():
 
 def check_accepted(case: Case, dumps, loads, orjson, failures: list[str]) -> bool:
     try:
-        encoded = dumps(case.value)
+        encoded = dumps(case.value, default=case.default)
     except Exception as exc:  # noqa: BLE001 - the exact refusal is the failure
         failures.append(f"{case.name}: unexpected {type(exc).__name__}: {exc}")
         return False
     if not isinstance(encoded, bytes):
         failures.append(f"{case.name}: dumps returned {type(encoded).__name__}, expected bytes")
         return False
+    if case.expected is not None:
+        # Adapter and `default` cases: the standard library cannot encode the
+        # input, so the literal bytes are the oracle.  With orjson available
+        # the same input must produce them byte for byte.
+        if encoded != case.expected:
+            failures.append(
+                f"{case.name}: emitted {encoded!r}, expected {case.expected!r}"
+            )
+            return False
+        try:
+            got = ordered(strict_loads(encoded))
+        except Exception as exc:  # noqa: BLE001
+            failures.append(f"{case.name}: emitted bytes are not strict JSON: {exc}")
+            return False
+        if loads is not None:
+            try:
+                via_loads = ordered(loads(encoded))
+            except Exception as exc:  # noqa: BLE001
+                failures.append(f"{case.name}: package loads refused its own output: {exc}")
+                return False
+            if via_loads != got:
+                failures.append(f"{case.name}: loads round trip mismatch: {first_diff(via_loads, got)}")
+                return False
+        if orjson is not None:
+            try:
+                reference = orjson.dumps(case.value, default=case.default)
+            except Exception as exc:  # noqa: BLE001
+                failures.append(
+                    f"{case.name}: orjson refused with {type(exc).__name__}: {exc}"
+                )
+                return False
+            if reference != encoded:
+                failures.append(
+                    f"{case.name}: emitted {encoded!r} != orjson {reference!r}"
+                )
+                return False
+        return True
     try:
         got = ordered(strict_loads(encoded))
         want = ordered(strict_loads(json.dumps(case.value)))
@@ -164,7 +208,7 @@ def check_accepted(case: Case, dumps, loads, orjson, failures: list[str]) -> boo
 
 def check_refused(case: Case, dumps, failures: list[str]) -> bool:
     try:
-        encoded = dumps(case.value)
+        encoded = dumps(case.value, default=case.default)
     except Exception as exc:  # noqa: BLE001 - a refusal is the expected outcome
         expected = tuple(getattr(builtins, name) for name in case.errors)
         if not isinstance(exc, expected):
@@ -208,14 +252,16 @@ def check_option_case(
             )
             return False, False
         try:
-            reference = orjson.dumps(case.value, option=orjson_mask)
+            reference = orjson.dumps(
+                case.value, default=case.default, option=orjson_mask
+            )
         except Exception as exc:  # noqa: BLE001 - a refusal is a possible outcome
             reference_error = exc
 
     encoded = None
     error = None
     try:
-        encoded = dumps(case.value, option=mask)
+        encoded = dumps(case.value, default=case.default, option=mask)
     except Exception as exc:  # noqa: BLE001
         error = exc
 
@@ -291,6 +337,37 @@ def check_option_case(
     return True, identical
 
 
+def check_default_boundary(dumps, orjson, failures: list[str]) -> int:
+    """Compare the exact `default` chain limit with orjson's own limit."""
+
+    def outcome(fn, limit):
+        try:
+            return ("ok", fn(DefaultChain(0), default=default_chain(limit)))
+        except Exception as exc:  # noqa: BLE001 - the refusal is the comparison
+            return ("err", type(exc).__name__, str(exc))
+
+    checked = 0
+    for limit in (1, 253, 254, 255):
+        ours = outcome(dumps, limit)
+        theirs = outcome(orjson.dumps, limit)
+        if ours[0] != theirs[0]:
+            failures.append(
+                f"default depth {limit}: {ours[0]} != orjson {theirs[0]} "
+                f"({ours!r} vs {theirs!r})"
+            )
+        elif ours[0] == "ok":
+            if ours[1] != theirs[1]:
+                failures.append(
+                    f"default depth {limit}: bytes {ours[1]!r} != orjson {theirs[1]!r}"
+                )
+        elif ours[1:] != theirs[1:]:
+            failures.append(
+                f"default depth {limit}: refusal {ours[1:]!r} != orjson {theirs[1:]!r}"
+            )
+        checked += 1
+    return checked
+
+
 def main() -> int:
     dumps, reason = public_dumps()
     if dumps is None:
@@ -347,6 +424,8 @@ def main() -> int:
                 f"  {group}: {row['cases']} cases, {row['accepted']} accepted, "
                 f"{row['refused']} refused, {row['identical']} byte-identical"
             )
+        boundary = check_default_boundary(dumps, orjson, failures)
+        print(f"dumps default boundary: {boundary} chain limits compared with orjson")
     if failures:
         for failure in failures:
             print(f"FAIL: {failure}")

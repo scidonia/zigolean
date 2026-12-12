@@ -145,6 +145,7 @@ extern fn PyTuple_GetItem(o: ?*PyObject, i: isize) ?*PyObject;
 extern fn PyObject_Str(o: ?*PyObject) ?*PyObject;
 extern fn PyLong_AsLongLongAndOverflow(o: ?*PyObject, overflow: *c_int) c_longlong;
 extern fn PyDict_Next(d: ?*PyObject, pos: *isize, key: *?*PyObject, value: *?*PyObject) c_int;
+extern fn PyDict_Copy(d: ?*PyObject) ?*PyObject;
 extern var PyBool_Type: PyTypeNamePrefix;
 extern var PyLong_Type: PyTypeNamePrefix;
 extern var PyFloat_Type: PyTypeNamePrefix;
@@ -159,6 +160,22 @@ extern var PyExc_BufferError: ?*PyObject;
 extern var _Py_NoneStruct: PyObject;
 extern var _Py_TrueStruct: PyObject;
 extern var _Py_FalseStruct: PyObject;
+extern var PyType_Type: PyTypeNamePrefix;
+extern var PyExc_AttributeError: ?*PyObject;
+extern fn PyCallable_Check(o: ?*PyObject) c_int;
+extern fn PyCapsule_Import(name: [*:0]const u8, no_block: c_int) ?*anyopaque;
+extern fn PyImport_ImportModule(name: [*:0]const u8) ?*PyObject;
+extern fn PyType_GetDict(t: *PyTypeObject) ?*PyObject;
+extern fn PyDict_GetItemString(d: ?*PyObject, key: [*:0]const u8) ?*PyObject;
+extern fn PyObject_GetAttr(o: ?*PyObject, name: ?*PyObject) ?*PyObject;
+extern fn PyObject_GetAttrString(o: ?*PyObject, name: [*:0]const u8) ?*PyObject;
+extern fn PyObject_CallMethod(o: ?*PyObject, name: [*:0]const u8, format: [*:0]const u8, ...) ?*PyObject;
+extern fn PyObject_Vectorcall(
+    callable: ?*PyObject,
+    args: [*]const ?*PyObject,
+    nargsf: usize,
+    kwnames: ?*PyObject,
+) ?*PyObject;
 
 // ---------------------------------------------------------------------------
 // The producer: the pinned staging pass and walk, as exported by the Zig
@@ -1134,13 +1151,16 @@ fn pyTimeParse(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
 }
 
 // ---------------------------------------------------------------------------
-// Encoding: `dumps(obj, /, option=None)`.
+// Encoding: `dumps(obj, /, default=None, option=None)`.
 // ---------------------------------------------------------------------------
 //
-// The walk recognises the exact builtin types and nothing else.  A container
-// enters the encoder's guard before its children are visited, so a repeated
-// container is refused as a cycle and a 1025th open container as too deep.
-// Interpreter calls that raise keep their own exception; it is never replaced.
+// The walk recognises the exact builtin types; anything else falls through to
+// the cached extension adapters (datetime/date/time, uuid.UUID, enum.Enum and
+// dataclass instances), then to the optional `default` callable, and only
+// then to the unsupported-type refusal.  A container enters the encoder's
+// guard before its children are visited, so a repeated container is refused
+// as a cycle and a 1025th open container as too deep.  Interpreter calls that
+// raise keep their own exception; it is never replaced.
 
 /// The encoder's refusals plus the adapter's own: a CPython call already
 /// raised, and that pending exception is the one to return.
@@ -1154,7 +1174,31 @@ const EncodeCtx = struct {
     enc: json_encode.Encoder = .{},
     /// The object an `UnsupportedType` or a key refusal names.
     offender: ?*PyObject = null,
+    /// A borrowed, callable `default`; a non-callable or `None` is absent.
+    default: ?*PyObject = null,
+    /// The refusal's subject, owned: a container snapshot can be released
+    /// before the exception is formatted, so a borrowed pointer could dangle.
+    offender_owned: bool = false,
+    /// Recursion depth of the current `default` chain, not a sibling count.
+    default_depth: u32 = 0,
+    /// Whether a value in this document can run Python during the walk.  A
+    /// true flag makes every container copy its members before any child is
+    /// encoded, so a callback that mutates the source cannot change or free
+    /// what is being emitted.
+    python_capable: bool = false,
 };
+
+fn setOffender(ctx: *EncodeCtx, obj: *PyObject) void {
+    if (ctx.offender_owned) {
+        if (ctx.offender) |old| {
+            if (old == obj) return;
+            Py_DecRef(old);
+        }
+    }
+    ctx.offender = obj;
+    ctx.offender_owned = true;
+    Py_IncRef(obj);
+}
 
 /// Decode the public `option` argument.  `None` is no flags, an exact `int`
 /// contributes its low bits, and any other object is orjson's `Invalid opts`.
@@ -1208,6 +1252,402 @@ fn isType(obj: *PyObject, t: *const anyopaque) bool {
 /// The same test against an already loaded `ob_type`.
 inline fn typeIs(actual: ?*anyopaque, expected: *const anyopaque) bool {
     return actual != null and @intFromPtr(actual.?) == @intFromPtr(expected);
+}
+
+// ---------------------------------------------------------------------------
+// Extension adapters: datetime/date/time, uuid.UUID, enum.Enum, dataclasses
+// and the optional `default` callable.
+// ---------------------------------------------------------------------------
+//
+// The interpreter's exact type objects are cached once at module init.  A
+// cache that could not be filled stays null, and that adapter is simply
+// absent: the object then takes `default` or the ordinary refusal.  The
+// datetime pointers come from the interpreter's own `datetime.datetime_CAPI`
+// capsule, so the struct layout below is the same one CPython built.
+
+/// `datetime.date`, `datetime.datetime`, `datetime.time` and
+/// `datetime.timedelta`, in the capsule's order, held as strong references.
+var datetime_types = [_]?*anyopaque{ null, null, null };
+var timedelta_type: ?*anyopaque = null;
+/// `uuid.UUID` and `enum.Enum`, held as strong references.
+var uuid_type: ?*anyopaque = null;
+var enum_enum: ?*PyTypeObject = null;
+
+/// Fetch the cached adapter types.  A missing module or attribute clears its
+/// error and leaves that adapter disabled; module init still succeeds.
+fn fetchAdapterTypes() void {
+    if (PyCapsule_Import("datetime.datetime_CAPI", 0)) |capsule| {
+        const slots: *const [4]?*anyopaque = @ptrCast(@alignCast(capsule));
+        datetime_types = .{ slots[0], slots[1], slots[2] };
+        timedelta_type = slots[3];
+        for (datetime_types) |maybe| {
+            if (maybe) |t| Py_IncRef(@as(*PyObject, @ptrCast(@alignCast(t))));
+        }
+        if (timedelta_type) |t| Py_IncRef(@as(*PyObject, @ptrCast(@alignCast(t))));
+    } else {
+        PyErr_Clear();
+    }
+    if (PyImport_ImportModule("uuid")) |module| {
+        defer Py_DecRef(module);
+        if (PyObject_GetAttrString(module, "UUID")) |cls| {
+            if (isType(cls, @ptrCast(&PyType_Type))) {
+                uuid_type = cls;
+            } else {
+                Py_DecRef(cls);
+            }
+        } else {
+            PyErr_Clear();
+        }
+    } else {
+        PyErr_Clear();
+    }
+    if (PyImport_ImportModule("enum")) |module| {
+        defer Py_DecRef(module);
+        if (PyObject_GetAttrString(module, "Enum")) |cls| {
+            const metaclass: ?*anyopaque = cls.ob_type;
+            var is_class = false;
+            if (metaclass) |m| {
+                is_class = PyType_IsSubtype(
+                    @ptrCast(@alignCast(m)),
+                    @ptrCast(&PyType_Type),
+                ) != 0;
+            }
+            if (is_class) {
+                enum_enum = @ptrCast(cls);
+            } else {
+                Py_DecRef(cls);
+            }
+        } else {
+            PyErr_Clear();
+        }
+    } else {
+        PyErr_Clear();
+    }
+}
+
+const TemporalKind = enum { date, datetime, time };
+
+inline fn write2(out: [*]u8, w: usize, v: u32) usize {
+    out[w] = '0' + @as(u8, @intCast(v / 10 % 10));
+    out[w + 1] = '0' + @as(u8, @intCast(v % 10));
+    return w + 2;
+}
+
+inline fn write4(out: [*]u8, w: usize, v: u32) usize {
+    out[w] = '0' + @as(u8, @intCast(v / 1000 % 10));
+    out[w + 1] = '0' + @as(u8, @intCast(v / 100 % 10));
+    out[w + 2] = '0' + @as(u8, @intCast(v / 10 % 10));
+    out[w + 3] = '0' + @as(u8, @intCast(v % 10));
+    return w + 4;
+}
+
+/// `HH:MM:SS`, then `.ffffff` only when the microsecond is nonzero.
+fn appendClock(out: [*]u8, w0: usize, hour: u32, minute: u32, second: u32, micro: u32) usize {
+    var w = w0;
+    w = write2(out, w, hour);
+    out[w] = ':';
+    w += 1;
+    w = write2(out, w, minute);
+    out[w] = ':';
+    w += 1;
+    w = write2(out, w, second);
+    if (micro != 0) {
+        out[w] = '.';
+        w += 1;
+        w = write2(out, w, micro / 10_000);
+        w = write2(out, w, (micro / 100) % 100);
+        w = write2(out, w, micro % 100);
+    }
+    return w;
+}
+
+/// A minute-rounded `±HH:MM` suffix.  The exact offset's sign is kept even
+/// when the rounded magnitude is zero, so `-1s` prints `-00:00`.
+fn appendOffset(out: [*]u8, w0: usize, offset_us: i64) usize {
+    var w = w0;
+    const negative = offset_us < 0;
+    const magnitude: u64 = if (negative) @intCast(-offset_us) else @intCast(offset_us);
+    const minutes: u64 = (magnitude + 30_000_000) / 60_000_000;
+    out[w] = if (negative) '-' else '+';
+    w += 1;
+    w = write2(out, w, @intCast(minutes / 60));
+    out[w] = ':';
+    w += 1;
+    w = write2(out, w, @intCast(minutes % 60));
+    return w;
+}
+
+/// The object's `utcoffset()`: `null` for `None`, otherwise the signed
+/// microsecond count.  A Python exception, including one raised by a user
+/// `tzinfo`, is left pending and reported through `error.PyFailure`.
+fn utcOffsetMicros(obj: *PyObject) EncodeFailure!?i64 {
+    const result = PyObject_CallMethod(obj, "utcoffset", "") orelse return error.PyFailure;
+    defer Py_DecRef(result);
+    if (result == &_Py_NoneStruct) return null;
+    const expected = timedelta_type orelse {
+        PyErr_SetString(PyExc_TypeError, "utcoffset() is unavailable");
+        return error.PyFailure;
+    };
+    const result_type = result.ob_type orelse {
+        PyErr_SetString(PyExc_TypeError, "utcoffset() must return None or datetime.timedelta");
+        return error.PyFailure;
+    };
+    if (PyType_IsSubtype(
+        @ptrCast(@alignCast(result_type)),
+        @ptrCast(@alignCast(expected)),
+    ) == 0) {
+        PyErr_SetString(PyExc_TypeError, "utcoffset() must return None or datetime.timedelta");
+        return error.PyFailure;
+    }
+    const raw: [*]const u8 = @ptrCast(result);
+    // `PyDateTime_Delta` carries a cached hash before the three int fields.
+    const days = @as(*align(1) const i32, @ptrCast(raw + 24)).*;
+    const seconds = @as(*align(1) const i32, @ptrCast(raw + 28)).*;
+    const micros = @as(*align(1) const i32, @ptrCast(raw + 32)).*;
+    return @as(i64, days) * 86_400_000_000 +
+        @as(i64, seconds) * 1_000_000 +
+        @as(i64, micros);
+}
+
+/// The text of one exact temporal value.  A `time` with `tzinfo` is refused
+/// before any `utcoffset()` call, exactly as orjson refuses it.
+fn formatTemporal(out: *[40]u8, obj: *PyObject, kind: TemporalKind) EncodeFailure![]const u8 {
+    const raw: [*]const u8 = @ptrCast(obj);
+    const data = raw + 25;
+    var w: usize = 0;
+    switch (kind) {
+        .date => {
+            const year = (@as(u32, data[0]) << 8) | @as(u32, data[1]);
+            w = write4(out, w, year);
+            out[w] = '-';
+            w += 1;
+            w = write2(out, w, @as(u32, data[2]));
+            out[w] = '-';
+            w += 1;
+            w = write2(out, w, @as(u32, data[3]));
+        },
+        .time => {
+            if (raw[24] != 0) return error.TimeTzinfoSet;
+            const micro = (@as(u32, data[3]) << 16) |
+                (@as(u32, data[4]) << 8) |
+                @as(u32, data[5]);
+            w = appendClock(out, w, @as(u32, data[0]), @as(u32, data[1]), @as(u32, data[2]), micro);
+        },
+        .datetime => {
+            const year = (@as(u32, data[0]) << 8) | @as(u32, data[1]);
+            w = write4(out, w, year);
+            out[w] = '-';
+            w += 1;
+            w = write2(out, w, @as(u32, data[2]));
+            out[w] = '-';
+            w += 1;
+            w = write2(out, w, @as(u32, data[3]));
+            out[w] = 'T';
+            w += 1;
+            const micro = (@as(u32, data[7]) << 16) |
+                (@as(u32, data[8]) << 8) |
+                @as(u32, data[9]);
+            w = appendClock(out, w, @as(u32, data[4]), @as(u32, data[5]), @as(u32, data[6]), micro);
+            if (raw[24] != 0) {
+                if (try utcOffsetMicros(obj)) |offset| {
+                    w = appendOffset(out, w, offset);
+                }
+            }
+        },
+    }
+    return out[0..w];
+}
+
+fn encodeTemporal(ctx: *EncodeCtx, obj: *PyObject, kind: TemporalKind) EncodeFailure!void {
+    var buf: [40]u8 = undefined;
+    const text = try formatTemporal(&buf, obj, kind);
+    return ctx.enc.stringValue(text);
+}
+
+/// The canonical 36-byte text of an exact `uuid.UUID`, assembled here from
+/// the instance's `.int`; the UUID slot table is never read.  `null` means
+/// this path does not apply -- the tagged `PyLongObject` layout was not
+/// confirmed, `.int` could not be read, or the value does not need one to
+/// five base-2^30 digits -- and the caller takes the interpreter's `str()`
+/// instead.
+fn uuidText(out: *[40]u8, obj: *PyObject) EncodeFailure!?[]const u8 {
+    if (!long_fast_path) return null;
+    const int_obj = PyObject_GetAttrString(obj, "int") orelse {
+        PyErr_Clear();
+        return null;
+    };
+    defer Py_DecRef(int_obj);
+    if (!typeIs(int_obj.ob_type, @ptrCast(&PyLong_Type))) return null;
+    const tag = longTag(int_obj);
+    const sign = tag & 3;
+    const count = tag >> 3;
+    if (sign == 2 or count == 0 or count > 5) return null;
+    const digits = longDigits(int_obj);
+    // A 128-bit value uses at most eight bits of the fifth digit.
+    if (count == 5 and digits[4] > 0xff) return null;
+    var value: u128 = digits[0];
+    if (count >= 2) value |= @as(u128, digits[1]) << 30;
+    if (count >= 3) value |= @as(u128, digits[2]) << 60;
+    if (count >= 4) value |= @as(u128, digits[3]) << 90;
+    if (count >= 5) value |= @as(u128, digits[4]) << 120;
+    const hex = "0123456789abcdef";
+    var w: usize = 0;
+    var shift: u7 = 124;
+    while (true) {
+        if (w == 8 or w == 13 or w == 18 or w == 23) {
+            out[w] = '-';
+            w += 1;
+        }
+        out[w] = hex[@intCast((value >> shift) & 0xf)];
+        w += 1;
+        if (shift == 0) break;
+        shift -= 4;
+    }
+    return out[0..w];
+}
+
+fn encodeUuidValue(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
+    var buf: [40]u8 = undefined;
+    if (try uuidText(&buf, obj)) |text| return ctx.enc.stringValue(text);
+    const text = PyObject_Str(obj) orelse return error.PyFailure;
+    defer Py_DecRef(text);
+    var len: isize = 0;
+    const p = PyUnicode_AsUTF8AndSize(text, &len) orelse return error.PyFailure;
+    if (len < 0) return error.PyFailure;
+    return ctx.enc.stringValue(p[0..@intCast(len)]);
+}
+
+/// An enum member encodes as its `.value`, with the member itself on the
+/// cycle guard so a value that reaches back to the member is a cycle.
+fn encodeEnumValue(comptime mode: Walk, ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
+    const value = PyObject_GetAttrString(obj, "value") orelse return error.PyFailure;
+    defer Py_DecRef(value);
+    try ctx.enc.guard.push(obj);
+    defer ctx.enc.guard.pop();
+    return encodeValue(mode, ctx, value);
+}
+
+/// The type's own `__dataclass_fields__` dictionary, or `null` when the exact
+/// type does not own one (a plain subclass therefore is not a dataclass).
+/// The result is a new reference, because the member walk can run Python code
+/// that mutates the class while its fields are still being read.
+fn dataclassFields(obj: *PyObject) EncodeFailure!?*PyObject {
+    const ty: *PyTypeObject = @ptrCast(@alignCast(obj.ob_type orelse return null));
+    const type_dict = PyType_GetDict(ty) orelse return error.PyFailure;
+    defer Py_DecRef(type_dict);
+    const fields = PyDict_GetItemString(type_dict, "__dataclass_fields__") orelse return null;
+    // A dataclass decorator always installs an exact dict; anything else in
+    // that slot is not a dataclass this walker can read.
+    if (!isType(fields, @ptrCast(&PyDict_Type))) return null;
+    Py_IncRef(fields);
+    return fields;
+}
+
+/// A dataclass object's members.  The instance carries the cycle guard; the
+/// instance `__dict__` and the temporary slots dictionary are only the source
+/// of the members and are never pushed.  Keys stay `str`-only and in
+/// insertion order whatever `OPT_SORT_KEYS` or `OPT_NON_STR_KEYS` say;
+/// `OPT_INDENT_2` still applies through `encodeEntryText`.
+fn encodeDataclass(ctx: *EncodeCtx, obj: *PyObject, fields: *PyObject) EncodeFailure!void {
+    const dict_attr = PyObject_GetAttrString(obj, "__dict__");
+    if (dict_attr) |dict| {
+        defer Py_DecRef(dict);
+        if (!isType(dict, @ptrCast(&PyDict_Type))) {
+            setOffender(ctx, obj);
+            return error.UnsupportedType;
+        }
+        return encodeDataclassMembers(ctx, obj, dict);
+    }
+    if (PyErr_ExceptionMatches(PyExc_AttributeError) == 0) return error.PyFailure;
+    PyErr_Clear();
+    // A slots instance has no `__dict__`: collect the set fields into a
+    // temporary exact dict in definition order.
+    const temp = PyDict_New() orelse return error.PyFailure;
+    defer Py_DecRef(temp);
+    var pos: isize = 0;
+    var name: ?*PyObject = null;
+    var ignored: ?*PyObject = null;
+    while (PyDict_Next(fields, &pos, &name, &ignored) != 0) {
+        const field_name = name orelse return error.PyFailure;
+        const value = PyObject_GetAttr(obj, field_name) orelse {
+            if (PyErr_ExceptionMatches(PyExc_AttributeError) != 0) {
+                PyErr_Clear();
+                continue;
+            }
+            return error.PyFailure;
+        };
+        const rc = PyDict_SetItem(temp, field_name, value);
+        Py_DecRef(value);
+        if (rc != 0) return error.PyFailure;
+    }
+    return encodeDataclassMembers(ctx, obj, temp);
+}
+
+fn encodeDataclassMembers(ctx: *EncodeCtx, obj: *PyObject, source_in: *PyObject) EncodeFailure!void {
+    var snap: ?*PyObject = null;
+    if (ctx.python_capable) snap = PyDict_Copy(source_in) orelse return error.PyFailure;
+    defer if (snap) |copy| Py_DecRef(copy);
+    const source = snap orelse source_in;
+    var c = json_encode.Cursor.init(&ctx.enc.buf);
+    try ctx.enc.beginObjectAt(&c, obj);
+    var walker = DictWalker.init(source);
+    var first = true;
+    while (try walker.next()) |pair| {
+        if (!isType(pair.key, @ptrCast(&PyUnicode_Type))) {
+            setOffender(ctx, pair.key);
+            return error.NonStringKey;
+        }
+        const span = unicodeSpan(pair.key) orelse return error.PyFailure;
+        try encodeEntryText(ctx, &c, &first, span, pair.value);
+    }
+    return ctx.enc.endObjectAt(&c);
+}
+
+/// The adapter tail: the exact temporal types, an exact UUID, an Enum
+/// instance, a dataclass instance, then `default`, then the original
+/// unsupported-type refusal.  A type that an adapter claims but that raises
+/// its own refusal (a tz-aware `time`) never reaches `default`.
+fn encodeAdapter(comptime mode: Walk, ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
+    const ty = obj.ob_type;
+    if (datetime_types[0]) |t| {
+        if (typeIs(ty, t)) return encodeTemporal(ctx, obj, .date);
+    }
+    if (datetime_types[1]) |t| {
+        if (typeIs(ty, t)) return encodeTemporal(ctx, obj, .datetime);
+    }
+    if (datetime_types[2]) |t| {
+        if (typeIs(ty, t)) return encodeTemporal(ctx, obj, .time);
+    }
+    if (uuid_type) |t| {
+        if (typeIs(ty, t)) return encodeUuidValue(ctx, obj);
+    }
+    if (enum_enum) |e| {
+        if (ty) |known| {
+            if (PyType_IsSubtype(@ptrCast(@alignCast(known)), e) != 0) return encodeEnumValue(mode, ctx, obj);
+        }
+    }
+    if (try dataclassFields(obj)) |fields| {
+        defer Py_DecRef(fields);
+        return encodeDataclass(ctx, obj, fields);
+    }
+
+    const default = ctx.default orelse {
+        setOffender(ctx, obj);
+        return error.UnsupportedType;
+    };
+    if (ctx.default_depth >= 255) return error.DefaultRecursionLimit;
+    ctx.default_depth += 1;
+    defer ctx.default_depth -= 1;
+    var call_args = [1]?*PyObject{obj};
+    const result = PyObject_Vectorcall(default, &call_args, 1, null) orelse {
+        // orjson swallows whatever the callback raised, including a
+        // BaseException, and reports the original object's type.
+        PyErr_Clear();
+        setOffender(ctx, obj);
+        return error.UnsupportedType;
+    };
+    defer Py_DecRef(result);
+    return encodeValue(mode, ctx, result);
 }
 
 // The scalar reads below take the version-specific CPython 3.12 layout
@@ -1457,6 +1897,118 @@ inline fn encodeScalar(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!bool {
 
 /// Write one value after `encodeScalar` has declined it.  A container does
 /// not re-test its items for scalar-ness: `writeItemCursor` does that once.
+/// Whether an exact type is one of the adapters that can run Python while it
+/// is encoded (a datetime `utcoffset`, a UUID `.int`, an Enum `.value`, or a
+/// dataclass attribute).
+fn isAdapterType(ty: ?*anyopaque) bool {
+    if (ty == null) return false;
+    for (datetime_types) |maybe| {
+        if (maybe) |t| {
+            if (typeIs(ty, t)) return true;
+        }
+    }
+    if (uuid_type) |t| {
+        if (typeIs(ty, t)) return true;
+    }
+    if (enum_enum) |e| {
+        if (PyType_IsSubtype(@ptrCast(@alignCast(ty.?)), e) != 0) return true;
+    }
+    return false;
+}
+
+/// Scan a document without running any Python code and report whether the
+/// walk can call into the interpreter.  The scan is conservative on a depth
+/// the encoder would refuse: it answers true so the refusal still happens
+/// against copied containers.  A callable `default` short-circuits in the
+/// caller and is not scanned here.
+fn mayCallPython(obj: *PyObject, depth: usize) bool {
+    if (depth > json_encode.max_depth) return true;
+    const ty = obj.ob_type;
+    // The native scalars cannot run Python and cannot be dataclasses; testing
+    // them first keeps the scan off the type-dictionary API for the common
+    // plain document.
+    if (obj == &_Py_NoneStruct or obj == &_Py_TrueStruct or obj == &_Py_FalseStruct) return false;
+    if (typeIs(ty, @ptrCast(&PyLong_Type)) or typeIs(ty, @ptrCast(&PyUnicode_Type)) or
+        typeIs(ty, @ptrCast(&PyFloat_Type)) or typeIs(ty, @ptrCast(&PyBool_Type)))
+    {
+        return false;
+    }
+    if (isAdapterType(ty)) return true;
+    if (isType(obj, @ptrCast(&PyList_Type))) {
+        const head: *const PyListPrefix = @ptrCast(obj);
+        const size = head.ob_base.ob_size;
+        if (size <= 0) return false;
+        const items = head.items orelse return false;
+        var i: usize = 0;
+        const count: usize = @intCast(size);
+        while (i < count) : (i += 1) {
+            if (mayCallPython(items[i], depth + 1)) return true;
+        }
+        return false;
+    }
+    if (isType(obj, @ptrCast(&PyTuple_Type))) {
+        const head: *const PyTuplePrefix = @ptrCast(obj);
+        const size = head.ob_base.ob_size;
+        if (size <= 0) return false;
+        const raw: [*]const u8 = @ptrCast(obj);
+        const items: [*]*PyObject = @ptrCast(@alignCast(@constCast(raw) + @sizeOf(PyVarObject)));
+        var i: usize = 0;
+        const count: usize = @intCast(size);
+        while (i < count) : (i += 1) {
+            if (mayCallPython(items[i], depth + 1)) return true;
+        }
+        return false;
+    }
+    if (isType(obj, @ptrCast(&PyDict_Type))) {
+        var pos: isize = 0;
+        var key: ?*PyObject = null;
+        var value: ?*PyObject = null;
+        while (PyDict_Next(obj, &pos, &key, &value) != 0) {
+            if (key) |k| {
+                if (isAdapterType(k.ob_type)) return true;
+            }
+            if (value) |v| {
+                if (mayCallPython(v, depth + 1)) return true;
+            }
+        }
+        return false;
+    }
+    if (dataclassFields(obj) catch return true) |fields| {
+        Py_DecRef(fields);
+        return true;
+    }
+    return false;
+}
+
+/// One container's members, copied out before any child can run Python.
+/// Each reference is owned; `releaseRefs` drops them after the container is
+/// written.
+const RefSnapshot = struct {
+    items: ?[*]*PyObject = null,
+    count: usize = 0,
+};
+
+fn snapshotRefs(items: [*]*PyObject, count: usize) EncodeFailure!RefSnapshot {
+    if (count == 0) return .{};
+    const bytes = std.math.mul(usize, count, @sizeOf(*PyObject)) catch return error.NoMemory;
+    const raw = malloc(bytes) orelse return error.NoMemory;
+    const copy: [*]*PyObject = @ptrCast(@alignCast(raw));
+    var i: usize = 0;
+    while (i < count) : (i += 1) {
+        copy[i] = items[i];
+        Py_IncRef(items[i]);
+    }
+    return .{ .items = copy, .count = count };
+}
+
+fn releaseRefs(snap: RefSnapshot) void {
+    if (snap.items) |items| {
+        var i: usize = 0;
+        while (i < snap.count) : (i += 1) Py_DecRef(items[i]);
+        free(@ptrCast(items));
+    }
+}
+
 fn encodeContainer(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {
     const obj = obj_in orelse return error.UnsupportedType;
     if (isType(obj, @ptrCast(&PyList_Type))) {
@@ -1467,9 +2019,12 @@ fn encodeContainer(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) Enc
         try ctx.enc.beginArrayAt(&c, @ptrCast(obj));
         const items = head.items orelse return ctx.enc.endArrayAt(&c);
         const count: usize = @intCast(size);
+        const snap = if (ctx.python_capable) try snapshotRefs(items, count) else RefSnapshot{};
+        defer releaseRefs(snap);
+        const source = snap.items orelse items;
         if (comptime mode == .options) {
             if (ctx.enc.opts.indent_2) {
-                try writeIndentedList(ctx, &c, items, count);
+                try writeIndentedList(ctx, &c, source, count);
                 return ctx.enc.endArrayAt(&c);
             }
         }
@@ -1480,7 +2035,7 @@ fn encodeContainer(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) Enc
                 c.p[0] = ',';
                 c.p += 1;
             }
-            try writeItemCursor(mode, ctx, &c, items[i]);
+            try writeItemCursor(mode, ctx, &c, source[i]);
         }
         return ctx.enc.endArrayAt(&c);
     }
@@ -1493,9 +2048,12 @@ fn encodeContainer(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) Enc
         const raw: [*]const u8 = @ptrCast(obj);
         const items: [*]*PyObject = @ptrCast(@alignCast(@constCast(raw) + @sizeOf(PyVarObject)));
         const count: usize = @intCast(size);
+        const snap = if (ctx.python_capable) try snapshotRefs(items, count) else RefSnapshot{};
+        defer releaseRefs(snap);
+        const source = snap.items orelse items;
         if (comptime mode == .options) {
             if (ctx.enc.opts.indent_2) {
-                try writeIndentedList(ctx, &c, items, count);
+                try writeIndentedList(ctx, &c, source, count);
                 return ctx.enc.endArrayAt(&c);
             }
         }
@@ -1506,23 +2064,30 @@ fn encodeContainer(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) Enc
                 c.p[0] = ',';
                 c.p += 1;
             }
-            try writeItemCursor(mode, ctx, &c, items[i]);
+            try writeItemCursor(mode, ctx, &c, source[i]);
         }
         return ctx.enc.endArrayAt(&c);
     }
     if (isType(obj, @ptrCast(&PyDict_Type))) {
+        // A Python-capable walk reads a copy: a callback can then add, drop
+        // or replace members without touching the bytes being emitted.
+        var snap: ?*PyObject = null;
+        if (ctx.python_capable) {
+            snap = PyDict_Copy(obj) orelse return error.PyFailure;
+        }
+        defer if (snap) |copy| Py_DecRef(copy);
+        const source = snap orelse obj;
         // The original insertion-order writer stays whole; only a key or
         // layout option enters the general walker.
         if (comptime mode == .options) {
             if (ctx.enc.opts.sort_keys or ctx.enc.opts.non_str_keys or ctx.enc.opts.indent_2) {
-                return encodeDictWithOptions(ctx, obj);
+                return encodeDictWithOptions(ctx, source, obj);
             }
         }
-        return encodeDict(mode, ctx, obj);
+        return encodeDict(mode, ctx, source, obj);
     }
 
-    ctx.offender = obj;
-    return error.UnsupportedType;
+    return encodeAdapter(mode, ctx, obj);
 }
 
 fn encodeValue(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {
@@ -1704,6 +2269,9 @@ const DictPair = struct { key: *PyObject, value: *PyObject };
 const SortItem = struct {
     body: []const u8,
     value: *PyObject,
+    /// A reference the key text depends on (an enum's value object), kept
+    /// alive until the member is written.
+    owned: ?*PyObject = null,
 };
 
 fn sortItemsLessThan(_: void, lhs: SortItem, rhs: SortItem) bool {
@@ -1712,11 +2280,11 @@ fn sortItemsLessThan(_: void, lhs: SortItem, rhs: SortItem) bool {
 
 /// One `dict` under `OPT_SORT_KEYS`, `OPT_NON_STR_KEYS` or
 /// `OPT_INDENT_2`: the general walker collects or validates per entry.
-fn encodeDictWithOptions(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
+fn encodeDictWithOptions(ctx: *EncodeCtx, source: *PyObject, guard: *PyObject) EncodeFailure!void {
     var c = json_encode.Cursor.init(&ctx.enc.buf);
-    try ctx.enc.beginObjectAt(&c, @ptrCast(obj));
-    if (ctx.enc.opts.sort_keys) return encodeSortedDict(ctx, obj, &c);
-    var walker = DictWalker.init(obj);
+    try ctx.enc.beginObjectAt(&c, guard);
+    if (ctx.enc.opts.sort_keys) return encodeSortedDict(ctx, source, &c);
+    var walker = DictWalker.init(source);
     var first = true;
     while (try walker.next()) |pair| {
         try encodeEntry(ctx, &c, &first, pair.key, pair.value);
@@ -1729,10 +2297,10 @@ fn encodeDictWithOptions(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
 /// `PyDict_Next` call per pair is avoided.  A split table (an instance
 /// `__dict__` that still shares its keys) and any kind this build does not
 /// know keep the interpreter's own iterator.
-fn encodeDict(comptime mode: Walk, ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
+fn encodeDict(comptime mode: Walk, ctx: *EncodeCtx, source: *PyObject, guard: *PyObject) EncodeFailure!void {
     var c = json_encode.Cursor.init(&ctx.enc.buf);
-    try ctx.enc.beginObjectAt(&c, @ptrCast(obj));
-    const head: *const PyDictPrefix = @ptrCast(obj);
+    try ctx.enc.beginObjectAt(&c, guard);
+    const head: *const PyDictPrefix = @ptrCast(source);
     var first = true;
     if (head.ma_values == null) {
         if (head.ma_keys) |keys| {
@@ -1768,7 +2336,7 @@ fn encodeDict(comptime mode: Walk, ctx: *EncodeCtx, obj: *PyObject) EncodeFailur
     var pos: isize = 0;
     var key_obj: ?*PyObject = null;
     var value: ?*PyObject = null;
-    while (PyDict_Next(obj, &pos, &key_obj, &value) != 0) {
+    while (PyDict_Next(source, &pos, &key_obj, &value) != 0) {
         const key = key_obj orelse return error.PyFailure;
         const val = value orelse return error.PyFailure;
         try encodeEntryPlain(mode, ctx, &c, &first, key, val);
@@ -1785,7 +2353,7 @@ inline fn encodeEntryPlain(
     value: *PyObject,
 ) EncodeFailure!void {
     if (!isType(key, @ptrCast(&PyUnicode_Type))) {
-        ctx.offender = key;
+        setOffender(ctx, key);
         return error.NonStringKey;
     }
     const span = unicodeSpan(key) orelse return error.PyFailure;
@@ -1817,10 +2385,16 @@ fn encodeSortedDict(ctx: *EncodeCtx, obj: *PyObject, c: *json_encode.Cursor) Enc
 
     var walker = DictWalker.init(obj);
     var count: usize = 0;
+    defer {
+        for (items[0..count]) |item| {
+            if (item.owned) |o| Py_DecRef(o);
+        }
+    }
     while (try walker.next()) |pair| {
         const scratch: *[json_encode.key_text_cap]u8 =
             @ptrCast(arena + count * json_encode.key_text_cap);
-        items[count] = .{ .body = try keyBody(ctx, pair.key, scratch), .value = pair.value };
+        const body = try keyBody(ctx, pair.key, scratch);
+        items[count] = .{ .body = body.text, .value = pair.value, .owned = body.owned };
         count += 1;
     }
     std.mem.sort(SortItem, items[0..count], {}, sortItemsLessThan);
@@ -1831,28 +2405,102 @@ fn encodeSortedDict(ctx: *EncodeCtx, obj: *PyObject, c: *json_encode.Cursor) Enc
     return ctx.enc.endObjectAt(c);
 }
 
-/// The body of one object key: the raw `str` value, or the serialized text of
-/// a type `OPT_NON_STR_KEYS` admits.  A key outside that set keeps its own
-/// refusal, and a key without the option is the original `str`-only refusal.
+/// The text of one object key plus, when the text lives in a Python object
+/// the caller does not otherwise hold, a reference that keeps it alive until
+/// the member is written.
+const KeyBody = struct {
+    text: []const u8,
+    owned: ?*PyObject = null,
+};
+
+fn temporalKeyBody(
+    scratch: *[json_encode.key_text_cap]u8,
+    key: *PyObject,
+    kind: TemporalKind,
+) EncodeFailure![]const u8 {
+    var buf: [40]u8 = undefined;
+    const text = try formatTemporal(&buf, key, kind);
+    @memcpy(scratch[0..text.len], text);
+    return scratch[0..text.len];
+}
+
+fn uuidKeyBody(scratch: *[json_encode.key_text_cap]u8, key: *PyObject) EncodeFailure![]const u8 {
+    if (try uuidText(scratch, key)) |text| return text;
+    const text_obj = PyObject_Str(key) orelse return error.PyFailure;
+    defer Py_DecRef(text_obj);
+    var len: isize = 0;
+    const p = PyUnicode_AsUTF8AndSize(text_obj, &len) orelse return error.PyFailure;
+    if (len < 0) return error.PyFailure;
+    const text = p[0..@intCast(len)];
+    if (text.len > scratch.len) return error.NonStringKeyType;
+    @memcpy(scratch[0..text.len], text);
+    return scratch[0..text.len];
+}
+
+/// An enum key takes its value's key form.  A `str` value's text lives in
+/// the value object, so that reference is handed to the caller.
+fn enumKeyBody(
+    ctx: *EncodeCtx,
+    key: *PyObject,
+    scratch: *[json_encode.key_text_cap]u8,
+) EncodeFailure!KeyBody {
+    // A member whose value reaches back to itself (or to an enclosing member)
+    // is a cycle, just as it is on the value route; the key route therefore
+    // takes the same guard.  Without it the recursion has no bound.
+    try ctx.enc.guard.push(key);
+    defer ctx.enc.guard.pop();
+    const value = PyObject_GetAttrString(key, "value") orelse return error.PyFailure;
+    const body = keyBody(ctx, value, scratch) catch |err| {
+        Py_DecRef(value);
+        return err;
+    };
+    if (body.owned) |inner| {
+        Py_DecRef(value);
+        return .{ .text = body.text, .owned = inner };
+    }
+    return .{ .text = body.text, .owned = value };
+}
+
 fn keyBody(
     ctx: *EncodeCtx,
     key: *PyObject,
     scratch: *[json_encode.key_text_cap]u8,
-) EncodeFailure![]const u8 {
+) EncodeFailure!KeyBody {
     const t = key.ob_type;
-    if (typeIs(t, @ptrCast(&PyUnicode_Type))) return unicodeSpan(key) orelse error.PyFailure;
+    if (typeIs(t, @ptrCast(&PyUnicode_Type))) {
+        return .{ .text = unicodeSpan(key) orelse return error.PyFailure };
+    }
     if (!ctx.enc.opts.non_str_keys) {
-        ctx.offender = key;
+        setOffender(ctx, key);
         return error.NonStringKey;
     }
-    if (typeIs(t, @ptrCast(&PyBool_Type))) return if (key == &_Py_TrueStruct) "true" else "false";
-    if (key == &_Py_NoneStruct) return "null";
-    if (typeIs(t, @ptrCast(&PyLong_Type))) return intKeyText(key, scratch);
+    if (typeIs(t, @ptrCast(&PyBool_Type))) {
+        return .{ .text = if (key == &_Py_TrueStruct) "true" else "false" };
+    }
+    if (key == &_Py_NoneStruct) return .{ .text = "null" };
+    if (typeIs(t, @ptrCast(&PyLong_Type))) return .{ .text = try intKeyText(key, scratch) };
     if (typeIs(t, @ptrCast(&PyFloat_Type))) {
         const head: *const PyFloatPrefix = @ptrCast(key);
-        return json_encode.keyFloatText(scratch, head.ob_fval);
+        return .{ .text = try json_encode.keyFloatText(scratch, head.ob_fval) };
     }
-    ctx.offender = key;
+    if (datetime_types[0]) |dt| {
+        if (typeIs(t, dt)) return .{ .text = try temporalKeyBody(scratch, key, .date) };
+    }
+    if (datetime_types[1]) |dt| {
+        if (typeIs(t, dt)) return .{ .text = try temporalKeyBody(scratch, key, .datetime) };
+    }
+    if (datetime_types[2]) |dt| {
+        if (typeIs(t, dt)) return .{ .text = try temporalKeyBody(scratch, key, .time) };
+    }
+    if (uuid_type) |u| {
+        if (typeIs(t, u)) return .{ .text = try uuidKeyBody(scratch, key) };
+    }
+    if (enum_enum) |e| {
+        if (t) |known| {
+            if (PyType_IsSubtype(@ptrCast(@alignCast(known)), e) != 0) return enumKeyBody(ctx, key, scratch);
+        }
+    }
+    setOffender(ctx, key);
     return error.NonStringKeyType;
 }
 
@@ -1898,7 +2546,8 @@ inline fn encodeEntry(
 ) EncodeFailure!void {
     var scratch: [json_encode.key_text_cap]u8 = undefined;
     const body = try keyBody(ctx, key, &scratch);
-    return encodeEntryText(ctx, c, first, body, value);
+    defer if (body.owned) |o| Py_DecRef(o);
+    return encodeEntryText(ctx, c, first, body.text, value);
 }
 
 /// Write one object member from its already-serialized key body.  The compact
@@ -1956,23 +2605,29 @@ fn raiseEncodeError(ctx: *EncodeCtx, err: json_encode.EncodeError) void {
         error.DepthExceeded => PyErr_SetString(PyExc_ValueError, "Nesting depth exceeds 1024"),
         error.NonFiniteFloat => PyErr_SetString(PyExc_ValueError, "Out of range float values are not JSON compliant"),
         error.UnbalancedContainer => PyErr_SetString(PyExc_ValueError, "unbalanced container"),
+        error.TimeTzinfoSet => PyErr_SetString(PyExc_TypeError, "datetime.time must not have tzinfo set"),
+        error.DefaultRecursionLimit => PyErr_SetString(
+            PyExc_TypeError,
+            "default serializer exceeds recursion limit",
+        ),
     }
 }
 
-/// The public encoder entry: `dumps(obj, /, option=None)`.  `obj` is
-/// positional-only and `option` accepts orjson's `OPT_*` integers.  The
-/// result is a `bytes` copy of the native buffer, which is freed on every
-/// path.
+/// The public encoder entry: `dumps(obj, /, default=None, option=None)`.
+/// `obj` is positional-only; `default` is used only when callable and
+/// `option` accepts orjson's `OPT_*` integers.  The result is a `bytes` copy
+/// of the native buffer, which is freed on every path.
 fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*PyObject) callconv(.c) ?*PyObject {
-    if (nargs > 2) {
+    if (nargs > 3) {
         _ = PyErr_Format(
             PyExc_TypeError,
-            "dumps() takes from 1 to 2 positional arguments but %zd were given",
+            "dumps() takes from 1 to 3 positional arguments but %zd were given",
             nargs,
         );
         return null;
     }
-    var option_obj: ?*PyObject = if (nargs == 2) args[1] else null;
+    var default_obj: ?*PyObject = if (nargs >= 2) args[1] else null;
+    var option_obj: ?*PyObject = if (nargs >= 3) args[2] else null;
     if (kwnames) |names| {
         const count = PyTuple_Size(names);
         if (count < 0) return null;
@@ -1980,8 +2635,14 @@ fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*Py
         while (i < count) : (i += 1) {
             const name = PyTuple_GetItem(names, i) orelse return null;
             const span = unicodeSpan(name) orelse return null;
-            if (std.mem.eql(u8, span, "option")) {
-                if (nargs == 2) {
+            if (std.mem.eql(u8, span, "default")) {
+                if (nargs >= 2) {
+                    PyErr_SetString(PyExc_TypeError, "dumps() got multiple values for argument 'default'");
+                    return null;
+                }
+                default_obj = args[@intCast(nargs + i)];
+            } else if (std.mem.eql(u8, span, "option")) {
+                if (nargs >= 3) {
                     PyErr_SetString(PyExc_TypeError, "dumps() got multiple values for argument 'option'");
                     return null;
                 }
@@ -2002,6 +2663,14 @@ fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*Py
         return null;
     }
     const opts = optionFromObject(option_obj) orelse return null;
+    // A `default` that is not callable is not an error: orjson ignores it.
+    const default_callable: ?*PyObject =
+        if (default_obj != null and PyCallable_Check(default_obj) != 0) default_obj else null;
+    // Snapshot containers only when the walk can run Python: a callable
+    // `default`, or an adapter anywhere in the document (datetime offset,
+    // UUID `.int`, Enum `.value`, dataclass attributes).  A plain document
+    // keeps the zero-copy container loops.
+    const python_capable = default_callable != null or mayCallPython(args[0].?, 0);
 
     // The encoder's guard arrays are large and only the slots a container
     // opens are ever read, so the context starts undefined and its live
@@ -2012,7 +2681,12 @@ fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*Py
     ctx.enc.guard.reset();
     ctx.enc.opts = opts;
     ctx.offender = null;
+    ctx.offender_owned = false;
+    ctx.default = default_callable;
+    ctx.default_depth = 0;
+    ctx.python_capable = python_capable;
     defer ctx.enc.deinit();
+    defer if (ctx.offender_owned) Py_DecRef(ctx.offender);
     const outcome = if (opts.indent_2 or opts.non_str_keys or opts.sort_keys)
         encodeValue(.options, &ctx, args[0])
     else
@@ -2047,7 +2721,7 @@ var methods = [_]PyMethodDef{
         .ml_name = "dumps",
         .ml_meth = @ptrCast(&pyDumps),
         .ml_flags = METH_FASTCALL | METH_KEYWORDS,
-        .ml_doc = "dumps(obj, /, option=None) -> bytes\n\nEncode one object as strict JSON bytes.  `option` is a bitwise-or of the OPT_* flags.",
+        .ml_doc = "dumps(obj, /, default=None, option=None) -> bytes\n\nEncode one object as strict JSON bytes.  `default` is an optional callable for objects no native type or adapter claims; `option` is a bitwise-or of the OPT_* flags.",
     },
     .{
         .ml_name = "_parse_tape",
@@ -2122,6 +2796,7 @@ export fn PyInit__zigolean_json() ?*PyObject {
     const m = PyModule_Create2(&module_def, PYTHON_API_VERSION) orelse return null;
     detectUnicodeLayout();
     detectLongLayout();
+    fetchAdapterTypes();
     const exc = PyErr_NewException("zigolean_json.DecodeError", PyExc_ValueError, null) orelse {
         Py_DecRef(m);
         return null;
