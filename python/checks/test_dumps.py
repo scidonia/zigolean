@@ -21,7 +21,7 @@ import uuid
 from dataclasses import dataclass, field
 
 import zigolean_json
-from zigolean_json import dumps
+from zigolean_json import dumps, OPT_INDENT_2
 
 
 class DumpsContract(unittest.TestCase):
@@ -929,10 +929,17 @@ class DumpsContract(unittest.TestCase):
         self.assertIs(type(caught.exception), ValueError)
         self.assertEqual(str(caught.exception), "Nesting depth exceeds 1024")
 
+    def test_deep_indent_scalar(self):
+        value = list(range(300))
+        for _ in range(60):
+            value = [value]
+        expected = json.dumps(value, indent=2).encode()
+        self.assertEqual(dumps(value, option=OPT_INDENT_2), expected)
+
     def test_no_leak(self):
         script = r"""
 import gc, os, sys
-from zigolean_json import dumps
+from zigolean_json import dumps, OPT_INDENT_2
 big = "x" * 8192
 success_payload = [big]
 option_payload = {"z": [big], "a": [1, 2]}

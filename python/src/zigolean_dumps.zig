@@ -463,6 +463,20 @@ const pow10_f64 = [16]f64{
     1e8,  1e9,  1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
 };
 
+/// Round a non-negative value to an integer.  The SSE2 add/subtract form is
+/// exact below 2^52 except that it breaks a tie to even, so a tie is nudged
+/// up to the half-away result the search's spelling is defined with.  Larger
+/// magnitudes are integers already and keep the library's rounder.
+inline fn roundToInteger(value: f64) f64 {
+    const shift = 4503599627370496.0; // 2^52
+    if (value < shift) {
+        var rounded = (value + shift) - shift;
+        if (value - rounded == 0.5) rounded += 1.0;
+        return rounded;
+    }
+    return @round(value);
+}
+
 /// Write `value` as the shortest round-tripping mantissa/exponent form when
 /// it is an integer divided by a power of ten: `m / 10^k` is checked against
 /// `value` itself, and the accepted form is `me-k`.  The division is the
@@ -487,10 +501,18 @@ fn writeShortFloat(p: [*]u8, value: f64) ?usize {
     // Below 1e-9 or at/above 1e15 a ten-place mantissa is not an exact
     // `f64`, so the search cannot succeed.
     if (abs < 1e-9 or abs >= 1e15) return null;
-    var k: usize = 0;
+    // Only an integer value can be `m / 10^0`; testing that form first lets
+    // every fractional value start the search at one decimal place.
+    if (roundToInteger(abs) == abs) {
+        var q = p + writeDigits(p, negative, @intFromFloat(abs));
+        q[0] = 'e';
+        q[1] = '0';
+        return @intFromPtr(q) + 2 - @intFromPtr(p);
+    }
+    var k: usize = 1;
     while (k <= 9) : (k += 1) {
         const scaled = abs * pow10_f64[k];
-        const rounded = @round(scaled);
+        const rounded = roundToInteger(scaled);
         if (rounded >= 1.0 and rounded <= 9007199254740992.0) {
             const m: u64 = @intFromFloat(rounded);
             if (@as(f64, @floatFromInt(m)) / pow10_f64[k] == abs) {
@@ -639,14 +661,31 @@ pub const Cursor = struct {
     /// own length and uses the checked writer, so one huge string does not
     /// turn into a sixfold buffer.
     pub inline fn putString(self: *Cursor, value: []const u8) EncodeError!void {
-        if (value.len <= string_reserve_limit) return self.putReservedQuoted(value, false);
+        if (value.len <= string_reserve_limit) return self.putReservedQuoted(value, false, true);
         return self.putCheckedQuoted(value, false);
+    }
+
+    /// A string written by a container loop that has already reserved
+    /// `scalar_room` bytes at this write head.  A body that fits that span is
+    /// quoted without another capacity test; anything longer takes the
+    /// checked writer.
+    pub inline fn putStringReserved(self: *Cursor, value: []const u8) EncodeError!void {
+        if (value.len <= scalar_room - 3) return self.putReservedQuoted(value, false, false);
+        return self.putString(value);
     }
 
     /// An object key: the quoted string and its separating colon.
     pub inline fn putKey(self: *Cursor, value: []const u8) EncodeError!void {
-        if (value.len <= string_reserve_limit) return self.putReservedQuoted(value, true);
+        if (value.len <= string_reserve_limit) return self.putReservedQuoted(value, true, true);
         return self.putCheckedQuoted(value, true);
+    }
+
+    /// A key written after its container loop reserved `scalar_room` bytes
+    /// and wrote the separator.  A body whose quote, colon and escapes fit
+    /// that span skips the capacity test.
+    pub inline fn putKeyReserved(self: *Cursor, value: []const u8) EncodeError!void {
+        if (value.len <= scalar_room - 4) return self.putReservedQuoted(value, true, false);
+        return self.putKey(value);
     }
 
     /// Write a quoted body at most `string_reserve_limit` bytes long.  The
@@ -654,17 +693,24 @@ pub const Cursor = struct {
     /// block, so a body that ends mid-block still has no per-byte tail -- and
     /// only a body that really needs an escape reserves the wide form and
     /// re-enters the escaping writer from the block that holds the first one.
-    inline fn putReservedQuoted(self: *Cursor, value: []const u8, key: bool) EncodeError!void {
-        const need = std.math.add(usize, value.len, 2 + @as(usize, @intFromBool(key))) catch
-            return error.NoMemory;
-        if (need > self.room()) try self.refill(need);
+    inline fn putReservedQuoted(
+        self: *Cursor,
+        value: []const u8,
+        key: bool,
+        comptime checked: bool,
+    ) EncodeError!void {
+        const suffix = 2 + @as(usize, @intFromBool(key));
+        if (comptime checked) {
+            const need = std.math.add(usize, value.len, suffix) catch return error.NoMemory;
+            if (need > self.room()) try self.refill(need);
+        }
         const start = self.p;
         start[0] = '"';
         const copied = copyCleanPrefix(start + 1, value);
         if (copied == value.len) {
             start[value.len + 1] = '"';
             if (key) start[value.len + 2] = ':';
-            self.p = start + need;
+            self.p = start + value.len + suffix;
             return;
         }
         self.p = start + 1 + copied;
@@ -828,14 +874,15 @@ pub const Guard = struct {
     const no_index = std.math.maxInt(u16);
 
     ids: [max_depth]usize = undefined,
-    next: [max_depth]u16 = undefined,
+    /// The bucket each open container hashed to (high bits) and the previous
+    /// stack index in that bucket (low bits), so a push stores one word and a
+    /// pop does not repeat the mix its push already did.
+    links: [max_depth]u32 = undefined,
     heads: [bucket_count]u16 = undefined,
-    heads_ready: bool = false,
     depth: usize = 0,
 
     pub fn reset(self: *Guard) void {
         self.depth = 0;
-        self.heads_ready = false;
     }
 
     /// The bucket for one container address.  The low four bits of an
@@ -846,35 +893,40 @@ pub const Guard = struct {
         return @intCast(mixed >> 57);
     }
 
-    pub inline fn push(self: *Guard, id: *const anyopaque) EncodeError!void {
+    /// Enter one container and return its stack index.  The heads are only
+    /// stale at depth zero, so the first push of a document clears them and
+    /// later pushes read the same depth they tested.
+    pub inline fn push(self: *Guard, id: *const anyopaque) EncodeError!usize {
         if (self.depth >= max_depth) return error.DepthExceeded;
-        if (!self.heads_ready) self.prepareBuckets();
+        if (self.depth == 0) self.prepareBuckets();
         const key = @intFromPtr(id);
         const bucket = bucketOf(key);
         var j = self.heads[bucket];
-        while (@as(usize, j) < self.depth) : (j = self.next[j]) {
+        while (@as(usize, j) < self.depth) : (j = @truncate(self.links[j])) {
             if (self.ids[j] == key) return error.CircularReference;
         }
-        self.ids[self.depth] = key;
-        self.next[self.depth] = self.heads[bucket];
-        self.heads[bucket] = @intCast(self.depth);
-        self.depth += 1;
+        const index = self.depth;
+        self.ids[index] = key;
+        self.links[index] = (@as(u32, @intCast(bucket)) << 16) | @as(u32, self.heads[bucket]);
+        self.heads[bucket] = @intCast(index);
+        self.depth = index + 1;
+        return index;
     }
 
     /// The first container of a document clears the bucket heads; a document
     /// with no container never touches them.
     noinline fn prepareBuckets(self: *Guard) void {
         @memset(self.heads[0..], no_index);
-        self.heads_ready = true;
     }
 
+    /// Remove the most recent push.  Pushes and pops are LIFO, so the entry
+    /// that leaves is the most recent push into its bucket and sits at that
+    /// bucket's head; the packed link names both.
     pub inline fn pop(self: *Guard) void {
         if (self.depth == 0) return;
-        // Pushes and pops are LIFO, so the entry that leaves is the most
-        // recent push into its bucket and sits at that bucket's head.
         self.depth -= 1;
-        const i = self.depth;
-        self.heads[bucketOf(self.ids[i])] = self.next[i];
+        const link = self.links[self.depth];
+        self.heads[@as(usize, link >> 16)] = @truncate(link);
     }
 };
 
@@ -1030,16 +1082,22 @@ inline fn decimalDigitCount(v: u64) usize {
     return d + 1;
 }
 
-/// A 4-byte block that contains no byte needing an escape, by the same
-/// borrow trick as `cleanWord`.
-inline fn cleanWord32(word: u32) bool {
-    const low = word -% @as(u32, 0x20202020);
-    const below_32 = low & ~word & @as(u32, 0x80808080);
-    const quote = word ^ @as(u32, 0x22222222);
-    const has_quote = (quote -% @as(u32, 0x01010101)) & ~quote & @as(u32, 0x80808080);
-    const slash = word ^ @as(u32, 0x5c5c5c5c);
-    const has_slash = (slash -% @as(u32, 0x01010101)) & ~slash & @as(u32, 0x80808080);
-    return (below_32 | has_quote | has_slash) == 0;
+/// Bit `n` is set when byte `n` of a short block needs an escape.  The
+/// minimum-width vector is wider than the machine word it replaces, and the
+/// target's byte compares cost one instruction each.
+inline fn specialMask8(block: @Vector(8, u8)) u8 {
+    const control = block < @as(@Vector(8, u8), @splat(0x20));
+    const quote = block == @as(@Vector(8, u8), @splat('"'));
+    const backslash = block == @as(@Vector(8, u8), @splat('\\'));
+    return @bitCast(control | quote | backslash);
+}
+
+/// The four-byte form of `specialMask8`.
+inline fn specialMask4(block: @Vector(4, u8)) u4 {
+    const control = block < @as(@Vector(4, u8), @splat(0x20));
+    const quote = block == @as(@Vector(4, u8), @splat('"'));
+    const backslash = block == @as(@Vector(4, u8), @splat('\\'));
+    return @bitCast(control | quote | backslash);
 }
 
 /// An 8-byte block that contains no byte needing an escape.  Each comparison
@@ -1055,13 +1113,13 @@ inline fn cleanWord(word: u64) bool {
     return (below_32 | has_quote | has_slash) == 0;
 }
 
-/// Copy the clean prefix of `value` to `out` and return how many bytes were
-/// copied.  A clean body is traversed once and copied whole: sixteen-byte
-/// blocks cover the whole prefix, and the block that ends on the last byte
-/// overlaps the one before it, so a body that ends mid-block still has no
-/// per-byte tail.  Bodies shorter than one block use the two overlapping
-/// machine words that cover them.  On an escape the returned length is the
-/// start of the block that holds it, which the escaping writer re-examines.
+/// Copy the clean prefix of `value` to `out`.  A return of `len` means the
+/// whole body is clean and written.  A return `< len` means an escape was
+/// found at that index; for a body shorter than 16 bytes, zero may be returned
+/// after a leading 4/8-byte prefix store.  The caller must therefore treat any
+/// return `< len` as "rewrite the body from `out`", not as "nothing written".
+/// Sixteen-byte blocks cover the block-aligned prefix and the overlapping tail;
+/// shorter bodies use the 8/4-byte overlapping forms.
 inline fn copyCleanPrefix(out: [*]u8, value: []const u8) usize {
     const len = value.len;
     if (len >= 16) {
@@ -1080,26 +1138,36 @@ inline fn copyCleanPrefix(out: [*]u8, value: []const u8) usize {
         return len;
     }
     if (len >= 8) {
-        const head: u64 = @bitCast(value[0..8].*);
-        const tail: u64 = @bitCast(value[len - 8 ..][0..8].*);
-        if (!cleanWord(head) or !cleanWord(tail)) return 0;
-        storeWord(out, head);
-        storeWord(out + len - 8, tail);
+        const head: @Vector(8, u8) = value[0..8].*;
+        if (specialMask8(head) != 0) return 0;
+        @as(*align(1) @Vector(8, u8), @ptrCast(out)).* = head;
+        if (len == 8) return len;
+        const tail: @Vector(8, u8) = value[len - 8 ..][0..8].*;
+        if (specialMask8(tail) != 0) return 0;
+        @as(*align(1) @Vector(8, u8), @ptrCast(out + len - 8)).* = tail;
         return len;
     }
     if (len >= 4) {
-        const head: u32 = @bitCast(value[0..4].*);
-        const tail: u32 = @bitCast(value[len - 4 ..][0..4].*);
-        if (!cleanWord32(head) or !cleanWord32(tail)) return 0;
-        storeWord32(out, head);
-        storeWord32(out + len - 4, tail);
+        const head: @Vector(4, u8) = value[0..4].*;
+        if (specialMask4(head) != 0) return 0;
+        if (len == 4) {
+            @as(*align(1) @Vector(4, u8), @ptrCast(out)).* = head;
+            return len;
+        }
+        const tail: @Vector(4, u8) = value[len - 4 ..][0..4].*;
+        if (specialMask4(tail) != 0) return 0;
+        @as(*align(1) @Vector(4, u8), @ptrCast(out)).* = head;
+        @as(*align(1) @Vector(4, u8), @ptrCast(out + len - 4)).* = tail;
         return len;
     }
+    // A body shorter than one machine word is cheaper to test and copy byte
+    // by byte than through the escape table's indexed load.
     var i: usize = 0;
     while (i < len) : (i += 1) {
-        if (needsEscape(value[i])) return 0;
+        const b = value[i];
+        if (b < 0x20 or b == '"' or b == '\\') return 0;
+        out[i] = b;
     }
-    copyBytes(out, value);
     return len;
 }
 
@@ -1133,11 +1201,18 @@ pub const Encoder = struct {
         self.buf.deinit();
     }
 
-    inline fn open(self: *Encoder, id: *const anyopaque, kind: ContainerKind) EncodeError!void {
-        try self.guard.push(id);
-        self.kinds[self.guard.depth - 1] = kind;
+    inline fn open(
+        self: *Encoder,
+        id: *const anyopaque,
+        kind: ContainerKind,
+        comptime pretty: bool,
+    ) EncodeError!void {
+        const depth = try self.guard.push(id);
+        self.kinds[depth] = kind;
         // Only the pretty writer ever reads this slot back.
-        if (self.opts.indent_2) self.has_items[self.guard.depth - 1] = false;
+        if (comptime pretty) {
+            if (self.opts.indent_2) self.has_items[depth] = false;
+        }
     }
 
     inline fn top(self: *Encoder, kind: ContainerKind) EncodeError!usize {
@@ -1147,39 +1222,60 @@ pub const Encoder = struct {
         return depth;
     }
 
+    /// Close the open container at the current depth and return it: the kind
+    /// must match, the guard entry leaves, and a pretty-printed container
+    /// indents its bracket.  Keeping the three steps one call shares the
+    /// depth load between the check and the pop.
+    inline fn close(
+        self: *Encoder,
+        c: *Cursor,
+        kind: ContainerKind,
+        comptime pretty: bool,
+    ) EncodeError!usize {
+        const depth = try self.top(kind);
+        self.guard.pop();
+        if (comptime pretty) {
+            if (self.opts.indent_2 and self.has_items[depth]) try c.putNewlineIndent(depth * 2);
+        }
+        if (c.room() == 0) try c.refill(scalar_room);
+        return depth;
+    }
+
     /// Cursor forms of the container brackets: the opening and closing byte
     /// go through the container's own write head, so they cost no buffer
     /// length round trip.
-    pub inline fn beginArrayAt(self: *Encoder, c: *Cursor, id: *const anyopaque) EncodeError!void {
-        try self.open(id, .array);
+    pub inline fn beginArrayAt(
+        self: *Encoder,
+        c: *Cursor,
+        id: *const anyopaque,
+        comptime pretty: bool,
+    ) EncodeError!void {
+        try self.open(id, .array, pretty);
         if (c.room() == 0) try c.refill(scalar_room);
         c.p[0] = '[';
         c.p += 1;
     }
 
-    pub inline fn endArrayAt(self: *Encoder, c: *Cursor) EncodeError!void {
-        _ = try self.top(.array);
-        const depth = self.guard.depth - 1;
-        self.guard.pop();
-        if (self.opts.indent_2 and self.has_items[depth]) try c.putNewlineIndent(depth * 2);
-        if (c.room() == 0) try c.refill(scalar_room);
+    pub inline fn endArrayAt(self: *Encoder, c: *Cursor, comptime pretty: bool) EncodeError!void {
+        _ = try self.close(c, .array, pretty);
         c.p[0] = ']';
         c.p += 1;
     }
 
-    pub inline fn beginObjectAt(self: *Encoder, c: *Cursor, id: *const anyopaque) EncodeError!void {
-        try self.open(id, .object);
+    pub inline fn beginObjectAt(
+        self: *Encoder,
+        c: *Cursor,
+        id: *const anyopaque,
+        comptime pretty: bool,
+    ) EncodeError!void {
+        try self.open(id, .object, pretty);
         if (c.room() == 0) try c.refill(scalar_room);
         c.p[0] = '{';
         c.p += 1;
     }
 
-    pub inline fn endObjectAt(self: *Encoder, c: *Cursor) EncodeError!void {
-        _ = try self.top(.object);
-        const depth = self.guard.depth - 1;
-        self.guard.pop();
-        if (self.opts.indent_2 and self.has_items[depth]) try c.putNewlineIndent(depth * 2);
-        if (c.room() == 0) try c.refill(scalar_room);
+    pub inline fn endObjectAt(self: *Encoder, c: *Cursor, comptime pretty: bool) EncodeError!void {
+        _ = try self.close(c, .object, pretty);
         c.p[0] = '}';
         c.p += 1;
     }
