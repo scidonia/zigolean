@@ -1533,7 +1533,7 @@ fn encodeUuidValue(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
 fn encodeEnumValue(comptime mode: Walk, ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
     const value = PyObject_GetAttrString(obj, "value") orelse return error.PyFailure;
     defer Py_DecRef(value);
-    try ctx.enc.guard.push(obj);
+    _ = try ctx.enc.guard.push(obj);
     defer ctx.enc.guard.pop();
     return encodeValue(mode, ctx, value);
 }
@@ -1603,7 +1603,7 @@ fn encodeDataclassMembers(ctx: *EncodeCtx, obj: *PyObject, source_in: *PyObject)
     const used: usize = if (head.ma_used > 0) @intCast(head.ma_used) else 0;
     var c = json_encode.Cursor.init(&ctx.enc.buf);
     try reserveItems(ctx, &c, used, reserve_per_map_entry);
-    try ctx.enc.beginObjectAt(&c, obj);
+    try ctx.enc.beginObjectAt(&c, obj, true);
     var walker = DictWalker.init(source);
     var first = true;
     while (try walker.next()) |pair| {
@@ -1614,7 +1614,7 @@ fn encodeDataclassMembers(ctx: *EncodeCtx, obj: *PyObject, source_in: *PyObject)
         const span = unicodeSpan(pair.key) orelse return error.PyFailure;
         try encodeEntryText(ctx, &c, &first, span, pair.value);
     }
-    try ctx.enc.endObjectAt(&c);
+    try ctx.enc.endObjectAt(&c, true);
     c.sync();
 }
 
@@ -1843,7 +1843,7 @@ fn detectUnicodeLayout() void {
 /// C call per repeated string.  Anything else (an uncached non-ASCII string,
 /// a lone surrogate, a non-compact object) is converted by the interpreter,
 /// which raises on a lone surrogate.  `null` means an exception is set.
-fn unicodeSpan(obj: *PyObject) ?[]const u8 {
+inline fn unicodeSpan(obj: *PyObject) ?[]const u8 {
     const head: *const PyASCIIObject = @ptrCast(obj);
     if (unicode_ascii_data_offset != 0 and (head.state & unicode_compact) != 0) {
         const raw: [*]const u8 = @ptrCast(obj);
@@ -1864,6 +1864,12 @@ fn unicodeSpan(obj: *PyObject) ?[]const u8 {
             }
         }
     }
+    return unicodeSpanUncached(obj);
+}
+
+/// The interpreter call for a string whose UTF-8 text is not cached on the
+/// object; kept out of line so the in-place read above stays one branch.
+noinline fn unicodeSpanUncached(obj: *PyObject) ?[]const u8 {
     var len: isize = 0;
     const p = PyUnicode_AsUTF8AndSize(obj, &len) orelse return null;
     if (len < 0) return null;
@@ -2010,6 +2016,17 @@ fn releaseRefs(snap: RefSnapshot) void {
 /// the estimate is written without another growth.
 const reserve_per_array_item: usize = 16;
 const reserve_per_map_entry: usize = 40;
+/// A small integer's decimal spelling plus its separator; an array whose
+/// first member is an exact `int` is sized for that, where the general
+/// estimate would reserve several times the text it needs.
+const reserve_per_int_item: usize = 6;
+
+/// The item count from which an array loop keeps its write head in a local
+/// cursor.  Below it the copy costs more than the memory traffic it avoids.
+const local_cursor_min: usize = 32;
+
+/// The member count from which a container reserves output room up front.
+const reserve_min_members: usize = 64;
 
 /// Reserve room for a container's members.  A handful of members cannot fill
 /// a page on their own, so only a larger container reserves; that keeps a
@@ -2022,7 +2039,18 @@ inline fn reserveItems(
     count: usize,
     per_item: usize,
 ) EncodeFailure!void {
-    if (count < 64) return;
+    if (count < reserve_min_members) return;
+    try reserveItemsSlow(ctx, c, count, per_item);
+}
+
+/// The growth step behind `reserveItems`, out of line so a small container
+/// pays one compare and no address setup.
+noinline fn reserveItemsSlow(
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    count: usize,
+    per_item: usize,
+) EncodeFailure!void {
     const bytes = std.math.mul(usize, count, per_item) catch return;
     const extra = std.math.add(usize, bytes, 64) catch return;
     c.sync();
@@ -2047,8 +2075,13 @@ fn encodeArrayAt(
     items: [*]*PyObject,
     count: usize,
 ) EncodeFailure!void {
-    try reserveItems(ctx, c, count, reserve_per_array_item);
-    try ctx.enc.beginArrayAt(c, obj);
+    const per_item = if (count >= reserve_min_members and
+        typeIs(items[0].ob_type, @ptrCast(&PyLong_Type)))
+        reserve_per_int_item
+    else
+        reserve_per_array_item;
+    try reserveItems(ctx, c, count, per_item);
+    try ctx.enc.beginArrayAt(c, obj, mode == .options);
     var snap = RefSnapshot{};
     if (capable) snap = try snapshotRefs(items, count);
     defer if (capable) releaseRefs(snap);
@@ -2056,8 +2089,25 @@ fn encodeArrayAt(
     if (comptime mode == .options) {
         if (ctx.enc.opts.indent_2) {
             try writeIndentedList(ctx, c, source, count);
-            return ctx.enc.endArrayAt(c);
+            return ctx.enc.endArrayAt(c, mode == .options);
         }
+    }
+    // A long array keeps one write head in this frame's registers; a short
+    // container is cheaper to write through the caller's cursor, which a
+    // deep chain of small containers would otherwise copy twice per level.
+    if (count >= local_cursor_min) {
+        var cur = c.*;
+        defer c.* = cur;
+        var i: usize = 0;
+        while (i < count) : (i += 1) {
+            if (cur.room() < json_encode.scalar_room) try cur.refill(512);
+            if (i != 0) {
+                cur.p[0] = ',';
+                cur.p += 1;
+            }
+            try writeItemCursor(mode, ctx, &cur, source[i]);
+        }
+        return ctx.enc.endArrayAt(&cur, mode == .options);
     }
     var i: usize = 0;
     while (i < count) : (i += 1) {
@@ -2068,7 +2118,7 @@ fn encodeArrayAt(
         }
         try writeItemCursor(mode, ctx, c, source[i]);
     }
-    return ctx.enc.endArrayAt(c);
+    return ctx.enc.endArrayAt(c, mode == .options);
 }
 
 /// One map written through the caller's cursor.  A Python-capable walk reads
@@ -2134,8 +2184,8 @@ fn encodeContainer(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) Enc
         if (head.items) |items| {
             try encodeArrayNested(mode, ctx, &c, obj, items, @intCast(size));
         } else {
-            try ctx.enc.beginArrayAt(&c, obj);
-            try ctx.enc.endArrayAt(&c);
+            try ctx.enc.beginArrayAt(&c, obj, mode == .options);
+            try ctx.enc.endArrayAt(&c, mode == .options);
         }
         c.sync();
         return;
@@ -2146,8 +2196,8 @@ fn encodeContainer(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) Enc
         if (size < 0) return error.PyFailure;
         var c = json_encode.Cursor.init(&ctx.enc.buf);
         if (size == 0) {
-            try ctx.enc.beginArrayAt(&c, obj);
-            try ctx.enc.endArrayAt(&c);
+            try ctx.enc.beginArrayAt(&c, obj, mode == .options);
+            try ctx.enc.endArrayAt(&c, mode == .options);
         } else {
             const raw: [*]const u8 = @ptrCast(obj);
             const items: [*]*PyObject = @ptrCast(@alignCast(@constCast(raw) + @sizeOf(PyVarObject)));
@@ -2188,22 +2238,14 @@ inline fn writeItemCursor(
     if (typeIs(t, @ptrCast(&PyLong_Type))) return writeIntCursor(ctx, c, obj);
     if (typeIs(t, @ptrCast(&PyUnicode_Type))) {
         const span = unicodeSpan(obj) orelse return error.PyFailure;
+        if (comptime mode == .plain) return c.putStringReserved(span);
         return c.putString(span);
     }
-    if (obj == &_Py_NoneStruct) {
-        c.putNullUnchecked();
-        return;
-    }
-    if (typeIs(t, @ptrCast(&PyBool_Type))) {
-        c.putBoolUnchecked(obj == &_Py_TrueStruct);
-        return;
-    }
-    if (typeIs(t, @ptrCast(&PyFloat_Type))) {
-        const head: *const PyFloatPrefix = @ptrCast(obj);
-        return c.putFloatUnchecked(head.ob_fval);
-    }
-    // An empty container needs no guard entry — no cycle passes through it —
-    // only the depth test, and its two bytes go through this cursor.
+    // Containers come next: a deep document alternates them with scalars,
+    // while the scalar tests that remain rarely match an item in a large
+    // array.  An empty container needs no guard entry — no cycle passes
+    // through it — only the depth test, and its two bytes go through this
+    // cursor.
     if (typeIs(t, @ptrCast(&PyList_Type)) or typeIs(t, @ptrCast(&PyTuple_Type))) {
         const head: *const PyVarObject = @ptrCast(obj);
         const size = head.ob_size;
@@ -2218,8 +2260,8 @@ inline fn writeItemCursor(
         if (typeIs(t, @ptrCast(&PyList_Type))) {
             const list_head: *const PyListPrefix = @ptrCast(obj);
             const items = list_head.items orelse {
-                try ctx.enc.beginArrayAt(c, obj);
-                return ctx.enc.endArrayAt(c);
+                try ctx.enc.beginArrayAt(c, obj, mode == .options);
+                return ctx.enc.endArrayAt(c, mode == .options);
             };
             return encodeArrayNested(mode, ctx, c, obj, items, @intCast(size));
         }
@@ -2238,6 +2280,18 @@ inline fn writeItemCursor(
             return;
         }
         return encodeDictNested(mode, ctx, c, obj, used);
+    }
+    if (obj == &_Py_NoneStruct) {
+        c.putNullUnchecked();
+        return;
+    }
+    if (typeIs(t, @ptrCast(&PyBool_Type))) {
+        c.putBoolUnchecked(obj == &_Py_TrueStruct);
+        return;
+    }
+    if (typeIs(t, @ptrCast(&PyFloat_Type))) {
+        const head: *const PyFloatPrefix = @ptrCast(obj);
+        return c.putFloatUnchecked(head.ob_fval);
     }
     // An adapter reads its value through the buffer, so the cursor hands the
     // bytes written so far back before the call and re-acquires the head
@@ -2262,6 +2316,8 @@ fn writeIndentedList(
         if (c.room() < json_encode.scalar_room) try c.refill(512);
         if (i != 0) try c.putByte(',');
         try c.putNewlineIndent(depth * 2);
+        // The indent can consume the reserve; restore the scalar span.
+        if (c.room() < json_encode.scalar_room) try c.refill(512);
         ctx.enc.has_items[depth - 1] = true;
         try writeItemCursor(.options, ctx, c, items[i]);
     }
@@ -2403,14 +2459,14 @@ fn encodeDictWithOptions(
     guard: *PyObject,
     c: *json_encode.Cursor,
 ) EncodeFailure!void {
-    try ctx.enc.beginObjectAt(c, guard);
+    try ctx.enc.beginObjectAt(c, guard, true);
     if (ctx.enc.opts.sort_keys) return encodeSortedDict(ctx, source, c);
     var walker = DictWalker.init(source);
     var first = true;
     while (try walker.next()) |pair| {
         try encodeEntry(ctx, c, &first, pair.key, pair.value);
     }
-    return ctx.enc.endObjectAt(c);
+    return ctx.enc.endObjectAt(c, true);
 }
 
 /// One `dict` in insertion order.  A combined keys table is walked in place:
@@ -2425,7 +2481,7 @@ inline fn encodeDict(
     guard: *PyObject,
     c: *json_encode.Cursor,
 ) EncodeFailure!void {
-    try ctx.enc.beginObjectAt(c, guard);
+    try ctx.enc.beginObjectAt(c, guard, mode == .options);
     const head: *const PyDictPrefix = @ptrCast(source);
     var first = true;
     if (head.ma_values == null) {
@@ -2445,7 +2501,7 @@ inline fn encodeDict(
                         const key = entries[i].me_key orelse continue;
                         try encodeEntryPlain(mode, ctx, c, &first, key, value);
                     }
-                    return ctx.enc.endObjectAt(c);
+                    return ctx.enc.endObjectAt(c, mode == .options);
                 }
                 if (keys.dk_kind == dict_keys_general) {
                     const entries: [*]PyDictKeyEntry = @ptrCast(@alignCast(start));
@@ -2454,7 +2510,7 @@ inline fn encodeDict(
                         const key = entries[i].me_key orelse continue;
                         try encodeEntryPlain(mode, ctx, c, &first, key, value);
                     }
-                    return ctx.enc.endObjectAt(c);
+                    return ctx.enc.endObjectAt(c, mode == .options);
                 }
             }
         }
@@ -2467,7 +2523,7 @@ inline fn encodeDict(
         const val = value orelse return error.PyFailure;
         try encodeEntryPlain(mode, ctx, c, &first, key, val);
     }
-    return ctx.enc.endObjectAt(c);
+    return ctx.enc.endObjectAt(c, mode == .options);
 }
 
 inline fn encodeEntryPlain(
@@ -2490,7 +2546,11 @@ inline fn encodeEntryPlain(
         c.p[0] = ',';
         c.p += 1;
     }
-    try c.putKey(span);
+    if (comptime mode == .plain) {
+        try c.putKeyReserved(span);
+    } else {
+        try c.putKey(span);
+    }
     if (c.room() < json_encode.scalar_room) try c.refill(512);
     try writeItemCursor(mode, ctx, c, value);
 }
@@ -2498,7 +2558,7 @@ inline fn encodeEntryPlain(
 fn encodeSortedDict(ctx: *EncodeCtx, obj: *PyObject, c: *json_encode.Cursor) EncodeFailure!void {
     const head: *const PyDictPrefix = @ptrCast(obj);
     const used: usize = if (head.ma_used > 0) @intCast(head.ma_used) else 0;
-    if (used == 0) return ctx.enc.endObjectAt(c);
+    if (used == 0) return ctx.enc.endObjectAt(c, true);
     const item_bytes = std.math.mul(usize, used, @sizeOf(SortItem)) catch return error.NoMemory;
     const arena_bytes = std.math.mul(usize, used, json_encode.key_text_cap) catch
         return error.NoMemory;
@@ -2528,7 +2588,7 @@ fn encodeSortedDict(ctx: *EncodeCtx, obj: *PyObject, c: *json_encode.Cursor) Enc
     for (items[0..count]) |item| {
         try encodeEntryText(ctx, c, &first, item.body, item.value);
     }
-    return ctx.enc.endObjectAt(c);
+    return ctx.enc.endObjectAt(c, true);
 }
 
 /// The text of one object key plus, when the text lives in a Python object
@@ -2573,7 +2633,7 @@ fn enumKeyBody(
     // A member whose value reaches back to itself (or to an enclosing member)
     // is a cycle, just as it is on the value route; the key route therefore
     // takes the same guard.  Without it the recursion has no bound.
-    try ctx.enc.guard.push(key);
+    _ = try ctx.enc.guard.push(key);
     defer ctx.enc.guard.pop();
     const value = PyObject_GetAttrString(key, "value") orelse return error.PyFailure;
     const body = keyBody(ctx, value, scratch) catch |err| {
