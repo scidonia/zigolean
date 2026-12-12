@@ -128,6 +128,174 @@ def differential_cases() -> list[Case]:
     ]
 
 
+@dataclass(frozen=True)
+class OptionCase:
+    """One `dumps` call with an option mask named by public constants."""
+
+    name: str
+    value: Any
+    options: tuple[str, ...] = ()
+    errors: tuple[str, ...] = ()
+
+
+def option_cases() -> list[OptionCase]:
+    return [
+        # OPT_INDENT_2.
+        OptionCase("indent-empty-list", [], ("OPT_INDENT_2",)),
+        OptionCase("indent-empty-dict", {}, ("OPT_INDENT_2",)),
+        OptionCase("indent-scalar", 1, ("OPT_INDENT_2",)),
+        OptionCase("indent-list", [1, True, None, "x"], ("OPT_INDENT_2",)),
+        OptionCase(
+            "indent-empty-nested",
+            {"a": [], "b": {}, "c": [1]},
+            ("OPT_INDENT_2",),
+        ),
+        OptionCase(
+            "indent-nested",
+            {"a": [1, {"b": [2, 3]}], "c": {"d": None}},
+            ("OPT_INDENT_2",),
+        ),
+        OptionCase("indent-unicode", {"é": ["☃", 1.5]}, ("OPT_INDENT_2",)),
+        OptionCase("indent-deep", [[[[{"k": 0}]]]], ("OPT_INDENT_2",)),
+        OptionCase("indent-tuple", (1, (2, 3)), ("OPT_INDENT_2",)),
+        # OPT_SORT_KEYS.
+        OptionCase(
+            "sort-order",
+            {"b": 1, "a": 2, "aa": 3, "A": 4, "é": 5},
+            ("OPT_SORT_KEYS",),
+        ),
+        OptionCase(
+            "sort-nested",
+            {"b": {"z": 1, "y": 2}, "a": [{"d": 1, "c": 2}]},
+            ("OPT_SORT_KEYS",),
+        ),
+        OptionCase(
+            "sort-control", {"\u0001": 1, "!": 2, " ": 3}, ("OPT_SORT_KEYS",)
+        ),
+        OptionCase(
+            "sort-int-keys",
+            {2: "a", "10": "b", 1: "c"},
+            ("OPT_SORT_KEYS", "OPT_NON_STR_KEYS"),
+        ),
+        OptionCase(
+            "sort-tie",
+            {1.5: 1, "1.5": 2},
+            ("OPT_SORT_KEYS", "OPT_NON_STR_KEYS"),
+        ),
+        # OPT_APPEND_NEWLINE.
+        OptionCase("newline-scalar", "x", ("OPT_APPEND_NEWLINE",)),
+        OptionCase("newline-empty", [], ("OPT_APPEND_NEWLINE",)),
+        OptionCase("newline-dict", {"a": 1}, ("OPT_APPEND_NEWLINE",)),
+        # OPT_NON_STR_KEYS.
+        OptionCase("nonstr-int", {1: 2, -3: 4, 0: 5}, ("OPT_NON_STR_KEYS",)),
+        OptionCase(
+            "nonstr-bool-none",
+            {True: 1, False: 2, None: 3},
+            ("OPT_NON_STR_KEYS",),
+        ),
+        OptionCase(
+            "nonstr-float",
+            {1.5: 1, 1.0: 2, -0.0: 3, 1e300: 4, 1e-5: 5, 5e-324: 6},
+            ("OPT_NON_STR_KEYS",),
+        ),
+        OptionCase(
+            "nonstr-float-nonfinite",
+            {float("nan"): 1, float("inf"): 2},
+            ("OPT_NON_STR_KEYS",),
+        ),
+        OptionCase(
+            "nonstr-int64",
+            {2**64 - 1: 1, -(2**63): 2, 2**63: 3},
+            ("OPT_NON_STR_KEYS",),
+        ),
+        OptionCase(
+            "nonstr-int-overflow",
+            {2**64: 1},
+            ("OPT_NON_STR_KEYS",),
+            ("TypeError",),
+        ),
+        OptionCase(
+            "nonstr-int-underflow",
+            {-(2**63) - 1: 1},
+            ("OPT_NON_STR_KEYS",),
+            ("TypeError",),
+        ),
+        OptionCase(
+            "nonstr-tuple-key", {(1, 2): 3}, ("OPT_NON_STR_KEYS",), ("TypeError",)
+        ),
+        OptionCase(
+            "nonstr-bytes-key", {b"x": 1}, ("OPT_NON_STR_KEYS",), ("TypeError",)
+        ),
+        OptionCase("nonstr-without-flag", {1: 2}, (), ("TypeError",)),
+        OptionCase(
+            "nonstr-strict-key",
+            {2**53: 1},
+            ("OPT_NON_STR_KEYS", "OPT_STRICT_INTEGER"),
+        ),
+        # OPT_STRICT_INTEGER.
+        OptionCase("strict-bound", 2**53 - 1, ("OPT_STRICT_INTEGER",)),
+        OptionCase("strict-negative-bound", -(2**53) + 1, ("OPT_STRICT_INTEGER",)),
+        OptionCase("strict-over", 2**53, ("OPT_STRICT_INTEGER",), ("TypeError",)),
+        OptionCase("strict-under", -(2**53), ("OPT_STRICT_INTEGER",), ("TypeError",)),
+        OptionCase(
+            "strict-huge", 10**100, ("OPT_STRICT_INTEGER",), ("TypeError",)
+        ),
+        OptionCase(
+            "strict-in-list", [1, 2**53], ("OPT_STRICT_INTEGER",), ("TypeError",)
+        ),
+        OptionCase(
+            "strict-in-dict",
+            {"k": -(2**53)},
+            ("OPT_STRICT_INTEGER",),
+            ("TypeError",),
+        ),
+        # Combinations.
+        OptionCase(
+            "indent-sort",
+            {"b": [1, 2], "a": {"z": 1, "y": 2}},
+            ("OPT_INDENT_2", "OPT_SORT_KEYS"),
+        ),
+        OptionCase(
+            "indent-sort-newline",
+            {"b": {"z": 1, "y": 2}, "a": [1]},
+            ("OPT_INDENT_2", "OPT_SORT_KEYS", "OPT_APPEND_NEWLINE"),
+        ),
+        OptionCase(
+            "nonstr-sort-indent",
+            {2: "a", True: [1, 2], None: {}},
+            ("OPT_NON_STR_KEYS", "OPT_SORT_KEYS", "OPT_INDENT_2"),
+        ),
+        OptionCase(
+            "all-options",
+            {2: "a", True: [1], None: {}},
+            (
+                "OPT_NON_STR_KEYS",
+                "OPT_SORT_KEYS",
+                "OPT_INDENT_2",
+                "OPT_APPEND_NEWLINE",
+            ),
+        ),
+        OptionCase(
+            "strict-indent",
+            {"a": [2**53 - 1]},
+            ("OPT_STRICT_INTEGER", "OPT_INDENT_2"),
+        ),
+        OptionCase(
+            "strict-indent-error",
+            {"a": [2**53]},
+            ("OPT_STRICT_INTEGER", "OPT_INDENT_2"),
+            ("TypeError",),
+        ),
+    ]
+
+
+def option_benchmark_workloads() -> list[tuple[str, Any]]:
+    """The default workloads plus a wide object whose keys are integers."""
+    workloads = dict(benchmark_workloads())
+    workloads["int-keys"] = {index: f"value {index}" for index in range(2000)}
+    return list(workloads.items())
+
+
 def _record(index: int) -> dict[str, Any]:
     region = ("eu", "us", "ap")[index % 3]
     return {

@@ -141,7 +141,9 @@ extern fn PyErr_Format(t: ?*PyObject, format: [*:0]const u8, ...) ?*PyObject;
 extern fn PyErr_Occurred() ?*PyObject;
 extern fn PyErr_Clear() void;
 extern fn PyTuple_Size(o: ?*PyObject) isize;
+extern fn PyTuple_GetItem(o: ?*PyObject, i: isize) ?*PyObject;
 extern fn PyObject_Str(o: ?*PyObject) ?*PyObject;
+extern fn PyLong_AsLongLongAndOverflow(o: ?*PyObject, overflow: *c_int) c_longlong;
 extern fn PyDict_Next(d: ?*PyObject, pos: *isize, key: *?*PyObject, value: *?*PyObject) c_int;
 extern var PyBool_Type: PyTypeNamePrefix;
 extern var PyLong_Type: PyTypeNamePrefix;
@@ -1132,7 +1134,7 @@ fn pyTimeParse(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
 }
 
 // ---------------------------------------------------------------------------
-// Encoding: `dumps(obj, /)`.
+// Encoding: `dumps(obj, /, option=None)`.
 // ---------------------------------------------------------------------------
 //
 // The walk recognises the exact builtin types and nothing else.  A container
@@ -1144,11 +1146,52 @@ fn pyTimeParse(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
 /// raised, and that pending exception is the one to return.
 const EncodeFailure = json_encode.EncodeError || error{PyFailure};
 
+/// The two traversals the adapter instantiates: the original no-option walk,
+/// whose container loops carry no option test, and the option-aware walk.
+const Walk = enum { plain, options };
+
 const EncodeCtx = struct {
     enc: json_encode.Encoder = .{},
-    /// The object an `UnsupportedType` or `NonStringKey` names.
+    /// The object an `UnsupportedType` or a key refusal names.
     offender: ?*PyObject = null,
 };
+
+/// Decode the public `option` argument.  `None` is no flags, an exact `int`
+/// contributes its low bits, and any other object is orjson's `Invalid opts`.
+/// Bits this build does not implement are accepted and ignored, as they are
+/// by orjson; a negative integer is refused.
+fn optionFromObject(obj: ?*PyObject) ?json_encode.Options {
+    const o = obj orelse return .{};
+    if (o == &_Py_NoneStruct) return .{};
+    if (!isType(o, @ptrCast(&PyLong_Type))) {
+        PyErr_SetString(PyExc_TypeError, "Invalid opts");
+        return null;
+    }
+    var bits: u64 = 0;
+    if (long_fast_path) {
+        const tag = longTag(o);
+        const sign = tag & 3;
+        if (sign == 2) {
+            PyErr_SetString(PyExc_TypeError, "Invalid opts");
+            return null;
+        }
+        if (sign == 0) {
+            // The implemented flags are all below 2^30, so the first digit
+            // holds every bit this decoder consults.
+            bits = longDigits(o)[0];
+        }
+    } else {
+        var overflow: c_int = 0;
+        const value = PyLong_AsLongLongAndOverflow(o, &overflow);
+        if (PyErr_Occurred() != null) return null;
+        if (overflow < 0 or (overflow == 0 and value < 0)) {
+            PyErr_SetString(PyExc_TypeError, "Invalid opts");
+            return null;
+        }
+        if (overflow == 0) bits = @bitCast(@as(i64, value));
+    }
+    return json_encode.Options.fromBits(bits);
+}
 
 fn typeName(obj: ?*PyObject) [*:0]const u8 {
     const o = obj orelse return "object";
@@ -1414,7 +1457,7 @@ inline fn encodeScalar(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!bool {
 
 /// Write one value after `encodeScalar` has declined it.  A container does
 /// not re-test its items for scalar-ness: `writeItemCursor` does that once.
-fn encodeContainer(ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {
+fn encodeContainer(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {
     const obj = obj_in orelse return error.UnsupportedType;
     if (isType(obj, @ptrCast(&PyList_Type))) {
         const head: *const PyListPrefix = @ptrCast(obj);
@@ -1423,15 +1466,21 @@ fn encodeContainer(ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {
         var c = json_encode.Cursor.init(&ctx.enc.buf);
         try ctx.enc.beginArrayAt(&c, @ptrCast(obj));
         const items = head.items orelse return ctx.enc.endArrayAt(&c);
-        var i: usize = 0;
         const count: usize = @intCast(size);
+        if (comptime mode == .options) {
+            if (ctx.enc.opts.indent_2) {
+                try writeIndentedList(ctx, &c, items, count);
+                return ctx.enc.endArrayAt(&c);
+            }
+        }
+        var i: usize = 0;
         while (i < count) : (i += 1) {
             if (c.room() < json_encode.scalar_room) try c.refill(512);
             if (i != 0) {
                 c.p[0] = ',';
                 c.p += 1;
             }
-            try writeItemCursor(ctx, &c, items[i]);
+            try writeItemCursor(mode, ctx, &c, items[i]);
         }
         return ctx.enc.endArrayAt(&c);
     }
@@ -1443,28 +1492,43 @@ fn encodeContainer(ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {
         try ctx.enc.beginArrayAt(&c, @ptrCast(obj));
         const raw: [*]const u8 = @ptrCast(obj);
         const items: [*]*PyObject = @ptrCast(@alignCast(@constCast(raw) + @sizeOf(PyVarObject)));
-        var i: usize = 0;
         const count: usize = @intCast(size);
+        if (comptime mode == .options) {
+            if (ctx.enc.opts.indent_2) {
+                try writeIndentedList(ctx, &c, items, count);
+                return ctx.enc.endArrayAt(&c);
+            }
+        }
+        var i: usize = 0;
         while (i < count) : (i += 1) {
             if (c.room() < json_encode.scalar_room) try c.refill(512);
             if (i != 0) {
                 c.p[0] = ',';
                 c.p += 1;
             }
-            try writeItemCursor(ctx, &c, items[i]);
+            try writeItemCursor(mode, ctx, &c, items[i]);
         }
         return ctx.enc.endArrayAt(&c);
     }
-    if (isType(obj, @ptrCast(&PyDict_Type))) return encodeDict(ctx, obj);
+    if (isType(obj, @ptrCast(&PyDict_Type))) {
+        // The original insertion-order writer stays whole; only a key or
+        // layout option enters the general walker.
+        if (comptime mode == .options) {
+            if (ctx.enc.opts.sort_keys or ctx.enc.opts.non_str_keys or ctx.enc.opts.indent_2) {
+                return encodeDictWithOptions(ctx, obj);
+            }
+        }
+        return encodeDict(mode, ctx, obj);
+    }
 
     ctx.offender = obj;
     return error.UnsupportedType;
 }
 
-fn encodeValue(ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {
+fn encodeValue(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {
     const obj = obj_in orelse return error.UnsupportedType;
     if (try encodeScalar(ctx, obj)) return;
-    return encodeContainer(ctx, obj);
+    return encodeContainer(mode, ctx, obj);
 }
 
 /// Write one container item through the container's cursor.  The type test
@@ -1473,6 +1537,7 @@ fn encodeValue(ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {
 /// nested container gives the bytes back to the buffer before it recurses and
 /// re-acquires the head afterwards.
 inline fn writeItemCursor(
+    comptime mode: Walk,
     ctx: *EncodeCtx,
     c: *json_encode.Cursor,
     obj: *PyObject,
@@ -1496,8 +1561,28 @@ inline fn writeItemCursor(
         return c.putFloatUnchecked(head.ob_fval);
     }
     c.sync();
-    try encodeContainer(ctx, obj);
+    try encodeContainer(mode, ctx, obj);
     c.reacquire();
+}
+
+/// One pretty-printed array or tuple: a comma between items, then a newline
+/// and two spaces per open container.  The compact loop above stays the
+/// original one so the default path pays no per-item option test.
+fn writeIndentedList(
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    items: [*]*PyObject,
+    count: usize,
+) EncodeFailure!void {
+    const depth = ctx.enc.guard.depth;
+    var i: usize = 0;
+    while (i < count) : (i += 1) {
+        if (c.room() < json_encode.scalar_room) try c.refill(512);
+        if (i != 0) try c.putByte(',');
+        try c.putNewlineIndent(depth * 2);
+        ctx.enc.has_items[depth - 1] = true;
+        try writeItemCursor(.options, ctx, c, items[i]);
+    }
 }
 
 /// The integer fast path over a cursor: the same tagged-digit read as
@@ -1533,6 +1618,8 @@ inline fn writeIntCursor(
             }
             magnitude |= @as(u64, digits[2]) << 60;
         }
+        if (ctx.enc.opts.strict_integer and magnitude > json_encode.max_strict_integer)
+            return error.StrictInteger;
         c.putIntUnchecked(sign == 2, magnitude);
         return;
     }
@@ -1541,12 +1628,108 @@ inline fn writeIntCursor(
     c.reacquire();
 }
 
+/// One walk over a `dict` in insertion order.  A combined keys table is
+/// read in place: its entries array follows the index table, so the
+/// interpreter's `PyDict_Next` call per pair is avoided.  A split table (an
+/// instance `__dict__` that still shares its keys) and any kind this build
+/// does not know keep the interpreter's own iterator.
+const DictWalker = struct {
+    obj: *PyObject,
+    head: *const PyDictPrefix,
+    /// `dict_keys_unicode` or `dict_keys_general` for the in-place table;
+    /// any other value selects the interpreter iterator.
+    fast_kind: u8 = dict_keys_split,
+    entries: [*]u8 = undefined,
+    count: usize = 0,
+    index: usize = 0,
+    pos: isize = 0,
+
+    fn init(obj: *PyObject) DictWalker {
+        const head: *const PyDictPrefix = @ptrCast(obj);
+        var walker = DictWalker{ .obj = obj, .head = head };
+        if (head.ma_values == null) {
+            if (head.ma_keys) |keys| {
+                if (keys.dk_kind != dict_keys_split and keys.dk_log2_index_bytes >= 3 and
+                    keys.dk_nentries >= 0)
+                {
+                    const indices: [*]u8 = @ptrCast(&keys.dk_indices);
+                    walker.entries = indices +
+                        (@as(usize, 1) << @as(u6, @intCast(keys.dk_log2_index_bytes)));
+                    walker.count = @intCast(keys.dk_nentries);
+                    walker.fast_kind = keys.dk_kind;
+                }
+            }
+        }
+        return walker;
+    }
+
+    fn next(self: *DictWalker) EncodeFailure!?DictPair {
+        if (self.fast_kind == dict_keys_unicode) {
+            const entries: [*]PyDictUnicodeEntry = @ptrCast(@alignCast(self.entries));
+            while (self.index < self.count) {
+                const index = self.index;
+                self.index += 1;
+                const value = entries[index].me_value orelse continue;
+                const key = entries[index].me_key orelse continue;
+                return .{ .key = key, .value = value };
+            }
+            return null;
+        }
+        if (self.fast_kind == dict_keys_general) {
+            const entries: [*]PyDictKeyEntry = @ptrCast(@alignCast(self.entries));
+            while (self.index < self.count) {
+                const index = self.index;
+                self.index += 1;
+                const value = entries[index].me_value orelse continue;
+                const key = entries[index].me_key orelse continue;
+                return .{ .key = key, .value = value };
+            }
+            return null;
+        }
+        var key_obj: ?*PyObject = null;
+        var value_obj: ?*PyObject = null;
+        if (PyDict_Next(self.obj, &self.pos, &key_obj, &value_obj) == 0) return null;
+        return .{
+            .key = key_obj orelse return error.PyFailure,
+            .value = value_obj orelse return error.PyFailure,
+        };
+    }
+};
+
+const DictPair = struct { key: *PyObject, value: *PyObject };
+
+/// One sorted object.  The pairs are collected first because the serialized
+/// key text the comparison needs is exactly what the writer emits.  The
+/// stable sort keeps insertion order for two keys that serialize alike.
+const SortItem = struct {
+    body: []const u8,
+    value: *PyObject,
+};
+
+fn sortItemsLessThan(_: void, lhs: SortItem, rhs: SortItem) bool {
+    return std.mem.order(u8, lhs.body, rhs.body) == .lt;
+}
+
+/// One `dict` under `OPT_SORT_KEYS`, `OPT_NON_STR_KEYS` or
+/// `OPT_INDENT_2`: the general walker collects or validates per entry.
+fn encodeDictWithOptions(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
+    var c = json_encode.Cursor.init(&ctx.enc.buf);
+    try ctx.enc.beginObjectAt(&c, @ptrCast(obj));
+    if (ctx.enc.opts.sort_keys) return encodeSortedDict(ctx, obj, &c);
+    var walker = DictWalker.init(obj);
+    var first = true;
+    while (try walker.next()) |pair| {
+        try encodeEntry(ctx, &c, &first, pair.key, pair.value);
+    }
+    return ctx.enc.endObjectAt(&c);
+}
+
 /// One `dict` in insertion order.  A combined keys table is walked in place:
 /// its entries array follows the index table, so the interpreter's
 /// `PyDict_Next` call per pair is avoided.  A split table (an instance
 /// `__dict__` that still shares its keys) and any kind this build does not
 /// know keep the interpreter's own iterator.
-fn encodeDict(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
+fn encodeDict(comptime mode: Walk, ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
     var c = json_encode.Cursor.init(&ctx.enc.buf);
     try ctx.enc.beginObjectAt(&c, @ptrCast(obj));
     const head: *const PyDictPrefix = @ptrCast(obj);
@@ -1566,7 +1749,7 @@ fn encodeDict(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
                     while (i < count) : (i += 1) {
                         const value = entries[i].me_value orelse continue;
                         const key = entries[i].me_key orelse continue;
-                        try encodeEntry(ctx, &c, &first, key, value);
+                        try encodeEntryPlain(mode, ctx, &c, &first, key, value);
                     }
                     return ctx.enc.endObjectAt(&c);
                 }
@@ -1575,7 +1758,7 @@ fn encodeDict(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
                     while (i < count) : (i += 1) {
                         const value = entries[i].me_value orelse continue;
                         const key = entries[i].me_key orelse continue;
-                        try encodeEntry(ctx, &c, &first, key, value);
+                        try encodeEntryPlain(mode, ctx, &c, &first, key, value);
                     }
                     return ctx.enc.endObjectAt(&c);
                 }
@@ -1588,12 +1771,13 @@ fn encodeDict(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
     while (PyDict_Next(obj, &pos, &key_obj, &value) != 0) {
         const key = key_obj orelse return error.PyFailure;
         const val = value orelse return error.PyFailure;
-        try encodeEntry(ctx, &c, &first, key, val);
+        try encodeEntryPlain(mode, ctx, &c, &first, key, val);
     }
     return ctx.enc.endObjectAt(&c);
 }
 
-inline fn encodeEntry(
+inline fn encodeEntryPlain(
+    comptime mode: Walk,
     ctx: *EncodeCtx,
     c: *json_encode.Cursor,
     first: *bool,
@@ -1614,7 +1798,135 @@ inline fn encodeEntry(
     }
     try c.putKey(span);
     if (c.room() < json_encode.scalar_room) try c.refill(512);
-    try writeItemCursor(ctx, c, value);
+    try writeItemCursor(mode, ctx, c, value);
+}
+
+fn encodeSortedDict(ctx: *EncodeCtx, obj: *PyObject, c: *json_encode.Cursor) EncodeFailure!void {
+    const head: *const PyDictPrefix = @ptrCast(obj);
+    const used: usize = if (head.ma_used > 0) @intCast(head.ma_used) else 0;
+    if (used == 0) return ctx.enc.endObjectAt(c);
+    const item_bytes = std.math.mul(usize, used, @sizeOf(SortItem)) catch return error.NoMemory;
+    const arena_bytes = std.math.mul(usize, used, json_encode.key_text_cap) catch
+        return error.NoMemory;
+    const items_raw = malloc(item_bytes) orelse return error.NoMemory;
+    defer free(items_raw);
+    const arena_raw = malloc(arena_bytes) orelse return error.NoMemory;
+    defer free(arena_raw);
+    const items: [*]SortItem = @ptrCast(@alignCast(items_raw));
+    const arena: [*]u8 = @ptrCast(arena_raw);
+
+    var walker = DictWalker.init(obj);
+    var count: usize = 0;
+    while (try walker.next()) |pair| {
+        const scratch: *[json_encode.key_text_cap]u8 =
+            @ptrCast(arena + count * json_encode.key_text_cap);
+        items[count] = .{ .body = try keyBody(ctx, pair.key, scratch), .value = pair.value };
+        count += 1;
+    }
+    std.mem.sort(SortItem, items[0..count], {}, sortItemsLessThan);
+    var first = true;
+    for (items[0..count]) |item| {
+        try encodeEntryText(ctx, c, &first, item.body, item.value);
+    }
+    return ctx.enc.endObjectAt(c);
+}
+
+/// The body of one object key: the raw `str` value, or the serialized text of
+/// a type `OPT_NON_STR_KEYS` admits.  A key outside that set keeps its own
+/// refusal, and a key without the option is the original `str`-only refusal.
+fn keyBody(
+    ctx: *EncodeCtx,
+    key: *PyObject,
+    scratch: *[json_encode.key_text_cap]u8,
+) EncodeFailure![]const u8 {
+    const t = key.ob_type;
+    if (typeIs(t, @ptrCast(&PyUnicode_Type))) return unicodeSpan(key) orelse error.PyFailure;
+    if (!ctx.enc.opts.non_str_keys) {
+        ctx.offender = key;
+        return error.NonStringKey;
+    }
+    if (typeIs(t, @ptrCast(&PyBool_Type))) return if (key == &_Py_TrueStruct) "true" else "false";
+    if (key == &_Py_NoneStruct) return "null";
+    if (typeIs(t, @ptrCast(&PyLong_Type))) return intKeyText(key, scratch);
+    if (typeIs(t, @ptrCast(&PyFloat_Type))) {
+        const head: *const PyFloatPrefix = @ptrCast(key);
+        return json_encode.keyFloatText(scratch, head.ob_fval);
+    }
+    ctx.offender = key;
+    return error.NonStringKeyType;
+}
+
+/// A signed 64-bit integer key, as decimal text.  A larger magnitude is a
+/// refusal; `OPT_STRICT_INTEGER` never applies to a key, as in orjson.
+fn intKeyText(key: *PyObject, scratch: *[json_encode.key_text_cap]u8) EncodeFailure![]const u8 {
+    if (long_fast_path) {
+        const tag = longTag(key);
+        const sign = tag & 3;
+        if (sign == 1) return "0";
+        const negative = sign == 2;
+        const count = tag >> 3;
+        const digits = longDigits(key);
+        // The key range is `[-2^63, 2^64 - 1]`, so a positive magnitude may
+        // use the whole `u64` and a negative one stops at `2^63`.
+        if (count > 3 or (count == 3 and digits[2] > (if (negative) @as(u32, 8) else 15)))
+            return error.IntKeyRange;
+        var magnitude: u64 = digits[0];
+        if (count >= 2) magnitude |= @as(u64, digits[1]) << 30;
+        if (count >= 3) magnitude |= @as(u64, digits[2]) << 60;
+        const text = json_encode.writeIntText(scratch, negative, magnitude);
+        if (!json_encode.decimalWithin64(text, negative)) return error.IntKeyRange;
+        return text;
+    }
+    const text_obj = PyObject_Str(key) orelse return error.PyFailure;
+    defer Py_DecRef(text_obj);
+    var len: isize = 0;
+    const p = PyUnicode_AsUTF8AndSize(text_obj, &len) orelse return error.PyFailure;
+    const text = p[0..@intCast(len)];
+    const negative = text.len > 0 and text[0] == '-';
+    if (!json_encode.decimalWithin64(text, negative)) return error.IntKeyRange;
+    if (text.len > json_encode.key_text_cap) return error.IntKeyRange;
+    @memcpy(scratch[0..text.len], text);
+    return scratch[0..text.len];
+}
+
+inline fn encodeEntry(
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    first: *bool,
+    key: *PyObject,
+    value: *PyObject,
+) EncodeFailure!void {
+    var scratch: [json_encode.key_text_cap]u8 = undefined;
+    const body = try keyBody(ctx, key, &scratch);
+    return encodeEntryText(ctx, c, first, body, value);
+}
+
+/// Write one object member from its already-serialized key body.  The compact
+/// path is the same bytes as before options existed; `OPT_INDENT_2` puts the
+/// newline before the key and one space after the colon.
+inline fn encodeEntryText(
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    first: *bool,
+    body: []const u8,
+    value: *PyObject,
+) EncodeFailure!void {
+    const depth = ctx.enc.guard.depth;
+    if (c.room() < json_encode.scalar_room) try c.refill(512);
+    if (first.*) {
+        first.* = false;
+    } else {
+        c.p[0] = ',';
+        c.p += 1;
+    }
+    if (ctx.enc.opts.indent_2) {
+        try c.putNewlineIndent(depth * 2);
+        ctx.enc.has_items[depth - 1] = true;
+    }
+    try c.putKey(body);
+    if (ctx.enc.opts.indent_2) try c.putByte(' ');
+    if (c.room() < json_encode.scalar_room) try c.refill(512);
+    try writeItemCursor(.options, ctx, c, value);
 }
 
 fn raiseEncodeError(ctx: *EncodeCtx, err: json_encode.EncodeError) void {
@@ -1628,6 +1940,18 @@ fn raiseEncodeError(ctx: *EncodeCtx, err: json_encode.EncodeError) void {
         error.NonStringKey => {
             _ = PyErr_Format(PyExc_TypeError, "Dict keys must be str, not %s", typeName(ctx.offender));
         },
+        error.NonStringKeyType => PyErr_SetString(
+            PyExc_TypeError,
+            "Dict key must be a type serializable with OPT_NON_STR_KEYS",
+        ),
+        error.IntKeyRange => PyErr_SetString(
+            PyExc_TypeError,
+            "Dict integer key must be within 64-bit range",
+        ),
+        error.StrictInteger => PyErr_SetString(
+            PyExc_TypeError,
+            "Integer exceeds 53-bit range",
+        ),
         error.CircularReference => PyErr_SetString(PyExc_ValueError, "Circular reference detected"),
         error.DepthExceeded => PyErr_SetString(PyExc_ValueError, "Nesting depth exceeds 1024"),
         error.NonFiniteFloat => PyErr_SetString(PyExc_ValueError, "Out of range float values are not JSON compliant"),
@@ -1635,20 +1959,49 @@ fn raiseEncodeError(ctx: *EncodeCtx, err: json_encode.EncodeError) void {
     }
 }
 
-/// The public encoder entry.  It takes one positional argument and no
-/// keywords, and returns a `bytes` copy of the native buffer, which is freed
-/// on every path.
+/// The public encoder entry: `dumps(obj, /, option=None)`.  `obj` is
+/// positional-only and `option` accepts orjson's `OPT_*` integers.  The
+/// result is a `bytes` copy of the native buffer, which is freed on every
+/// path.
 fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*PyObject) callconv(.c) ?*PyObject {
-    if (kwnames) |names| {
-        if (PyTuple_Size(names) != 0) {
-            PyErr_SetString(PyExc_TypeError, "dumps() takes no keyword arguments");
-            return null;
-        }
-    }
-    if (nargs != 1) {
-        _ = PyErr_Format(PyExc_TypeError, "function takes exactly 1 argument (%zd given)", nargs);
+    if (nargs > 2) {
+        _ = PyErr_Format(
+            PyExc_TypeError,
+            "dumps() takes from 1 to 2 positional arguments but %zd were given",
+            nargs,
+        );
         return null;
     }
+    var option_obj: ?*PyObject = if (nargs == 2) args[1] else null;
+    if (kwnames) |names| {
+        const count = PyTuple_Size(names);
+        if (count < 0) return null;
+        var i: isize = 0;
+        while (i < count) : (i += 1) {
+            const name = PyTuple_GetItem(names, i) orelse return null;
+            const span = unicodeSpan(name) orelse return null;
+            if (std.mem.eql(u8, span, "option")) {
+                if (nargs == 2) {
+                    PyErr_SetString(PyExc_TypeError, "dumps() got multiple values for argument 'option'");
+                    return null;
+                }
+                option_obj = args[@intCast(nargs + i)];
+            } else {
+                _ = PyErr_Format(
+                    PyExc_TypeError,
+                    "dumps() got an unexpected keyword argument '%.*s'",
+                    @as(c_int, @intCast(span.len)),
+                    span.ptr,
+                );
+                return null;
+            }
+        }
+    }
+    if (nargs == 0) {
+        PyErr_SetString(PyExc_TypeError, "dumps() missing 1 required positional argument: 'obj'");
+        return null;
+    }
+    const opts = optionFromObject(option_obj) orelse return null;
 
     // The encoder's guard arrays are large and only the slots a container
     // opens are ever read, so the context starts undefined and its live
@@ -1657,9 +2010,14 @@ fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*Py
     var ctx: EncodeCtx = undefined;
     ctx.enc.buf.reset();
     ctx.enc.guard.reset();
+    ctx.enc.opts = opts;
     ctx.offender = null;
     defer ctx.enc.deinit();
-    encodeValue(&ctx, args[0]) catch |err| switch (err) {
+    const outcome = if (opts.indent_2 or opts.non_str_keys or opts.sort_keys)
+        encodeValue(.options, &ctx, args[0])
+    else
+        encodeValue(.plain, &ctx, args[0]);
+    outcome catch |err| switch (err) {
         // The interpreter's exception is already set and must not be replaced.
         error.PyFailure => return null,
         else => {
@@ -1667,6 +2025,12 @@ fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*Py
             return null;
         },
     };
+    if (opts.append_newline) {
+        ctx.enc.buf.appendByte('\n') catch {
+            _ = PyErr_NoMemory();
+            return null;
+        };
+    }
 
     const text = ctx.enc.buf.bytes();
     return PyBytes_FromStringAndSize(text.ptr, @intCast(text.len));
@@ -1683,7 +2047,7 @@ var methods = [_]PyMethodDef{
         .ml_name = "dumps",
         .ml_meth = @ptrCast(&pyDumps),
         .ml_flags = METH_FASTCALL | METH_KEYWORDS,
-        .ml_doc = "dumps(obj, /) -> bytes\n\nEncode one object as strict JSON bytes.",
+        .ml_doc = "dumps(obj, /, option=None) -> bytes\n\nEncode one object as strict JSON bytes.  `option` is a bitwise-or of the OPT_* flags.",
     },
     .{
         .ml_name = "_parse_tape",
@@ -1747,6 +2111,13 @@ var module_def = PyModuleDef{
     .m_free = null,
 };
 
+/// Add one `OPT_*` flag with orjson's integer value.
+fn addOption(m: ?*PyObject, name: [*:0]const u8, value: u64) bool {
+    const obj = PyLong_FromLongLong(@intCast(value)) orelse return false;
+    defer Py_DecRef(obj);
+    return PyModule_AddObjectRef(m, name, obj) == 0;
+}
+
 export fn PyInit__zigolean_json() ?*PyObject {
     const m = PyModule_Create2(&module_def, PYTHON_API_VERSION) orelse return null;
     detectUnicodeLayout();
@@ -1761,5 +2132,18 @@ export fn PyInit__zigolean_json() ?*PyObject {
         return null;
     }
     decode_error = exc;
+    const flags = [_]struct { name: [*:0]const u8, value: u64 }{
+        .{ .name = "OPT_INDENT_2", .value = json_encode.opt_indent_2 },
+        .{ .name = "OPT_NON_STR_KEYS", .value = json_encode.opt_non_str_keys },
+        .{ .name = "OPT_SORT_KEYS", .value = json_encode.opt_sort_keys },
+        .{ .name = "OPT_STRICT_INTEGER", .value = json_encode.opt_strict_integer },
+        .{ .name = "OPT_APPEND_NEWLINE", .value = json_encode.opt_append_newline },
+    };
+    for (flags) |flag| {
+        if (!addOption(m, flag.name, flag.value)) {
+            Py_DecRef(m);
+            return null;
+        }
+    }
     return m;
 }

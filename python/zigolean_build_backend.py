@@ -159,13 +159,56 @@ def _init_source() -> str:
         "  token count is bounded only by the document's own size; memory, not a\n"
         "  token counter, is the limit.  Nesting is limited to 1024 containers;\n"
         "  a 1025th open container is ``depth_exceeded``.\n"
-        "* ``dumps(obj, /)`` encodes one object as strict, compact JSON\n"
-        "  ``bytes``.\n"
+        "* ``dumps(obj, /, option=None)`` encodes one object as strict JSON\n"
+        "  ``bytes``.  ``option`` is ``None`` or a non-negative ``int`` formed\n"
+        "  by bitwise-or of the ``OPT_*`` constants; a bit this build does not\n"
+        "  implement is ignored, exactly as orjson ignores such a bit, and any\n"
+        "  other value raises ``TypeError('Invalid opts')``.  The five\n"
+        "  constants below carry orjson's integer values, so one integer can be\n"
+        "  passed to either library.\n"
+        "* ``OPT_INDENT_2`` (1) starts every object member and array item on a\n"
+        "  new line, indented two spaces per open container, and writes ``\": \"``\n"
+        "  between a key and its value.  An empty container stays ``[]`` or\n"
+        "  ``{}``.\n"
+        "* ``OPT_SORT_KEYS`` (32) writes each object's members in the byte\n"
+        "  order of their serialized key, recursively; two keys that serialize\n"
+        "  alike keep insertion order.\n"
+        "* ``OPT_APPEND_NEWLINE`` (1024) appends one ``\\n`` after the document.\n"
+        "* ``OPT_NON_STR_KEYS`` (4) admits object keys of type ``str``, ``int``,\n"
+        "  ``float``, ``bool`` and ``None``.  An integer key must lie in\n"
+        "  ``-2**63 .. 2**64 - 1``; a float key uses the shortest round-trip\n"
+        "  spelling that orjson uses, with a non-finite value written as the key\n"
+        "  ``null``; any other key type raises ``TypeError``.  Without the flag\n"
+        "  every key must be ``str``.\n"
+        "* ``OPT_STRICT_INTEGER`` (64) refuses an integer whose magnitude exceeds\n"
+        "  ``2**53 - 1`` with ``TypeError('Integer exceeds 53-bit range')``.\n"
+        "  Without it the encoder accepts an integer of any size.  The flag does\n"
+        "  not apply to object keys.\n"
+        "* A ``default`` callable is not part of this surface: an object of any\n"
+        "  other type raises ``TypeError``.\n"
         '"""\n'
         "\n"
-        "from ._zigolean_json import DecodeError, dumps, loads\n"
+        "from ._zigolean_json import (\n"
+        "    DecodeError,\n"
+        "    OPT_APPEND_NEWLINE,\n"
+        "    OPT_INDENT_2,\n"
+        "    OPT_NON_STR_KEYS,\n"
+        "    OPT_SORT_KEYS,\n"
+        "    OPT_STRICT_INTEGER,\n"
+        "    dumps,\n"
+        "    loads,\n"
+        ")\n"
         "\n"
-        '__all__ = ["DecodeError", "dumps", "loads"]\n'
+        "__all__ = [\n"
+        '    "DecodeError",\n'
+        '    "OPT_APPEND_NEWLINE",\n'
+        '    "OPT_INDENT_2",\n'
+        '    "OPT_NON_STR_KEYS",\n'
+        '    "OPT_SORT_KEYS",\n'
+        '    "OPT_STRICT_INTEGER",\n'
+        '    "dumps",\n'
+        '    "loads",\n'
+        "]\n"
     )
 
 

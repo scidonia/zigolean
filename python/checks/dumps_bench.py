@@ -32,7 +32,7 @@ import time
 import tracemalloc
 from pathlib import Path
 
-from dumps_corpus import benchmark_workloads
+from dumps_corpus import benchmark_workloads, option_benchmark_workloads
 
 TARGET_NS = 50_000_000
 MAX_ITERS = 100_000
@@ -73,6 +73,143 @@ def public_dumps():
 
 def stdlib_dumps(value) -> bytes:
     return json.dumps(value).encode("utf-8")
+
+
+OPTION_NAMES = (
+    "OPT_INDENT_2",
+    "OPT_NON_STR_KEYS",
+    "OPT_SORT_KEYS",
+    "OPT_STRICT_INTEGER",
+    "OPT_APPEND_NEWLINE",
+)
+
+# Each row names an option combination and the workloads where it changes the
+# output, so the run measures the flag's own cost on the shapes it acts on.
+OPTION_BENCH = [
+    ("indent", ("OPT_INDENT_2",), ("small", "nested", "wide", "records")),
+    ("sort", ("OPT_SORT_KEYS",), ("small", "wide", "records")),
+    ("newline", ("OPT_APPEND_NEWLINE",), ("small", "records")),
+    ("nonstr", ("OPT_NON_STR_KEYS",), ("int-keys",)),
+    ("strict", ("OPT_STRICT_INTEGER",), ("large-array", "records")),
+    (
+        "indent+sort",
+        ("OPT_INDENT_2", "OPT_SORT_KEYS"),
+        ("wide", "records"),
+    ),
+    (
+        "indent+sort+newline",
+        ("OPT_INDENT_2", "OPT_SORT_KEYS", "OPT_APPEND_NEWLINE"),
+        ("records",),
+    ),
+    (
+        "nonstr+sort+indent+newline",
+        (
+            "OPT_NON_STR_KEYS",
+            "OPT_SORT_KEYS",
+            "OPT_INDENT_2",
+            "OPT_APPEND_NEWLINE",
+        ),
+        ("int-keys",),
+    ),
+]
+
+
+def option_mask(module, names) -> int:
+    mask = 0
+    for name in names:
+        mask |= getattr(module, name)
+    return mask
+
+
+def calibrate_option(fn, value, option: int) -> int:
+    fn(value, option=option)
+    start = time.perf_counter_ns()
+    fn(value, option=option)
+    one = max(1, time.perf_counter_ns() - start)
+    iters = 1
+    while iters * one < TARGET_NS and iters < MAX_ITERS:
+        iters *= 2
+    return iters
+
+
+def sample_option(fn, value, option: int, iters: int) -> float:
+    start = time.perf_counter_ns()
+    for _ in range(iters):
+        fn(value, option=option)
+    return (time.perf_counter_ns() - start) / iters
+
+
+def run_option_bench(dumps, orjson, reps: int) -> int:
+    if orjson is None:
+        print("\n# option benchmark skipped: orjson is unavailable")
+        return 0
+    import zigolean_json
+
+    for name in OPTION_NAMES:
+        if getattr(zigolean_json, name) != getattr(orjson, name):
+            print(
+                f"FAIL: {name} is {getattr(zigolean_json, name)}, "
+                f"orjson's is {getattr(orjson, name)}"
+            )
+            return 1
+    workloads = dict(option_benchmark_workloads())
+    print("\n# option benchmark: same-process paired; zig/orjson above 1 is slower")
+    print("workload\toption\tzig_out_B\tzig_ns\torjson_ns\tzig/orjson")
+    for label, names, workload_names in OPTION_BENCH:
+        ratios: list[float] = []
+        for workload_name in workload_names:
+            value = workloads[workload_name]
+            zig_mask = option_mask(zigolean_json, names)
+            orjson_mask = option_mask(orjson, names)
+            try:
+                zig_out = dumps(value, option=zig_mask)
+                orjson_out = orjson.dumps(value, option=orjson_mask)
+                if typed(json.loads(zig_out)) != typed(json.loads(orjson_out)):
+                    print(f"FAIL: {workload_name}/{label}: option outputs differ")
+                    return 1
+            except Exception as exc:  # noqa: BLE001 - a refusal is the failure
+                print(f"FAIL: {workload_name}/{label}: {type(exc).__name__}: {exc}")
+                return 1
+            zig_iters = calibrate_option(dumps, value, zig_mask)
+            orjson_iters = calibrate_option(orjson.dumps, value, orjson_mask)
+            zig_samples: list[float] = []
+            orjson_samples: list[float] = []
+            for repetition in range(reps):
+                if repetition % 2 == 0:
+                    zig_samples.append(
+                        sample_option(dumps, value, zig_mask, zig_iters)
+                    )
+                    orjson_samples.append(
+                        sample_option(orjson.dumps, value, orjson_mask, orjson_iters)
+                    )
+                else:
+                    orjson_samples.append(
+                        sample_option(orjson.dumps, value, orjson_mask, orjson_iters)
+                    )
+                    zig_samples.append(
+                        sample_option(dumps, value, zig_mask, zig_iters)
+                    )
+            zig_ns = percentile_median(zig_samples)
+            orjson_ns = percentile_median(orjson_samples)
+            ratio = zig_ns / orjson_ns
+            ratios.append(ratio)
+            print(
+                "\t".join(
+                    [
+                        workload_name,
+                        label,
+                        str(len(zig_out)),
+                        fmt(zig_ns),
+                        fmt(orjson_ns),
+                        fmt(ratio),
+                    ]
+                )
+            )
+        print(
+            f"# option summary {label}: median zig/orjson "
+            f"{fmt(percentile_median(ratios))}"
+        )
+    return 0
 
 
 def calibrate(fn, value) -> int:
@@ -198,11 +335,12 @@ def main() -> int:
     parser.add_argument("--reps", type=int, default=7)
     parser.add_argument("--alloc-reps", type=int, default=3)
     parser.add_argument("--rss-reps", type=int, default=3)
+    parser.add_argument("--option-reps", type=int, default=5)
     parser.add_argument("--rss-worker", nargs=2, metavar=("CANDIDATE", "WORKLOAD"), help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.rss_worker:
         return rss_worker(*args.rss_worker)
-    if args.reps < 1 or args.alloc_reps < 1 or args.rss_reps < 1:
+    if args.reps < 1 or args.alloc_reps < 1 or args.rss_reps < 1 or args.option_reps < 1:
         parser.error("repetition counts must be positive")
 
     dumps, reason = public_dumps()
@@ -307,6 +445,9 @@ def main() -> int:
                 f"# iters {name}: "
                 + " ".join(f"{candidate}={iters[candidate]}" for candidate, _ in candidates)
             )
+        status = run_option_bench(dumps, orjson, args.option_reps)
+        if status != 0:
+            return status
     finally:
         gc.enable()
     return 0
