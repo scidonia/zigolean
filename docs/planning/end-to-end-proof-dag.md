@@ -26,17 +26,17 @@ without a formal semantics of those systems.
 
 | ID | Work | Depends on | Gate |
 |---|---|---|---|
-| E0 | Freeze the terminal claim, supported Python/JSON subsets, options/adapters, and the external trust list | — | planner decision record |
-| E1 | Formal `Json.Value`, `ValidDocument`, canonical form, byte/Unicode model | E0 | statements + witnesses |
-| E2 | Reference serializer `encode` over `Json.Value` | E1 | statement |
-| E3 | Reference parser `decode` linked to existing `decodeTape` | E1 | statement |
-| E4 | Codec laws: `encode_valid`, `decode_encode`, canonicality | E2,E3 | proofs |
+| E0 | **done** — freeze the terminal claim, supported Python/JSON subsets, options/adapters, and the external trust list | — | planner decision record |
+| E1 | **done** — Formal `Json.Value`, `ValidDocument`, canonical form, byte/Unicode model | E0 | statements + witnesses |
+| E2 | **done** — Reference serializer `encode` over `Json.Value` | E1 | statement |
+| E3 | **done** — Reference parser `decode` linked to existing `decodeTape` | E1 | statement |
+| E4 | **done** — Codec laws: `encode_valid`, `decode_encode`, canonicality | E2,E3 | proofs |
 
 ## Phase 1 — CPython model
 
 | ID | Work | Depends on | Gate |
 |---|---|---|---|
-| C1 | Object universe and invariants for None/bool/int/float/str/bytes/list/tuple/dict | E0 | statements |
+| C1 | **active** — Object universe and invariants for None/bool/int/float/str/bytes/list/tuple/dict | E0 | statements |
 | C2 | Heap object, refcount, ownership, exception and borrow semantics | C1 | model + laws |
 | C3 | API contract for every CPython entry point used by loads/dumps | C2 | exhaustive inventory |
 | C4 | Allocator, `PyBytes`, private resize and Unicode-layout probes | C2 | contract or external |
@@ -117,7 +117,7 @@ separate semantics, model, and refinement obligations.
 
 | ID | Work | Depends on | Gate |
 |---|---|---|---|
-| Z0 | Formal Zig subset semantics for the features used by the fast path | E0 | statements |
+| Z0 | **active** — Formal Zig subset semantics for the features used by the fast path | E0 | statements |
 | Z1 | Parser algorithm model: fused and tiny parser over bytes | L1 | statement |
 | Z2 | Parser model soundness/refusal/limits | Z1,L2 | proofs |
 | Z3 | Zig parser refinement: source semantics -> Z1 | Z0,Z1 | proof or external |
