@@ -13,6 +13,7 @@
 const std = @import("std");
 const dom = @import("zigolean_dom.zig");
 const sink = @import("zigolean_sink.zig");
+const json_encode = @import("zigolean_dumps.zig");
 
 // ---------------------------------------------------------------------------
 // CPython 3.12 public C API (version-specific, no Py_LIMITED_API).
@@ -81,6 +82,24 @@ const PyTypeObject = extern struct {
     ob_type: ?*anyopaque,
 };
 
+/// A type object's prefix when its `tp_name` is read: `PyVarObject` then the
+/// name pointer, which the encoder's refusal messages print.
+const PyVarObject = extern struct {
+    ob_refcnt: isize,
+    ob_type: ?*anyopaque,
+    ob_size: isize,
+};
+
+const PyTypeNamePrefix = extern struct {
+    ob_base: PyVarObject,
+    tp_name: [*:0]const u8,
+};
+
+comptime {
+    if (@sizeOf(PyTypeNamePrefix) != 32) @compileError("PyTypeObject prefix layout");
+    if (@offsetOf(PyTypeNamePrefix, "tp_name") != 24) @compileError("PyTypeObject tp_name offset");
+}
+
 /// `PyBUF_ND` is `PyBUF_CONTIG_RO` in CPython's flags: a C-contiguous,
 /// read-only byte span, possibly with more than one dimension.  An exporter
 /// refuses a non-contiguous view with `BufferError`.
@@ -109,6 +128,7 @@ extern fn PyList_Append(l: ?*PyObject, item: ?*PyObject) c_int;
 extern fn PyDict_New() ?*PyObject;
 extern fn PyDict_SetItem(d: ?*PyObject, k: ?*PyObject, v: ?*PyObject) c_int;
 extern fn PyUnicode_DecodeUTF8(s: [*]const u8, n: isize, errors: [*:0]const u8) ?*PyObject;
+extern fn PyUnicode_FromStringAndSize(s: [*]const u8, n: isize) ?*PyObject;
 extern fn PyLong_FromString(s: [*:0]const u8, pend: ?*?[*:0]u8, base: c_int) ?*PyObject;
 extern fn PyLong_FromLongLong(v: c_longlong) ?*PyObject;
 extern fn PyLong_FromUnsignedLongLong(v: c_ulonglong) ?*PyObject;
@@ -121,6 +141,14 @@ extern fn PyErr_Format(t: ?*PyObject, format: [*:0]const u8, ...) ?*PyObject;
 extern fn PyErr_Occurred() ?*PyObject;
 extern fn PyErr_Clear() void;
 extern fn PyTuple_Size(o: ?*PyObject) isize;
+extern fn PyObject_Str(o: ?*PyObject) ?*PyObject;
+extern fn PyDict_Next(d: ?*PyObject, pos: *isize, key: *?*PyObject, value: *?*PyObject) c_int;
+extern var PyBool_Type: PyTypeNamePrefix;
+extern var PyLong_Type: PyTypeNamePrefix;
+extern var PyFloat_Type: PyTypeNamePrefix;
+extern var PyList_Type: PyTypeNamePrefix;
+extern var PyTuple_Type: PyTypeNamePrefix;
+extern var PyDict_Type: PyTypeNamePrefix;
 extern fn PyModule_Create2(def: ?*PyModuleDef, apiver: c_int) ?*PyObject;
 extern fn PyModule_AddObjectRef(m: ?*PyObject, name: [*:0]const u8, o: ?*PyObject) c_int;
 extern var PyExc_ValueError: ?*PyObject;
@@ -1103,12 +1131,559 @@ fn pyTimeParse(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
     return PyFloat_FromDouble(seconds);
 }
 
+// ---------------------------------------------------------------------------
+// Encoding: `dumps(obj, /)`.
+// ---------------------------------------------------------------------------
+//
+// The walk recognises the exact builtin types and nothing else.  A container
+// enters the encoder's guard before its children are visited, so a repeated
+// container is refused as a cycle and a 1025th open container as too deep.
+// Interpreter calls that raise keep their own exception; it is never replaced.
+
+/// The encoder's refusals plus the adapter's own: a CPython call already
+/// raised, and that pending exception is the one to return.
+const EncodeFailure = json_encode.EncodeError || error{PyFailure};
+
+const EncodeCtx = struct {
+    enc: json_encode.Encoder = .{},
+    /// The object an `UnsupportedType` or `NonStringKey` names.
+    offender: ?*PyObject = null,
+};
+
+fn typeName(obj: ?*PyObject) [*:0]const u8 {
+    const o = obj orelse return "object";
+    const t: *const PyTypeNamePrefix = @ptrCast(@alignCast(o.ob_type orelse return "object"));
+    return t.tp_name;
+}
+
+/// Exact-type test: `ob_type` is the address of the builtin's type object.
+fn isType(obj: *PyObject, t: *const anyopaque) bool {
+    const actual = obj.ob_type orelse return false;
+    return @intFromPtr(actual) == @intFromPtr(t);
+}
+
+/// The same test against an already loaded `ob_type`.
+inline fn typeIs(actual: ?*anyopaque, expected: *const anyopaque) bool {
+    return actual != null and @intFromPtr(actual.?) == @intFromPtr(expected);
+}
+
+// The scalar reads below take the version-specific CPython 3.12 layout
+// directly: an ASCII compact `str` stores its bytes right after
+// `PyASCIIObject`, a `PyLongObject` stores the tagged digit count and its
+// base-2^30 digits right after `PyObject` (3.12 carries `_PyLongValue` there,
+// not a `PyVarObject`), and the exact `list`/`tuple` objects store their item
+// array right after their size.  Each is only used after an exact-type check,
+// so a subclass keeps the C-API path, and the GIL is held for the whole walk.
+const PyASCIIObject = extern struct {
+    ob_refcnt: isize,
+    ob_type: ?*anyopaque,
+    length: isize,
+    hash: isize,
+    state: u32,
+    padding: u32,
+};
+
+const PyListPrefix = extern struct {
+    ob_base: PyVarObject,
+    items: ?[*]*PyObject,
+};
+
+/// A tuple has no pointer field: its item array is inline right after the
+/// header, so the first item starts at `@sizeOf(PyVarObject)`.
+const PyTuplePrefix = extern struct {
+    ob_base: PyVarObject,
+};
+
+const PyFloatPrefix = extern struct {
+    ob_base: PyObject,
+    ob_fval: f64,
+};
+
+/// An exact `dict` in CPython 3.12: the used count, the kind-tagged version,
+/// the keys object, and -- only for a split table -- the per-instance values.
+const PyDictPrefix = extern struct {
+    ob_base: PyObject,
+    ma_used: isize,
+    ma_version_tag: u64,
+    ma_keys: ?*PyDictKeysObject,
+    ma_values: ?[*]?*PyObject,
+};
+
+/// The combined keys table.  `dk_indices` is a flexible array; the entries
+/// follow it, and `dk_log2_index_bytes` is the base-2 log of their offset.
+const PyDictKeysObject = extern struct {
+    dk_refcnt: isize,
+    dk_log2_size: u8,
+    dk_log2_index_bytes: u8,
+    dk_kind: u8,
+    dk_version: u32,
+    dk_usable: isize,
+    dk_nentries: isize,
+    /// The flexible index array; its first byte is the entries' base.
+    dk_indices: [0]u8,
+};
+
+/// A general combined entry; a unicode-keys table stores the same pair
+/// without the cached hash.  A deleted slot keeps its place with a null
+/// value, so insertion order is the order the entries array spells.
+const PyDictKeyEntry = extern struct {
+    me_hash: isize,
+    me_key: ?*PyObject,
+    me_value: ?*PyObject,
+};
+
+const PyDictUnicodeEntry = extern struct {
+    me_key: ?*PyObject,
+    me_value: ?*PyObject,
+};
+
+const dict_keys_general: u8 = 0;
+const dict_keys_unicode: u8 = 1;
+const dict_keys_split: u8 = 2;
+
+comptime {
+    if (@offsetOf(PyASCIIObject, "length") != 16) @compileError("PyASCIIObject length");
+    if (@offsetOf(PyASCIIObject, "state") != 32) @compileError("PyASCIIObject state");
+    if (@sizeOf(PyVarObject) != 24) @compileError("PyVarObject layout");
+    if (@sizeOf(PyObject) != 16) @compileError("PyObject layout");
+    if (@sizeOf(PyListPrefix) != 32) @compileError("PyListObject layout");
+    if (@sizeOf(PyTuplePrefix) != 24) @compileError("PyTupleObject header layout");
+    if (@sizeOf(PyFloatPrefix) != 24) @compileError("PyFloatObject layout");
+    if (@offsetOf(PyFloatPrefix, "ob_fval") != 16) @compileError("PyFloatObject ob_fval");
+    if (@sizeOf(PyDictPrefix) != 48) @compileError("PyDictObject layout");
+    if (@offsetOf(PyDictPrefix, "ma_keys") != 32) @compileError("PyDictObject ma_keys");
+    if (@offsetOf(PyDictPrefix, "ma_values") != 40) @compileError("PyDictObject ma_values");
+    if (@offsetOf(PyDictKeysObject, "dk_kind") != 10) @compileError("PyDictKeysObject dk_kind");
+    if (@offsetOf(PyDictKeysObject, "dk_nentries") != 24) @compileError("PyDictKeysObject dk_nentries");
+    if (@offsetOf(PyDictKeysObject, "dk_indices") != 32) @compileError("PyDictKeysObject dk_indices");
+    if (@sizeOf(PyDictKeysObject) != 32) @compileError("PyDictKeysObject size");
+    if (@sizeOf(PyDictKeyEntry) != 24) @compileError("PyDictKeyEntry layout");
+    if (@sizeOf(PyDictUnicodeEntry) != 16) @compileError("PyDictUnicodeEntry layout");
+}
+
+const unicode_ascii: u32 = 1 << 6;
+const unicode_compact: u32 = 1 << 5;
+
+/// Distance from the head of a compact ASCII `str` to its bytes.  A CPython
+/// 3.12 `PyASCIIObject` either ends at the state field or carries a trailing
+/// `wchar_t *`, so the offset is measured once against the interpreter's own
+/// UTF-8 pointer instead of assumed; zero disables the in-place read.
+var unicode_ascii_data_offset: usize = 0;
+
+/// Measure where the interpreter keeps a compact ASCII string's bytes.  The
+/// interpreter's own accessor reports the address, so a layout this build
+/// does not know simply falls back to it.
+fn detectUnicodeLayout() void {
+    const probe = PyUnicode_FromStringAndSize("A", 1) orelse {
+        PyErr_Clear();
+        return;
+    };
+    defer Py_DecRef(probe);
+    var len: isize = 0;
+    const data = PyUnicode_AsUTF8AndSize(probe, &len) orelse {
+        PyErr_Clear();
+        return;
+    };
+    const raw: [*]const u8 = @ptrCast(probe);
+    const delta = @intFromPtr(data) - @intFromPtr(raw);
+    if (delta == 40 or delta == 48) unicode_ascii_data_offset = delta;
+}
+
+/// The UTF-8 bytes of an exact `str`: for the common compact ASCII object
+/// they are read in place, with no C call and no cached representation;
+/// anything else (Latin-1, UCS-2, UCS-4, non-compact) is converted by the
+/// interpreter.  `null` means an exception is already set.
+fn unicodeSpan(obj: *PyObject) ?[]const u8 {
+    const head: *const PyASCIIObject = @ptrCast(obj);
+    if (unicode_ascii_data_offset != 0 and
+        (head.state & (unicode_ascii | unicode_compact)) == (unicode_ascii | unicode_compact))
+    {
+        const raw: [*]const u8 = @ptrCast(obj);
+        const data = raw + unicode_ascii_data_offset;
+        return data[0..@intCast(head.length)];
+    }
+    var len: isize = 0;
+    const p = PyUnicode_AsUTF8AndSize(obj, &len) orelse return null;
+    if (len < 0) return null;
+    return p[0..@intCast(len)];
+}
+
+inline fn longTag(obj: *PyObject) usize {
+    const raw: [*]const u8 = @ptrCast(obj);
+    return @as(*const usize, @ptrCast(@alignCast(raw + @sizeOf(PyObject)))).*;
+}
+
+fn longDigits(obj: *PyObject) [*]const u32 {
+    const raw: [*]const u8 = @ptrCast(obj);
+    return @ptrCast(@alignCast(raw + @sizeOf(PyObject) + @sizeOf(usize)));
+}
+
+/// True when the tagged `PyLongObject` layout below was confirmed at module
+/// init against the interpreter's own objects; otherwise every int takes the
+/// interpreter's spelling.
+var long_fast_path: bool = false;
+
+/// An exact `int`: the base-2^30 digits are read directly and formatted here
+/// while the magnitude fits a `u64`.  A larger integer keeps the
+/// interpreter's conversion, including its string-digit limit, which is the
+/// only path that can refuse.
+///
+/// CPython 3.12 gives `PyLongObject` a tagged `lv_tag` where older releases
+/// used the `PyVarObject` size: the low two bits are the sign (0 positive,
+/// 1 zero, 2 negative) and the remaining bits are the digit count.  The
+/// digits begin at byte 24, after `PyObject` and the tag.
+inline fn encodeInt(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
+    if (!long_fast_path) return encodeIntSlow(ctx, obj);
+    const tag = longTag(obj);
+    const sign = tag & 3;
+    const count = tag >> 3;
+    if (count <= 3) {
+        if (sign == 1) return ctx.enc.intMagnitude(false, 0);
+        const digits = longDigits(obj);
+        var magnitude: u64 = digits[0];
+        if (count >= 2) magnitude |= @as(u64, digits[1]) << 30;
+        if (count >= 3) {
+            if (digits[2] > 15) return encodeIntSlow(ctx, obj);
+            magnitude |= @as(u64, digits[2]) << 60;
+        }
+        return ctx.enc.intMagnitude(sign == 2, magnitude);
+    }
+    return encodeIntSlow(ctx, obj);
+}
+
+/// Confirm the tagged layout once: zero, a positive and a negative one-digit
+/// value must all agree with the tag and digit reads.  A build with a
+/// different `PyLongObject` leaves the fast path off and keeps the
+/// interpreter's conversion.
+fn detectLongLayout() void {
+    const probes = [_]struct { value: c_longlong, tag: usize, digit: u32 }{
+        .{ .value = 0, .tag = 1, .digit = 0 },
+        .{ .value = 12345, .tag = (1 << 3), .digit = 12345 },
+        .{ .value = -12345, .tag = (1 << 3) | 2, .digit = 12345 },
+    };
+    for (probes) |probe| {
+        const obj = PyLong_FromLongLong(probe.value) orelse {
+            PyErr_Clear();
+            return;
+        };
+        defer Py_DecRef(obj);
+        if (!isType(obj, @ptrCast(&PyLong_Type))) return;
+        if (longTag(obj) != probe.tag) return;
+        if (probe.digit != 0 and longDigits(obj)[0] != probe.digit) return;
+    }
+    long_fast_path = true;
+}
+
+fn encodeIntSlow(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
+    const text = PyObject_Str(obj) orelse return error.PyFailure;
+    defer Py_DecRef(text);
+    var len: isize = 0;
+    const p = PyUnicode_AsUTF8AndSize(text, &len) orelse return error.PyFailure;
+    if (len < 0) return error.PyFailure;
+    return ctx.enc.intDecimal(p[0..@intCast(len)]);
+}
+
+/// The scalar dispatch, inline so a container's item loop tests each type
+/// once without a call.  Returns false for a container or unsupported object.
+inline fn encodeScalar(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!bool {
+    const t = obj.ob_type;
+    if (typeIs(t, @ptrCast(&PyLong_Type))) {
+        try encodeInt(ctx, obj);
+        return true;
+    }
+    if (typeIs(t, @ptrCast(&PyUnicode_Type))) {
+        const span = unicodeSpan(obj) orelse return error.PyFailure;
+        try ctx.enc.stringValue(span);
+        return true;
+    }
+    if (typeIs(t, @ptrCast(&PyBool_Type))) {
+        try ctx.enc.boolValue(obj == &_Py_TrueStruct);
+        return true;
+    }
+    if (typeIs(t, @ptrCast(&PyFloat_Type))) {
+        const head: *const PyFloatPrefix = @ptrCast(obj);
+        try ctx.enc.floatValue(head.ob_fval);
+        return true;
+    }
+    if (obj == &_Py_NoneStruct) {
+        try ctx.enc.nullValue();
+        return true;
+    }
+    return false;
+}
+
+/// Write one value after `encodeScalar` has declined it.  A container does
+/// not re-test its items for scalar-ness: `writeItemCursor` does that once.
+fn encodeContainer(ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {
+    const obj = obj_in orelse return error.UnsupportedType;
+    if (isType(obj, @ptrCast(&PyList_Type))) {
+        const head: *const PyListPrefix = @ptrCast(obj);
+        const size = head.ob_base.ob_size;
+        if (size < 0) return error.PyFailure;
+        var c = json_encode.Cursor.init(&ctx.enc.buf);
+        try ctx.enc.beginArrayAt(&c, @ptrCast(obj));
+        const items = head.items orelse return ctx.enc.endArrayAt(&c);
+        var i: usize = 0;
+        const count: usize = @intCast(size);
+        while (i < count) : (i += 1) {
+            if (c.room() < json_encode.scalar_room) try c.refill(512);
+            if (i != 0) {
+                c.p[0] = ',';
+                c.p += 1;
+            }
+            try writeItemCursor(ctx, &c, items[i]);
+        }
+        return ctx.enc.endArrayAt(&c);
+    }
+    if (isType(obj, @ptrCast(&PyTuple_Type))) {
+        const head: *const PyTuplePrefix = @ptrCast(obj);
+        const size = head.ob_base.ob_size;
+        if (size < 0) return error.PyFailure;
+        var c = json_encode.Cursor.init(&ctx.enc.buf);
+        try ctx.enc.beginArrayAt(&c, @ptrCast(obj));
+        const raw: [*]const u8 = @ptrCast(obj);
+        const items: [*]*PyObject = @ptrCast(@alignCast(@constCast(raw) + @sizeOf(PyVarObject)));
+        var i: usize = 0;
+        const count: usize = @intCast(size);
+        while (i < count) : (i += 1) {
+            if (c.room() < json_encode.scalar_room) try c.refill(512);
+            if (i != 0) {
+                c.p[0] = ',';
+                c.p += 1;
+            }
+            try writeItemCursor(ctx, &c, items[i]);
+        }
+        return ctx.enc.endArrayAt(&c);
+    }
+    if (isType(obj, @ptrCast(&PyDict_Type))) return encodeDict(ctx, obj);
+
+    ctx.offender = obj;
+    return error.UnsupportedType;
+}
+
+fn encodeValue(ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {
+    const obj = obj_in orelse return error.UnsupportedType;
+    if (try encodeScalar(ctx, obj)) return;
+    return encodeContainer(ctx, obj);
+}
+
+/// Write one container item through the container's cursor.  The type test
+/// happens once, and a scalar goes straight to the write head, so the buffer's
+/// length field is not reloaded and stored between separators and digits.  A
+/// nested container gives the bytes back to the buffer before it recurses and
+/// re-acquires the head afterwards.
+inline fn writeItemCursor(
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    obj: *PyObject,
+) EncodeFailure!void {
+    const t = obj.ob_type;
+    if (typeIs(t, @ptrCast(&PyLong_Type))) return writeIntCursor(ctx, c, obj);
+    if (typeIs(t, @ptrCast(&PyUnicode_Type))) {
+        const span = unicodeSpan(obj) orelse return error.PyFailure;
+        return c.putString(span);
+    }
+    if (obj == &_Py_NoneStruct) {
+        c.putNullUnchecked();
+        return;
+    }
+    if (typeIs(t, @ptrCast(&PyBool_Type))) {
+        c.putBoolUnchecked(obj == &_Py_TrueStruct);
+        return;
+    }
+    if (typeIs(t, @ptrCast(&PyFloat_Type))) {
+        const head: *const PyFloatPrefix = @ptrCast(obj);
+        return c.putFloatUnchecked(head.ob_fval);
+    }
+    c.sync();
+    try encodeContainer(ctx, obj);
+    c.reacquire();
+}
+
+/// The integer fast path over a cursor: the same tagged-digit read as
+/// `encodeInt`, with the digits written straight into the container's head.
+inline fn writeIntCursor(
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    obj: *PyObject,
+) EncodeFailure!void {
+    if (!long_fast_path) {
+        c.sync();
+        try encodeIntSlow(ctx, obj);
+        c.reacquire();
+        return;
+    }
+    const tag = longTag(obj);
+    const sign = tag & 3;
+    const count = tag >> 3;
+    if (count <= 3) {
+        if (sign == 1) {
+            c.putIntUnchecked(false, 0);
+            return;
+        }
+        const digits = longDigits(obj);
+        var magnitude: u64 = digits[0];
+        if (count >= 2) magnitude |= @as(u64, digits[1]) << 30;
+        if (count >= 3) {
+            if (digits[2] > 15) {
+                c.sync();
+                try encodeIntSlow(ctx, obj);
+                c.reacquire();
+                return;
+            }
+            magnitude |= @as(u64, digits[2]) << 60;
+        }
+        c.putIntUnchecked(sign == 2, magnitude);
+        return;
+    }
+    c.sync();
+    try encodeIntSlow(ctx, obj);
+    c.reacquire();
+}
+
+/// One `dict` in insertion order.  A combined keys table is walked in place:
+/// its entries array follows the index table, so the interpreter's
+/// `PyDict_Next` call per pair is avoided.  A split table (an instance
+/// `__dict__` that still shares its keys) and any kind this build does not
+/// know keep the interpreter's own iterator.
+fn encodeDict(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
+    var c = json_encode.Cursor.init(&ctx.enc.buf);
+    try ctx.enc.beginObjectAt(&c, @ptrCast(obj));
+    const head: *const PyDictPrefix = @ptrCast(obj);
+    var first = true;
+    if (head.ma_values == null) {
+        if (head.ma_keys) |keys| {
+            if (keys.dk_kind != dict_keys_split and keys.dk_log2_index_bytes >= 3 and
+                keys.dk_nentries >= 0)
+            {
+                const indices: [*]u8 = @ptrCast(&keys.dk_indices);
+                const start: [*]u8 = indices +
+                    (@as(usize, 1) << @as(u6, @intCast(keys.dk_log2_index_bytes)));
+                const count: usize = @intCast(keys.dk_nentries);
+                var i: usize = 0;
+                if (keys.dk_kind == dict_keys_unicode) {
+                    const entries: [*]PyDictUnicodeEntry = @ptrCast(@alignCast(start));
+                    while (i < count) : (i += 1) {
+                        const value = entries[i].me_value orelse continue;
+                        const key = entries[i].me_key orelse continue;
+                        try encodeEntry(ctx, &c, &first, key, value);
+                    }
+                    return ctx.enc.endObjectAt(&c);
+                }
+                if (keys.dk_kind == dict_keys_general) {
+                    const entries: [*]PyDictKeyEntry = @ptrCast(@alignCast(start));
+                    while (i < count) : (i += 1) {
+                        const value = entries[i].me_value orelse continue;
+                        const key = entries[i].me_key orelse continue;
+                        try encodeEntry(ctx, &c, &first, key, value);
+                    }
+                    return ctx.enc.endObjectAt(&c);
+                }
+            }
+        }
+    }
+    var pos: isize = 0;
+    var key_obj: ?*PyObject = null;
+    var value: ?*PyObject = null;
+    while (PyDict_Next(obj, &pos, &key_obj, &value) != 0) {
+        const key = key_obj orelse return error.PyFailure;
+        const val = value orelse return error.PyFailure;
+        try encodeEntry(ctx, &c, &first, key, val);
+    }
+    return ctx.enc.endObjectAt(&c);
+}
+
+inline fn encodeEntry(
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    first: *bool,
+    key: *PyObject,
+    value: *PyObject,
+) EncodeFailure!void {
+    if (!isType(key, @ptrCast(&PyUnicode_Type))) {
+        ctx.offender = key;
+        return error.NonStringKey;
+    }
+    const span = unicodeSpan(key) orelse return error.PyFailure;
+    if (c.room() < json_encode.scalar_room) try c.refill(512);
+    if (first.*) {
+        first.* = false;
+    } else {
+        c.p[0] = ',';
+        c.p += 1;
+    }
+    try c.putKey(span);
+    if (c.room() < json_encode.scalar_room) try c.refill(512);
+    try writeItemCursor(ctx, c, value);
+}
+
+fn raiseEncodeError(ctx: *EncodeCtx, err: json_encode.EncodeError) void {
+    switch (err) {
+        error.NoMemory => {
+            _ = PyErr_NoMemory();
+        },
+        error.UnsupportedType => {
+            _ = PyErr_Format(PyExc_TypeError, "Object of type %s is not JSON serializable", typeName(ctx.offender));
+        },
+        error.NonStringKey => {
+            _ = PyErr_Format(PyExc_TypeError, "Dict keys must be str, not %s", typeName(ctx.offender));
+        },
+        error.CircularReference => PyErr_SetString(PyExc_ValueError, "Circular reference detected"),
+        error.DepthExceeded => PyErr_SetString(PyExc_ValueError, "Nesting depth exceeds 1024"),
+        error.NonFiniteFloat => PyErr_SetString(PyExc_ValueError, "Out of range float values are not JSON compliant"),
+        error.UnbalancedContainer => PyErr_SetString(PyExc_ValueError, "unbalanced container"),
+    }
+}
+
+/// The public encoder entry.  It takes one positional argument and no
+/// keywords, and returns a `bytes` copy of the native buffer, which is freed
+/// on every path.
+fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*PyObject) callconv(.c) ?*PyObject {
+    if (kwnames) |names| {
+        if (PyTuple_Size(names) != 0) {
+            PyErr_SetString(PyExc_TypeError, "dumps() takes no keyword arguments");
+            return null;
+        }
+    }
+    if (nargs != 1) {
+        _ = PyErr_Format(PyExc_TypeError, "function takes exactly 1 argument (%zd given)", nargs);
+        return null;
+    }
+
+    // The encoder's guard arrays are large and only the slots a container
+    // opens are ever read, so the context starts undefined and its live
+    // fields are written one by one.  A struct literal here would copy
+    // fourteen kilobytes of defaults on every call.
+    var ctx: EncodeCtx = undefined;
+    ctx.enc.buf.reset();
+    ctx.enc.guard.reset();
+    ctx.offender = null;
+    defer ctx.enc.deinit();
+    encodeValue(&ctx, args[0]) catch |err| switch (err) {
+        // The interpreter's exception is already set and must not be replaced.
+        error.PyFailure => return null,
+        else => {
+            raiseEncodeError(&ctx, @errorCast(err));
+            return null;
+        },
+    };
+
+    const text = ctx.enc.buf.bytes();
+    return PyBytes_FromStringAndSize(text.ptr, @intCast(text.len));
+}
+
 var methods = [_]PyMethodDef{
     .{
         .ml_name = "loads",
         .ml_meth = @ptrCast(&pyLoads),
         .ml_flags = METH_FASTCALL | METH_KEYWORDS,
         .ml_doc = "loads(data, /) -> object\n\nDecode one complete JSON document from bytes, bytearray, memoryview, or str.",
+    },
+    .{
+        .ml_name = "dumps",
+        .ml_meth = @ptrCast(&pyDumps),
+        .ml_flags = METH_FASTCALL | METH_KEYWORDS,
+        .ml_doc = "dumps(obj, /) -> bytes\n\nEncode one object as strict JSON bytes.",
     },
     .{
         .ml_name = "_parse_tape",
@@ -1174,6 +1749,8 @@ var module_def = PyModuleDef{
 
 export fn PyInit__zigolean_json() ?*PyObject {
     const m = PyModule_Create2(&module_def, PYTHON_API_VERSION) orelse return null;
+    detectUnicodeLayout();
+    detectLongLayout();
     const exc = PyErr_NewException("zigolean_json.DecodeError", PyExc_ValueError, null) orelse {
         Py_DecRef(m);
         return null;

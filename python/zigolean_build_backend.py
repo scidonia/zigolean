@@ -159,11 +159,13 @@ def _init_source() -> str:
         "  token count is bounded only by the document's own size; memory, not a\n"
         "  token counter, is the limit.  Nesting is limited to 1024 containers;\n"
         "  a 1025th open container is ``depth_exceeded``.\n"
+        "* ``dumps(obj, /)`` encodes one object as strict, compact JSON\n"
+        "  ``bytes``.\n"
         '"""\n'
         "\n"
-        "from ._zigolean_json import DecodeError, loads\n"
+        "from ._zigolean_json import DecodeError, dumps, loads\n"
         "\n"
-        '__all__ = ["DecodeError", "loads"]\n'
+        '__all__ = ["DecodeError", "dumps", "loads"]\n'
     )
 
 

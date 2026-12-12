@@ -4,11 +4,11 @@
 
 | ID | Work | Depends on |
 |---|---|---|
-| D0 | `dumps(obj) -> bytes` API, encoder skeleton, strict JSON primitive/container support, errors, build wiring | - |
-| D1 | Scalar encoding: integer policy, shortest round-trip float, UTF-8/escape/surrogate rules | D0 |
-| D2 | Container traversal: list/tuple/dict[str], ordering, cycles, depth, error cleanup | D0 |
-| D3 | Differential and performance harness vs stdlib/orjson; real/synthetic payloads | - |
-| D4 | Options: indent, sort keys, append newline, non-str keys, strict integer | D1, D2 |
+| D0 | `dumps(obj) -> bytes` API, encoder skeleton, strict JSON primitive/container support, errors, build wiring | done |
+| D1 | Scalar encoding: integer policy, shortest round-trip float, UTF-8/escape/surrogate rules | done; scalar/string at/below orjson |
+| D2 | Container traversal: list/tuple/dict[str], ordering, cycles, depth, error cleanup | done/correct; container speed 1.25-1.75x orjson (gap recorded) |
+| D3 | Differential and performance harness vs stdlib/orjson; real/synthetic payloads | done |
+| D4 | Options: indent, sort keys, append newline, non-str keys, strict integer | next |
 | D5 | Extension adapters: datetime, UUID, dataclass, numpy, `default` | D4 |
 | D6 | Integration, split review, cutover, docs | D1-D5 |
 
