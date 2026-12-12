@@ -121,6 +121,14 @@ extern var PyByteArray_Type: PyTypeObject;
 extern var PyUnicode_Type: PyTypeObject;
 extern var PyMemoryView_Type: PyTypeObject;
 extern fn PyBytes_FromStringAndSize(s: ?[*]const u8, n: isize) ?*PyObject;
+/// The interpreter's private in-place `bytes` resize.  It is not part of the
+/// limited API, so the reference is weak: an interpreter that does not export
+/// it still imports this module, `null` says so, and the writer then falls
+/// back to a private span plus one final copy.
+const _PyBytes_Resize = @extern(*const fn (pv: *?*PyObject, newsize: isize) callconv(.c) c_int, .{
+    .name = "_PyBytes_Resize",
+    .linkage = .weak,
+});
 extern fn Py_IncRef(o: ?*PyObject) void;
 extern fn Py_DecRef(o: ?*PyObject) void;
 extern fn PyList_New(n: isize) ?*PyObject;
@@ -1163,8 +1171,11 @@ fn pyTimeParse(_: ?*PyObject, args: ?*PyObject) callconv(.c) ?*PyObject {
 // raise keep their own exception; it is never replaced.
 
 /// The encoder's refusals plus the adapter's own: a CPython call already
-/// raised, and that pending exception is the one to return.
-const EncodeFailure = json_encode.EncodeError || error{PyFailure};
+/// raised, and that pending exception is the one to return.  `NeedsSnapshot`
+/// is not a refusal: it is the signal that the reference-holding walk reached
+/// an adapter, so the document is walked again with every open container's
+/// members copied before the first interpreter call runs.
+const EncodeFailure = json_encode.EncodeError || error{ PyFailure, NeedsSnapshot };
 
 /// The two traversals the adapter instantiates: the original no-option walk,
 /// whose container loops carry no option test, and the option-aware walk.
@@ -1588,7 +1599,10 @@ fn encodeDataclassMembers(ctx: *EncodeCtx, obj: *PyObject, source_in: *PyObject)
     if (ctx.python_capable) snap = PyDict_Copy(source_in) orelse return error.PyFailure;
     defer if (snap) |copy| Py_DecRef(copy);
     const source = snap orelse source_in;
+    const head: *const PyDictPrefix = @ptrCast(source);
+    const used: usize = if (head.ma_used > 0) @intCast(head.ma_used) else 0;
     var c = json_encode.Cursor.init(&ctx.enc.buf);
+    try reserveItems(ctx, &c, used, reserve_per_map_entry);
     try ctx.enc.beginObjectAt(&c, obj);
     var walker = DictWalker.init(source);
     var first = true;
@@ -1600,7 +1614,8 @@ fn encodeDataclassMembers(ctx: *EncodeCtx, obj: *PyObject, source_in: *PyObject)
         const span = unicodeSpan(pair.key) orelse return error.PyFailure;
         try encodeEntryText(ctx, &c, &first, span, pair.value);
     }
-    return ctx.enc.endObjectAt(&c);
+    try ctx.enc.endObjectAt(&c);
+    c.sync();
 }
 
 /// The adapter tail: the exact temporal types, an exact UUID, an Enum
@@ -1608,6 +1623,11 @@ fn encodeDataclassMembers(ctx: *EncodeCtx, obj: *PyObject, source_in: *PyObject)
 /// unsupported-type refusal.  A type that an adapter claims but that raises
 /// its own refusal (a tz-aware `time`) never reaches `default`.
 fn encodeAdapter(comptime mode: Walk, ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {
+    // An adapter or `default` is the only point where the walk can run
+    // Python, and both read their object after this line.  The snapshot-free
+    // attempt stops here, before any interpreter call, so the retry can copy
+    // every open container first.
+    if (!ctx.python_capable) return error.NeedsSnapshot;
     const ty = obj.ob_type;
     if (datetime_types[0]) |t| {
         if (typeIs(ty, t)) return encodeTemporal(ctx, obj, .date);
@@ -1753,9 +1773,46 @@ const unicode_compact: u32 = 1 << 5;
 /// UTF-8 pointer instead of assumed; zero disables the in-place read.
 var unicode_ascii_data_offset: usize = 0;
 
-/// Measure where the interpreter keeps a compact ASCII string's bytes.  The
-/// interpreter's own accessor reports the address, so a layout this build
-/// does not know simply falls back to it.
+/// Distance from the head of a compact non-ASCII `str` to its code units.
+/// The object carries its cached UTF-8 length and pointer between the state
+/// word and the code units; the offset is measured against two independent
+/// probes and stays zero unless both agree on it.
+var unicode_units_data_offset: usize = 0;
+
+/// Locate the cached UTF-8 pointer and length of one compact non-ASCII probe
+/// and return the code units' offset, or zero when the probe does not expose
+/// them where the layout predicts.
+fn locateUnicodeUnits(text: []const u8) usize {
+    const probe = PyUnicode_FromStringAndSize(text.ptr, @intCast(text.len)) orelse {
+        PyErr_Clear();
+        return 0;
+    };
+    defer Py_DecRef(probe);
+    var len: isize = 0;
+    const cached = PyUnicode_AsUTF8AndSize(probe, &len) orelse {
+        PyErr_Clear();
+        return 0;
+    };
+    if (unicode_ascii_data_offset == 0) return 0;
+    const head: [*]const u8 = @ptrCast(probe);
+    var off: usize = unicode_ascii_data_offset;
+    const limit = unicode_ascii_data_offset + 32;
+    while (off + @sizeOf(usize) <= limit) : (off += @sizeOf(usize)) {
+        const slot = @as(*align(1) const usize, @ptrCast(head + off)).*;
+        if (slot == @intFromPtr(cached) and
+            off >= 2 * @sizeOf(usize) and
+            @as(*align(1) const isize, @ptrCast(head + off - @sizeOf(usize))).* == len)
+        {
+            return off + @sizeOf(usize);
+        }
+    }
+    return 0;
+}
+
+/// Measure where the interpreter keeps a compact ASCII string's bytes, then
+/// the cached fields of a compact non-ASCII one.  The interpreter's own
+/// accessors report the addresses, so a layout this build does not know
+/// simply falls back to them.
 fn detectUnicodeLayout() void {
     const probe = PyUnicode_FromStringAndSize("A", 1) orelse {
         PyErr_Clear();
@@ -1769,21 +1826,43 @@ fn detectUnicodeLayout() void {
     };
     const raw: [*]const u8 = @ptrCast(probe);
     const delta = @intFromPtr(data) - @intFromPtr(raw);
-    if (delta == 40 or delta == 48) unicode_ascii_data_offset = delta;
+    if (delta != 40 and delta != 48) return;
+    unicode_ascii_data_offset = delta;
+    // A two-byte and a four-byte character take different code-unit kinds;
+    // both must locate the same header slot before the cache is trusted.
+    const bmp = locateUnicodeUnits("\xe2\x98\x83");
+    if (bmp == 0) return;
+    const astral = locateUnicodeUnits("\xf0\x9f\x98\x80");
+    if (astral != bmp) return;
+    unicode_units_data_offset = bmp;
 }
 
-/// The UTF-8 bytes of an exact `str`: for the common compact ASCII object
-/// they are read in place, with no C call and no cached representation;
-/// anything else (Latin-1, UCS-2, UCS-4, non-compact) is converted by the
-/// interpreter.  `null` means an exception is already set.
+/// The UTF-8 bytes of an exact `str`: a compact ASCII object is read in
+/// place; a compact non-ASCII object whose UTF-8 text the interpreter has
+/// already cached is read from that cache, so a text-heavy document makes no
+/// C call per repeated string.  Anything else (an uncached non-ASCII string,
+/// a lone surrogate, a non-compact object) is converted by the interpreter,
+/// which raises on a lone surrogate.  `null` means an exception is set.
 fn unicodeSpan(obj: *PyObject) ?[]const u8 {
     const head: *const PyASCIIObject = @ptrCast(obj);
-    if (unicode_ascii_data_offset != 0 and
-        (head.state & (unicode_ascii | unicode_compact)) == (unicode_ascii | unicode_compact))
-    {
+    if (unicode_ascii_data_offset != 0 and (head.state & unicode_compact) != 0) {
         const raw: [*]const u8 = @ptrCast(obj);
-        const data = raw + unicode_ascii_data_offset;
-        return data[0..@intCast(head.length)];
+        if ((head.state & unicode_ascii) != 0) {
+            return (raw + unicode_ascii_data_offset)[0..@intCast(head.length)];
+        }
+        if (unicode_units_data_offset >= 2 * @sizeOf(usize)) {
+            const text = @as(
+                *align(1) const ?[*]const u8,
+                @ptrCast(raw + unicode_units_data_offset - @sizeOf(usize)),
+            ).*;
+            if (text) |bytes| {
+                const length = @as(
+                    *align(1) const isize,
+                    @ptrCast(raw + unicode_units_data_offset - 2 * @sizeOf(usize)),
+                ).*;
+                if (length >= 0) return bytes[0..@intCast(length)];
+            }
+        }
     }
     var len: isize = 0;
     const p = PyUnicode_AsUTF8AndSize(obj, &len) orelse return null;
@@ -1897,89 +1976,6 @@ inline fn encodeScalar(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!bool {
 
 /// Write one value after `encodeScalar` has declined it.  A container does
 /// not re-test its items for scalar-ness: `writeItemCursor` does that once.
-/// Whether an exact type is one of the adapters that can run Python while it
-/// is encoded (a datetime `utcoffset`, a UUID `.int`, an Enum `.value`, or a
-/// dataclass attribute).
-fn isAdapterType(ty: ?*anyopaque) bool {
-    if (ty == null) return false;
-    for (datetime_types) |maybe| {
-        if (maybe) |t| {
-            if (typeIs(ty, t)) return true;
-        }
-    }
-    if (uuid_type) |t| {
-        if (typeIs(ty, t)) return true;
-    }
-    if (enum_enum) |e| {
-        if (PyType_IsSubtype(@ptrCast(@alignCast(ty.?)), e) != 0) return true;
-    }
-    return false;
-}
-
-/// Scan a document without running any Python code and report whether the
-/// walk can call into the interpreter.  The scan is conservative on a depth
-/// the encoder would refuse: it answers true so the refusal still happens
-/// against copied containers.  A callable `default` short-circuits in the
-/// caller and is not scanned here.
-fn mayCallPython(obj: *PyObject, depth: usize) bool {
-    if (depth > json_encode.max_depth) return true;
-    const ty = obj.ob_type;
-    // The native scalars cannot run Python and cannot be dataclasses; testing
-    // them first keeps the scan off the type-dictionary API for the common
-    // plain document.
-    if (obj == &_Py_NoneStruct or obj == &_Py_TrueStruct or obj == &_Py_FalseStruct) return false;
-    if (typeIs(ty, @ptrCast(&PyLong_Type)) or typeIs(ty, @ptrCast(&PyUnicode_Type)) or
-        typeIs(ty, @ptrCast(&PyFloat_Type)) or typeIs(ty, @ptrCast(&PyBool_Type)))
-    {
-        return false;
-    }
-    if (isAdapterType(ty)) return true;
-    if (isType(obj, @ptrCast(&PyList_Type))) {
-        const head: *const PyListPrefix = @ptrCast(obj);
-        const size = head.ob_base.ob_size;
-        if (size <= 0) return false;
-        const items = head.items orelse return false;
-        var i: usize = 0;
-        const count: usize = @intCast(size);
-        while (i < count) : (i += 1) {
-            if (mayCallPython(items[i], depth + 1)) return true;
-        }
-        return false;
-    }
-    if (isType(obj, @ptrCast(&PyTuple_Type))) {
-        const head: *const PyTuplePrefix = @ptrCast(obj);
-        const size = head.ob_base.ob_size;
-        if (size <= 0) return false;
-        const raw: [*]const u8 = @ptrCast(obj);
-        const items: [*]*PyObject = @ptrCast(@alignCast(@constCast(raw) + @sizeOf(PyVarObject)));
-        var i: usize = 0;
-        const count: usize = @intCast(size);
-        while (i < count) : (i += 1) {
-            if (mayCallPython(items[i], depth + 1)) return true;
-        }
-        return false;
-    }
-    if (isType(obj, @ptrCast(&PyDict_Type))) {
-        var pos: isize = 0;
-        var key: ?*PyObject = null;
-        var value: ?*PyObject = null;
-        while (PyDict_Next(obj, &pos, &key, &value) != 0) {
-            if (key) |k| {
-                if (isAdapterType(k.ob_type)) return true;
-            }
-            if (value) |v| {
-                if (mayCallPython(v, depth + 1)) return true;
-            }
-        }
-        return false;
-    }
-    if (dataclassFields(obj) catch return true) |fields| {
-        Py_DecRef(fields);
-        return true;
-    }
-    return false;
-}
-
 /// One container's members, copied out before any child can run Python.
 /// Each reference is owned; `releaseRefs` drops them after the container is
 /// written.
@@ -2009,6 +2005,125 @@ fn releaseRefs(snap: RefSnapshot) void {
     }
 }
 
+/// Estimated bytes one array item and one map entry take in the output.  A
+/// container reserves for its member count up front, so a document that fits
+/// the estimate is written without another growth.
+const reserve_per_array_item: usize = 16;
+const reserve_per_map_entry: usize = 40;
+
+/// Reserve room for a container's members.  A handful of members cannot fill
+/// a page on their own, so only a larger container reserves; that keeps a
+/// small nested container from touching the buffer at all.  When the reserve
+/// does grow the storage, the cursor hands its bytes back first and
+/// re-acquires the head afterwards.
+inline fn reserveItems(
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    count: usize,
+    per_item: usize,
+) EncodeFailure!void {
+    if (count < 64) return;
+    const bytes = std.math.mul(usize, count, per_item) catch return;
+    const extra = std.math.add(usize, bytes, 64) catch return;
+    c.sync();
+    try ctx.enc.buf.reserve(extra);
+    c.reacquire();
+}
+
+/// One array written through a cursor the caller already holds.  A nested
+/// container shares its parent's write head, so opening and closing it costs
+/// no buffer-length round trip.
+///
+/// `capable` is the walk's compile-time capability: the reference-holding
+/// first pass takes the false instantiation, whose frame carries no snapshot
+/// state at all; the copied walk the first adapter forces takes the true one.
+/// Both are the same code, so the two walks cannot drift apart.
+fn encodeArrayAt(
+    comptime mode: Walk,
+    comptime capable: bool,
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    obj: *PyObject,
+    items: [*]*PyObject,
+    count: usize,
+) EncodeFailure!void {
+    try reserveItems(ctx, c, count, reserve_per_array_item);
+    try ctx.enc.beginArrayAt(c, obj);
+    var snap = RefSnapshot{};
+    if (capable) snap = try snapshotRefs(items, count);
+    defer if (capable) releaseRefs(snap);
+    const source = if (capable) (snap.items orelse items) else items;
+    if (comptime mode == .options) {
+        if (ctx.enc.opts.indent_2) {
+            try writeIndentedList(ctx, c, source, count);
+            return ctx.enc.endArrayAt(c);
+        }
+    }
+    var i: usize = 0;
+    while (i < count) : (i += 1) {
+        if (c.room() < json_encode.scalar_room) try c.refill(512);
+        if (i != 0) {
+            c.p[0] = ',';
+            c.p += 1;
+        }
+        try writeItemCursor(mode, ctx, c, source[i]);
+    }
+    return ctx.enc.endArrayAt(c);
+}
+
+/// One map written through the caller's cursor.  A Python-capable walk reads
+/// a copy: a callback can then add, drop or replace members without touching
+/// the bytes being emitted.  The original insertion-order writer stays whole;
+/// only a key or layout option enters the general walker.
+fn encodeDictAt(
+    comptime mode: Walk,
+    comptime capable: bool,
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    obj: *PyObject,
+    used: usize,
+) EncodeFailure!void {
+    var snap: ?*PyObject = null;
+    if (capable) snap = PyDict_Copy(obj) orelse return error.PyFailure;
+    defer if (capable) {
+        if (snap) |copy| Py_DecRef(copy);
+    };
+    const source = if (capable) (snap orelse obj) else obj;
+    try reserveItems(ctx, c, used, reserve_per_map_entry);
+    if (comptime mode == .options) {
+        if (ctx.enc.opts.sort_keys or ctx.enc.opts.non_str_keys or ctx.enc.opts.indent_2) {
+            return encodeDictWithOptions(ctx, source, obj, c);
+        }
+    }
+    return encodeDict(mode, ctx, source, obj, c);
+}
+
+/// Choose the array instantiation for the document's current capability.  The
+/// first pass reaches no adapter until this point, so a plain document pays
+/// only the branch.
+inline fn encodeArrayNested(
+    comptime mode: Walk,
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    obj: *PyObject,
+    items: [*]*PyObject,
+    count: usize,
+) EncodeFailure!void {
+    if (!ctx.python_capable) return encodeArrayAt(mode, false, ctx, c, obj, items, count);
+    return encodeArrayAt(mode, true, ctx, c, obj, items, count);
+}
+
+inline fn encodeDictNested(
+    comptime mode: Walk,
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    obj: *PyObject,
+    used: usize,
+) EncodeFailure!void {
+    if (!ctx.python_capable) return encodeDictAt(mode, false, ctx, c, obj, used);
+    return encodeDictAt(mode, true, ctx, c, obj, used);
+}
+
 fn encodeContainer(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {
     const obj = obj_in orelse return error.UnsupportedType;
     if (isType(obj, @ptrCast(&PyList_Type))) {
@@ -2016,77 +2131,39 @@ fn encodeContainer(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) Enc
         const size = head.ob_base.ob_size;
         if (size < 0) return error.PyFailure;
         var c = json_encode.Cursor.init(&ctx.enc.buf);
-        try ctx.enc.beginArrayAt(&c, @ptrCast(obj));
-        const items = head.items orelse return ctx.enc.endArrayAt(&c);
-        const count: usize = @intCast(size);
-        const snap = if (ctx.python_capable) try snapshotRefs(items, count) else RefSnapshot{};
-        defer releaseRefs(snap);
-        const source = snap.items orelse items;
-        if (comptime mode == .options) {
-            if (ctx.enc.opts.indent_2) {
-                try writeIndentedList(ctx, &c, source, count);
-                return ctx.enc.endArrayAt(&c);
-            }
+        if (head.items) |items| {
+            try encodeArrayNested(mode, ctx, &c, obj, items, @intCast(size));
+        } else {
+            try ctx.enc.beginArrayAt(&c, obj);
+            try ctx.enc.endArrayAt(&c);
         }
-        var i: usize = 0;
-        while (i < count) : (i += 1) {
-            if (c.room() < json_encode.scalar_room) try c.refill(512);
-            if (i != 0) {
-                c.p[0] = ',';
-                c.p += 1;
-            }
-            try writeItemCursor(mode, ctx, &c, source[i]);
-        }
-        return ctx.enc.endArrayAt(&c);
+        c.sync();
+        return;
     }
     if (isType(obj, @ptrCast(&PyTuple_Type))) {
         const head: *const PyTuplePrefix = @ptrCast(obj);
         const size = head.ob_base.ob_size;
         if (size < 0) return error.PyFailure;
         var c = json_encode.Cursor.init(&ctx.enc.buf);
-        try ctx.enc.beginArrayAt(&c, @ptrCast(obj));
-        const raw: [*]const u8 = @ptrCast(obj);
-        const items: [*]*PyObject = @ptrCast(@alignCast(@constCast(raw) + @sizeOf(PyVarObject)));
-        const count: usize = @intCast(size);
-        const snap = if (ctx.python_capable) try snapshotRefs(items, count) else RefSnapshot{};
-        defer releaseRefs(snap);
-        const source = snap.items orelse items;
-        if (comptime mode == .options) {
-            if (ctx.enc.opts.indent_2) {
-                try writeIndentedList(ctx, &c, source, count);
-                return ctx.enc.endArrayAt(&c);
-            }
+        if (size == 0) {
+            try ctx.enc.beginArrayAt(&c, obj);
+            try ctx.enc.endArrayAt(&c);
+        } else {
+            const raw: [*]const u8 = @ptrCast(obj);
+            const items: [*]*PyObject = @ptrCast(@alignCast(@constCast(raw) + @sizeOf(PyVarObject)));
+            try encodeArrayNested(mode, ctx, &c, obj, items, @intCast(size));
         }
-        var i: usize = 0;
-        while (i < count) : (i += 1) {
-            if (c.room() < json_encode.scalar_room) try c.refill(512);
-            if (i != 0) {
-                c.p[0] = ',';
-                c.p += 1;
-            }
-            try writeItemCursor(mode, ctx, &c, source[i]);
-        }
-        return ctx.enc.endArrayAt(&c);
+        c.sync();
+        return;
     }
     if (isType(obj, @ptrCast(&PyDict_Type))) {
-        // A Python-capable walk reads a copy: a callback can then add, drop
-        // or replace members without touching the bytes being emitted.
-        var snap: ?*PyObject = null;
-        if (ctx.python_capable) {
-            snap = PyDict_Copy(obj) orelse return error.PyFailure;
-        }
-        defer if (snap) |copy| Py_DecRef(copy);
-        const source = snap orelse obj;
-        // The original insertion-order writer stays whole; only a key or
-        // layout option enters the general walker.
-        if (comptime mode == .options) {
-            if (ctx.enc.opts.sort_keys or ctx.enc.opts.non_str_keys or ctx.enc.opts.indent_2) {
-                return encodeDictWithOptions(ctx, source, obj);
-            }
-        }
-        return encodeDict(mode, ctx, source, obj);
+        const head: *const PyDictPrefix = @ptrCast(obj);
+        const used: usize = if (head.ma_used > 0) @intCast(head.ma_used) else 0;
+        var c = json_encode.Cursor.init(&ctx.enc.buf);
+        try encodeDictNested(mode, ctx, &c, obj, used);
+        c.sync();
+        return;
     }
-
     return encodeAdapter(mode, ctx, obj);
 }
 
@@ -2125,8 +2202,48 @@ inline fn writeItemCursor(
         const head: *const PyFloatPrefix = @ptrCast(obj);
         return c.putFloatUnchecked(head.ob_fval);
     }
+    // An empty container needs no guard entry — no cycle passes through it —
+    // only the depth test, and its two bytes go through this cursor.
+    if (typeIs(t, @ptrCast(&PyList_Type)) or typeIs(t, @ptrCast(&PyTuple_Type))) {
+        const head: *const PyVarObject = @ptrCast(obj);
+        const size = head.ob_size;
+        if (size < 0) return error.PyFailure;
+        if (size == 0) {
+            if (ctx.enc.guard.depth >= json_encode.max_depth) return error.DepthExceeded;
+            c.p[0] = '[';
+            c.p[1] = ']';
+            c.p += 2;
+            return;
+        }
+        if (typeIs(t, @ptrCast(&PyList_Type))) {
+            const list_head: *const PyListPrefix = @ptrCast(obj);
+            const items = list_head.items orelse {
+                try ctx.enc.beginArrayAt(c, obj);
+                return ctx.enc.endArrayAt(c);
+            };
+            return encodeArrayNested(mode, ctx, c, obj, items, @intCast(size));
+        }
+        const raw: [*]const u8 = @ptrCast(obj);
+        const items: [*]*PyObject = @ptrCast(@alignCast(@constCast(raw) + @sizeOf(PyVarObject)));
+        return encodeArrayNested(mode, ctx, c, obj, items, @intCast(size));
+    }
+    if (typeIs(t, @ptrCast(&PyDict_Type))) {
+        const head: *const PyDictPrefix = @ptrCast(obj);
+        const used: usize = if (head.ma_used > 0) @intCast(head.ma_used) else 0;
+        if (used == 0) {
+            if (ctx.enc.guard.depth >= json_encode.max_depth) return error.DepthExceeded;
+            c.p[0] = '{';
+            c.p[1] = '}';
+            c.p += 2;
+            return;
+        }
+        return encodeDictNested(mode, ctx, c, obj, used);
+    }
+    // An adapter reads its value through the buffer, so the cursor hands the
+    // bytes written so far back before the call and re-acquires the head
+    // afterwards.
     c.sync();
-    try encodeContainer(mode, ctx, obj);
+    try encodeAdapter(mode, ctx, obj);
     c.reacquire();
 }
 
@@ -2280,16 +2397,20 @@ fn sortItemsLessThan(_: void, lhs: SortItem, rhs: SortItem) bool {
 
 /// One `dict` under `OPT_SORT_KEYS`, `OPT_NON_STR_KEYS` or
 /// `OPT_INDENT_2`: the general walker collects or validates per entry.
-fn encodeDictWithOptions(ctx: *EncodeCtx, source: *PyObject, guard: *PyObject) EncodeFailure!void {
-    var c = json_encode.Cursor.init(&ctx.enc.buf);
-    try ctx.enc.beginObjectAt(&c, guard);
-    if (ctx.enc.opts.sort_keys) return encodeSortedDict(ctx, source, &c);
+fn encodeDictWithOptions(
+    ctx: *EncodeCtx,
+    source: *PyObject,
+    guard: *PyObject,
+    c: *json_encode.Cursor,
+) EncodeFailure!void {
+    try ctx.enc.beginObjectAt(c, guard);
+    if (ctx.enc.opts.sort_keys) return encodeSortedDict(ctx, source, c);
     var walker = DictWalker.init(source);
     var first = true;
     while (try walker.next()) |pair| {
-        try encodeEntry(ctx, &c, &first, pair.key, pair.value);
+        try encodeEntry(ctx, c, &first, pair.key, pair.value);
     }
-    return ctx.enc.endObjectAt(&c);
+    return ctx.enc.endObjectAt(c);
 }
 
 /// One `dict` in insertion order.  A combined keys table is walked in place:
@@ -2297,9 +2418,14 @@ fn encodeDictWithOptions(ctx: *EncodeCtx, source: *PyObject, guard: *PyObject) E
 /// `PyDict_Next` call per pair is avoided.  A split table (an instance
 /// `__dict__` that still shares its keys) and any kind this build does not
 /// know keep the interpreter's own iterator.
-fn encodeDict(comptime mode: Walk, ctx: *EncodeCtx, source: *PyObject, guard: *PyObject) EncodeFailure!void {
-    var c = json_encode.Cursor.init(&ctx.enc.buf);
-    try ctx.enc.beginObjectAt(&c, guard);
+inline fn encodeDict(
+    comptime mode: Walk,
+    ctx: *EncodeCtx,
+    source: *PyObject,
+    guard: *PyObject,
+    c: *json_encode.Cursor,
+) EncodeFailure!void {
+    try ctx.enc.beginObjectAt(c, guard);
     const head: *const PyDictPrefix = @ptrCast(source);
     var first = true;
     if (head.ma_values == null) {
@@ -2317,18 +2443,18 @@ fn encodeDict(comptime mode: Walk, ctx: *EncodeCtx, source: *PyObject, guard: *P
                     while (i < count) : (i += 1) {
                         const value = entries[i].me_value orelse continue;
                         const key = entries[i].me_key orelse continue;
-                        try encodeEntryPlain(mode, ctx, &c, &first, key, value);
+                        try encodeEntryPlain(mode, ctx, c, &first, key, value);
                     }
-                    return ctx.enc.endObjectAt(&c);
+                    return ctx.enc.endObjectAt(c);
                 }
                 if (keys.dk_kind == dict_keys_general) {
                     const entries: [*]PyDictKeyEntry = @ptrCast(@alignCast(start));
                     while (i < count) : (i += 1) {
                         const value = entries[i].me_value orelse continue;
                         const key = entries[i].me_key orelse continue;
-                        try encodeEntryPlain(mode, ctx, &c, &first, key, value);
+                        try encodeEntryPlain(mode, ctx, c, &first, key, value);
                     }
-                    return ctx.enc.endObjectAt(&c);
+                    return ctx.enc.endObjectAt(c);
                 }
             }
         }
@@ -2339,9 +2465,9 @@ fn encodeDict(comptime mode: Walk, ctx: *EncodeCtx, source: *PyObject, guard: *P
     while (PyDict_Next(source, &pos, &key_obj, &value) != 0) {
         const key = key_obj orelse return error.PyFailure;
         const val = value orelse return error.PyFailure;
-        try encodeEntryPlain(mode, ctx, &c, &first, key, val);
+        try encodeEntryPlain(mode, ctx, c, &first, key, val);
     }
-    return ctx.enc.endObjectAt(&c);
+    return ctx.enc.endObjectAt(c);
 }
 
 inline fn encodeEntryPlain(
@@ -2483,6 +2609,9 @@ fn keyBody(
         const head: *const PyFloatPrefix = @ptrCast(key);
         return .{ .text = try json_encode.keyFloatText(scratch, head.ob_fval) };
     }
+    // These key forms read the object through Python (a datetime offset, a
+    // UUID string, an Enum value); the snapshot-free walk stops first.
+    if (!ctx.python_capable) return error.NeedsSnapshot;
     if (datetime_types[0]) |dt| {
         if (typeIs(t, dt)) return .{ .text = try temporalKeyBody(scratch, key, .date) };
     }
@@ -2613,10 +2742,132 @@ fn raiseEncodeError(ctx: *EncodeCtx, err: json_encode.EncodeError) void {
     }
 }
 
+/// Whether the direct-bytes writer was verified at module init: the private
+/// resize is exported, it accepts a private `bytes` object, and it preserves
+/// the bytes already written when it moves the storage.
+var bytes_sink_ready: bool = false;
+
+/// Confirm the in-place resize before any document is written into one.  A
+/// failure clears its own exception and leaves the private-span writer in
+/// place, so an interpreter whose `bytes` layout refuses the resize still
+/// encodes correctly.
+fn verifyBytesSink() void {
+    const resize = _PyBytes_Resize orelse return;
+    var obj: ?*PyObject = PyBytes_FromStringAndSize("abcd"[0..4].ptr, 4) orelse {
+        PyErr_Clear();
+        return;
+    };
+    var p = obj;
+    if (resize(&p, 16) != 0) {
+        // On failure CPython has already dropped the object.
+        PyErr_Clear();
+        return;
+    }
+    obj = p;
+    defer Py_DecRef(obj);
+    const data = PyBytes_AsString(obj) orelse {
+        PyErr_Clear();
+        return;
+    };
+    if (PyBytes_Size(obj) != 16) return;
+    if (!std.mem.eql(u8, data[0..4], "abcd")) return;
+    bytes_sink_ready = true;
+}
+
+/// The encoder's output storage: an uninitialised `bytes` object that grows
+/// with the document.  The walk writes into its buffer directly, so the
+/// result is never copied and a grown document is a `realloc`, not a
+/// fresh span plus a copy.  The object is owned until either `finish` hands
+/// it back or `release` drops it on a failed encode.
+const BytesSink = struct {
+    obj: ?*PyObject = null,
+
+    fn grow(ctx: *anyopaque, old: ?[*]u8, len: usize, new_cap: usize) ?[*]u8 {
+        _ = old;
+        _ = len;
+        const self: *BytesSink = @ptrCast(@alignCast(ctx));
+        const resize = _PyBytes_Resize orelse return null;
+        var p: ?*PyObject = self.obj;
+        if (p == null) {
+            p = PyBytes_FromStringAndSize(null, @intCast(new_cap)) orelse return null;
+        } else if (resize(&p, @intCast(new_cap)) != 0) {
+            // On failure CPython has already dropped the old object.
+            self.obj = null;
+            return null;
+        }
+        self.obj = p;
+        return PyBytes_AsString(p);
+    }
+
+    fn release(ctx: *anyopaque) void {
+        const self: *BytesSink = @ptrCast(@alignCast(ctx));
+        if (self.obj) |obj| Py_DecRef(obj);
+        self.obj = null;
+    }
+
+    /// Shrink the object to the bytes actually written.  False means the
+    /// resize raised its own exception.
+    fn finish(self: *BytesSink, len: usize) bool {
+        const resize = _PyBytes_Resize orelse return false;
+        var p: ?*PyObject = self.obj;
+        if (resize(&p, @intCast(len)) != 0) {
+            self.obj = null;
+            return false;
+        }
+        self.obj = p;
+        return true;
+    }
+
+    fn take(self: *BytesSink) ?*PyObject {
+        const obj = self.obj;
+        self.obj = null;
+        return obj;
+    }
+};
+
+/// Walk one document.  A walk that holds containers by reference stops at
+/// the first adapter and is repeated with each container's members copied, so
+/// a plain document never pays for the possibility that a callback runs.  The
+/// option-aware walk is used when a layout or key option is set, the original
+/// no-option walk otherwise.
+fn encodeDocument(
+    ctx: *EncodeCtx,
+    opts: json_encode.Options,
+    obj: ?*PyObject,
+    owner: ?json_encode.Owner,
+) EncodeFailure!void {
+    while (true) {
+        const attempt = if (opts.indent_2 or opts.non_str_keys or opts.sort_keys)
+            encodeValue(.options, ctx, obj)
+        else
+            encodeValue(.plain, ctx, obj);
+        attempt catch |err| {
+            if (err != error.NeedsSnapshot or ctx.python_capable) return err;
+            // The reference-holding walk reached an adapter before running
+            // Python.  Drop the partial document, the offending reference,
+            // and the open-guard state; the retry copies every container
+            // before its first interpreter call.
+            ctx.python_capable = true;
+            if (ctx.offender_owned) {
+                if (ctx.offender) |old| Py_DecRef(old);
+                ctx.offender = null;
+                ctx.offender_owned = false;
+            }
+            ctx.enc.buf.deinit();
+            if (owner) |o| ctx.enc.buf.setOwner(o);
+            ctx.enc.guard.reset();
+            ctx.default_depth = 0;
+            continue;
+        };
+        return;
+    }
+}
+
 /// The public encoder entry: `dumps(obj, /, default=None, option=None)`.
 /// `obj` is positional-only; `default` is used only when callable and
-/// `option` accepts orjson's `OPT_*` integers.  The result is a `bytes` copy
-/// of the native buffer, which is freed on every path.
+/// `option` accepts orjson's `OPT_*` integers.  The result is a `bytes`
+/// object the walk wrote into directly when the private resize is available,
+/// or a copy of a private span otherwise.
 fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*PyObject) callconv(.c) ?*PyObject {
     if (nargs > 3) {
         _ = PyErr_Format(
@@ -2666,12 +2917,6 @@ fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*Py
     // A `default` that is not callable is not an error: orjson ignores it.
     const default_callable: ?*PyObject =
         if (default_obj != null and PyCallable_Check(default_obj) != 0) default_obj else null;
-    // Snapshot containers only when the walk can run Python: a callable
-    // `default`, or an adapter anywhere in the document (datetime offset,
-    // UUID `.int`, Enum `.value`, dataclass attributes).  A plain document
-    // keeps the zero-copy container loops.
-    const python_capable = default_callable != null or mayCallPython(args[0].?, 0);
-
     // The encoder's guard arrays are large and only the slots a container
     // opens are ever read, so the context starts undefined and its live
     // fields are written one by one.  A struct literal here would copy
@@ -2684,14 +2929,28 @@ fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*Py
     ctx.offender_owned = false;
     ctx.default = default_callable;
     ctx.default_depth = 0;
-    ctx.python_capable = python_capable;
+    // A document that reaches no adapter and never calls `default` cannot run
+    // Python, so it needs no container snapshot.  A callable `default` may run
+    // on any member, so it starts with the copied walk; an adapter aborts the
+    // reference-holding walk at its first call site and the document is
+    // walked again with members copied.  Plain documents therefore pay no
+    // capability walk of their own.
+    ctx.python_capable = default_callable != null;
+    var bytes_sink: BytesSink = .{};
+    const owner: ?json_encode.Owner = if (bytes_sink_ready) .{
+        .ctx = @ptrCast(&bytes_sink),
+        .grow = &BytesSink.grow,
+        .release = &BytesSink.release,
+    } else null;
+    if (owner) |o| ctx.enc.buf.setOwner(o);
     defer ctx.enc.deinit();
     defer if (ctx.offender_owned) Py_DecRef(ctx.offender);
-    const outcome = if (opts.indent_2 or opts.non_str_keys or opts.sort_keys)
-        encodeValue(.options, &ctx, args[0])
-    else
-        encodeValue(.plain, &ctx, args[0]);
-    outcome catch |err| switch (err) {
+    encodeDocument(&ctx, opts, args[0], owner) catch |err| switch (err) {
+        // The retrying walk cannot ask for another retry.
+        error.NeedsSnapshot => {
+            PyErr_SetString(PyExc_ValueError, "dumps() snapshot retry did not converge");
+            return null;
+        },
         // The interpreter's exception is already set and must not be replaced.
         error.PyFailure => return null,
         else => {
@@ -2706,8 +2965,15 @@ fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*Py
         };
     }
 
-    const text = ctx.enc.buf.bytes();
-    return PyBytes_FromStringAndSize(text.ptr, @intCast(text.len));
+    // A document small enough to stay in the inline span has no bytes object
+    // yet; everything larger was written into the object the sink owns, and
+    // is only trimmed to length here.
+    if (bytes_sink.obj == null) {
+        const text = ctx.enc.buf.bytes();
+        return PyBytes_FromStringAndSize(text.ptr, @intCast(text.len));
+    }
+    if (!bytes_sink.finish(ctx.enc.buf.len)) return null;
+    return bytes_sink.take();
 }
 
 var methods = [_]PyMethodDef{
@@ -2797,6 +3063,7 @@ export fn PyInit__zigolean_json() ?*PyObject {
     detectUnicodeLayout();
     detectLongLayout();
     fetchAdapterTypes();
+    verifyBytesSink();
     const exc = PyErr_NewException("zigolean_json.DecodeError", PyExc_ValueError, null) orelse {
         Py_DecRef(m);
         return null;
