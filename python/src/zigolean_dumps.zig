@@ -67,6 +67,18 @@ pub const Options = struct {
 // Output buffer.
 // ---------------------------------------------------------------------------
 
+/// Storage that outgrows the inline span under a caller's control.  The
+/// adapter uses it to encode straight into the `bytes` object it returns:
+/// the first grow creates that object, a later grow resizes it in place, and
+/// `release` drops it on any path that does not hand it back.  A grow must
+/// preserve the first `len` bytes it is given (a resize does; the first call
+/// has none).
+pub const Owner = struct {
+    ctx: *anyopaque,
+    grow: *const fn (ctx: *anyopaque, old: ?[*]u8, len: usize, new_cap: usize) ?[*]u8,
+    release: *const fn (ctx: *anyopaque) void,
+};
+
 pub const Buffer = struct {
     const inline_cap = 512;
 
@@ -84,8 +96,22 @@ pub const Buffer = struct {
 
     storage: [inline_cap]u8 = undefined,
     heap: ?[*]u8 = null,
+    owner: ?Owner = null,
     len: usize = 0,
     cap: usize = inline_cap,
+
+    /// Route heap growth through `owner`.  The buffer starts with no owner;
+    /// the adapter installs one before the walk so the whole document is
+    /// written where the returned object will hold it.
+    pub fn setOwner(self: *Buffer, owner: Owner) void {
+        self.owner = owner;
+    }
+
+    /// Reserve room for `extra` more bytes.  A container calls this with its
+    /// member count so the buffer reaches its working size in one step.
+    pub inline fn reserve(self: *Buffer, extra: usize) EncodeError!void {
+        try self.ensure(extra);
+    }
 
     inline fn base(self: *Buffer) [*]u8 {
         return self.heap orelse @as([*]u8, @ptrCast(&self.storage));
@@ -100,11 +126,25 @@ pub const Buffer = struct {
         return self.baseConst()[0..self.len];
     }
 
-    /// Leave at least `extra` more bytes writable, doubling the capacity
-    /// until the request fits.  Overflow is an allocation failure.
+    /// Leave at least `extra` more bytes writable, growing the capacity until
+    /// the request fits.  Overflow is an allocation failure.  Under an owner
+    /// the capacity doubles from a page and the owner's resize preserves the
+    /// bytes already written; otherwise a fresh span is allocated and the
+    /// bytes are copied.
     inline fn ensure(self: *Buffer, extra: usize) EncodeError!void {
         const need = std.math.add(usize, self.len, extra) catch return error.NoMemory;
         if (need <= self.cap) return;
+        if (self.owner) |owner| {
+            var new_cap: usize = @max(self.cap, 8192);
+            while (new_cap < need) new_cap = std.math.mul(usize, new_cap, 4) catch return error.NoMemory;
+            const raw = owner.grow(owner.ctx, self.heap, self.len, new_cap) orelse
+                return error.NoMemory;
+            const new: [*]u8 = @ptrCast(raw);
+            if (self.heap == null) copyBytes(new, self.baseConst()[0..self.len]);
+            self.heap = new;
+            self.cap = new_cap;
+            return;
+        }
         // A document that outgrows the inline span starts at a page and then
         // quadruples: the copies before the final span are a fraction of the
         // text, where doubling would copy it twice over.
@@ -112,7 +152,7 @@ pub const Buffer = struct {
         while (new_cap < need) new_cap = std.math.mul(usize, new_cap, 4) catch return error.NoMemory;
         const raw = malloc(new_cap) orelse return error.NoMemory;
         const new: [*]u8 = @ptrCast(raw);
-        copyBytes(new[0..self.len], self.baseConst()[0..self.len]);
+        copyBytes(new, self.baseConst()[0..self.len]);
         if (self.heap) |old| free(old);
         self.heap = new;
         self.cap = new_cap;
@@ -127,7 +167,7 @@ pub const Buffer = struct {
     pub inline fn appendSlice(self: *Buffer, s: []const u8) EncodeError!void {
         if (s.len == 0) return;
         if (s.len > self.cap - self.len) try self.ensure(s.len);
-        copyBytes(self.base()[self.len..][0..s.len], s);
+        copyBytes(self.base() + self.len, s);
         self.len += s.len;
     }
 
@@ -135,23 +175,38 @@ pub const Buffer = struct {
     /// minus sign.  The digits are written forward from a count computed up
     /// front, so no temporary buffer is copied.
     pub inline fn appendInt(self: *Buffer, negative: bool, magnitude: u64) EncodeError!void {
+        if (magnitude <= max_u32) {
+            // A `u32` magnitude — every one-digit `PyLong` — takes the short
+            // writer, and its ten-digit worst case is reserved in one check.
+            try self.ensure(12);
+            self.len += writeDigits32(self.base() + self.len, negative, @intCast(magnitude));
+            return;
+        }
         const total = digitCount(negative, magnitude);
         try self.ensure(total);
         self.len += writeDigits(self.base() + self.len, negative, magnitude);
     }
 
-    /// Re-initialise in place.  Assigning a `Buffer` literal would copy the
-    /// whole inline span, so callers that keep the buffer on the stack reset
-    /// the three live fields instead.
+    /// Re-initialise in place after the owner has released its storage.
+    /// Assigning a `Buffer` literal would copy the whole inline span, so
+    /// callers that keep the buffer on the stack reset the live fields.
     pub fn reset(self: *Buffer) void {
         self.heap = null;
+        self.owner = null;
         self.len = 0;
         self.cap = inline_cap;
     }
 
+    /// Release whatever outlived the walk.  With an owner the owner decides;
+    /// otherwise the buffer frees its own heap span.
     pub fn deinit(self: *Buffer) void {
-        if (self.heap) |p| free(p);
+        if (self.owner) |owner| {
+            owner.release(owner.ctx);
+        } else if (self.heap) |p| {
+            free(p);
+        }
         self.heap = null;
+        self.owner = null;
         self.len = 0;
         self.cap = inline_cap;
     }
@@ -165,6 +220,11 @@ const max_short_float = 32;
 /// Room reserved before a scalar item: comma, sign, twenty digits, and the
 /// float form's margin.
 pub const scalar_room = 64;
+
+/// The longest body written under a worst-case escape reservation.  A longer
+/// body reserves only its own length, so one huge string cannot turn into a
+/// sixfold buffer.
+const string_reserve_limit = 512;
 
 /// Room for the text of one non-`str` object key: a signed 64-bit integer
 /// needs twenty bytes, a float's scientific spelling at most twenty-four,
@@ -293,28 +353,109 @@ pub fn keyFloatText(out: *[key_text_cap]u8, value: f64) EncodeError![]const u8 {
     return out[0..w];
 }
 
+/// Write the decimal spelling of a `u32` magnitude, with an optional minus
+/// sign, starting at `p`, and return the byte count.  The magnitude is split
+/// into four-digit groups, so the arithmetic stays 32-bit and the leading
+/// group carries the only variable width.
+inline fn writeDigits32(p_in: [*]u8, negative: bool, magnitude: u32) usize {
+    var p = p_in;
+    if (negative) {
+        p[0] = '-';
+        p += 1;
+    }
+    var len: usize = 0;
+    if (magnitude < 10_000) {
+        len = write4(p, magnitude);
+    } else if (magnitude < 100_000_000) {
+        len = write4(p, magnitude / 10_000);
+        write4Pad(p + len, magnitude % 10_000);
+        len += 4;
+    } else {
+        const high = magnitude / 100_000_000;
+        if (high >= 10) {
+            writePair(p, high);
+            len = 2;
+        } else {
+            p[0] = '0' + @as(u8, @intCast(high));
+            len = 1;
+        }
+        const low = magnitude % 100_000_000;
+        write4Pad(p + len, low / 10_000);
+        write4Pad(p + len + 4, low % 10_000);
+        len += 8;
+    }
+    return @intFromPtr(p) - @intFromPtr(p_in) + len;
+}
+
 /// Write the decimal spelling of `magnitude`, with an optional minus sign,
 /// starting at `p`, and return the byte count.  The digit count is known up
 /// front, so the digits are written in place with no temporary buffer.
+///
+/// The magnitudes that dominate a document are split into their two-digit
+/// groups with the quotient that places each group; those quotients are
+/// independent, so the small path carries no serial division chain.  Nine or
+/// more digits -- rare enough to keep off the small path -- keep the loop.
+/// Every group is copied from the two-byte decimal table.
 inline fn writeDigits(p_in: [*]u8, negative: bool, magnitude: u64) usize {
     var p = p_in;
     if (negative) {
         p[0] = '-';
         p += 1;
     }
-    const count = decimalDigitCount(magnitude);
-    var x = magnitude;
-    var i = count;
-    while (i >= 2) {
-        i -= 2;
-        const pair = std.fmt.digits2(@intCast(x % 100));
-        x /= 100;
-        p[i] = pair[0];
-        p[i + 1] = pair[1];
+    const n = decimalDigitCount(magnitude);
+    if (magnitude < 100) {
+        if (n == 1) {
+            p[0] = '0' + @as(u8, @intCast(magnitude));
+        } else {
+            writePair(p, @intCast(magnitude));
+        }
+    } else if (magnitude < 10000) {
+        const q1 = magnitude / 100;
+        if (n == 3) {
+            p[0] = '0' + @as(u8, @intCast(q1));
+            writePair(p + 1, @intCast(magnitude - q1 * 100));
+        } else {
+            writePair(p, @intCast(q1));
+            writePair(p + 2, @intCast(magnitude - q1 * 100));
+        }
+    } else if (magnitude < 1000000) {
+        const q1 = magnitude / 100;
+        const q2 = magnitude / 10000;
+        writePair(p + n - 2, @intCast(magnitude - q1 * 100));
+        writePair(p + n - 4, @intCast(q1 - q2 * 100));
+        if (n == 6) {
+            writePair(p, @intCast(q2));
+        } else {
+            p[0] = '0' + @as(u8, @intCast(q2));
+        }
+    } else if (magnitude < 100000000) {
+        const q1 = magnitude / 100;
+        const q2 = magnitude / 10000;
+        const q3 = magnitude / 1000000;
+        writePair(p + n - 2, @intCast(magnitude - q1 * 100));
+        writePair(p + n - 4, @intCast(q1 - q2 * 100));
+        writePair(p + n - 6, @intCast(q2 - q3 * 100));
+        if (n == 8) {
+            writePair(p, @intCast(q3));
+        } else {
+            p[0] = '0' + @as(u8, @intCast(q3));
+        }
+    } else {
+        var x = magnitude;
+        var i = n;
+        while (i >= 2) {
+            const q = x / 100;
+            writePair(p + i - 2, @intCast(x - q * 100));
+            x = q;
+            i -= 2;
+        }
+        if (i == 1) p[0] = '0' + @as(u8, @intCast(x));
     }
-    if (i == 1) p[0] = '0' + @as(u8, @intCast(x));
-    return count + @intFromBool(negative);
+    return n + @intFromBool(negative);
 }
+
+/// The largest magnitude the 32-bit writer takes.
+const max_u32: u64 = 0xFFFF_FFFF;
 
 /// `10^k` is an exact `f64` for every `k` here.
 const pow10_f64 = [16]f64{
@@ -434,13 +575,13 @@ pub const Cursor = struct {
     pub fn appendBytes(self: *Cursor, s: []const u8) EncodeError!void {
         if (s.len == 0) return;
         if (s.len > self.room()) try self.refill(s.len);
-        copyBytes(self.p[0..s.len], s);
+        copyBytes(self.p, s);
         self.p += s.len;
     }
 
     /// Append `s`, which the caller has already made room for.
     pub inline fn putUnchecked(self: *Cursor, s: []const u8) void {
-        copyBytes(self.p[0..s.len], s);
+        copyBytes(self.p, s);
         self.p += s.len;
     }
 
@@ -449,15 +590,24 @@ pub const Cursor = struct {
     /// test.  `putFloatUnchecked` falls back to the checked path when the
     /// value needs the general renderer.
     pub inline fn putIntUnchecked(self: *Cursor, negative: bool, magnitude: u64) void {
-        self.p += writeDigits(self.p, negative, magnitude);
+        if (magnitude <= max_u32) {
+            self.p += writeDigits32(self.p, negative, @intCast(magnitude));
+        } else {
+            self.p += writeDigits(self.p, negative, magnitude);
+        }
     }
 
     pub inline fn putBoolUnchecked(self: *Cursor, value: bool) void {
-        self.putUnchecked(if (value) "true" else "false");
+        // Both spellings fit one word; the trailing zero bytes are never part
+        // of the output.
+        const pattern: u64 = if (value) 0x00000000_65757274 else 0x00000065_736c6166;
+        storeWord(self.p, pattern);
+        self.p += if (value) 4 else 5;
     }
 
     pub inline fn putNullUnchecked(self: *Cursor) void {
-        self.putUnchecked("null");
+        storeWord32(self.p, 0x6c6c756e);
+        self.p += 4;
     }
 
     pub fn putFloatUnchecked(self: *Cursor, value: f64) EncodeError!void {
@@ -483,114 +633,180 @@ pub const Cursor = struct {
         try self.appendBytes(text);
     }
 
-    /// String body with the minimal escapes, written through the cursor.
-    pub fn putString(self: *Cursor, value: []const u8) EncodeError!void {
+    /// A quoted string.  A body at most `string_reserve_limit` bytes is
+    /// written under one worst-case reservation, block by block with a table
+    /// escape for each byte that needs one.  A longer body reserves only its
+    /// own length and uses the checked writer, so one huge string does not
+    /// turn into a sixfold buffer.
+    pub inline fn putString(self: *Cursor, value: []const u8) EncodeError!void {
+        if (value.len <= string_reserve_limit) return self.putReservedQuoted(value, false);
+        return self.putCheckedQuoted(value, false);
+    }
+
+    /// An object key: the quoted string and its separating colon.
+    pub inline fn putKey(self: *Cursor, value: []const u8) EncodeError!void {
+        if (value.len <= string_reserve_limit) return self.putReservedQuoted(value, true);
+        return self.putCheckedQuoted(value, true);
+    }
+
+    /// Write a quoted body at most `string_reserve_limit` bytes long.  The
+    /// scan copies clean sixteen-byte blocks -- with an overlapping last
+    /// block, so a body that ends mid-block still has no per-byte tail -- and
+    /// only a body that really needs an escape reserves the wide form and
+    /// re-enters the escaping writer from the block that holds the first one.
+    inline fn putReservedQuoted(self: *Cursor, value: []const u8, key: bool) EncodeError!void {
+        const need = std.math.add(usize, value.len, 2 + @as(usize, @intFromBool(key))) catch
+            return error.NoMemory;
+        if (need > self.room()) try self.refill(need);
+        const start = self.p;
+        start[0] = '"';
+        const copied = copyCleanPrefix(start + 1, value);
+        if (copied == value.len) {
+            start[value.len + 1] = '"';
+            if (key) start[value.len + 2] = ':';
+            self.p = start + need;
+            return;
+        }
+        self.p = start + 1 + copied;
+        // From the first escaped block on, every byte may grow to six.  Only
+        // this tail is reserved wide, never the whole body.
+        const remaining = value.len - copied;
+        const extra = 6 * remaining + 16;
+        if (extra > self.room()) try self.refill(extra);
+        try self.escapeBodyReserved(value, copied);
         try self.putByte('"');
-        var i: usize = 0;
-        var run: usize = 0;
-        while (i + 16 <= value.len) {
-            const block: @Vector(16, u8) = value[i..][0..16].*;
-            var mask = specialMask(block);
+        if (key) try self.putByte(':');
+    }
+
+    /// A body too long for a worst-case reservation: quote, copy the clean
+    /// prefix in one pass, then escape the rest with capacity checks.
+    inline fn putCheckedQuoted(self: *Cursor, value: []const u8, key: bool) EncodeError!void {
+        const need = std.math.add(usize, value.len, 2 + @as(usize, @intFromBool(key))) catch return error.NoMemory;
+        if (need > self.room()) try self.refill(need);
+        const start = self.p;
+        start[0] = '"';
+        const copied = copyCleanPrefix(start + 1, value);
+        if (copied == value.len) {
+            start[value.len + 1] = '"';
+            if (key) start[value.len + 2] = ':';
+            self.p = start + need;
+            return;
+        }
+        self.p = start + 1 + copied;
+        try self.escapeBodyFrom(value, copied);
+        try self.putByte('"');
+        if (key) try self.putByte(':');
+    }
+
+    /// The escaping writer under the wide reservation `putReservedQuoted`
+    /// made: every store below is inside the reserved span, so there is no
+    /// capacity test.
+    inline fn escapeBodyReserved(self: *Cursor, value: []const u8, from: usize) EncodeError!void {
+        var src: usize = from;
+        var dst = self.p;
+        while (src + 16 <= value.len) {
+            const block: @Vector(16, u8) = value[src..][0..16].*;
+            @as(*align(1) @Vector(16, u8), @ptrCast(dst)).* = block;
+            const mask = specialMask(block);
             if (mask == 0) {
-                i += 16;
+                src += 16;
+                dst += 16;
                 continue;
             }
-            const end = i + 16;
-            while (mask != 0) {
-                const pos = i + @as(usize, @ctz(mask));
+            const clean = @ctz(mask);
+            src += clean;
+            dst += clean;
+            dst += writeEscape(dst, value[src]);
+            src += 1;
+        }
+        while (src < value.len) : (src += 1) {
+            const b = value[src];
+            if (needsEscape(b)) {
+                dst += writeEscape(dst, b);
+            } else {
+                dst[0] = b;
+                dst += 1;
+            }
+        }
+        self.p = dst;
+    }
+
+    /// The escaping string writer: one pass from `from` that copies clean
+    /// blocks in place and writes each escape where it stands.
+    fn escapeBodyFrom(self: *Cursor, value: []const u8, from: usize) EncodeError!void {
+        var i: usize = from;
+        var run: usize = from;
+        while (i + 32 <= value.len) {
+            const block: @Vector(32, u8) = @bitCast(value[i..][0..32].*);
+            const mask = specialMask32(block);
+            if (mask == 0) {
+                // A clean block after an escape still owes the bytes between
+                // the last escape and this block.
+                if (run < i) try self.appendBytes(value[run..i]);
+                if (self.room() < 32) try self.refill(32);
+                @as(*align(1) @Vector(32, u8), @ptrCast(self.p)).* = block;
+                self.p += 32;
+                i += 32;
+                run = i;
+                continue;
+            }
+            const end = i + 32;
+            var bits = mask;
+            while (bits != 0) {
+                const pos = i + @as(usize, @ctz(bits));
                 if (pos > run) try self.appendBytes(value[run..pos]);
                 try self.putEscape(value[pos]);
                 run = pos + 1;
-                mask &= mask - 1;
+                bits &= bits - 1;
             }
             i = end;
         }
         while (i + 8 <= value.len) {
             const word: u64 = @bitCast(value[i..][0..8].*);
             if (cleanWord(word)) {
+                if (run < i) try self.appendBytes(value[run..i]);
+                if (self.room() < 8) try self.refill(8);
+                @as(*align(1) u64, @ptrCast(self.p)).* = word;
+                self.p += 8;
                 i += 8;
+                run = i;
                 continue;
             }
             const end = i + 8;
-            try self.scanEscapes(value, &i, end, &run);
-        }
-        try self.scanEscapes(value, &i, value.len, &run);
-        if (run < value.len) try self.appendBytes(value[run..]);
-        try self.putByte('"');
-    }
-
-    /// An object key: quote, escaped body, quote, and the separating colon,
-    /// with one scan of the body.
-    pub fn putKey(self: *Cursor, value: []const u8) EncodeError!void {
-        try self.putByte('"');
-        var i: usize = 0;
-        var run: usize = 0;
-        while (i + 16 <= value.len) {
-            const block: @Vector(16, u8) = value[i..][0..16].*;
-            var mask = specialMask(block);
-            if (mask == 0) {
-                i += 16;
-                continue;
+            while (i < end) : (i += 1) {
+                const b = value[i];
+                if (needsEscape(b)) {
+                    if (i > run) try self.appendBytes(value[run..i]);
+                    try self.putEscape(b);
+                    run = i + 1;
+                }
             }
-            const end = i + 16;
-            while (mask != 0) {
-                const pos = i + @as(usize, @ctz(mask));
-                if (pos > run) try self.appendBytes(value[run..pos]);
-                try self.putEscape(value[pos]);
-                run = pos + 1;
-                mask &= mask - 1;
-            }
-            i = end;
         }
-        while (i + 8 <= value.len) {
-            const word: u64 = @bitCast(value[i..][0..8].*);
-            if (cleanWord(word)) {
-                i += 8;
-                continue;
-            }
-            const end = i + 8;
-            try self.scanEscapes(value, &i, end, &run);
-        }
-        try self.scanEscapes(value, &i, value.len, &run);
-        if (run < value.len) try self.appendBytes(value[run..]);
-        try self.putByte('"');
-        try self.putByte(':');
-    }
-
-    inline fn scanEscapes(
-        self: *Cursor,
-        value: []const u8,
-        start: *usize,
-        end: usize,
-        run: *usize,
-    ) EncodeError!void {
-        var i = start.*;
-        while (i < end) : (i += 1) {
+        while (i < value.len) : (i += 1) {
             const b = value[i];
             if (needsEscape(b)) {
-                if (i > run.*) try self.appendBytes(value[run.*..i]);
+                if (i > run) try self.appendBytes(value[run..i]);
                 try self.putEscape(b);
-                run.* = i + 1;
+                run = i + 1;
             }
         }
-        start.* = i;
+        if (run < value.len) try self.appendBytes(value[run..]);
     }
 
+    /// Write one minimal escape at `p` and return its length.  The escape is
+    /// one eight-byte table row, so there is no branch per escape form; the
+    /// caller's room covers the whole store.
+    inline fn writeEscape(p: [*]u8, b: u8) usize {
+        const row = &escape_table[b];
+        storeWord(p, @as(*align(1) const u64, @ptrCast(row)).*);
+        return row[7];
+    }
+
+    /// One minimal escape through the cursor, with room for the eight-byte
+    /// store the table writes.
     inline fn putEscape(self: *Cursor, b: u8) EncodeError!void {
-        if (self.room() < 6) try self.refill(16);
-        switch (b) {
-            '"' => self.putUnchecked("\\\""),
-            '\\' => self.putUnchecked("\\\\"),
-            0x08 => self.putUnchecked("\\b"),
-            0x0c => self.putUnchecked("\\f"),
-            '\n' => self.putUnchecked("\\n"),
-            '\r' => self.putUnchecked("\\r"),
-            '\t' => self.putUnchecked("\\t"),
-            else => {
-                const esc = [6]u8{ '\\', 'u', '0', '0', hex[b >> 4], hex[b & 0xf] };
-                self.putUnchecked(&esc);
-            },
-        }
+        if (self.room() < 8) try self.refill(16);
+        self.p += writeEscape(self.p, b);
     }
 };
 
@@ -600,35 +816,65 @@ pub const Cursor = struct {
 
 /// The identities of the containers currently open, outermost first.  A
 /// container may not appear twice, and the stack may not exceed `max_depth`.
+///
+/// Each open identity is also linked into the bucket its address hashes to,
+/// so a push tests for a repeat in constant time instead of scanning the
+/// whole open stack.  Equal addresses share a bucket, and a repeat is exactly
+/// a bucket-chain hit, so the test stays exact.  A bucket holds the index of
+/// its most recent push; the chain is the stack order and only ever descends,
+/// so the links cannot form a loop.
 pub const Guard = struct {
+    const bucket_count = 128;
+    const no_index = std.math.maxInt(u16);
+
     ids: [max_depth]usize = undefined,
+    next: [max_depth]u16 = undefined,
+    heads: [bucket_count]u16 = undefined,
+    heads_ready: bool = false,
     depth: usize = 0,
 
     pub fn reset(self: *Guard) void {
         self.depth = 0;
+        self.heads_ready = false;
     }
 
-    pub fn push(self: *Guard, id: *const anyopaque) EncodeError!void {
+    /// The bucket for one container address.  The low four bits of an
+    /// allocation are structurally aligned away, so the hash starts above
+    /// them and takes the top bits of a multiplicative mix.
+    inline fn bucketOf(key: usize) usize {
+        const mixed = (key >> 4) *% @as(usize, 0x9E37_79B9_7F4A_7C15);
+        return @intCast(mixed >> 57);
+    }
+
+    pub inline fn push(self: *Guard, id: *const anyopaque) EncodeError!void {
         if (self.depth >= max_depth) return error.DepthExceeded;
+        if (!self.heads_ready) self.prepareBuckets();
         const key = @intFromPtr(id);
-        // Two open containers per iteration: a deep document scans half as
-        // many steps, and shallow ones fall through to the scalar tail.
-        var i: usize = 0;
-        while (i + 2 <= self.depth) : (i += 2) {
-            const pair: @Vector(2, usize) = .{ self.ids[i], self.ids[i + 1] };
-            if (@reduce(.Or, pair == @as(@Vector(2, usize), @splat(key)))) {
-                return error.CircularReference;
-            }
-        }
-        while (i < self.depth) : (i += 1) {
-            if (self.ids[i] == key) return error.CircularReference;
+        const bucket = bucketOf(key);
+        var j = self.heads[bucket];
+        while (@as(usize, j) < self.depth) : (j = self.next[j]) {
+            if (self.ids[j] == key) return error.CircularReference;
         }
         self.ids[self.depth] = key;
+        self.next[self.depth] = self.heads[bucket];
+        self.heads[bucket] = @intCast(self.depth);
         self.depth += 1;
     }
 
-    pub fn pop(self: *Guard) void {
-        if (self.depth > 0) self.depth -= 1;
+    /// The first container of a document clears the bucket heads; a document
+    /// with no container never touches them.
+    noinline fn prepareBuckets(self: *Guard) void {
+        @memset(self.heads[0..], no_index);
+        self.heads_ready = true;
+    }
+
+    pub inline fn pop(self: *Guard) void {
+        if (self.depth == 0) return;
+        // Pushes and pops are LIFO, so the entry that leaves is the most
+        // recent push into its bucket and sits at that bucket's head.
+        self.depth -= 1;
+        const i = self.depth;
+        self.heads[bucketOf(self.ids[i])] = self.next[i];
     }
 };
 
@@ -638,24 +884,75 @@ pub const Guard = struct {
 
 const hex = "0123456789abcdef";
 
+/// The eight-byte store for each byte that needs an escape, with its length
+/// in the last byte: two-byte forms for the five short escapes, quote and
+/// backslash, six-byte `\u00xx` for the rest of the control range.  A byte
+/// whose row is all zero needs no escape.  The table is the escape writer's
+/// whole branch: one aligned load, one store, and the length it returns.
+const escape_table: [256][8]u8 = blk: {
+    var table: [256][8]u8 = undefined;
+    for (0..256) |i| table[i] = .{ 0, 0, 0, 0, 0, 0, 0, 0 };
+    for (0..0x20) |i| {
+        table[i] = .{ '\\', 'u', '0', '0', hex[i >> 4], hex[i & 0xf], 0, 6 };
+    }
+    table['"'] = .{ '\\', '"', 0, 0, 0, 0, 0, 2 };
+    table['\\'] = .{ '\\', '\\', 0, 0, 0, 0, 0, 2 };
+    table[0x08] = .{ '\\', 'b', 0, 0, 0, 0, 0, 2 };
+    table[0x09] = .{ '\\', 't', 0, 0, 0, 0, 0, 2 };
+    table[0x0a] = .{ '\\', 'n', 0, 0, 0, 0, 0, 2 };
+    table[0x0c] = .{ '\\', 'f', 0, 0, 0, 0, 0, 2 };
+    table[0x0d] = .{ '\\', 'r', 0, 0, 0, 0, 0, 2 };
+    break :blk table;
+};
+
 /// Copy `src` to `dst` without naming the C library's `memcpy`: the
 /// extension's dynamic surface is audited, and only `malloc` and `free` may
-/// be unresolved outside CPython's own API.
-inline fn copyBytes(dst: []u8, src: []const u8) void {
+/// be unresolved outside CPython's own API.  The blocks are vector loads and
+/// stores (the target has SSE2), so a document copy moves sixteen bytes per
+/// instruction.
+inline fn copyBytes(dst: [*]u8, src: []const u8) void {
+    const V32 = @Vector(32, u8);
+    const V16 = @Vector(16, u8);
     var i: usize = 0;
-    while (i + 16 <= src.len) : (i += 16) {
-        const block: [16]u8 = src[i..][0..16].*;
-        dst[i..][0..16].* = block;
+    while (i + 32 <= src.len) : (i += 32) {
+        const block: V32 = @bitCast(src[i..][0..32].*);
+        @as(*align(1) V32, @ptrCast(dst + i)).* = block;
     }
-    while (i + 8 <= src.len) : (i += 8) {
-        const word: [8]u8 = src[i..][0..8].*;
-        dst[i..][0..8].* = word;
+    if (i + 16 <= src.len) {
+        const block: V16 = @bitCast(src[i..][0..16].*);
+        @as(*align(1) V16, @ptrCast(dst + i)).* = block;
+        i += 16;
     }
-    while (i + 4 <= src.len) : (i += 4) {
-        const word: [4]u8 = src[i..][0..4].*;
-        dst[i..][0..4].* = word;
+    if (i + 8 <= src.len) {
+        @as(*align(1) u64, @ptrCast(dst + i)).* = @as(u64, @bitCast(src[i..][0..8].*));
+        i += 8;
     }
-    while (i < src.len) : (i += 1) dst[i] = src[i];
+    if (i + 4 <= src.len) {
+        @as(*align(1) u32, @ptrCast(dst + i)).* = @as(u32, @bitCast(src[i..][0..4].*));
+        i += 4;
+    }
+    if (i + 2 <= src.len) {
+        @as(*align(1) u16, @ptrCast(dst + i)).* = @as(u16, @bitCast(src[i..][0..2].*));
+        i += 2;
+    }
+    if (i < src.len) dst[i] = src[i];
+}
+
+/// Bit `n` is set when byte `n` of a 32-byte block needs an escape.
+inline fn specialMask32(block: @Vector(32, u8)) u32 {
+    const control = block < @as(@Vector(32, u8), @splat(0x20));
+    const quote = block == @as(@Vector(32, u8), @splat('"'));
+    const backslash = block == @as(@Vector(32, u8), @splat('\\'));
+    return @bitCast(control | quote | backslash);
+}
+
+/// Store one four- or eight-byte block at an unaligned destination.
+inline fn storeWord32(p: [*]u8, word: u32) void {
+    @as(*align(1) u32, @ptrCast(p)).* = word;
+}
+
+inline fn storeWord(p: [*]u8, word: u64) void {
+    @as(*align(1) u64, @ptrCast(p)).* = word;
 }
 
 const pow10 = [20]u64{
@@ -681,6 +978,49 @@ const pow10 = [20]u64{
     10000000000000000000,
 };
 
+/// The two-byte decimal spellings of `00` through `99`.
+const dec_digits_lut: [200]u8 = blk: {
+    var table: [200]u8 = undefined;
+    var i: usize = 0;
+    while (i < 100) : (i += 1) {
+        table[i * 2] = '0' + @as(u8, @intCast(i / 10));
+        table[i * 2 + 1] = '0' + @as(u8, @intCast(i % 10));
+    }
+    break :blk table;
+};
+
+/// Copy the two-digit spelling of `index` to `p`.
+inline fn writePair(p: [*]u8, index: u32) void {
+    const src = dec_digits_lut[index * 2 ..].ptr;
+    @as(*align(1) u16, @ptrCast(p)).* = @as(*align(1) const u16, @ptrCast(src)).*;
+}
+
+/// Write `n < 10000` with no leading zero, and return the byte count.
+inline fn write4(p: [*]u8, n: u32) usize {
+    if (n < 100) {
+        if (n < 10) {
+            p[0] = '0' + @as(u8, @intCast(n));
+            return 1;
+        }
+        writePair(p, n);
+        return 2;
+    }
+    if (n < 1000) {
+        p[0] = '0' + @as(u8, @intCast(n / 100));
+        writePair(p + 1, n % 100);
+        return 3;
+    }
+    writePair(p, n / 100);
+    writePair(p + 2, n % 100);
+    return 4;
+}
+
+/// Write `n < 10000` as exactly four digits.
+inline fn write4Pad(p: [*]u8, n: u32) void {
+    writePair(p, n / 100);
+    writePair(p + 2, n % 100);
+}
+
 /// Decimal digit count of a `u64`: a base-2 logarithm scaled by log10(2)
 /// gives a guess that one comparison against a power of ten corrects.
 inline fn decimalDigitCount(v: u64) usize {
@@ -688,6 +1028,18 @@ inline fn decimalDigitCount(v: u64) usize {
     var d: usize = @intCast((log2v * 1233) >> 12);
     if (v >= pow10[d + 1]) d += 1;
     return d + 1;
+}
+
+/// A 4-byte block that contains no byte needing an escape, by the same
+/// borrow trick as `cleanWord`.
+inline fn cleanWord32(word: u32) bool {
+    const low = word -% @as(u32, 0x20202020);
+    const below_32 = low & ~word & @as(u32, 0x80808080);
+    const quote = word ^ @as(u32, 0x22222222);
+    const has_quote = (quote -% @as(u32, 0x01010101)) & ~quote & @as(u32, 0x80808080);
+    const slash = word ^ @as(u32, 0x5c5c5c5c);
+    const has_slash = (slash -% @as(u32, 0x01010101)) & ~slash & @as(u32, 0x80808080);
+    return (below_32 | has_quote | has_slash) == 0;
 }
 
 /// An 8-byte block that contains no byte needing an escape.  Each comparison
@@ -703,6 +1055,54 @@ inline fn cleanWord(word: u64) bool {
     return (below_32 | has_quote | has_slash) == 0;
 }
 
+/// Copy the clean prefix of `value` to `out` and return how many bytes were
+/// copied.  A clean body is traversed once and copied whole: sixteen-byte
+/// blocks cover the whole prefix, and the block that ends on the last byte
+/// overlaps the one before it, so a body that ends mid-block still has no
+/// per-byte tail.  Bodies shorter than one block use the two overlapping
+/// machine words that cover them.  On an escape the returned length is the
+/// start of the block that holds it, which the escaping writer re-examines.
+inline fn copyCleanPrefix(out: [*]u8, value: []const u8) usize {
+    const len = value.len;
+    if (len >= 16) {
+        var i: usize = 0;
+        while (i + 16 <= len) : (i += 16) {
+            const block: @Vector(16, u8) = value[i..][0..16].*;
+            if (specialMask(block) != 0) return i;
+            out[i..][0..16].* = block;
+        }
+        if (i < len) {
+            const start = len - 16;
+            const tail: @Vector(16, u8) = value[start..][0..16].*;
+            if (specialMask(tail) != 0) return start;
+            out[start..][0..16].* = tail;
+        }
+        return len;
+    }
+    if (len >= 8) {
+        const head: u64 = @bitCast(value[0..8].*);
+        const tail: u64 = @bitCast(value[len - 8 ..][0..8].*);
+        if (!cleanWord(head) or !cleanWord(tail)) return 0;
+        storeWord(out, head);
+        storeWord(out + len - 8, tail);
+        return len;
+    }
+    if (len >= 4) {
+        const head: u32 = @bitCast(value[0..4].*);
+        const tail: u32 = @bitCast(value[len - 4 ..][0..4].*);
+        if (!cleanWord32(head) or !cleanWord32(tail)) return 0;
+        storeWord32(out, head);
+        storeWord32(out + len - 4, tail);
+        return len;
+    }
+    var i: usize = 0;
+    while (i < len) : (i += 1) {
+        if (needsEscape(value[i])) return 0;
+    }
+    copyBytes(out, value);
+    return len;
+}
+
 /// Bit `n` is set when byte `n` of the block needs an escape.
 inline fn specialMask(block: @Vector(16, u8)) u16 {
     const control = block < @as(@Vector(16, u8), @splat(0x20));
@@ -712,7 +1112,7 @@ inline fn specialMask(block: @Vector(16, u8)) u16 {
 }
 
 inline fn needsEscape(b: u8) bool {
-    return b < 0x20 or b == '"' or b == '\\';
+    return escape_table[b][7] != 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -733,10 +1133,11 @@ pub const Encoder = struct {
         self.buf.deinit();
     }
 
-    fn open(self: *Encoder, id: *const anyopaque, kind: ContainerKind) EncodeError!void {
+    inline fn open(self: *Encoder, id: *const anyopaque, kind: ContainerKind) EncodeError!void {
         try self.guard.push(id);
         self.kinds[self.guard.depth - 1] = kind;
-        self.has_items[self.guard.depth - 1] = false;
+        // Only the pretty writer ever reads this slot back.
+        if (self.opts.indent_2) self.has_items[self.guard.depth - 1] = false;
     }
 
     inline fn top(self: *Encoder, kind: ContainerKind) EncodeError!usize {
@@ -764,7 +1165,6 @@ pub const Encoder = struct {
         if (c.room() == 0) try c.refill(scalar_room);
         c.p[0] = ']';
         c.p += 1;
-        c.sync();
     }
 
     pub inline fn beginObjectAt(self: *Encoder, c: *Cursor, id: *const anyopaque) EncodeError!void {
@@ -782,7 +1182,6 @@ pub const Encoder = struct {
         if (c.room() == 0) try c.refill(scalar_room);
         c.p[0] = '}';
         c.p += 1;
-        c.sync();
     }
 
     pub inline fn nullValue(self: *Encoder) EncodeError!void {
@@ -817,80 +1216,11 @@ pub const Encoder = struct {
         try self.buf.appendSlice(text);
     }
 
-    /// String body with the minimal escapes: quote, backslash, the five
-    /// short control escapes, and any other byte below 0x20 as `\u00xx`.
-    /// Bytes at or above 0x20 are written through, so the caller's valid
-    /// UTF-8 stays UTF-8.  Runs without a byte to escape are found in 16-byte
-    /// blocks and copied whole.
+    /// The text of a `str` written through the same cursor writer every
+    /// container item uses; the caller's buffer may grow under an owner.
     pub fn stringValue(self: *Encoder, value: []const u8) EncodeError!void {
-        try self.buf.appendByte('"');
-        var i: usize = 0;
-        var run: usize = 0;
-        while (i + 16 <= value.len) {
-            const block: @Vector(16, u8) = value[i..][0..16].*;
-            var mask = specialMask(block);
-            if (mask == 0) {
-                i += 16;
-                continue;
-            }
-            const end = i + 16;
-            while (mask != 0) {
-                const pos = i + @as(usize, @ctz(mask));
-                if (pos > run) try self.buf.appendSlice(value[run..pos]);
-                try self.escapeByte(value[pos]);
-                run = pos + 1;
-                mask &= mask - 1;
-            }
-            i = end;
-        }
-        while (i + 8 <= value.len) {
-            const word: u64 = @bitCast(value[i..][0..8].*);
-            if (cleanWord(word)) {
-                i += 8;
-                continue;
-            }
-            const end = i + 8;
-            try self.scanEscapes(value, &i, end, &run);
-        }
-        try self.scanEscapes(value, &i, value.len, &run);
-        if (run < value.len) try self.buf.appendSlice(value[run..]);
-        try self.buf.appendByte('"');
-    }
-
-    /// Copy the clean prefix of `value[start..end]`, writing each escape and
-    /// leaving `run` at the first byte after the last one written.
-    inline fn scanEscapes(
-        self: *Encoder,
-        value: []const u8,
-        start: *usize,
-        end: usize,
-        run: *usize,
-    ) EncodeError!void {
-        var i = start.*;
-        while (i < end) : (i += 1) {
-            const b = value[i];
-            if (needsEscape(b)) {
-                if (i > run.*) try self.buf.appendSlice(value[run.*..i]);
-                try self.escapeByte(b);
-                run.* = i + 1;
-            }
-        }
-        start.* = i;
-    }
-
-    inline fn escapeByte(self: *Encoder, b: u8) EncodeError!void {
-        switch (b) {
-            '"' => try self.buf.appendSlice("\\\""),
-            '\\' => try self.buf.appendSlice("\\\\"),
-            0x08 => try self.buf.appendSlice("\\b"),
-            0x0c => try self.buf.appendSlice("\\f"),
-            '\n' => try self.buf.appendSlice("\\n"),
-            '\r' => try self.buf.appendSlice("\\r"),
-            '\t' => try self.buf.appendSlice("\\t"),
-            else => {
-                const esc = [6]u8{ '\\', 'u', '0', '0', hex[b >> 4], hex[b & 0xf] };
-                try self.buf.appendSlice(&esc);
-            },
-        }
+        var c = Cursor.init(&self.buf);
+        try c.putString(value);
+        c.sync();
     }
 };
