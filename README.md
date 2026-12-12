@@ -194,21 +194,42 @@ tabulated medians and per-document rows are in
 ## Python package, as a second example
 
 [`python/`](python) builds `zigolean_json`, a CPython 3.12 manylinux extension
-that parses UTF-8 JSON bytes and constructs ordinary Python values. The current
-wheel is the tape-fold implementation (`9c1f83f6…`), not the rejected streaming
-construction; it has 48 wheel tests and 510-document conformance.
+with both directions of the JSON surface:
 
-The Python comparison is separate from the native chart: on a shared policy
-subset it measured **175.1 MB/s** for Zigolean, **164.8 MB/s** for
-`json.loads`, and **384.7 MB/s** for `orjson` 3.13.0. The exact distribution
-wheel measured 138.2 vs 137.3 MB/s against `json.loads`. There is **no
-Python-vs-yyjson** comparison; the yyjson numbers are native C parse/parse+digest
-evidence only.
+```python
+from zigolean_json import loads, dumps, OPT_INDENT_2
 
-The wheel is built and validated, not published to PyPI: platform support is
-CPython 3.12 / manylinux_2_17 / x86-64, and the clean-CI and baseline-CPU
-distribution runs remain outstanding. See the
-[spike outcome](docs/planning/zigolean-python-json-spike-outcome.md).
+value = loads(b'{"a":[1,true,null]}')       # bytes, bytearray, memoryview or str
+data = dumps(value)                          # compact UTF-8 JSON bytes
+pretty = dumps(value, option=OPT_INDENT_2)
+```
+
+`loads` uses the fused direct parser for every document size. It accepts
+`bytes`, `bytearray`, `memoryview` and `str`, enforces depth 1024, rejects
+invalid UTF-8/surrogates, and has no 1 GiB document cut-off; the 30-bit tape
+span remains an internal bound of the proof/legacy path. `dumps` supports
+`default`, `OPT_INDENT_2`, `OPT_SORT_KEYS`, `OPT_APPEND_NEWLINE`,
+`OPT_NON_STR_KEYS`, `OPT_STRICT_INTEGER`, and adapters for datetime/date/time,
+UUID, enum and dataclass values.
+
+The current wheel is `1f7f897b...`, with 48 wheel tests, 23 dumps tests, a
+510-document conformance suite, UTF-8/escape differentials and a leak/audit
+gate. The wheel is validated but not published to PyPI; platform support is
+CPython 3.12 / manylinux_2_17 / x86-64.
+
+Benchmarks are same-process, byte-for-byte inputs. On the real documents used
+for the parser work, public `loads` measured **280.3 MB/s** on NYC 311,
+**308.0 MB/s** on GHArchive, and **338.7 MB/s** on USGS GeoJSON, against
+`orjson` 3.13.0 at 262.5, 284.0 and 247.7 MB/s. Synthetic equal-weight and
+aggregate results are recorded in `docs/planning/python-zig-fast-dag.md`.
+`dumps` is correct and differential-tested, but remains slower than `orjson`
+on the measured plain/container/adapter workloads (roughly 1.4-2.6x plain and
+1.7-4.1x adapters); that gap is recorded rather than hidden.
+
+Known limits: numpy values are unsupported and require `default`; non-string
+keys are only available through `OPT_NON_STR_KEYS`; and the Python fast path is
+validated by differential/fuzz/leak evidence, not by the Lean model. The Lean
+proof surface remains the parser/source semantics and tape path.
 
 ## What is proved, and what is trusted
 
