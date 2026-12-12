@@ -83,3 +83,51 @@ without a formal semantics of those systems.
   final theorem's trust base.
 - The existing `ParserProof/Soundness/Tape.lean` is reusable evidence for E3/L2,
   not for the fused Zig path or `dumps`.
+
+## Wave 1 findings and refinement expansion
+
+The CPython and Zig inventories revise L3/D3 from single refinement items into
+separate semantics, model, and refinement obligations.
+
+### CPython boundary
+
+- No Python headers, no limited API: hand-declared CPython 3.12/x86-64 ABI.
+- 55 CPython functions (3 private), 18+3 data symbols, ~12 struct layouts.
+- `zigolean_dumps.zig` has no CPython symbols; it writes through an `Owner`
+  vtable. `zigolean_sink.zig` only aliases CPython types.
+- `zigolean_dom.zig` and `zigolean_json_ext.zig` hold the actual boundary.
+- `PyObject`/`PyVarObject`/float/long/Unicode offsets are partly probed and
+  partly hard-coded; private `_PyBytes_Resize`, dict known-hash/presized, and
+  Unicode layouts need explicit contracts or external assumptions.
+- Allocator, refcount, exception, borrow and buffer lifetimes are all in scope.
+
+### Zig boundary
+
+- `loads` is the fused recursive-descent parser plus in-walk CPython
+  construction (`zigolean_fused_ext.zig`, `zigolean_tiny_ext.zig`,
+  `zigolean_dom.zig`).
+- `dumps` is a CPython object walker (`zigolean_json_ext.zig`) over the
+  CPython-free writer (`zigolean_dumps.zig`).
+- The existing Lean model covers the pinned tape producer/walk and a small
+  tape-fold builder; it does not model the fused parser, sink, encoder,
+  allocation, or the Zig features used by the fast path.
+- L3/D3 are therefore mostly new formalization, not reuse.
+
+### Added items
+
+| ID | Work | Depends on | Gate |
+|---|---|---|---|
+| Z0 | Formal Zig subset semantics for the features used by the fast path | E0 | statements |
+| Z1 | Parser algorithm model: fused and tiny parser over bytes | L1 | statement |
+| Z2 | Parser model soundness/refusal/limits | Z1,L2 | proofs |
+| Z3 | Zig parser refinement: source semantics -> Z1 | Z0,Z1 | proof or external |
+| Z4 | CPython builder model: scalar/string/container/refcount/key cache | Z3,C3,C5 | statements/proofs |
+| Z5 | Encoder algorithm model: object graph -> bytes/options/errors | D1 | statement |
+| Z6 | Encoder model soundness/round-trip/cycle/refusal | Z5,D2 | proofs |
+| Z7 | Zig encoder refinement: source semantics -> Z5 | Z0,Z5 | proof or external |
+| Z8 | CPython reader/adapter refinement and snapshot semantics | Z7,C3,C6 | proofs |
+| C7 | CPython private API/allocator/refcount contracts for the used surface | C2,C4 | model + laws |
+| C8 | CPython interpreter/machine semantics (external) | C1-C7 | **external** |
+
+L3 = Z0+Z1+Z2+Z3+Z4; D3 = Z0+Z5+Z6+Z7+Z8. X3 may be satisfied by a verified
+translation validator, otherwise it remains external.
