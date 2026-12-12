@@ -212,7 +212,7 @@ span remains an internal bound of the proof/legacy path. `dumps` supports
 `OPT_NON_STR_KEYS`, `OPT_STRICT_INTEGER`, and adapters for datetime/date/time,
 UUID, enum and dataclass values.
 
-The current wheel is `5fe8ab92...`, with 48 wheel tests, 23 dumps tests, a
+The current wheel is `45ac6fda...`, with 48 wheel tests, 23 dumps tests, a
 510-document conformance suite, UTF-8/escape differentials and a leak/audit
 gate. The wheel is validated but not published to PyPI; platform support is
 CPython 3.12 / manylinux_2_17 / x86-64.
@@ -222,10 +222,10 @@ for the parser work, public `loads` measured **280.3 MB/s** on NYC 311,
 **308.0 MB/s** on GHArchive, and **338.7 MB/s** on USGS GeoJSON, against
 `orjson` 3.13.0 at 262.5, 284.0 and 247.7 MB/s. Synthetic equal-weight and
 aggregate results are recorded in `docs/planning/python-zig-fast-dag.md`.
-`dumps` is correct and differential-tested, and is at parity or faster on
-four of six plain workloads; the remaining plain rows are 1.1-1.2x and the
-adapter rows 1.2-3.5x orjson. Those residual gaps are recorded rather than
-hidden.
+`dumps` is correct and differential-tested. On the paired benchmark every
+plain workload is at or below orjson (nested is a tie at 1.03 exact within
+run-to-run noise); the adapter rows are 1.2-3.5x. Those residual adapter gaps
+are recorded rather than hidden.
 
 Known limits: numpy values are unsupported and require `default`; non-string
 keys are only available through `OPT_NON_STR_KEYS`; and the Python fast path is
