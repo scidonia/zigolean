@@ -1,0 +1,845 @@
+/-
+The fuel-indexed operational semantics of the admitted subset.
+
+The semantics is a deterministic abstract machine. A configuration is
+`State`: a local environment, a heap, the defer stack of the current block, and
+the next free allocation identity (used only by address-of on a local scalar).
+Expressions evaluate to a value and a state, or to a Zig error, a semantic
+fault, or fuel exhaustion. Statements produce an `Exit`: normal completion,
+return, error return, break, continue, fault, or exhaustion. Function calls run
+a body from a fresh scope, and recursion is bounded by fuel.
+
+`runTask` is a single structurally recursive function over fuel, with small
+wrappers `eval`, `exec`, and `call` exposing the ledger's signatures. A
+separate inductive relation is deliberately not introduced: the function is the
+definition, and its determinism is by construction.
+
+Exit discipline:
+* `try e` unwraps a success and propagates a Zig error to the enclosing
+  function (`Exit.errored`); `catch` and `orelse` handle the error or absence
+  in the expression.
+* A `block` runs its own defers on every Zig exit, last-in-first-out:
+  `defer` on normal, return, break, continue, and error exits; `errdefer` only
+  on an error exit. A semantic fault is an abort, not a Zig error, so no defer
+  runs on a fault.
+* `while` consumes `break` as normal completion and `continue` (plus the
+  continue expression) as the next iteration.
+* `inline for` is the comptime-unrolled loop; its body runs with the index bound
+  as `usize`.
+
+The extern oracle is an ordinary function parameter. It never adds an axiom;
+`ExternOracle.never` makes every extern call an `unmodeledExtern` fault.
+-/
+
+import Zigolean.Semantics.Model.Basic
+import Zigolean.Theory.ZigSubset.Syntax
+import Zigolean.Theory.ZigSubset.Values
+import Zigolean.Theory.ZigSubset.Memory
+
+namespace Zigolean.Theory.ZigSubset
+
+open Zigolean.Core (SliceDesc PtrDesc)
+open Zigolean.Semantics.Model
+
+/-! ## State, faults, and the extern boundary -/
+
+/-- A registered defer: whether it is an `errdefer`, and its body. -/
+structure Defer where
+  isErr : Bool
+  body : Stmt
+
+/-- The current configuration: locals, heap, the current block's defer stack,
+and the next allocation identity for address-of on a scalar local. -/
+structure State where
+  env       : Env
+  heap      : Heap
+  defers    : List Defer
+  nextAlloc : Nat
+
+/-- A semantic fault. These are not Zig errors: they are the verification
+semantics' report that the program left the admitted domain. -/
+inductive SemFault where
+  | mem (f : MemFault)
+  | unsupportedLayout
+  | overflow
+  | underflow
+  | unsupportedSignedArith
+  | nullUnwrap
+  | undefinedValue
+  | unboundLocal (x : LocalId)
+  | constAssign (x : LocalId)
+  | typeMismatch
+  | badField (name : String)
+  | badEnum (name : String)
+  | noMatch
+  | missingFunction (name : Nat)
+  | arityMismatch
+  | unmodeledExtern (name : Nat)
+  | unmodeledComptime (name : String)
+  | noReturn
+  | unsupported
+deriving Repr, DecidableEq
+
+/-- The extern/C ABI boundary. A call returns a value and a new heap, a Zig
+error, or `none` for an unmodeled call. The oracle is a total function; it is
+the explicit external assumption Z0 does not discharge. -/
+structure ExternOracle where
+  call : Nat → List Val → Heap → Option (Except Nat (Val × Heap))
+
+/-- The oracle that models no extern call. -/
+def ExternOracle.never : ExternOracle := ⟨fun _ _ _ => none⟩
+
+/-- The result of evaluating an expression. -/
+inductive EvalRes where
+  | ok (v : Val) (st : State)
+  | err (e : Nat) (st : State)
+  | fault (f : SemFault)
+  | exhausted
+
+/-- The result of evaluating an argument list. -/
+inductive EvalArgsRes where
+  | ok (vs : List Val) (st : State)
+  | err (e : Nat) (st : State)
+  | fault (f : SemFault)
+  | exhausted
+
+/-- The result of a function call. -/
+inductive RunRes where
+  | ok (v : Val) (st : State)
+  | err (e : Nat) (st : State)
+  | fault (f : SemFault)
+  | exhausted
+
+/-- The exit of a statement. -/
+inductive Exit where
+  | normal (st : State)
+  | returned (v : Val) (st : State)
+  | errored (e : Nat) (st : State)
+  | broke (st : State)
+  | continued (st : State)
+  | faulted (f : SemFault)
+  | exhausted
+
+/-! ## Task machine -/
+
+/-- A unit of work for the fuel-indexed machine. `inlineFor` carries its index
+so the loop is not restarted by re-entering the statement. -/
+inductive Task where
+  | expr (st : State) (e : Expr)
+  | args (st : State) (es : List Expr)
+  | stmt (st : State) (s : Stmt)
+  | call (fid : Nat) (args : List Val) (st : State)
+  | defers (st : State) (onError : Bool) (ds : List Defer)
+  | loop (st : State) (cond : Expr) (cont : Option Expr) (body : Stmt)
+  | inlineFor (st : State) (k n : Nat) (x : LocalId) (body : Stmt)
+
+/-- The machine's result, tagged by the task kind. -/
+inductive TaskRes where
+  | ev (r : EvalRes)
+  | evArgs (r : EvalArgsRes)
+  | ex (r : Exit)
+  | run (r : RunRes)
+  | defs (r : Except SemFault State)
+  | exhausted
+
+namespace TaskRes
+
+def asEval : TaskRes → EvalRes
+  | .ev r => r
+  | _ => .exhausted
+
+def asArgs : TaskRes → EvalArgsRes
+  | .evArgs r => r
+  | _ => .exhausted
+
+def asExit : TaskRes → Exit
+  | .ex r => r
+  | _ => .exhausted
+
+def asRun : TaskRes → RunRes
+  | .run r => r
+  | _ => .exhausted
+
+def asDefs : TaskRes → Except SemFault State
+  | .defs r => r
+  | _ => .error .unsupported
+
+end TaskRes
+
+/-- Continue a successful expression evaluation. An error or fault stays in
+`EvalRes`; the enclosing statement lifts it to an exit. -/
+def evalThen (r : TaskRes) (k : Val → State → TaskRes) : TaskRes :=
+  match r.asEval with
+  | .ok v st => k v st
+  | .err e st => .ev (.err e st)
+  | .fault f => .ev (.fault f)
+  | .exhausted => .exhausted
+
+/-- Statement-level expression continuation: a Zig error becomes an error
+return and a fault becomes a faulted exit. -/
+def evalThenExit (r : TaskRes) (k : State → TaskRes) : TaskRes :=
+  match r.asEval with
+  | .ok _ st => k st
+  | .err e st => .ex (.errored e st)
+  | .fault f => .ex (.faulted f)
+  | .exhausted => .exhausted
+
+/-- Statement-level expression continuation that keeps the value. -/
+def evalThenExitVal (r : TaskRes) (k : Val → State → TaskRes) : TaskRes :=
+  match r.asEval with
+  | .ok v st => k v st
+  | .err e st => .ex (.errored e st)
+  | .fault f => .ex (.faulted f)
+  | .exhausted => .exhausted
+
+/-- Continue a successful argument-list evaluation. -/
+def argsThen (r : TaskRes) (k : List Val → State → TaskRes) : TaskRes :=
+  match r.asArgs with
+  | .ok vs st => k vs st
+  | .err e st => .evArgs (.err e st)
+  | .fault f => .evArgs (.fault f)
+  | .exhausted => .exhausted
+
+/-- Continue a normal statement exit. -/
+def execThen (r : TaskRes) (k : State → TaskRes) : TaskRes :=
+  match r.asExit with
+  | .normal st => k st
+  | e => .ex e
+
+/-- Map a checked access to a semantic fault. -/
+def liftAccess : AccessFault → SemFault
+  | .mem f => .mem f
+  | .unsupportedLayout => .unsupportedLayout
+
+/-- Lift an `Except AccessFault` into `Except SemFault`. -/
+def liftAccessExcept {α : Type} : Except AccessFault α → Except SemFault α
+  | .ok x => .ok x
+  | .error f => .error (liftAccess f)
+
+/-- The core type that gives a pointer descriptor its byte width. Only byte
+widths the model's `Core.Ty` can express are mapped. -/
+def Ty.toCoreTy? : Ty → Option Core.Ty
+  | .bool => some .bool
+  | .int _ 8 => some .u8
+  | .int _ 32 => some .u32
+  | .int _ 64 => some .u64
+  | .f64 => some .u64
+  | .ptr _ _ => some (.ptr false .u8)
+  | .manyPtr _ _ => some (.manyPtr false .u8)
+  | .sentinelPtr _ _ => some (.manyPtr false .u8)
+  | .slice _ _ => some .sliceConstU8
+  | _ => none
+
+/-! ## Value operations -/
+
+/-- Apply a binary operator to two values. Unsigned arithmetic faults on
+overflow/underflow; `+%` and `*%` wrap. Signed arithmetic is outside the
+executable subset and is named `unsupportedSignedArith`. -/
+def evalBin (op : BinOp) (a b : Val) : Except SemFault Val :=
+  match op with
+  | .eq => .ok (.scalar (.bool (a == b)))
+  | .ne => .ok (.scalar (.bool (a != b)))
+  | .and =>
+      match a.asBool?, b.asBool? with
+      | some x, some y => .ok (.scalar (.bool (x && y)))
+      | _, _ => .error .typeMismatch
+  | .or =>
+      match a.asBool?, b.asBool? with
+      | some x, some y => .ok (.scalar (.bool (x || y)))
+      | _, _ => .error .typeMismatch
+  | .lt | .le | .gt | .ge =>
+      match a.asNat?, b.asNat? with
+      | some m, some n =>
+          .ok (.scalar (.bool
+            (match op with
+             | .lt => decide (m < n)
+             | .le => decide (m ≤ n)
+             | .gt => decide (n < m)
+             | _ => decide (n ≤ m))))
+      | _, _ => .error .typeMismatch
+  | .add | .sub | .addWrap | .mulWrap =>
+      match a.ty?, b.ty?, a.asNat?, b.asNat? with
+      | some (.int s w), some (.int s' w'), some m, some n =>
+          if s || s' || decide (w ≠ w') then .error .unsupportedSignedArith
+          else
+            let mod := 2 ^ w
+            match op with
+            | .add =>
+                if m + n < mod then
+                  match Val.ofIntAt? (.int false w) (m + n) with
+                  | some v => .ok v
+                  | none => .error .overflow
+                else .error .overflow
+            | .sub =>
+                if n ≤ m then
+                  match Val.ofIntAt? (.int false w) (m - n) with
+                  | some v => .ok v
+                  | none => .error .underflow
+                else .error .underflow
+            | .addWrap =>
+                match Val.ofIntAt? (.int false w) ((m + n) % mod) with
+                | some v => .ok v
+                | none => .error .overflow
+            | _ =>
+                match Val.ofIntAt? (.int false w) ((m * n) % mod) with
+                | some v => .ok v
+                | none => .error .overflow
+      | _, _, _, _ => .error .typeMismatch
+
+/-- Apply a unary operator. `-x` is two's-complement negation on a signed
+integer; negating the most negative value faults. -/
+def evalUn (op : UnOp) (a : Val) : Except SemFault Val :=
+  match op with
+  | .not =>
+      match a.asBool? with
+      | some x => .ok (.scalar (.bool (!x)))
+      | none => .error .typeMismatch
+  | .neg =>
+      match a.ty?, a.asNat? with
+      | some (.int true w), some n =>
+          if n = 0 then .ok (.scalar (.int true w 0))
+          else if n = 2 ^ (w - 1) then .error .overflow
+          else
+            match Val.ofIntAt? (.int true w) ((2 ^ w - n) % 2 ^ w) with
+            | some v => .ok v
+            | none => .error .overflow
+      | _, _ => .error .typeMismatch
+
+/-- Apply an explicit cast. `ascribe` is the identity/widening/const coercion;
+`intCast` checks the target range; `truncate` takes the low bits; `bitCast`
+reinterprets equal-size integer/`f64` representations; the pointer casts keep
+the descriptor and change the carried type or constness. -/
+def evalCast (k : CastKind) (to : Ty) (v : Val) : Except SemFault Val :=
+  match k with
+  | .ascribe =>
+      match to, v with
+      | .int s w, .scalar (.int s' w' n) =>
+          if decide (s = s') && decide (w' ≤ w) && decide (n < 2 ^ w) then
+            .ok (.scalar (.int s w n))
+          else .error .typeMismatch
+      | .slice true e, .slice d e' =>
+          if e == e' then .ok (.slice { d with mode := .readOnly } e)
+          else .error .typeMismatch
+      | .ptr true e, .singlePtr d e' =>
+          if e == e' then .ok (.singlePtr { d with isConst := true } e)
+          else .error .typeMismatch
+      | .manyPtr true e, .manyPtr d e' =>
+          if e == e' then .ok (.manyPtr { d with isConst := true } e)
+          else .error .typeMismatch
+      | t, v => if v.hasTy t then .ok v else .error .typeMismatch
+  | .intCast =>
+      match to, v.asNat? with
+      | .int s w, some n =>
+          if n < 2 ^ w then
+            match Val.ofIntAt? (.int s w) n with
+            | some v => .ok v
+            | none => .error .overflow
+          else .error .overflow
+      | _, _ => .error .typeMismatch
+  | .truncate =>
+      match to, v.asNat? with
+      | .int s w, some n =>
+          match Val.ofIntAt? (.int s w) (n % 2 ^ w) with
+          | some v => .ok v
+          | none => .error .typeMismatch
+      | _, _ => .error .typeMismatch
+  | .bitCast =>
+      match to, v with
+      | .f64, .scalar (.int false 64 n) => .ok (.scalar (.f64 (UInt64.ofNat n)))
+      | .int false 64, .scalar (.f64 bits) => .ok (.scalar (.int false 64 bits.toNat))
+      | .int _ 64, .scalar (.int _ 64 n) => .ok (.scalar (.int false 64 n))
+      | .int _ 32, .scalar (.int _ 32 n) => .ok (.scalar (.int false 32 n))
+      | .f64, .scalar (.f64 bits) => .ok (.scalar (.f64 bits))
+      | _, _ => .error .typeMismatch
+  | .ptrCast =>
+      match to, v with
+      | .ptr c e, .singlePtr d _ => .ok (.singlePtr { d with isConst := c } e)
+      | .manyPtr c e, .manyPtr d _ => .ok (.manyPtr { d with isConst := c } e)
+      | .manyPtr c e, .singlePtr d _ =>
+          .ok (.manyPtr { d with isConst := c, many := true } e)
+      | _, _ => .error .typeMismatch
+  | .alignCast => .ok v
+  | .constCast =>
+      match to, v with
+      | .ptr _ e, .singlePtr d _ => .ok (.singlePtr { d with isConst := false } e)
+      | .manyPtr _ e, .manyPtr d _ => .ok (.manyPtr { d with isConst := false } e)
+      | _, _ => .error .typeMismatch
+
+/-- Read element `i` from an array, slice, or pointer value. -/
+def evalIndex (h : Heap) (base idx : Val) : Except SemFault Val :=
+  match base, idx.asNat? with
+  | .array _ elems, some i =>
+      match elems[i]? with
+      | some v => .ok v
+      | none => .error (.mem .outOfBounds)
+  | .slice d e, some i => liftAccessExcept (SliceOps.readElem? d e h i)
+  | .manyPtr d e, some i => liftAccessExcept (PtrOps.readVal? d e h i)
+  | .singlePtr d e, some 0 => liftAccessExcept (PtrOps.readVal? d e h 0)
+  | .singlePtr _ _, some _ => .error (.mem .outOfBounds)
+  | _, _ => .error .typeMismatch
+
+/-- Pattern matching on a value. -/
+def Pat.matches (p : Pat) (v : Val) : Bool :=
+  match p with
+  | .intExact n => decide (v.asNat? = some n)
+  | .intRange lo hi =>
+      match v.asNat? with
+      | some n => decide (lo ≤ n ∧ n ≤ hi)
+      | none => false
+  | .enumVariant name =>
+      match v with
+      | .enum _ variant _ => variant == name
+      | _ => false
+  | .errorName name => decide (v.asErr? = some name)
+  | .else_ => true
+
+/-- The first matching arm of a switch, ignoring `else_` until the default. -/
+def firstArm {β : Type} (arms : List (Pat × β)) (v : Val) : Option β :=
+  match arms with
+  | [] => none
+  | (p, b) :: rest =>
+      match p with
+      | .else_ => firstArm rest v
+      | _ => if Pat.matches p v then some b else firstArm rest v
+
+/-- The modeled byte size of a type, using the layout table for a struct. -/
+def sizeOfTy (lt : LayoutTable) (t : Ty) : Option Nat :=
+  match t with
+  | .strct name _ _ => (lt.lookup name).map (fun e => e.size)
+  | _ => t.byteSize?
+
+/-- Write the low bytes of `n` into a fresh allocation, little-endian. -/
+def writeAllocNat (a : Alloc) (n : Nat) : Nat → Alloc
+  | 0 => a
+  | k + 1 => writeAllocNat (a.setByte k (UInt8.ofNat (n >>> (8 * k)))) n k
+
+/-! ## The machine -/
+
+/-- The fuel-indexed machine. Every recursive call passes the predecessor of
+`fuel`, so the definition is structurally recursive on fuel. -/
+def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
+  | 0, _ => .exhausted
+  | fuel + 1, .expr st e =>
+      match e with
+      | .unitLit _ => .ev (.ok (.scalar .unit) st)
+      | .boolLit _ b => .ev (.ok (.scalar (.bool b)) st)
+      | .intLit _ t v =>
+          match Val.ofIntAt? t v with
+          | some v' => .ev (.ok v' st)
+          | none => .ev (.fault .typeMismatch)
+      | .f64Lit _ bits => .ev (.ok (.scalar (.f64 bits)) st)
+      | .strLit _ _ => .ev (.fault (.unmodeledComptime "string literal"))
+      | .errLit _ t name => .ev (.ok (.err t name) st)
+      | .nullLit _ t =>
+          match t with
+          | .optional elem => .ev (.ok (.opt elem none) st)
+          | _ => .ev (.fault .typeMismatch)
+      | .undefinedLit _ _ => .ev (.fault .undefinedValue)
+      | .local _ x _ =>
+          match Env.lookup st.env x with
+          | some b => .ev (.ok b.val st)
+          | none => .ev (.fault (.unboundLocal x))
+      | .binop _ _ op a b =>
+          evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+            evalThen (runTask p o fuel (.expr st' b)) (fun vb st'' =>
+              match evalBin op va vb with
+              | .ok v => .ev (.ok v st'')
+              | .error f => .ev (.fault f)))
+      | .unop _ _ op a =>
+          evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+            match evalUn op va with
+            | .ok v => .ev (.ok v st')
+            | .error f => .ev (.fault f))
+      | .cast _ k to a =>
+          evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+            match evalCast k to va with
+            | .ok v => .ev (.ok v st')
+            | .error f => .ev (.fault f))
+      | .index _ _ base idx =>
+          evalThen (runTask p o fuel (.expr st base)) (fun vb st' =>
+            evalThen (runTask p o fuel (.expr st' idx)) (fun vi st'' =>
+              match evalIndex st''.heap vb vi with
+              | .ok v => .ev (.ok v st'')
+              | .error f => .ev (.fault f)))
+      | .len _ a =>
+          evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
+            match v with
+            | .array _ elems => .ev (.ok (.scalar (.int false 64 elems.length)) st')
+            | .slice d elem =>
+                match elem.byteSize? with
+                | some sz =>
+                    if sz = 0 then .ev (.fault .unsupportedLayout)
+                    else .ev (.ok (.scalar (.int false 64 (d.length / sz))) st')
+                | none => .ev (.fault .unsupportedLayout)
+            | _ => .ev (.fault .typeMismatch))
+      | .subslice _ _ a lo hi =>
+          evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+            evalThen (runTask p o fuel (.expr st' lo)) (fun vl st'' =>
+              evalThen (runTask p o fuel (.expr st'' hi)) (fun vh st''' =>
+                match va, vl.asNat?, vh.asNat? with
+                | .slice d elem, some l, some h =>
+                    match elem.byteSize? with
+                    | some sz =>
+                        match Slice.subslice? d (l * sz) (h * sz) with
+                        | .ok d' => .ev (.ok (.slice d' elem) st''')
+                        | .error f => .ev (.fault (.mem f))
+                    | none => .ev (.fault .unsupportedLayout)
+                | _, _, _ => .ev (.fault .typeMismatch))))
+      | .field _ _ a name =>
+          evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
+            match v.field? name with
+            | some f => .ev (.ok f st')
+            | none => .ev (.fault (.badField name)))
+      | .unwrapOpt _ _ a =>
+          evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
+            match v with
+            | .opt _ (some x) => .ev (.ok x st')
+            | .opt _ none => .ev (.fault .nullUnwrap)
+            | _ => .ev (.fault .typeMismatch))
+      | .orelseE _ _ a d =>
+          evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
+            match v with
+            | .opt _ (some x) => .ev (.ok x st')
+            | .opt _ none => runTask p o fuel (.expr st' d)
+            | _ => .ev (.fault .typeMismatch))
+      | .catchE _ _ _ a x d =>
+          evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
+            match v with
+            | .ok _ ok => .ev (.ok ok st')
+            | .err t name =>
+                let st'' := { st' with env := ⟨x, .err t name, .const⟩ :: st'.env }
+                runTask p o fuel (.expr st'' d)
+            | _ => .ev (.fault .typeMismatch))
+      | .tryE _ _ _ a =>
+          evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
+            match v with
+            | .ok _ ok => .ev (.ok ok st')
+            | .err _ name => .ev (.err name st')
+            | _ => .ev (.fault .typeMismatch))
+      | .switchE _ _ scrut arms dflt =>
+          evalThen (runTask p o fuel (.expr st scrut)) (fun v st' =>
+            match firstArm arms v with
+            | some body => runTask p o fuel (.expr st' body)
+            | none =>
+                match dflt with
+                | some body => runTask p o fuel (.expr st' body)
+                | none => .ev (.fault .noMatch))
+      | .call _ fid _ args =>
+          argsThen (runTask p o fuel (.args st args)) (fun vs st' =>
+            match (runTask p o fuel (.call fid vs st')).asRun with
+            | .ok v st'' => .ev (.ok v st'')
+            | .err e st'' => .ev (.err e st'')
+            | .fault f => .ev (.fault f)
+            | .exhausted => .exhausted)
+      | .callExtern _ fid _ args =>
+          argsThen (runTask p o fuel (.args st args)) (fun vs st' =>
+            match o.call fid vs st'.heap with
+            | some (.ok (v, h')) => .ev (.ok v { st' with heap := h' })
+            | some (.error err) => .ev (.err err st')
+            | none => .ev (.fault (.unmodeledExtern fid)))
+      | .callIndirect _ _ callee args =>
+          evalThen (runTask p o fuel (.expr st callee)) (fun cv st' =>
+            argsThen (runTask p o fuel (.args st' args)) (fun vs st'' =>
+              match cv with
+              | .fnPtr _ fid =>
+                  match (runTask p o fuel (.call fid vs st'')).asRun with
+                  | .ok v stF => .ev (.ok v stF)
+                  | .err e stF => .ev (.err e stF)
+                  | .fault f => .ev (.fault f)
+                  | .exhausted => .exhausted
+              | _ => .ev (.fault .typeMismatch)))
+      | .builtin _ _ b args =>
+          match b, args with
+          | .sizeOf, [.typeRef _ t] =>
+              match sizeOfTy p.layout t with
+              | some n => .ev (.ok (.scalar (.int false 64 n)) st)
+              | none => .ev (.fault .unsupportedLayout)
+          | .offsetOf, [.typeRef _ t, .strLit _ f] =>
+              match t with
+              | .strct name _ _ =>
+                  match (p.layout.lookup name).bind (fun e => lookupPair? e.offsets f) with
+                  | some n => .ev (.ok (.scalar (.int false 64 n)) st)
+                  | none => .ev (.fault .unsupportedLayout)
+              | _ => .ev (.fault .unsupportedLayout)
+          | .max, [a, b] =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                evalThen (runTask p o fuel (.expr st' b)) (fun vb st'' =>
+                  match va.asNat?, vb.asNat? with
+                  | some m, some n => .ev (.ok (if m ≤ n then vb else va) st'')
+                  | _, _ => .ev (.fault .typeMismatch)))
+          | .min, [a, b] =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                evalThen (runTask p o fuel (.expr st' b)) (fun vb st'' =>
+                  match va.asNat?, vb.asNat? with
+                  | some m, some n => .ev (.ok (if m ≤ n then va else vb) st'')
+                  | _, _ => .ev (.fault .typeMismatch)))
+          | .memcpy, _ => .ev (.fault .unsupported)
+          | _, _ => .ev (.fault .unsupported)
+      | .typeRef _ _ => .ev (.fault (.unmodeledComptime "type reference"))
+      | .structLit _ t fields =>
+          let names := fields.map (fun (n, _) => n)
+          argsThen (runTask p o fuel (.args st (fields.map (fun (_, e) => e)))) (fun vs st' =>
+            .ev (.ok (.strct t (names.zip vs)) st'))
+      | .arrayLit _ t elems =>
+          match t with
+          | .array _ elem =>
+              argsThen (runTask p o fuel (.args st elems)) (fun vs st' =>
+                .ev (.ok (.array elem vs) st'))
+          | _ => .ev (.fault .typeMismatch)
+      | .addrOf _ _ a =>
+          evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
+            match a.ty.byteSize?, v.asNat?, a.ty.toCoreTy? with
+            | some sz, some n, some core =>
+                let id := st'.nextAlloc
+                let alloc := writeAllocNat (Alloc.empty sz) n sz
+                let h' := st'.heap.setAlloc id alloc
+                let ptr : PtrDesc := ⟨id, 0, core, false, false⟩
+                .ev (.ok (.singlePtr ptr a.ty) { st' with heap := h', nextAlloc := id + 1 })
+            | _, _, _ => .ev (.fault .unsupported))
+      | .deref _ _ a =>
+          evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
+            match v with
+            | .singlePtr d elem =>
+                match liftAccessExcept (PtrOps.readVal? d elem st'.heap 0) with
+                | .ok x => .ev (.ok x st')
+                | .error f => .ev (.fault f)
+            | .manyPtr d elem =>
+                match liftAccessExcept (PtrOps.readVal? d elem st'.heap 0) with
+                | .ok x => .ev (.ok x st')
+                | .error f => .ev (.fault f)
+            | _ => .ev (.fault .typeMismatch))
+      | .comptimeConst _ _ name => .ev (.fault (.unmodeledComptime name))
+  | fuel + 1, .args st es =>
+      match es with
+      | [] => .evArgs (.ok [] st)
+      | e :: rest =>
+          evalThen (runTask p o fuel (.expr st e)) (fun v st' =>
+            argsThen (runTask p o fuel (.args st' rest)) (fun vs st'' =>
+              .evArgs (.ok (v :: vs) st'')))
+  | fuel + 1, .stmt st s =>
+      match s with
+      | .skip _ => .ex (.normal st)
+      | .seq _ a b =>
+          execThen (runTask p o fuel (.stmt st a)) (fun st' =>
+            runTask p o fuel (.stmt st' b))
+      | .decl _ m x _ init body =>
+          evalThenExitVal (runTask p o fuel (.expr st init)) (fun v st' =>
+            runTask p o fuel (.stmt { st' with env := ⟨x, v, m⟩ :: st'.env } body))
+      | .assign _ x rhs =>
+          evalThenExitVal (runTask p o fuel (.expr st rhs)) (fun v st' =>
+            match Env.assign? st'.env x v with
+            | .ok env' => .ex (.normal { st' with env := env' })
+            | .error (.unbound _) => .ex (.faulted (.unboundLocal x))
+            | .error (.constAssign _) => .ex (.faulted (.constAssign x)))
+      | .store _ base idx rhs =>
+          evalThenExitVal (runTask p o fuel (.expr st base)) (fun vb st' =>
+            evalThenExitVal (runTask p o fuel (.expr st' idx)) (fun vi st'' =>
+              evalThenExitVal (runTask p o fuel (.expr st'' rhs)) (fun vv st''' =>
+                match vb, vi.asNat? with
+                | .slice d elem, some i =>
+                    match SliceOps.writeElem? d elem st'''.heap i vv with
+                    | .ok h' => .ex (.normal { st''' with heap := h' })
+                    | .error f => .ex (.faulted (liftAccess f))
+                | .manyPtr d elem, some i =>
+                    match PtrOps.writeVal? d elem st'''.heap i vv with
+                    | .ok h' => .ex (.normal { st''' with heap := h' })
+                    | .error f => .ex (.faulted (liftAccess f))
+                | .singlePtr d elem, some 0 =>
+                    match PtrOps.writeVal? d elem st'''.heap 0 vv with
+                    | .ok h' => .ex (.normal { st''' with heap := h' })
+                    | .error f => .ex (.faulted (liftAccess f))
+                | _, _ => .ex (.faulted .typeMismatch))))
+      | .storeField _ base field rhs =>
+          evalThenExitVal (runTask p o fuel (.expr st base)) (fun vb st' =>
+            evalThenExitVal (runTask p o fuel (.expr st' rhs)) (fun vv st'' =>
+              match base with
+              | .local _ x _ =>
+                  match vb, Env.lookup st''.env x with
+                  | .strct t fields, some b =>
+                      match t with
+                      | .strct name ext fts =>
+                          if (lookupPair? fields field).isSome then
+                            let fields' := fields.map (fun (n, v) => if n == field then (n, vv) else (n, v))
+                            match Env.assign? st''.env x (.strct (.strct name ext fts) fields') with
+                            | .ok env' => .ex (.normal { st'' with env := env' })
+                            | .error _ => .ex (.faulted (.constAssign x))
+                          else .ex (.faulted (.badField field))
+                      | _ => .ex (.faulted (.badField field))
+                  | _, _ => .ex (.faulted (.badField field))
+              | _ => .ex (.faulted .unsupported)))
+      | .block _ body =>
+          let outer := st.defers
+          let r := (runTask p o fuel (.stmt { st with defers := [] } body)).asExit
+          let finish (st' : State) (onError : Bool) (k : State → TaskRes) : TaskRes :=
+            match (runTask p o fuel (.defers { st' with defers := [] } onError st'.defers.reverse)).asDefs with
+            | .ok st'' => k { st'' with defers := outer }
+            | .error f => .ex (.faulted f)
+          match r with
+          | .normal st' => finish st' false (fun st'' => .ex (.normal st''))
+          | .returned v st' => finish st' false (fun st'' => .ex (.returned v st''))
+          | .errored e st' => finish st' true (fun st'' => .ex (.errored e st''))
+          | .broke st' => finish st' false (fun st'' => .ex (.broke st''))
+          | .continued st' => finish st' false (fun st'' => .ex (.continued st''))
+          | .faulted f => .ex (.faulted f)
+          | .exhausted => .exhausted
+      | .ite _ cond t e =>
+          evalThenExitVal (runTask p o fuel (.expr st cond)) (fun v st' =>
+            match v.asBool? with
+            | some true => runTask p o fuel (.stmt st' t)
+            | some false => runTask p o fuel (.stmt st' e)
+            | none => .ex (.faulted .typeMismatch))
+      | .ifOpt _ scrut x t e =>
+          evalThenExitVal (runTask p o fuel (.expr st scrut)) (fun v st' =>
+            match v with
+            | .opt _ (some payload) =>
+                runTask p o fuel (.stmt { st' with env := ⟨x, payload, .const⟩ :: st'.env } t)
+            | .opt _ none => runTask p o fuel (.stmt st' e)
+            | _ => .ex (.faulted .typeMismatch))
+      | .while _ cond cont body =>
+          runTask p o fuel (.loop st cond cont body)
+      | .inlineFor _ n x body =>
+          runTask p o fuel (.inlineFor st 0 n x body)
+      | .brk _ => .ex (.broke st)
+      | .cont _ => .ex (.continued st)
+      | .ret _ e =>
+          evalThenExitVal (runTask p o fuel (.expr st e)) (fun v st' => .ex (.returned v st'))
+      | .tryStmt _ e x body =>
+          evalThenExitVal (runTask p o fuel (.expr st e)) (fun v st' =>
+            match v with
+            | .ok _ payload =>
+                runTask p o fuel (.stmt { st' with env := ⟨x, payload, .const⟩ :: st'.env } body)
+            | .err _ name => .ex (.errored name st')
+            | _ => .ex (.faulted .typeMismatch))
+      | .switchStmt _ scrut arms dflt =>
+          evalThenExitVal (runTask p o fuel (.expr st scrut)) (fun v st' =>
+            match firstArm arms v with
+            | some body => runTask p o fuel (.stmt st' body)
+            | none =>
+                match dflt with
+                | some body => runTask p o fuel (.stmt st' body)
+                | none => .ex (.faulted .noMatch))
+      | .deferStmt _ body => .ex (.normal { st with defers := st.defers ++ [⟨false, body⟩] })
+      | .errdeferStmt _ body => .ex (.normal { st with defers := st.defers ++ [⟨true, body⟩] })
+      | .exprStmt _ e =>
+          evalThenExit (runTask p o fuel (.expr st e)) (fun st' => .ex (.normal st'))
+      | .comptimeCheck _ _ _ => .ex (.normal st)
+  | fuel + 1, .call fid args st =>
+      match p.func? fid with
+      | none => .run (.fault (.missingFunction fid))
+      | some f =>
+          if args.length ≠ f.params.length then .run (.fault .arityMismatch)
+          else
+            let outerDefers := st.defers
+            let paramEnv := Env.ofParams f.params args
+            let body := Stmt.block f.span f.body
+            let r := (runTask p o fuel (.stmt { st with env := paramEnv, defers := [] } body)).asExit
+            let restore := fun st' => { st' with env := st.env, defers := outerDefers }
+            match r with
+            | .normal st' =>
+                if f.ret == .unit then .run (.ok (.scalar .unit) (restore st'))
+                else .run (.fault .noReturn)
+            | .returned v st' =>
+                if v.hasTy f.ret then .run (.ok v (restore st'))
+                else
+                  match f.ret with
+                  | .errorUnion errs ok =>
+                      if v.hasTy ok then .run (.ok (.ok f.ret v) (restore st'))
+                      else
+                        match v with
+                        | .err _ n =>
+                            if errs.contains n then .run (.ok (.err f.ret n) (restore st'))
+                            else .run (.fault .typeMismatch)
+                        | _ => .run (.fault .typeMismatch)
+                  | _ => .run (.fault .typeMismatch)
+            | .errored e st' =>
+                match f.ret with
+                | .errorUnion errs _ =>
+                    if errs.contains e then .run (.ok (.err f.ret e) (restore st'))
+                    else .run (.fault .typeMismatch)
+                | _ => .run (.fault .typeMismatch)
+            | .broke _ => .run (.fault .unsupported)
+            | .continued _ => .run (.fault .unsupported)
+            | .faulted f' => .run (.fault f')
+            | .exhausted => .exhausted
+  | fuel + 1, .defers st onError ds =>
+      match ds with
+      | [] => .defs (.ok st)
+      | d :: rest =>
+          if d.isErr && !onError then
+            runTask p o fuel (.defers st onError rest)
+          else
+            let r := (runTask p o fuel (.stmt { st with defers := [] } d.body)).asExit
+            match r with
+            | .normal st' =>
+                match (runTask p o fuel (.defers { st' with defers := [] } onError st'.defers)).asDefs with
+                | .ok st'' => runTask p o fuel (.defers st'' onError rest)
+                | .error f => .defs (.error f)
+            | .faulted f => .defs (.error f)
+            | _ => .defs (.error .unsupported)
+  | fuel + 1, .loop st cond cont body =>
+      evalThenExitVal (runTask p o fuel (.expr st cond)) (fun v st' =>
+        match v.asBool? with
+        | some false => .ex (.normal st')
+        | some true =>
+            let r := (runTask p o fuel (.stmt st' body)).asExit
+            match r with
+            | .normal st'' =>
+                match cont with
+                | some c =>
+                    evalThenExit (runTask p o fuel (.expr st'' c)) (fun st''' =>
+                      runTask p o fuel (.loop st''' cond cont body))
+                | none => runTask p o fuel (.loop st'' cond cont body)
+            | .continued st'' =>
+                match cont with
+                | some c =>
+                    evalThenExit (runTask p o fuel (.expr st'' c)) (fun st''' =>
+                      runTask p o fuel (.loop st''' cond cont body))
+                | none => runTask p o fuel (.loop st'' cond cont body)
+            | .broke st'' => .ex (.normal st'')
+            | .returned v st'' => .ex (.returned v st'')
+            | .errored e st'' => .ex (.errored e st'')
+            | .faulted f => .ex (.faulted f)
+            | .exhausted => .exhausted
+        | none => .ex (.faulted .typeMismatch))
+  | fuel + 1, .inlineFor st k n x body =>
+      if k ≥ n then .ex (.normal st)
+      else
+        let st' := { st with env := ⟨x, .scalar (.int false 64 k), .const⟩ :: st.env }
+        let envOut := st.env
+        match (runTask p o fuel (.stmt st' body)).asExit with
+        | .normal st'' =>
+            runTask p o fuel (.inlineFor { st'' with env := envOut } (k + 1) n x body)
+        | .continued st'' =>
+            runTask p o fuel (.inlineFor { st'' with env := envOut } (k + 1) n x body)
+        | .broke st'' => .ex (.normal { st'' with env := envOut })
+        | .returned v st'' => .ex (.returned v st'')
+        | .errored e st'' => .ex (.errored e st'')
+        | .faulted f => .ex (.faulted f)
+        | .exhausted => .exhausted
+termination_by fuel => fuel
+decreasing_by all_goals omega
+
+/-! ## Public operational semantics -/
+
+/-- Evaluate an expression. -/
+def eval (p : Program) (o : ExternOracle) (fuel : Nat) (st : State) (e : Expr) : EvalRes :=
+  (runTask p o fuel (.expr st e)).asEval
+
+/-- Execute a statement. -/
+def exec (p : Program) (o : ExternOracle) (fuel : Nat) (st : State) (s : Stmt) : Exit :=
+  (runTask p o fuel (.stmt st s)).asExit
+
+/-- Call a function by name. -/
+def call (p : Program) (o : ExternOracle) (fuel : Nat) (fid : Nat)
+    (args : List Val) (st : State) : RunRes :=
+  (runTask p o fuel (.call fid args st)).asRun
+
+/-- The initial state of a program run. -/
+def initialState : State :=
+  { env := [], heap := Heap.empty, defers := [], nextAlloc := 0 }
+
+/-- Run the entry function. -/
+def runRaw (p : Program) (o : ExternOracle) (fuel : Nat) (args : List Val) : RunRes :=
+  call p o fuel p.entry args initialState
+
+end Zigolean.Theory.ZigSubset
