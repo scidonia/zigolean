@@ -131,3 +131,40 @@ separate semantics, model, and refinement obligations.
 
 L3 = Z0+Z1+Z2+Z3+Z4; D3 = Z0+Z5+Z6+Z7+Z8. X3 may be satisfied by a verified
 translation validator, otherwise it remains external.
+
+## Current execution status
+
+**Landed on main (`3b1377a`)**
+
+- E0-E4: JSON value/canonical model, reference encode/decode, four codec laws.
+- Z0: formal Zig subset syntax/semantics and refinement interface.
+- C1-C3: CPython object/ownership model, refcount/exception laws, per-API contracts.
+- D1: formal encoder model for shipped `dumps` policies.
+
+**Partially complete / blocked**
+
+- L1: fused-parser model modules compile; `Witnesses.lean` is unverified, so L2 and
+  Z1/Z2 remain blocked. No commit; worktree `/home/gavin/.omp/wt/l1`.
+- D2: B1-B4/S3/S5-S7 closed; S1/S4 open, S2 refuted by a kernel-checked
+  counterexample, S8 conditional on missing `Float.Model` facts. Four `sorry`s;
+  no commit; worktree `/home/gavin/.omp/wt/d1x`.
+
+**Not started**
+
+- C4: allocator, bytes, private resize and Unicode-layout contracts.
+- C5: Python object graph <-> JSON value relation.
+- C6: options and adapter semantics.
+- C7: private API/allocator/refcount model consolidation beyond C3.
+- L2-L5; Z1-Z4; D3-D5; Z5-Z8; X1, X2, X6.
+- Tiny-parser, large-document, noncharacter, and option/refusal correspondence
+  beyond the existing differential tests.
+
+**External / not provable in this repository**
+
+- X3: Zig compiler correctness or verified translation validation.
+- X4/C8: CPython interpreter semantics for the modeled API.
+- X5: libc/allocator/machine semantics.
+
+Consequence: even after L/D/X1/X2/X6, the terminal theorem is conditional on
+X3-X5 unless those systems are separately verified. The repository can prove the
+model, contracts, and refinements it owns, not the toolchain/interpreter below them.
