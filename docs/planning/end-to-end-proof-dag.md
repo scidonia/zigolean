@@ -168,3 +168,22 @@ translation validator, otherwise it remains external.
 Consequence: even after L/D/X1/X2/X6, the terminal theorem is conditional on
 X3-X5 unless those systems are separately verified. The repository can prove the
 model, contracts, and refinements it owns, not the toolchain/interpreter below them.
+
+## North-star revision: shipped-source correctness and memory safety
+
+The target is the current Python library version, at or above orjson parity, with
+a proof that the shipped source path has no memory-safety violation for the
+modeled CPython surface. The runtime/compiler/interpreter boundary remains X3-X5.
+
+Added obligations:
+
+| ID | Work | Depends on | Gate |
+|---|---|---|---|
+| M1 | Zig execution memory model for the fast path: allocation, ownership, pointer/offset validity, no use-after-free/double-free/OOB | Z0,C2 | model |
+| M2 | Parser and encoder source-level memory-safety proof over M1 | M1,Z3,Z7 | proof |
+| M3 | Allocator/CPython buffer/private-layout safety contracts, including failure paths | C4,C7 | proof or external split |
+| M4 | FFI/ABI memory-safety boundary and non-vacuity witnesses | M1,M3 | proof + review |
+| M5 | Performance-preservation gate: no unproven rewrite may fall below orjson parity on the recorded corpus | D5,X1 | benchmark |
+
+C4 must be completed before M3; C5 before Z4/Z8. No memory-safety claim may rely
+on differential tests alone.
