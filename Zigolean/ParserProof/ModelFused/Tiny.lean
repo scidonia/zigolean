@@ -52,7 +52,7 @@ def literalPrefixOk (bs : Bytes) (start : Nat) : Nat → List UInt8 → Bool
       | some c => (c == b) && literalPrefixOk bs start (e + 1) t
       | none => false
 
-private def tinyLit (bs : Bytes) (start : Nat) (text : List UInt8) (v : Value) :
+def tinyLit (bs : Bytes) (start : Nat) (text : List UInt8) (v : Value) :
     Option (Value × Nat) :=
   let after := start + text.length
   if literalPrefixOk bs start 0 text then
@@ -71,13 +71,13 @@ def tinyLiteral (bs : Bytes) (start : Nat) : Option (Value × Nat) :=
 
 /-- The tiny number scan's accumulator: the mantissa, its digit count, the
 64-bit overflow flag, and the fraction digit count. -/
-private structure NumState where
+structure NumState where
   mant : Nat
   nd : Nat
   overflow : Bool
   frac : Nat
 
-private def stepMant (st : NumState) (dg : Nat) : NumState :=
+def stepMant (st : NumState) (dg : Nat) : NumState :=
   if st.nd < 19 then
     { st with mant := st.mant * 10 + dg, nd := st.nd + 1 }
   else if st.overflow then
@@ -87,30 +87,30 @@ private def stepMant (st : NumState) (dg : Nat) : NumState :=
   else
     { st with mant := st.mant * 10 + dg, nd := st.nd + 1 }
 
-private def stepFrac (st : NumState) (dg : Nat) : NumState :=
+def stepFrac (st : NumState) (dg : Nat) : NumState :=
   { stepMant st dg with frac := st.frac + 1 }
 
-private def scanMantGo (i : Nat) (st : NumState) : List UInt8 → NumState × Nat
+def scanMantGo (i : Nat) (st : NumState) : List UInt8 → NumState × Nat
   | [] => (st, i)
   | b :: rest =>
       if isDigit b then
         scanMantGo (i + 1) (stepMant st (b.toNat - 0x30)) rest
       else (st, i)
 
-private def scanMant (bs : Bytes) (i : Nat) (st : NumState) : NumState × Nat :=
+def scanMant (bs : Bytes) (i : Nat) (st : NumState) : NumState × Nat :=
   scanMantGo i st (bs.drop i).toList
 
-private def scanFracGo (i : Nat) (st : NumState) : List UInt8 → NumState × Nat
+def scanFracGo (i : Nat) (st : NumState) : List UInt8 → NumState × Nat
   | [] => (st, i)
   | b :: rest =>
       if isDigit b then
         scanFracGo (i + 1) (stepFrac st (b.toNat - 0x30)) rest
       else (st, i)
 
-private def scanFrac (bs : Bytes) (i : Nat) (st : NumState) : NumState × Nat :=
+def scanFrac (bs : Bytes) (i : Nat) (st : NumState) : NumState × Nat :=
   scanFracGo i st (bs.drop i).toList
 
-private def scanExpGo (i : Nat) (e : Nat) (big : Bool) :
+def scanExpGo (i : Nat) (e : Nat) (big : Bool) :
     List UInt8 → Nat × Bool × Nat
   | [] => (e, big, i)
   | b :: rest =>
@@ -122,7 +122,7 @@ private def scanExpGo (i : Nat) (e : Nat) (big : Bool) :
       else (e, big, i)
 
 /-- The integer part: the leading zero, or the digit run. -/
-private def tinyIntScan (bs : Bytes) (j0 : Nat) (c0 : UInt8) :
+def tinyIntScan (bs : Bytes) (j0 : Nat) (c0 : UInt8) :
     Option (NumState × Nat) :=
   if c0 = 0x30 then
     some ({ mant := 0, nd := 1, overflow := false, frac := 0 }, j0 + 1)
@@ -130,7 +130,7 @@ private def tinyIntScan (bs : Bytes) (j0 : Nat) (c0 : UInt8) :
     some (scanMant bs j0 { mant := 0, nd := 0, overflow := false, frac := 0 })
   else none
 
-private def tinyFracScan (bs : Bytes) (st : NumState) (j : Nat) :
+def tinyFracScan (bs : Bytes) (st : NumState) (j : Nat) :
     Option (NumState × Nat) :=
   match bs[j]? with
   | some 0x2E =>
@@ -142,7 +142,7 @@ private def tinyFracScan (bs : Bytes) (st : NumState) (j : Nat) :
 
 /-- The exponent tail: its end, its signed value, the bigness flag, and whether
 an exponent was present. -/
-private def tinyExpScan (bs : Bytes) (j : Nat) :
+def tinyExpScan (bs : Bytes) (j : Nat) :
     Option (Nat × Int × Bool × Bool) :=
   match bs[j]? with
   | some e =>
