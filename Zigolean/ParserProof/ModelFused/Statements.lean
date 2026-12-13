@@ -21,17 +21,24 @@ open ByteString
 
 /-! ## L1-15 — UTF-8 and scan bridges -/
 
+/-- The `i + k ≤ bs.length` conjunct is load-bearing: `Utf8Char` constrains the
+suffix at `k`, not `k` itself, so a width past the document would otherwise
+satisfy the converse vacuously when the character ends the input. -/
 def utf8Step_spec : Prop :=
   ∀ (bs : Bytes) (i stop c k : Nat),
     (utf8Step bs i stop = some (c, k) ↔
       i + k ≤ stop ∧ k ≠ 0 ∧
-      Utf8Char (bs.drop i) c ((bs.drop i).drop k))
+      Utf8Char (bs.drop i) c ((bs.drop i).drop k) ∧
+      i + k ≤ bs.length)
 
 def strictUtf8_iff : Prop :=
   ∀ (bs : Bytes), strictUtf8 bs = true ↔ Utf8Chars bs
 
+/-- The body scan is the byte reading.  The `to ≤ bs.length` premise is
+load-bearing: past the document the function returns `none` while the clipped
+slice is empty, so the unfixed form is false. -/
 def decodeBody_spec : Prop :=
-  ∀ (bs : Bytes) (lo to : Nat) (cs : List Nat),
+  ∀ (bs : Bytes) (lo to : Nat) (cs : List Nat), to ≤ bs.length →
     (decodeBody bs lo to = some cs ↔
       Utf8Reads ((bs.drop lo).take (to - lo)) cs)
 
@@ -43,10 +50,15 @@ def bodyNonchar_spec : Prop :=
 
 /-! ## L1-16 — escaped-string contract -/
 
+/-- The escaped-string decoder is the strict string body.  The `findClose` and
+`bodyStart = q + 1` premises are load-bearing: without them the decoder reads a
+raw quote inside the given range, and the body may start anywhere. -/
 def decodeEscaped_spec : Prop :=
   ∀ (bs : Bytes) (q bodyStart close : Nat) (cs : List Nat),
+    bodyStart = q + 1 →
+    findClose bs q = some close →
     (decodeEscaped bs q bodyStart close = .done cs ↔
-      bodyStart = q + 1 ∧ bodyStart ≤ close ∧ close < bs.length ∧
+      bodyStart ≤ close ∧ close < bs.length ∧
       (∀ rest : Bytes,
         StrChars .strict
           ((bs.drop bodyStart).take (close - bodyStart) ++ (0x22 +: rest)) cs rest))
@@ -166,5 +178,23 @@ def validDocument_depth_le : Prop :=
 /-- The token bound the reference's own limit gives a valid document. -/
 def validDocument_tokenCount_le : Prop :=
   ∀ (bs : Bytes) (v : Value), ValidDocument bs v → Value.tokenCount v ≤ bs.length
+
+/-- The observable-pair classification of the fused parser's refusal: the
+whole-document UTF-8 check is the only source of `badUtf8` and overrides every
+parse refusal; an `unexpectedEnd` is reported at a quote and trailing data
+before the document's end, while every other reason carries an in-document
+offset; a depth verdict is an opening bracket inside the document.  The
+relational per-reason sites are not functions of `(bs, r)` and are not stated
+here. -/
+def refusal_classification : Prop :=
+  (∀ (bs : Bytes) (r : Refusal), fusedParse bs = .invalid r →
+      (r.reason = .badUtf8 ↔ ¬ Utf8Chars bs) ∧
+      (r.reason = .badUtf8 → r.offset = bs.length) ∧
+      (r.reason = .unexpectedEnd → bs[r.offset]? = some 0x22) ∧
+      (r.reason = .trailingData → r.offset < bs.length) ∧
+      (r.reason ≠ .badUtf8 → strictUtf8 bs = true ∧ r.offset ≤ bs.length)) ∧
+  (∀ (bs : Bytes) (o : Nat), fusedParse bs = .depthExceeded o →
+      o < bs.length ∧ (bs[o]? = some 0x5B ∨ bs[o]? = some 0x7B)) ∧
+  (∀ (bs : Bytes) (o : Nat), ¬ Utf8Chars bs → fusedParse bs ≠ .depthExceeded o)
 
 end Zigolean.ParserProof.ModelFused
