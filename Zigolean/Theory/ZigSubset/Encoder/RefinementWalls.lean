@@ -7,33 +7,34 @@ receiver methods `open`/`intMagnitude`/`intDecimal`/`stringValue` in
 `DecimalTextSource` and `EncoderMethodsSource`, the remaining non-float
 receiver methods (`deinit`, `top`, `close`, the bracket writers, `nullValue`,
 `boolValue`) and the cursor newline/bracket writers in `EncoderTailSource`, the
-pinned `optionFromObject` branch trace in `Zigolean.CPython.AdapterRefinement`
-and the snapshot capture/release refinement there, and the pinned `unicodeSpan` /
-`longTag` / `longDigits` layout denotations in `Zigolean.CPython.LayoutSource`,
-do not cover the forms below.  Each row
-pins a source form that is still outside the Z0 source denotation or outside
-the repository's CPython model, with its working-file anchor and the reason.
-`#eval` checks every anchor against the working files.  No row is a theorem
-assumption.
+pinned `optionFromObject` branch trace, and the pinned snapshot
+capture/release source loop denotations and refinement, in
+`Zigolean.CPython.AdapterRefinement`, the pinned `unicodeSpan` /
+`longTag` / `longDigits` byte-memory and alignment denotations in
+`Zigolean.CPython.LayoutSource`, the `pow10_f64` table and `Encoder` declaration
+denotations plus `appendShortFloat`/`floatValue`/`putFloat` control and
+renderer-policy refinements in `EncoderFloatSource`, do not cover the forms
+below.  Each row pins a source form that is still outside the Z0 source
+denotation or outside the repository's CPython model, with its working-file
+anchor and the reason.  `#eval` checks every anchor against the working files.
+No row is a theorem assumption.
 
 The rows split into two groups:
 
-* `python/src/zigolean_dumps.zig`: f64 arithmetic/formatting and `std.fmt`
-  (the writer's decimal spelling policy is D1's supplied renderer, not a
-  source-encoded algorithm); the `Encoder` struct declaration (its non-float
-  fields are modeled by `EncoderState` and its non-float methods are proved in
-  `EncoderMethodsSource`/`EncoderTailSource`) and `floatValue`; and the
-  repeated SIMD/`std`/method forms already tracked in `SourceClosure.Walls`,
-  here recorded at the R8 function boundary when they are part of the
-  still-unrefined call graph.
-* `python/src/zigolean_json_ext.zig`: CPython object/layout reads, type-object
-  dispatch, interpreter calls, private bytes resizing, keyword argument
-  parsing, and the adapter traversal that uses them.  The pure models for
-  these paths are proved in `Zigolean.CPython.Options` / `PyJson`, the pinned
-  option branch trace and pure branch refinements in `AdapterRefinement`, and
-  the in-place `unicodeSpan`/`longTag`/`longDigits` layout reads in
-  `LayoutSource`; the CPython 3.12 x86-64 ABI, the interpreter call semantics
-  and the Zig compiler's lowering remain external.
+* `python/src/zigolean_dumps.zig`: the remaining f64 arithmetic/short-form
+  search (`keyFloatText`, `writeShortFloat`, `roundToInteger`), the concrete
+  `std.fmt` scientific renderer boundary behind the supplied `FloatRenderers`
+  policy, and the SIMD `copyBytes` form already tracked in
+  `SourceClosure.Walls`, here recorded at the R8 function boundary when they
+  are part of the still-unrefined call graph.
+* `python/src/zigolean_json_ext.zig`: CPython object/type-object dispatch,
+  interpreter calls, private bytes resizing, keyword argument parsing, and the
+  adapter traversal that uses them.  The pure models for these paths are
+  proved in `Zigolean.CPython.Options` / `PyJson`, the pinned option branch
+  trace and pure branch refinements in `AdapterRefinement`, and the in-place
+  `unicodeSpan`/`longTag`/`longDigits` byte reads, alignment casts and
+  `CpythonLayout` offsets in `LayoutSource`; the CPython 3.12 x86-64 ABI, the
+  interpreter call semantics and the Zig compiler's lowering remain external.
 -/
 import Zigolean.Theory.ZigSubset.SourceClosure.Walls
 
@@ -47,12 +48,7 @@ open Zigolean.Theory.ZigSubset.SourceClosure
 
 /-- The R8 remaining-wall manifest. -/
 def r8Walls : List WallRow :=
-  [ -- Buffer float-key and decimal-text helpers not source-encoded by Z0.
-    { kind := .methodReceiver
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "pub fn appendShortFloat(self: *Buffer, value: f64) EncodeError!bool {"
-      status := "wall"
-      reason := "method receiver and writeShortFloat f64 short-form selection are not source-denoted" },
+  [ -- Buffer float-key helper not source-encoded by Z0.
     { kind := .floatFormat
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "pub fn keyFloatText(out: *[key_text_cap]u8, value: f64) EncodeError![]const u8 {"
@@ -85,11 +81,6 @@ def r8Walls : List WallRow :=
       reason := "shortest-float selection uses f64 arithmetic/comparison and @floatFromInt; Z0 models f64 only as a bit pattern" },
     { kind := .floatFormat
       source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "const pow10_f64 = [16]f64{"
-      status := "wall"
-      reason := "f64 table literal and floating arithmetic are outside the source denotation" },
-    { kind := .floatFormat
-      source := "python/src/zigolean_dumps.zig"
       lineAnchor := "inline fn roundToInteger(value: f64) f64 {"
       status := "wall"
       reason := "f64 arithmetic and @round are not modeled" },
@@ -97,39 +88,13 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "try self.appendBytes(text);"
       status := "wall"
-      reason := "Cursor.putFloat falls back to std.fmt.float.render text and appendBytes; std.fmt formatting is not modeled; the D1 model takes a FloatRenderers policy" },
-    -- Encoder source: method receivers and still-unrefined methods.
-    { kind := .methodReceiver
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "pub const Encoder = struct {"
-      status := "wall"
-      reason := "the Encoder struct declaration is not encoded as a Z0 struct declaration; its non-float fields are modeled by EncoderState and its non-float methods are proved in EncoderMethodsSource/EncoderTailSource, leaving floatValue below" },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "pub fn floatValue(self: *Encoder, value: f64) EncodeError!void {"
-      status := "wall"
-      reason := "method receiver plus f64/std.fmt formatting are not source-denoted" },
+      reason := "Cursor.putFloat's appendBytes fallback uses the concrete std.fmt.float.render scientific renderer (the same renderer appears in Encoder.floatValue); its realization remains the supplied FloatRenderers policy boundary, while the source control flow and buffer/cursor writes are refined in EncoderFloatSource" },
     -- CPython object reads and layout dispatch.
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "inline fn encodeScalar(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!bool {"
       status := "wall"
       reason := "adapter scalar dispatch reads CPython ob_type/type symbols and object payloads through the CPython 3.12 ABI" },
-    { kind := .aggregateLayout
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "inline fn unicodeSpan(obj: *PyObject) ?[]const u8 {"
-      status := "wall"
-      reason := "LayoutSource pins the branch denotation over CpythonLayout fields, but the raw object state/length/cached field reads at measured offsets and their pointer casts are not modeled as byte-memory/alignment obligations" },
-    { kind := .alignmentCast
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "inline fn longTag(obj: *PyObject) usize {"
-      status := "wall"
-      reason := "LayoutSource proves the tag offset is 16 under the pinned long layout, but the raw aligned usize load from object bytes is not modeled" },
-    { kind := .alignmentCast
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn longDigits(obj: *PyObject) [*]const u32 {"
-      status := "wall"
-      reason := "LayoutSource proves the digit-array offset is 24 under the pinned long layout, but the raw aligned pointer cast to the digit array is not modeled" },
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "noinline fn unicodeSpanUncached(obj: *PyObject) ?[]const u8 {"
@@ -155,12 +120,12 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn snapshotRefs(items: [*]*PyObject, count: usize) EncodeFailure!RefSnapshot {"
       status := "wall"
-      reason := "per-occurrence retain semantics are proved over M1 Mem and CPython Heap in AdapterRefinement; the pointer-array malloc and Py_IncRef calls are CPython/allocator boundary" },
+      reason := "the pinned source loop denotation over the CPython Heap and the per-occurrence retain semantics over M1 Mem and CPython Heap are proved in AdapterRefinement; the pointer-array malloc and Py_IncRef calls are CPython/allocator boundary" },
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn releaseRefs(snap: RefSnapshot) void {"
       status := "wall"
-      reason := "per-occurrence release semantics are proved over M1 Mem and CPython Heap in AdapterRefinement; Py_DecRef/free are CPython/allocator boundary" },
+      reason := "the pinned source loop denotation over the CPython Heap and the per-occurrence release semantics over M1 Mem and CPython Heap are proved in AdapterRefinement; Py_DecRef/free are CPython/allocator boundary" },
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "var bytes_sink_ready: bool = false;"
@@ -209,7 +174,7 @@ theorem r8Walls_fields :
       !r.status.isEmpty && !r.reason.isEmpty) = true := by decide +kernel
 
 /-- The manifest carries both encoder-source and CPython-adapter walls. -/
-theorem r8Walls_length : r8Walls.length = 29 := by decide
+theorem r8Walls_length : r8Walls.length = 22 := by decide
 
 def r8WallSources : List String :=
   ["python/src/zigolean_dumps.zig", "python/src/zigolean_json_ext.zig"]

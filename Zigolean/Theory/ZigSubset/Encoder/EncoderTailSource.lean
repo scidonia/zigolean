@@ -16,8 +16,8 @@ stores. Their outcomes carry receiver, cursor and memory state on both success
 and refusal (`CursorStep` / `ActionOutcome` / `CloseOutcome`): a refused
 `refill` retains the preceding sync, an indent-loop refusal keeps earlier
 bytes, and a guard pop in `close` or a container open in the bracket writers
-remains visible after a later `noMemory` refusal. `floatValue` remains outside
-this module because it uses f64 arithmetic and `std.fmt`.
+remains visible after a later `noMemory` refusal. `floatValue` is refined over
+D1's supplied `FloatRenderers` in `EncoderFloatSource`.
 -/
 import Zigolean.Theory.ZigSubset.Encoder.EncoderMethodsSource
 
