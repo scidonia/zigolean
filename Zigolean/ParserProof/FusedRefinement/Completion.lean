@@ -51,12 +51,13 @@ theorem entry_call_not_complete
 
 theorem w_fuelAdequate_wall
     (p : Program) (o : ExternOracle) (model : FusedSourceModel)
-    (h : ∃ (d : DocPtr) (m : Mem) (bs : Bytes), model.admits d m bs) :
+    (h : ∃ (d : DocPtr) (m : Mem) (bs : Bytes),
+      ∀ args : List Val, model.admits d m bs args) :
     ¬ FuelAdequate p o model := by
   intro hfa
   obtain ⟨d, m, bs, hadm⟩ := h
   obtain ⟨args, hargs⟩ := entry_call_not_complete p o m
-  obtain ⟨fuel, r, obs, hdone⟩ := hfa d m bs args hadm
+  obtain ⟨fuel, r, obs, hdone⟩ := hfa d m bs args (hadm args)
   obtain ⟨hcall, hcomp, _hobs⟩ := Z0RunFrom_done hdone
   rcases hargs fuel with hex | ⟨f, hfeq⟩
   · have hr : r = .exhausted := hcall.symm.trans hex
@@ -68,7 +69,8 @@ theorem w_fuelAdequate_wall
 
 theorem w_refinesSource_wall
     (p : Program) (o : ExternOracle) (model : FusedSourceModel)
-    (h : ∃ (d : DocPtr) (m : Mem) (bs : Bytes), model.admits d m bs) :
+    (h : ∃ (d : DocPtr) (m : Mem) (bs : Bytes),
+      ∀ args : List Val, model.admits d m bs args) :
     ¬ RefinesSource p o model := by
   intro href
   exact w_fuelAdequate_wall p o model h href.2
@@ -160,7 +162,7 @@ def completionObservation : SourceObservation :=
     finalError := false }
 
 def completionModel : FusedSourceModel :=
-  { admits := fun d m bs =>
+  { admits := fun d m bs _args =>
       d = completionDoc ∧ m = completionMem ∧ bs = completionBS
     observes := fun _ _ _ r obs =>
       CompletionAccept r ∧ obs = completionObservation
@@ -338,8 +340,148 @@ theorem completionProgram_run :
   rw [hCall16']
   rfl
 
+theorem completionModel_not_refinesSource :
+    ¬ RefinesSource completionProgram ExternOracle.never completionModel :=
+  w_refinesSource_wall completionProgram ExternOracle.never completionModel
+    ⟨completionDoc, completionMem, completionBS,
+      fun _ => ⟨rfl, rfl, rfl⟩⟩
+
+theorem completion_entry_eq :
+    ModelFused.entry completionBS = .ok (.number completionBS) := by
+  decide +kernel
+
+theorem completion_memory_safety :
+    MemorySafety emptyBoundaryAssumptions completionDoc completionMem completionMem
+      completionBS [] .accepted false false := by
+  refine
+    { input_buffer := docOfBytes_input completionBytes (by decide)
+      input_agrees := docOfBytes_agrees completionBytes
+      input_preserved := ?_
+      input_live := docOfBytes_live completionBytes
+      mem_wf := ⟨memOfBytes_wf completionBytes, memOfBytes_wf completionBytes⟩
+      trace_wf := TraceWellFormed.nil completionMem
+      no_double_free := ?_
+      no_zig_leaks := memOfBytes_noZigLeaks completionBytes
+      scratch_key_cache_discharged := ?_
+      cpython_errors := ?_ }
+  · intro i hi
+    rfl
+  · intro p
+    simp
+  · refine ⟨?_, ?_, ?_⟩
+    · intro id h
+      rcases h with ⟨e, he, _⟩
+      simp at he
+    · intro id h
+      rcases h with ⟨e, he, _⟩
+      simp at he
+    · intro i j eA eF id hi hj _ _
+      simp at hi
+  · refine ⟨rfl, ?_, ?_, ?_⟩
+    · intro hk
+      cases hk
+    · intro _
+      rfl
+    · intro i p h
+      simp at h
+
+def completionValueOf : Val → Option Value
+  | .scalar (.int false 32 8) => some (.number completionBS)
+  | _ => none
+
+def completionRefiningVerdict : SourceVerdict :=
+  .accepted (.number completionBS)
+
+def completionRefiningObservation : SourceObservation :=
+  { verdict := completionRefiningVerdict
+    finalMem := completionMem
+    events := []
+    initialError := false
+    finalError := false }
+
+def completionRefiningModel : FusedSourceModel :=
+  { admits := fun d m bs args =>
+      d = completionDoc ∧ m = completionMem ∧ bs = completionBS ∧
+        args = [completionVSome7]
+    observes := fun d m bs r obs =>
+      d = completionDoc ∧ m = completionMem ∧ bs = completionBS ∧
+        r = .ok completionV8 (Z0InitialState completionMem) ∧
+        obs = completionRefiningObservation
+    valueOf := completionValueOf
+    refusalOf := fun _ => none
+    depthOf := fun _ => none
+    internalOf := fun _ => none
+    boundary := emptyBoundaryAssumptions }
+
+theorem w_completionRefining_run :
+    completionRefiningModel.admits completionDoc completionMem completionBS
+        [completionVSome7] ∧
+      Z0RunFrom completionProgram ExternOracle.never completionMem 16
+          [completionVSome7] completionRefiningModel completionDoc completionBS
+          (obs := completionRefiningObservation) =
+        .done (.ok completionV8 (Z0InitialState completionMem))
+          completionRefiningObservation := by
+  constructor
+  · exact ⟨rfl, rfl, rfl, rfl⟩
+  · unfold Z0RunFrom
+    dsimp only
+    rw [completionProgram_run]
+    have hobs : completionRefiningModel.observes completionDoc completionMem
+        completionBS (.ok completionV8 (Z0InitialState completionMem))
+        completionRefiningObservation := by
+      exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    simp [RunCompletes, hobs]
+
+theorem w_fuelAdequate_completion :
+    FuelAdequate completionProgram ExternOracle.never completionRefiningModel := by
+  intro d m bs args hadm
+  obtain ⟨hd, hm, hbs, hargs⟩ := hadm
+  subst hd
+  subst hm
+  subst hbs
+  subst hargs
+  refine ⟨16, .ok completionV8 (Z0InitialState completionMem),
+    completionRefiningObservation, ?_⟩
+  unfold Z0RunFrom
+  dsimp only
+  rw [completionProgram_run]
+  have hobs : completionRefiningModel.observes completionDoc completionMem
+      completionBS (.ok completionV8 (Z0InitialState completionMem))
+      completionRefiningObservation := by
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  simp [RunCompletes, hobs]
+
+theorem w_refinesSource_completion :
+    RefinesSource completionProgram ExternOracle.never completionRefiningModel := by
+  refine ⟨?_, w_fuelAdequate_completion⟩
+  intro d m bs fuel args r obs hadm hdone
+  obtain ⟨hd, hm, hbs, hargs⟩ := hadm
+  subst hd
+  subst hm
+  subst hbs
+  subst hargs
+  obtain ⟨_hcall, hcomp, hobs⟩ := Z0RunFrom_done hdone
+  have hobs0 : completionRefiningModel.observes completionDoc completionMem
+      completionBS r obs := hobs
+  rcases hobs with ⟨_, _, _, hr, ho⟩
+  subst hr
+  subst ho
+  refine ⟨hobs0, hcomp, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [FusedSourceModel.verdictMatches, completionRefiningModel,
+      completionRefiningObservation, completionRefiningVerdict,
+      completionValueOf, completionV8]
+  · simp [DocumentAgreement, completionRefiningObservation,
+      completionRefiningVerdict, SourceVerdict.toDocument?,
+      completion_entry_eq]
+  · simp [HeapImage, Z0InitialState, completionRefiningObservation]
+  · rfl
+  · simpa [completionRefiningModel, completionRefiningObservation,
+      completionRefiningVerdict, SourceVerdict.kind]
+      using completion_memory_safety
+
 theorem w_concrete_completion :
-    completionModel.admits completionDoc completionMem completionBS ∧
+    completionModel.admits completionDoc completionMem completionBS
+        [completionVSome7] ∧
       Z0RunFrom completionProgram ExternOracle.never completionMem 16
           [completionVSome7] completionModel completionDoc completionBS
           (obs := completionObservation) =

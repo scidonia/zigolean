@@ -112,15 +112,16 @@ against `RefinesSourceAllFuel`; `RefinesSource` is the completion-indexed
 relation. -/
 theorem w_refines_simple_fuel_wall
     (p : Program) (o : ExternOracle) (model : FusedSourceModel)
-    (h : ∃ (d : DocPtr) (m : Mem) (bs : Bytes), model.admits d m bs) :
+    (h : ∃ (d : DocPtr) (m : Mem) (bs : Bytes) (args : List Val),
+      model.admits d m bs args) :
     ¬ RefinesSourceAllFuel p o model := by
   rintro href
-  obtain ⟨d, m, bs, hadm⟩ := h
-  obtain ⟨r, obs, hdone⟩ := href.2 d m bs 0 [] hadm
-  have hnot : Z0RunFrom p o m 0 [] model d bs (obs := obs) = .notDone := by
+  obtain ⟨d, m, bs, args, hadm⟩ := h
+  obtain ⟨r, obs, hdone⟩ := href.2 d m bs 0 args hadm
+  have hnot : Z0RunFrom p o m 0 args model d bs (obs := obs) = .notDone := by
     unfold Z0RunFrom
     dsimp only
-    have hex : call p o 0 p.entry [] (Z0InitialState m) = .exhausted := by
+    have hex : call p o 0 p.entry args (Z0InitialState m) = .exhausted := by
       unfold call runTask
       rfl
     rw [hex]
@@ -135,7 +136,7 @@ theorem refinesSource_of
     (hAdequate : FuelAdequate p o model)
     (hRefines : ∀ (d : DocPtr) (m : Mem) (bs : Bytes) (fuel : Nat)
         (args : List Val) (r : RunRes) (obs : SourceObservation),
-      model.admits d m bs →
+      model.admits d m bs args →
       Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs →
       model.observes d m bs r obs ∧ RunCompletes r ∧
       model.verdictMatches r obs.verdict ∧ DocumentAgreement bs obs.verdict ∧

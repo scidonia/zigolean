@@ -75,7 +75,7 @@ def HeapImage (r : RunRes) (m : Mem) : Prop :=
   | .exhausted => False
 
 structure FusedSourceModel where
-  admits : DocPtr → Mem → Bytes → Prop
+  admits : DocPtr → Mem → Bytes → List Val → Prop
   observes : DocPtr → Mem → Bytes → RunRes → SourceObservation → Prop
   valueOf : Val → Option Value
   refusalOf : Nat → Option ModelFused.Refusal
@@ -140,7 +140,7 @@ theorem Z0RunFrom_done
 def FuelAdequate (p : Program) (o : ExternOracle)
     (model : FusedSourceModel) : Prop :=
   ∀ (d : DocPtr) (m : Mem) (bs : Bytes) (args : List Val),
-    model.admits d m bs →
+    model.admits d m bs args →
     ∃ (fuel : Nat) (r : RunRes) (obs : SourceObservation),
       Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs
 
@@ -150,7 +150,7 @@ def RefinesSource (p : Program) (o : ExternOracle)
     (model : FusedSourceModel) : Prop :=
   (∀ (d : DocPtr) (m : Mem) (bs : Bytes) (fuel : Nat) (args : List Val)
       (r : RunRes) (obs : SourceObservation),
-      model.admits d m bs →
+      model.admits d m bs args →
       Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs →
       model.observes d m bs r obs ∧
       RunCompletes r ∧
@@ -168,7 +168,7 @@ def RefinesSourceAllFuel (p : Program) (o : ExternOracle)
     (model : FusedSourceModel) : Prop :=
   (∀ (d : DocPtr) (m : Mem) (bs : Bytes) (fuel : Nat) (args : List Val)
       (r : RunRes) (obs : SourceObservation),
-      model.admits d m bs →
+      model.admits d m bs args →
       Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs →
       model.observes d m bs r obs ∧ RunCompletes r ∧
       model.verdictMatches r obs.verdict ∧
@@ -177,7 +177,7 @@ def RefinesSourceAllFuel (p : Program) (o : ExternOracle)
       MemorySafety model.boundary d m obs.finalMem bs obs.events
         obs.verdict.kind obs.initialError obs.finalError) ∧
   (∀ (d : DocPtr) (m : Mem) (bs : Bytes) (fuel : Nat) (args : List Val),
-      model.admits d m bs →
+      model.admits d m bs args →
       ∃ (r : RunRes) (obs : SourceObservation),
         Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs)
 

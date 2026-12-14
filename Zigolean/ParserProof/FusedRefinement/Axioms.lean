@@ -144,3 +144,9 @@ set_option autoImplicit false
 #print axioms Zigolean.ParserProof.FusedRefinement.runTask_expr_call
 #print axioms Zigolean.ParserProof.FusedRefinement.completionProgram_run
 #print axioms Zigolean.ParserProof.FusedRefinement.w_concrete_completion
+#print axioms Zigolean.ParserProof.FusedRefinement.completion_entry_eq
+#print axioms Zigolean.ParserProof.FusedRefinement.completion_memory_safety
+#print axioms Zigolean.ParserProof.FusedRefinement.completionModel_not_refinesSource
+#print axioms Zigolean.ParserProof.FusedRefinement.w_completionRefining_run
+#print axioms Zigolean.ParserProof.FusedRefinement.w_fuelAdequate_completion
+#print axioms Zigolean.ParserProof.FusedRefinement.w_refinesSource_completion
