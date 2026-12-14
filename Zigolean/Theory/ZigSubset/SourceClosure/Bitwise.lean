@@ -186,6 +186,28 @@ theorem runTask_call_returned (p : Program) (o : ExternOracle) (fuel : Nat)
   rw [runTask.eq_def]
   simp [hfunc, hlen, TaskRes.asExit, hbody, hty]
 
+/-- Unfolding lemma for a `@splat` builtin expression: the argument is evaluated
+at `fuel`, the singleton argument list adds one step, and the builtin expression
+lands at `fuel + 2`. -/
+theorem runTask_expr_splat (p : Program) (o : ExternOracle) (fuel : Nat)
+    (st : State) (s : Span) (n : Nat) (elem : Ty) (a : Expr)
+    (va : Val) (st1 : State)
+    (ha : runTask p o fuel (.expr st a) = .ev (.ok va st1))
+    (hty : va.hasTy elem = true) :
+    runTask p o (fuel + 2)
+        (.expr st (.builtin s (.vector n elem) .splat [a])) =
+      .ev (.ok (.vector elem (List.replicate n va)) st1) := by
+  cases fuel with
+  | zero => simp [runTask] at ha
+  | succ k =>
+      have hr : runTask p o (k + 1) (.args st1 []) = .evArgs (.ok [] st1) :=
+        runTask_args_nil p o k st1
+      have hargs : runTask p o (k + 2) (.args st [a]) =
+          .evArgs (.ok [va] st1) :=
+        runTask_args_cons p o (k + 1) st a [] va st1 [] st1 ha hr
+      rw [show (Nat.succ k + 2) = (k + 2) + 1 by omega, runTask.eq_def]
+      simp [argsThen, TaskRes.asArgs, hargs, hty]
+
 #print axioms and_lt_two_pow
 #print axioms evalBin_unsigned_bit_spec
 #print axioms evalUn_bitNot_spec

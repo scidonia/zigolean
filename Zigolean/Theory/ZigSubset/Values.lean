@@ -3,9 +3,10 @@ Runtime values, their carried types, and the local environment of the subset.
 
 A value carries the type information the semantics needs to interpret it:
 scalars know their signedness and width, slices and pointers know their element
-type, optionals know their payload type, and error unions, enums, and structs
-carry their full `Ty`. Aggregate values live in locals; aggregate *memory*
-layout is a `LayoutTable` fact, not a modeled byte layout.
+type, optionals know their payload type, vectors know their lane element type
+and lanes, and error unions, enums, and structs carry their full `Ty`.
+Aggregate values live in locals; aggregate *memory* layout is a `LayoutTable`
+fact, not a modeled byte layout.
 -/
 
 import Zigolean.Core.Basic
@@ -70,6 +71,7 @@ inductive Val where
   | singlePtr (d : PtrDesc) (elem : Ty)
   | opt (elem : Ty) (v : Option Val)
   | array (elem : Ty) (elems : List Val)
+  | vector (elem : Ty) (elems : List Val)
   | err (ty : Ty) (name : Nat)
   | ok (ty : Ty) (v : Val)
   | enum (ty : Ty) (variant : String) (n : Nat)
@@ -91,6 +93,7 @@ def ty? : Val → Option Ty
   | .singlePtr d e => some (.ptr d.isConst e)
   | .opt e _ => some (.optional e)
   | .array e elems => some (.array elems.length e)
+  | .vector e elems => some (.vector elems.length e)
   | .err t _ => some t
   | .ok t _ => some t
   | .enum t _ _ => some t
@@ -190,6 +193,7 @@ def valEqD : Val → Val → Bool
          | some a, some b => valEqD a b
          | _, _ => false)
   | .array t1 xs1, .array t2 xs2 => Ty.eq t1 t2 && valListEqD xs1 xs2
+  | .vector t1 xs1, .vector t2 xs2 => Ty.eq t1 t2 && valListEqD xs1 xs2
   | .err t1 k1, .err t2 k2 => Ty.eq t1 t2 && decide (k1 = k2)
   | .ok t1 v1, .ok t2 v2 => Ty.eq t1 t2 && valEqD v1 v2
   | .enum t1 s1 k1, .enum t2 s2 k2 => Ty.eq t1 t2 && decide (s1 = s2 ∧ k1 = k2)
@@ -271,6 +275,13 @@ private theorem valEqD_sound : (a b : Val) → valEqD a b = true → a = b
   | .array t1 xs1, b, h => by
       cases b with
       | array t2 xs2 =>
+          simp only [valEqD, Bool.and_eq_true] at h
+          rcases h with ⟨ht, hxs⟩
+          rw [Ty.eq_sound ht, valListEqD_sound xs1 xs2 hxs]
+      | _ => simp [valEqD] at h
+  | .vector t1 xs1, b, h => by
+      cases b with
+      | vector t2 xs2 =>
           simp only [valEqD, Bool.and_eq_true] at h
           rcases h with ⟨ht, hxs⟩
           rw [Ty.eq_sound ht, valListEqD_sound xs1 xs2 hxs]
@@ -357,6 +368,7 @@ private theorem valEqD_refl : (a : Val) → valEqD a a = true
       | none => simp [valEqD, Ty.eq_refl]
       | some v => simp [valEqD, Ty.eq_refl, valEqD_refl v]
   | .array t xs => by simp [valEqD, Ty.eq_refl, valListEqD_refl xs]
+  | .vector t xs => by simp [valEqD, Ty.eq_refl, valListEqD_refl xs]
   | .err t k => by simp [valEqD, Ty.eq_refl]
   | .ok t v => by simp [valEqD, Ty.eq_refl, valEqD_refl v]
   | .enum t s k => by simp [valEqD, Ty.eq_refl]
@@ -394,6 +406,22 @@ theorem Val.eq_iff (a b : Val) : Val.eq a b = true ↔ a = b :=
   ⟨Val.eq_sound, fun h => by subst h; exact Val.eq_refl a⟩
 
 instance : BEq Val := ⟨Val.eq⟩
+
+/-- A vector value carries its lane count and element type. -/
+theorem Val.vector_ty (e : Ty) (xs : List Val) :
+    (Val.vector e xs).ty? = some (.vector xs.length e) := rfl
+
+/-- Vector value equality holds exactly on equal lane lists at the same element
+type. -/
+theorem Val.vector_eq_iff (e : Ty) (xs ys : List Val) :
+    (Val.vector e xs == Val.vector e ys) = true ↔ xs = ys := by
+  change valEqD (.vector e xs) (.vector e ys) = true ↔ xs = ys
+  simp only [valEqD, Bool.and_eq_true]
+  constructor
+  · intro h
+    exact valListEqD_sound xs ys h.2
+  · rintro rfl
+    exact ⟨Ty.eq_refl e, valListEqD_refl xs⟩
 
 /-- Integer construction has the requested type. This is the type-discipline
 fact arithmetic and the explicit integer casts use. -/

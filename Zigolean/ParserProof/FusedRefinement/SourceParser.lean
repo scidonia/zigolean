@@ -4,11 +4,12 @@
 The source-encoded parser leaves have exact pinned source slices and Z0
 denotations.  This module bundles those source-to-model facts: `isWs`,
 `isDigit`, `isRunEnd`, and `isNoncharacter` denote the predicates used by the
-fused parser model, and the newly encoded `Hex4`/`hex4At` slice denotes the
+fused parser model, the `specialMask` slice denotes the lane-wise vector mask
+over a 32-byte block, and the newly encoded `Hex4`/`hex4At` slice denotes the
 source hex escape decoder table over four initialized bytes.
 
 The shipped parser entry and the main parser methods remain outside the source
-encoder and the Z0 subset; `parserSourceWalls` names 40 unencoded parser-path
+encoder and the Z0 subset; `parserSourceWalls` names 39 unencoded parser-path
 slices (the fused entry/parser methods and the remaining sink lexical/walk
 functions) with their working-file anchors and blocking source forms.  The
 shipped `sink.neLit` slice is source-encoded and denoted over an initialized
@@ -27,6 +28,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.Hex4
 import Zigolean.Theory.ZigSubset.SourceClosure.PointerFields
 import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
 import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
+import Zigolean.Theory.ZigSubset.SourceClosure.SpecialMask
 import Zigolean.ParserProof.ModelFused.Bytes
 import Zigolean.ParserProof.Core.Phases
 import LeanLLVM.JSON.Bytes
@@ -133,6 +135,16 @@ theorem neLitSourceRefinement (qbytes : Nat → UInt8) (n lit ln : Nat)
         | some w => neLitHeapWith qbytes w } :=
   neLit_program_denotation qbytes n lit ln hn hlit hln8
 
+/-- The shipped `specialMask` slice denotes the lane-wise mask over a 32-byte
+block, with lane 0 as bit 0 of the returned `u32`. -/
+theorem specialMaskSourceRefinement (v : Nat → UInt8) :
+    ∃ out st,
+      runRaw specialMaskProgram ExternOracle.never 64 [specialMaskArg v] =
+        .ok out st ∧
+      out = .scalar (.int false 32 (specialMaskModel v)) ∧
+      st = initialState :=
+  specialMask_program_denotation v
+
 /-- One unencoded parser source slice and its exact blocking source form. -/
 structure ParserSourceWall where
   symbol : String
@@ -145,10 +157,7 @@ deriving Repr, DecidableEq
 /-- The parser entry and method slices outside the source subset, each with
 the exact source anchor that blocks encoding or Z0 denotation. -/
 def parserSourceWalls : List ParserSourceWall :=
-  [ ⟨"specialMask", "python/src/zigolean_fused_ext.zig",
-      "fn specialMask(v: @Vector(32, u8)) u32 {", "simdVector",
-      "SIMD @Vector types, @splat, comparisons and @bitCast are outside Z0"⟩,
-    ⟨"digitRun", "python/src/zigolean_fused_ext.zig",
+  [ ⟨"digitRun", "python/src/zigolean_fused_ext.zig",
       "inline fn digitRun(v: u64) DigitRun {", "wrappingArithmetic",
       "wrapping subtraction, @ctz and an anonymous struct return are outside the encoder and Z0"⟩,
     ⟨"digitValue", "python/src/zigolean_fused_ext.zig",
@@ -183,7 +192,7 @@ def parserSourceWalls : List ParserSourceWall :=
       "method receiver, pointer-field reads, pointer indexing, while and try/fail are not modeled"⟩,
     ⟨"Parser.parseString", "python/src/zigolean_fused_ext.zig",
       "noinline fn parseString(self: *Parser, comptime cache_keys: bool) ScanError!void {", "comptimeType",
-      "comptime value parameter, switch, catch, orelse, vectors, slices and optional pointers are not modeled"⟩,
+      "comptime value parameter, switch, catch, orelse, vector memory loads, slices and optional pointers are not modeled"⟩,
     ⟨"Parser.parseLiteral", "python/src/zigolean_fused_ext.zig",
       "inline fn parseLiteral(self: *Parser) ScanError!void {", "methodReceiver",
       "method receiver, try, local record return and sink method call are not modeled"⟩,
@@ -201,7 +210,7 @@ def parserSourceWalls : List ParserSourceWall :=
       "method receiver, pointer-field reads, while, try, std.math, @floatFromInt, f64 arithmetic and f64/table literals are not modeled"⟩,
     ⟨"isAscii", "python/src/zigolean_fused_ext.zig",
       "fn isAscii(doc: [*]const u8, n: u64) bool {", "simdVector",
-      "SIMD vectors, @splat, @reduce, @bitCast, pointer loads and while are not modeled"⟩,
+      "@reduce, vector memory loads, |= compound assignment, pointer loads/address arithmetic and while are not modeled"⟩,
     ⟨"shortUtf8", "python/src/zigolean_fused_ext.zig",
       "fn shortUtf8(p: [*]const u8, n: u64) bool {", "jsonSurfaceControl",
       "switch, continue, pointer loads, while and slice indexing are rejected by the source parser or outside Z0"⟩,
@@ -237,13 +246,13 @@ def parserSourceWalls : List ParserSourceWall :=
       "pointer indexing, while, bitwise and comparisons use a pointer body outside the encoder's scalar subset"⟩,
     ⟨"sink.hasNoncharByte", "python/src/zigolean_sink.zig",
       "pub fn hasNoncharByte(p: [*]const u8, n: u64) bool {", "simdVector",
-      "SIMD vector comparisons and @bitCast are not modeled"⟩,
+      "vector memory loads through *align(1) const @Vector, pointer arithmetic, and while with continue expression are not modeled"⟩,
     ⟨"sink.rejectOf", "python/src/zigolean_sink.zig",
       "pub fn rejectOf(r: c_int) u64 {", "jsonSurfaceControl",
       "switch over signed c_int constants is rejected by the measured fragment parser"⟩,
     ⟨"sink.numGrammar", "python/src/zigolean_sink.zig",
       "inline fn numGrammar(p: [*]const u8, n: u64, errp: *u64) bool {", "simdVector",
-      "SIMD comparisons, @ctz, pointer loads/stores, while and pointer writes are not modeled"⟩,
+      "vector memory loads, pointer arithmetic, @ctz, if-expression, pointer loads/stores and while are not modeled"⟩,
     ⟨"sink.walkBody", "python/src/zigolean_sink.zig",
       "inline fn walkBody(", "jsonSurfaceErrorFlow",
       "pointer/slice parameters, try/catch error unions and loop control flow are not modeled"⟩,
@@ -266,12 +275,12 @@ def parserSourceWalls : List ParserSourceWall :=
       "fn walk(", "externBoundary",
       "extern calls, vector entry loads, pointer/slice state, error unions and sink calls are not modeled"⟩ ]
 
-/-- The parser wall is non-empty and lists the 40 shipped parser-path slices
+/-- The parser wall is non-empty and lists the 39 shipped parser-path slices
 named here. -/
 theorem parserSourceWalls_nonempty : parserSourceWalls.length > 0 := by
   decide
 
-theorem parserSourceWalls_count : parserSourceWalls.length = 40 := by
+theorem parserSourceWalls_count : parserSourceWalls.length = 39 := by
   decide
 
 -- Every parser wall anchor occurs verbatim in its working file.

@@ -232,13 +232,82 @@ def Ty.toCoreTy? : Ty → Option Core.Ty
 
 /-! ## Value operations -/
 
+/-- Pointwise map over two equal-length lane lists. -/
+def vectorLaneMap2 (f : Val → Val → Option Val)
+    (xs ys : List Val) : Option (List Val) :=
+  if xs.length = ys.length then
+    (xs.zip ys).mapM (fun p => f p.1 p.2)
+  else none
+
+/-- Compare two scalar lanes under a numeric comparison operator. -/
+def vectorCmpLane (op : BinOp) (x y : Val) : Option Val :=
+  match x.asNat?, y.asNat? with
+  | some m, some n =>
+      some (.scalar (.bool
+        (match op with
+         | .lt => decide (m < n)
+         | .le => decide (m ≤ n)
+         | .gt => decide (n < m)
+         | _ => decide (n ≤ m))))
+  | _, _ => none
+
+/-- Apply a bitwise operator to two same-typed lanes: boolean lanes use
+boolean and/or/xor, unsigned lanes of equal width use the natural bitwise
+operations. -/
+def vectorBitLane (op : BinOp) (x y : Val) : Option Val :=
+  match x, y with
+  | .scalar (.bool a), .scalar (.bool b) =>
+      match op with
+      | .bitAnd => some (.scalar (.bool (a && b)))
+      | .bitOr => some (.scalar (.bool (a || b)))
+      | .bitXor => some (.scalar (.bool (a != b)))
+      | _ => none
+  | .scalar (.int false w a), .scalar (.int false w' b) =>
+      if w ≠ w' then none
+      else
+        match op with
+        | .bitAnd => some (.scalar (.int false w (a &&& b)))
+        | .bitOr => some (.scalar (.int false w (a ||| b)))
+        | .bitXor => some (.scalar (.int false w (a ^^^ b)))
+        | _ => none
+  | _, _ => none
+
+/-- Accumulate a list of boolean scalar lanes into a natural bit pattern,
+starting at bit index `i`: lane `i` contributes `2 ^ i` when true. -/
+def vectorBoolNatAux (i : Nat) : List Val → Option Nat
+  | [] => some 0
+  | .scalar (.bool b) :: rest =>
+      match vectorBoolNatAux (i + 1) rest with
+      | some m => some (if b then 2 ^ i + m else m)
+      | none => none
+  | _ :: _ => none
+
+/-- Convert a list of boolean scalar lanes to a natural bit pattern with lane
+0 as bit 0. -/
+def vectorBoolNat (xs : List Val) : Option Nat := vectorBoolNatAux 0 xs
+
 /-- Apply a binary operator to two values. Unsigned arithmetic faults on
 overflow/underflow; `+%` and `*%` wrap. Signed arithmetic is outside the
-executable subset and is named `unsupportedSignedArith`. -/
+executable subset and is named `unsupportedSignedArith`. Vector comparisons
+and bitwise operations act lane-wise. -/
 def evalBin (op : BinOp) (a b : Val) : Except SemFault Val :=
   match op with
-  | .eq => .ok (.scalar (.bool (a == b)))
-  | .ne => .ok (.scalar (.bool (a != b)))
+  | .eq =>
+      match a, b with
+      | .vector e1 xs, .vector e2 ys =>
+          if (e1 == e2) && decide (xs.length = ys.length) then
+            .ok (.vector .bool
+              ((xs.zip ys).map (fun p => .scalar (.bool (p.1 == p.2)))))
+          else .error .typeMismatch
+      | _, _ => .ok (.scalar (.bool (a == b)))
+  | .ne =>
+      match a, b with
+      | .vector e1 xs, .vector e2 ys =>
+          if (e1 == e2) && decide (xs.length = ys.length) then
+            .ok (.vector .bool
+              ((xs.zip ys).map (fun p => .scalar (.bool (p.1 != p.2)))))
+          else .error .typeMismatch
+      | _, _ => .ok (.scalar (.bool (a != b)))
   | .and =>
       match a.asBool?, b.asBool? with
       | some x, some y => .ok (.scalar (.bool (x && y)))
@@ -248,26 +317,40 @@ def evalBin (op : BinOp) (a b : Val) : Except SemFault Val :=
       | some x, some y => .ok (.scalar (.bool (x || y)))
       | _, _ => .error .typeMismatch
   | .lt | .le | .gt | .ge =>
-      match a.asNat?, b.asNat? with
-      | some m, some n =>
-          .ok (.scalar (.bool
-            (match op with
-             | .lt => decide (m < n)
-             | .le => decide (m ≤ n)
-             | .gt => decide (n < m)
-             | _ => decide (n ≤ m))))
-      | _, _ => .error .typeMismatch
+      match a, b with
+      | .vector _ xs, .vector _ ys =>
+          match vectorLaneMap2 (vectorCmpLane op) xs ys with
+          | some zs => .ok (.vector .bool zs)
+          | none => .error .typeMismatch
+      | _, _ =>
+          match a.asNat?, b.asNat? with
+          | some m, some n =>
+              .ok (.scalar (.bool
+                (match op with
+                 | .lt => decide (m < n)
+                 | .le => decide (m ≤ n)
+                 | .gt => decide (n < m)
+                 | _ => decide (n ≤ m))))
+          | _, _ => .error .typeMismatch
   | .bitAnd | .bitOr | .bitXor =>
-      match a.ty?, b.ty?, a.asNat?, b.asNat? with
-      | some (.int s w), some (.int s' w'), some m, some n =>
-          if s || s' || decide (w ≠ w') then .error .unsupportedSignedArith
-          else
-            match op with
-            | .bitAnd => .ok (.scalar (.int false w (m &&& n)))
-            | .bitOr => .ok (.scalar (.int false w (m ||| n)))
-            | .bitXor => .ok (.scalar (.int false w (m ^^^ n)))
-            | _ => .error .unsupported
-      | _, _, _, _ => .error .typeMismatch
+      match a, b with
+      | .vector e xs, .vector e' ys =>
+          if e == e' then
+            match vectorLaneMap2 (vectorBitLane op) xs ys with
+            | some zs => .ok (.vector e zs)
+            | none => .error .typeMismatch
+          else .error .typeMismatch
+      | _, _ =>
+          match a.ty?, b.ty?, a.asNat?, b.asNat? with
+          | some (.int s w), some (.int s' w'), some m, some n =>
+              if s || s' || decide (w ≠ w') then .error .unsupportedSignedArith
+              else
+                match op with
+                | .bitAnd => .ok (.scalar (.int false w (m &&& n)))
+                | .bitOr => .ok (.scalar (.int false w (m ||| n)))
+                | .bitXor => .ok (.scalar (.int false w (m ^^^ n)))
+                | _ => .error .unsupported
+          | _, _, _, _ => .error .typeMismatch
   | .shl | .shr =>
       match a.ty?, b.ty?, a.asNat?, b.asNat? with
       | some (.int false w), some (.int false _), some m, some n =>
@@ -344,8 +427,9 @@ def evalUn (op : UnOp) (a : Val) : Except SemFault Val :=
 
 /-- Apply an explicit cast. `ascribe` is the identity/widening/const coercion;
 `intCast` checks the target range; `truncate` takes the low bits; `bitCast`
-reinterprets equal-size integer/`f64` representations; the pointer casts keep
-the descriptor, update its element width and constness for the target pointer
+reinterprets equal-size integer/`f64` representations, including a boolean
+vector to an equal-width unsigned integer; the pointer casts keep the
+descriptor, update its element width and constness for the target pointer
 type, and change the carried type. -/
 def evalCast (k : CastKind) (to : Ty) (v : Val) : Except SemFault Val :=
   match k with
@@ -383,6 +467,12 @@ def evalCast (k : CastKind) (to : Ty) (v : Val) : Except SemFault Val :=
       | _, _ => .error .typeMismatch
   | .bitCast =>
       match to, v with
+      | .int false w, .vector .bool xs =>
+          if xs.length = w then
+            match vectorBoolNat xs with
+            | some m => .ok (.scalar (.int false w m))
+            | none => .error .typeMismatch
+          else .error .typeMismatch
       | .f64, .scalar (.int false 64 n) => .ok (.scalar (.f64 (UInt64.ofNat n)))
       | .int false 64, .scalar (.f64 bits) => .ok (.scalar (.int false 64 bits.toNat))
       | .int _ 64, .scalar (.int _ 64 n) => .ok (.scalar (.int false 64 n))
@@ -668,8 +758,18 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                   | .fault f => .ev (.fault f)
                   | .exhausted => .exhausted
               | _ => .ev (.fault .typeMismatch)))
-      | .builtin _ _ b args =>
+      | .builtin _ ty b args =>
           match b, args with
+          | .splat, args =>
+              argsThen (runTask p o fuel (.args st args)) (fun vs st' =>
+                match ty, vs with
+                | .vector n elem, [va] =>
+                    if va.hasTy elem then
+                      .ev (.ok (.vector elem (List.replicate n va)) st')
+                    else .ev (.fault .typeMismatch)
+                | .vector _ _, [] => .ev (.fault .arityMismatch)
+                | .vector _ _, _ :: _ :: _ => .ev (.fault .arityMismatch)
+                | _, _ => .ev (.fault .typeMismatch))
           | .sizeOf, [.typeRef _ t] =>
               match sizeOfTy p.layout t with
               | some n => .ev (.ok (.scalar (.int false 64 n)) st)
@@ -959,6 +1059,114 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
         | .exhausted => .exhausted
 termination_by fuel => fuel
 decreasing_by all_goals omega
+
+/-! ## Vector correctness facts -/
+
+private theorem vectorBoolNatAux_bound (i : Nat) (xs : List Val) (m : Nat)
+    (h : vectorBoolNatAux i xs = some m) :
+    m + 2 ^ i ≤ 2 ^ (i + xs.length) := by
+  induction xs generalizing i m with
+  | nil =>
+      simp only [vectorBoolNatAux, Option.some.injEq] at h
+      subst h
+      simp
+  | cons x xs ih =>
+      cases x with
+      | scalar s =>
+          cases s with
+          | bool b =>
+              simp only [vectorBoolNatAux] at h
+              cases hr : vectorBoolNatAux (i + 1) xs with
+              | none => simp [hr] at h
+              | some mr =>
+                  have hm := ih (i + 1) mr hr
+                  simp only [hr, Option.some.injEq] at h
+                  subst h
+                  have hpow : 2 ^ (i + 1) = 2 ^ i + 2 ^ i := by
+                    rw [Nat.pow_succ]
+                    omega
+                  have hle : 2 ^ i ≤ 2 ^ (i + 1) :=
+                    Nat.pow_le_pow_right (by decide : 0 < 2) (by omega)
+                  have hexp : i + (xs.length + 1) = i + 1 + xs.length := by omega
+                  cases b with
+                  | true =>
+                      have heq : (if true = true then 2 ^ i + mr else mr) + 2 ^ i =
+                          mr + 2 ^ (i + 1) := by
+                        simp [hpow, Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]
+                      rw [heq]
+                      have hlen : (Val.scalar (SVal.bool true) :: xs).length =
+                          xs.length + 1 := rfl
+                      rw [hlen, hexp]
+                      exact hm
+                  | false =>
+                      have heq : (if false = true then 2 ^ i + mr else mr) + 2 ^ i =
+                          mr + 2 ^ i := by simp
+                      rw [heq]
+                      have hlen : (Val.scalar (SVal.bool false) :: xs).length =
+                          xs.length + 1 := rfl
+                      rw [hlen, hexp]
+                      exact Nat.le_trans (Nat.add_le_add_left hle mr) hm
+          | unit => simp [vectorBoolNatAux] at h
+          | int _ _ _ => simp [vectorBoolNatAux] at h
+          | f64 _ => simp [vectorBoolNatAux] at h
+      | slice _ _ => simp [vectorBoolNatAux] at h
+      | manyPtr _ _ => simp [vectorBoolNatAux] at h
+      | singlePtr _ _ => simp [vectorBoolNatAux] at h
+      | opt _ _ => simp [vectorBoolNatAux] at h
+      | array _ _ => simp [vectorBoolNatAux] at h
+      | vector _ _ => simp [vectorBoolNatAux] at h
+      | err _ _ => simp [vectorBoolNatAux] at h
+      | ok _ _ => simp [vectorBoolNatAux] at h
+      | enum _ _ _ => simp [vectorBoolNatAux] at h
+      | strct _ _ => simp [vectorBoolNatAux] at h
+      | fnPtr _ _ => simp [vectorBoolNatAux] at h
+
+theorem vectorBoolNat_lt (xs : List Val) (w m : Nat)
+    (h : vectorBoolNat xs = some m) (hlen : xs.length ≤ w) :
+    m < 2 ^ w := by
+  have hb := vectorBoolNatAux_bound 0 xs m h
+  have hlt : m < 2 ^ xs.length := by
+    have h1 : m + 1 ≤ 2 ^ xs.length := by simpa using hb
+    omega
+  have hpowle := Nat.pow_le_pow_right (by decide : 0 < 2) hlen
+  omega
+
+theorem evalBin_vector_eq (e1 e2 : Ty) (xs ys : List Val)
+    (he : (e1 == e2) = true) (hlen : xs.length = ys.length) :
+    evalBin .eq (.vector e1 xs) (.vector e2 ys) =
+      .ok (.vector .bool
+        ((xs.zip ys).map (fun p => .scalar (.bool (p.1 == p.2))))) := by
+  simp [evalBin, he, hlen]
+
+theorem evalBin_vector_ne (e1 e2 : Ty) (xs ys : List Val)
+    (he : (e1 == e2) = true) (hlen : xs.length = ys.length) :
+    evalBin .ne (.vector e1 xs) (.vector e2 ys) =
+      .ok (.vector .bool
+        ((xs.zip ys).map (fun p => .scalar (.bool (p.1 != p.2))))) := by
+  simp [evalBin, he, hlen]
+
+theorem evalBin_vector_cmp (op : BinOp)
+    (hop : op = .lt ∨ op = .le ∨ op = .gt ∨ op = .ge)
+    (e1 e2 : Ty) (xs ys zs : List Val)
+    (he : (e1 == e2) = true) (hlen : xs.length = ys.length)
+    (hmap : vectorLaneMap2 (vectorCmpLane op) xs ys = some zs) :
+    evalBin op (.vector e1 xs) (.vector e2 ys) = .ok (.vector .bool zs) := by
+  rcases hop with rfl | rfl | rfl | rfl <;> simp [evalBin, hmap]
+
+theorem evalBin_vector_bitwise (op : BinOp)
+    (hop : op = .bitAnd ∨ op = .bitOr ∨ op = .bitXor)
+    (e : Ty) (xs ys zs : List Val)
+    (hlen : xs.length = ys.length)
+    (hmap : vectorLaneMap2 (vectorBitLane op) xs ys = some zs) :
+    evalBin op (.vector e xs) (.vector e ys) = .ok (.vector e zs) := by
+  have he : (e == e) = true := Ty.eq_refl e
+  rcases hop with rfl | rfl | rfl <;> simp [evalBin, he, hmap]
+
+theorem evalCast_bitCast_vector_bool (w : Nat) (xs : List Val) (m : Nat)
+    (hlen : xs.length = w) (hbits : vectorBoolNat xs = some m) :
+    evalCast .bitCast (.int false w) (.vector .bool xs) =
+      .ok (.scalar (.int false w m)) := by
+  simp [evalCast, hlen, hbits]
 
 /-! ## Public operational semantics -/
 

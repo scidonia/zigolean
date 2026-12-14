@@ -114,7 +114,10 @@ partial def resolveEncTy (types : List (String × Ty))
       match resolveEncTy types elem with
       | .ok e => .ok (.array len e)
       | .error msg => .error msg
-  | _ => .error "unsupported type form in Z0 source encoder"
+  | .vector _ lanes elem =>
+      match resolveEncTy types elem with
+      | .ok e => .ok (.vector lanes e)
+      | .error msg => .error msg
 
 partial def lookupLocal (ctx : EncCtx) (n : String) :
     Option (LocalId × Ty × Mutability) :=
@@ -139,7 +142,14 @@ partial def inferEncTy (ctx : EncCtx)
   | .boolLit _ _ => some .bool
   | .bin _ op lhs rhs =>
       match op with
-      | .eq | .ne | .lt | .le | .gt | .ge | .andOp | .orOp => some .bool
+      | .eq | .ne | .lt | .le | .gt | .ge =>
+          match inferEncTy ctx lhs with
+          | some (.vector n _) => some (.vector n .bool)
+          | _ =>
+              match inferEncTy ctx rhs with
+              | some (.vector n _) => some (.vector n .bool)
+              | _ => some .bool
+      | .andOp | .orOp => some .bool
       | _ =>
           match inferEncTy ctx lhs with
           | some t => some t
@@ -265,10 +275,14 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
             match operandTy? with
             | none => .error "cannot infer comparison operand type"
             | some ot =>
+                let resultTy : Ty :=
+                  match ot with
+                  | .vector n _ => .vector n .bool
+                  | _ => .bool
                 match encodeEncExpr ctx false (some ot) lhs,
                       encodeEncExpr ctx false (some ot) rhs with
                 | .ok (a, _), .ok (b, _) =>
-                    .ok (.binop sp .bool zop a b, .bool)
+                    .ok (.binop sp resultTy zop a b, resultTy)
                 | .error msg, _ => .error msg
                 | _, .error msg => .error msg
           else if op == .andOp || op == .orOp then
@@ -289,7 +303,13 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
             match ty? with
             | none => .error "cannot infer binary operand type"
             | some ot =>
-                if !ot.isUnsigned then
+                let allowed : Bool :=
+                  ot.isUnsigned ||
+                    (match op, ot with
+                     | .bitAnd, .vector _ e => e == .bool || e.isUnsigned
+                     | .bitOr, .vector _ e => e == .bool || e.isUnsigned
+                     | _, _ => false)
+                if !allowed then
                   .error s!"binary operator at non-unsigned type {reprStr ot}"
                 else
                   match encodeEncExpr ctx false (some ot) lhs,
@@ -435,6 +455,36 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
           match inner with
           | .error msg => .error msg
           | .ok (ee, _) => .ok (.cast sp .ascribe ty ee, ty)
+  | .builtin _ .splat (.exprs args) =>
+      if args.size ≠ 1 then .error "splat arity"
+      else
+        match expected with
+        | none => .error "splat needs an expected vector type"
+        | some ty =>
+            match ty with
+            | .vector n elem =>
+                match args[0]? with
+                | none => .error "splat arity"
+                | some arg =>
+                    match encodeEncExpr ctx false (some elem) arg with
+                    | .error msg => .error msg
+                    | .ok (ae, _) => .ok (.builtin sp ty .splat [ae], ty)
+            | _ => .error "splat expects a vector type"
+  | .builtin _ .bitCast (.exprs args) =>
+      if args.size ≠ 1 then .error "bitCast arity"
+      else
+        match expected with
+        | none => .error "bitCast needs an expected type"
+        | some ty =>
+            match args[0]? with
+            | none => .error "bitCast arity"
+            | some arg =>
+                match encodeEncExpr ctx false none arg with
+                | .error msg => .error msg
+                | .ok (inner, srcTy) =>
+                    if castOK .bitCast srcTy ty then
+                      .ok (.cast sp .bitCast ty inner, ty)
+                    else .error "bitCast types are not compatible"
   | .builtin _ .ptrCast (.exprs args) =>
       if args.size ≠ 1 then .error "ptrCast arity"
       else
