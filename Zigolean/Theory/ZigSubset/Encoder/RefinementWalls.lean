@@ -4,9 +4,13 @@ R8 remaining-wall manifest, supplementing `SourceClosure.wallRows`.
 The source-refinement theorems landed for the shipped integer, string, escape,
 cursor, buffer, guard and option-bit slices, the decimal text range checks and
 receiver methods `open`/`intMagnitude`/`intDecimal`/`stringValue` in
-`DecimalTextSource` and `EncoderMethodsSource`, together with the adapter option
-refinement and the snapshot capture/release refinement in
-`Zigolean.CPython.AdapterRefinement`, do not cover the forms below.  Each row
+`DecimalTextSource` and `EncoderMethodsSource`, the remaining non-float
+receiver methods (`deinit`, `top`, `close`, the bracket writers, `nullValue`,
+`boolValue`) and the cursor newline/bracket writers in `EncoderTailSource`, the
+pinned `optionFromObject` branch trace in `Zigolean.CPython.AdapterRefinement`
+and the snapshot capture/release refinement there, and the pinned `unicodeSpan` /
+`longTag` / `longDigits` layout denotations in `Zigolean.CPython.LayoutSource`,
+do not cover the forms below.  Each row
 pins a source form that is still outside the Z0 source denotation or outside
 the repository's CPython model, with its working-file anchor and the reason.
 `#eval` checks every anchor against the working files.  No row is a theorem
@@ -16,18 +20,20 @@ The rows split into two groups:
 
 * `python/src/zigolean_dumps.zig`: f64 arithmetic/formatting and `std.fmt`
   (the writer's decimal spelling policy is D1's supplied renderer, not a
-  source-encoded algorithm); the `Encoder` struct declaration and remaining
-  methods (`deinit`, `top`, `close`, the bracket writers, `nullValue`,
-  `boolValue`, `floatValue`); and the
+  source-encoded algorithm); the `Encoder` struct declaration (its non-float
+  fields are modeled by `EncoderState` and its non-float methods are proved in
+  `EncoderMethodsSource`/`EncoderTailSource`) and `floatValue`; and the
   repeated SIMD/`std`/method forms already tracked in `SourceClosure.Walls`,
   here recorded at the R8 function boundary when they are part of the
   still-unrefined call graph.
 * `python/src/zigolean_json_ext.zig`: CPython object/layout reads, type-object
   dispatch, interpreter calls, private bytes resizing, keyword argument
   parsing, and the adapter traversal that uses them.  The pure models for
-  these paths are proved in `Zigolean.CPython.Options` / `PyJson` and the pure
-  branch refinements in `AdapterRefinement`; the CPython 3.12 x86-64 ABI, the
-  interpreter call semantics and the Zig compiler's lowering remain external.
+  these paths are proved in `Zigolean.CPython.Options` / `PyJson`, the pinned
+  option branch trace and pure branch refinements in `AdapterRefinement`, and
+  the in-place `unicodeSpan`/`longTag`/`longDigits` layout reads in
+  `LayoutSource`; the CPython 3.12 x86-64 ABI, the interpreter call semantics
+  and the Zig compiler's lowering remain external.
 -/
 import Zigolean.Theory.ZigSubset.SourceClosure.Walls
 
@@ -68,27 +74,9 @@ def r8Walls : List WallRow :=
       lineAnchor := "fn raiseEncodeError(ctx: *EncodeCtx, err: json_encode.EncodeError) void {"
       status := "wall"
       reason := "maps encoder errors to CPython exception objects and formats type names through CPython API" },
-    -- Explicit optionFromObject branch lines called out by the source model.
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "if (!isType(o, @ptrCast(&PyLong_Type))) {"
-      status := "wall"
-      reason := "exact-type CPython object inspection and Invalid opts exception are CPython boundary" },
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "if (sign == 2) {"
-      status := "wall"
-      reason := "tagged-long sign check depends on longTag layout and CPython 3.12 PyLong representation" },
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "if (PyErr_Occurred() != null) return null;"
-      status := "wall"
-      reason := "active interpreter exception from PyLong_AsLongLongAndOverflow is preserved by returning null with no Invalid opts; outside the pure DumpsError model" },
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "if (overflow < 0 or (overflow == 0 and value < 0)) {"
-      status := "wall"
-      reason := "interpreter overflow/negative classification and Invalid opts exception are CPython boundary" },
+    -- `optionFromObject` branches are pinned and source-denoted in
+    -- AdapterRefinement; the function-level CPython read/call boundary is the
+    -- remaining row below.
     -- Encoder source: float rendering and arithmetic.
     { kind := .floatFormat
       source := "python/src/zigolean_dumps.zig"
@@ -115,17 +103,12 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "pub const Encoder = struct {"
       status := "wall"
-      reason := "the Encoder struct declaration and remaining methods (deinit, top, close, bracket writers, nullValue, boolValue, floatValue) are not source-denoted; open, intMagnitude, intDecimal and stringValue are proved at the receiver layer" },
+      reason := "the Encoder struct declaration is not encoded as a Z0 struct declaration; its non-float fields are modeled by EncoderState and its non-float methods are proved in EncoderMethodsSource/EncoderTailSource, leaving floatValue below" },
     { kind := .methodReceiver
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "pub fn floatValue(self: *Encoder, value: f64) EncodeError!void {"
       status := "wall"
       reason := "method receiver plus f64/std.fmt formatting are not source-denoted" },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "inline fn close("
-      status := "wall"
-      reason := "method receiver self.top/self.guard.pop/self.has_items and cursor byte writes are not source-denoted as one program" },
     -- CPython object reads and layout dispatch.
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
@@ -136,22 +119,22 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "inline fn unicodeSpan(obj: *PyObject) ?[]const u8 {"
       status := "wall"
-      reason := "in-place Unicode reads use the measured PyASCIIObject header/state layout; only CpythonLayout assumptions model it" },
+      reason := "LayoutSource pins the branch denotation over CpythonLayout fields, but the raw object state/length/cached field reads at measured offsets and their pointer casts are not modeled as byte-memory/alignment obligations" },
+    { kind := .alignmentCast
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "inline fn longTag(obj: *PyObject) usize {"
+      status := "wall"
+      reason := "LayoutSource proves the tag offset is 16 under the pinned long layout, but the raw aligned usize load from object bytes is not modeled" },
+    { kind := .alignmentCast
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "fn longDigits(obj: *PyObject) [*]const u32 {"
+      status := "wall"
+      reason := "LayoutSource proves the digit-array offset is 24 under the pinned long layout, but the raw aligned pointer cast to the digit array is not modeled" },
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "noinline fn unicodeSpanUncached(obj: *PyObject) ?[]const u8 {"
       status := "wall"
       reason := "falls back to the CPython interpreter API PyUnicode_AsUTF8AndSize, whose call semantics are external" },
-    { kind := .alignmentCast
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "inline fn longTag(obj: *PyObject) usize {"
-      status := "wall"
-      reason := "tagged PyLong read uses a raw aligned pointer cast and the measured CPython 3.12 long layout" },
-    { kind := .alignmentCast
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn longDigits(obj: *PyObject) [*]const u32 {"
-      status := "wall"
-      reason := "base-2^30 limb pointer arithmetic and alignment are outside the Z0 source denotation" },
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn detectUnicodeLayout() void {"
@@ -167,7 +150,7 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn optionFromObject(obj: ?*PyObject) ?json_encode.Options {"
       status := "wall"
-      reason := "pure option bits/refusal refinement is proved in AdapterRefinement; CPython None/exact-type/non-negative checks and PyErr_SetString/PyLong_AsLongLongAndOverflow calls are ABI boundary" },
+      reason := "the pinned branch trace and pure option bits/refusal refinement are proved in AdapterRefinement with the slow-path bitcast modeled as the nonnegative value's Int.toNat; CPython object reads, PyErr_SetString/PyLong_AsLongLongAndOverflow calls and the pending-exception return are ABI boundary" },
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn snapshotRefs(items: [*]*PyObject, count: usize) EncodeFailure!RefSnapshot {"
@@ -226,7 +209,7 @@ theorem r8Walls_fields :
       !r.status.isEmpty && !r.reason.isEmpty) = true := by decide +kernel
 
 /-- The manifest carries both encoder-source and CPython-adapter walls. -/
-theorem r8Walls_length : r8Walls.length = 34 := by decide
+theorem r8Walls_length : r8Walls.length = 29 := by decide
 
 def r8WallSources : List String :=
   ["python/src/zigolean_dumps.zig", "python/src/zigolean_json_ext.zig"]
