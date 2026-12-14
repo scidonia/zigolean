@@ -132,6 +132,60 @@ theorem witness_unicodeAscii_stores :
   newAsciiString_stores_succeed
     (CpythonLayout.Assumptions.unicode witness_pinnedLayout) witness_unicodeStorageAt
 
+/-! ## Growth, Unicode, dict and wall witnesses -/
+
+theorem witness_newUnicodeFromCodes_stores :
+    ∀ o, o < unicodeWitnessLen →
+      ∀ j, j < (newUnicodeFromCodesPlan CpythonLayout.pinned.unicode 0x41).unitSize →
+        ∃ m' : Mem, unicodeWitnessPtr.store? unicodeWitnessMem
+          ((newUnicodeFromCodesPlan CpythonLayout.pinned.unicode 0x41).dataOffset +
+            o * (newUnicodeFromCodesPlan CpythonLayout.pinned.unicode 0x41).unitSize + j)
+          0 = .ok m' := by
+  have hplan : newUnicodeFromCodesPlan CpythonLayout.pinned.unicode 0x41 =
+      { dataOffset := CpythonLayout.pinned.unicode.asciiHeaderSize,
+        unitSize := 1, delegatedAscii := false } := by
+    unfold newUnicodeFromCodesPlan unicodeWidthDataOffset unicodeWidthUnitSize unicodeWidthC
+    decide
+  have hs : UnicodeStorageAt CpythonLayout.pinned.unicode unicodeWitnessMem
+      unicodeWitnessPtr
+      (newUnicodeFromCodesPlan CpythonLayout.pinned.unicode 0x41).dataOffset
+      (newUnicodeFromCodesPlan CpythonLayout.pinned.unicode 0x41).unitSize
+      unicodeWitnessLen := by
+    rw [hplan]
+    exact witness_unicodeStorageAt
+  exact newUnicodeFromCodes_stores_succeed hs
+
+theorem witness_newUnicodeKnown_ascii :
+    (newUnicodeKnownPlan CpythonLayout.pinned.unicode 0x41).delegatedAscii = true ∧
+      ∀ k, k < unicodeWitnessLen →
+        BytesWritable unicodeWitnessMem unicodeWitnessPtr
+          (CpythonLayout.pinned.unicode.asciiHeaderSize + k) 1 := by
+  obtain ⟨hdel, -, -, hb⟩ :=
+    newUnicodeKnown_ascii_delegation (L := CpythonLayout.pinned.unicode)
+      (m := unicodeWitnessMem) (p := unicodeWitnessPtr)
+      (byte_len := unicodeWitnessLen) (maxchar := 0x41)
+      (CpythonLayout.Assumptions.unicode witness_pinnedLayout) (by decide)
+      witness_unicodeStorageAt
+  exact ⟨hdel, hb⟩
+
+theorem witness_sink_empty_wf :
+    SinkState.WF 16 ⟨none, none, 0, 0⟩ Mem.empty := by
+  unfold SinkState.WF
+  exact ⟨by decide, rfl, rfl⟩
+
+theorem witness_buffer_fits :
+    NoOwnerEnsure m1Alloc Mem.empty
+      { heap := none, len := 0, cap := 512, inlineBytes := fun _ => 0 }
+      0 (.ok { heap := none, len := 0, cap := 512, inlineBytes := fun _ => 0 }
+        Mem.empty) :=
+  NoOwnerEnsure.fits Mem.empty
+    { heap := none, len := 0, cap := 512, inlineBytes := fun _ => 0 } 0
+    (by decide) (by decide)
+
+theorem witness_dictLoop_nil :
+    DictLoopOk sampleSingletons 0 apiInvocation [] apiInvocation :=
+  DictLoopOk.nil apiInvocation
+
 /-! ## Axiom census -/
 
 #print axioms Zigolean.MemoryBridge.fusedBoundary_preserves
@@ -164,6 +218,68 @@ theorem witness_unicodeAscii_stores :
 #print axioms Zigolean.MemoryBridge.externalSystems_cover
 #print axioms Zigolean.MemoryBridge.northStar_not_complete
 #print axioms Zigolean.MemoryBridge.witness_unicodeStorageAt
+#print axioms Zigolean.MemoryBridge.unicodeWidthC_le_max
+#print axioms Zigolean.MemoryBridge.unicodeWidthC_ascii_iff
+#print axioms Zigolean.MemoryBridge.unicodeWrite_bounds
+#print axioms Zigolean.MemoryBridge.unicodeKind_width_geometry
+#print axioms Zigolean.MemoryBridge.newUnicodeKnown_ascii_delegation
+#print axioms Zigolean.MemoryBridge.newUnicodeKnown_compact_write_bounds
+#print axioms Zigolean.MemoryBridge.newUnicodeKnown_plan_matches_layout
+#print axioms Zigolean.MemoryBridge.newUnicodeFromCodes_write_bounds
+#print axioms Zigolean.MemoryBridge.newUnicodeFromCodes_stores_succeed
+#print axioms Zigolean.MemoryBridge.newUnicodeFromCodes_plan_matches_layout
+#print axioms Zigolean.MemoryBridge.dictSource_hash_success_known_pre
+#print axioms Zigolean.MemoryBridge.dictSource_hash_failure
+#print axioms Zigolean.MemoryBridge.dictSource_pair_replace
+#print axioms Zigolean.MemoryBridge.dictPairSuccess_of_frame
+#print axioms Zigolean.MemoryBridge.dictSourceLoop_ok
+#print axioms Zigolean.MemoryBridge.dictSourceLoop_fail
+#print axioms Zigolean.MemoryBridge.Ptr.store_preserves_readable_of_ne
+#print axioms Zigolean.MemoryBridge.writeRange_spec
+#print axioms Zigolean.MemoryBridge.copyRange_spec
+#print axioms Zigolean.MemoryBridge.sinkGrow_fail_spec
+#print axioms Zigolean.MemoryBridge.noOwnerEnsure_fail_spec
+#print axioms Zigolean.MemoryBridge.noOwnerEnsure_ok_spec
+#print axioms Zigolean.MemoryBridge.ownerEnsure_fail_spec
+#print axioms Zigolean.MemoryBridge.ownerEnsure_ok_spec
+#print axioms Zigolean.MemoryBridge.parserAdmissible_not_automatic
+#print axioms Zigolean.MemoryBridge.bytesAsStringAndSize_raw_arbitrary
+#print axioms Zigolean.MemoryBridge.unicodeAsUTF8AndSize_raw_arbitrary
+#print axioms Zigolean.MemoryBridge.inputOps_admissible_wall
+#print axioms Zigolean.MemoryBridge.sourceSlices_anchored
+#print axioms Zigolean.MemoryBridge.sourceSlices_nonempty
+#print axioms Zigolean.MemoryBridge.sourceSlices_anchor_check
+#print axioms Zigolean.MemoryBridge.witness_newUnicodeFromCodes_stores
+#print axioms Zigolean.MemoryBridge.witness_newUnicodeKnown_ascii
+#print axioms Zigolean.MemoryBridge.witness_sink_empty_wf
+#print axioms Zigolean.MemoryBridge.witness_buffer_fits
+#print axioms Zigolean.MemoryBridge.witness_dictLoop_nil
+#print axioms Zigolean.MemoryBridge.dictPairSuccess_of_insert
+#print axioms Zigolean.MemoryBridge.dictPairSuccess_of_replace
+#print axioms Zigolean.MemoryBridge.dictPairFailure_of_hash
+#print axioms Zigolean.MemoryBridge.dictPairFailure_of_set
+#print axioms Zigolean.MemoryBridge.mem_pairIds_fst
+#print axioms Zigolean.MemoryBridge.mem_pairIds_snd
+#print axioms Zigolean.MemoryBridge.pairIds_cons
+#print axioms Zigolean.MemoryBridge.Ptr.Readable.cells_congr
+#print axioms Zigolean.MemoryBridge.Ptr.Readable.same_cells
+#print axioms Zigolean.MemoryBridge.Ptr.inBounds_of_cell
+#print axioms Zigolean.MemoryBridge.Ptr.store?_meta
+#print axioms Zigolean.MemoryBridge.Ptr.storeByte?_exists
+#print axioms Zigolean.MemoryBridge.SinkState.WF_cells_congr
+#print axioms Zigolean.MemoryBridge.growCap4Aux_some
+#print axioms Zigolean.MemoryBridge.maxUsize_div4
+#print axioms Zigolean.MemoryBridge.bufGrowCap_some
+#print axioms Zigolean.MemoryBridge.writeRangeAux_spec
+#print axioms Zigolean.MemoryBridge.copyRangeAux_spec
+#print axioms Zigolean.MemoryBridge.copyRange_zero
+#print axioms Zigolean.MemoryBridge.copyRangeAux_preserves_readable_before
+#print axioms Zigolean.MemoryBridge.copyRange_preserves_readable_before
+#print axioms Zigolean.MemoryBridge.sliceAlloc_ok_fields
+#print axioms Zigolean.MemoryBridge.sliceAlloc_ok_fresh
+#print axioms Zigolean.MemoryBridge.rawFree_alloc_cells
+#print axioms Zigolean.MemoryBridge.newAsciiString_stores_succeed
+#print axioms Zigolean.MemoryBridge.unicodeKind_layout
 
 #check Zigolean.MemoryBridge.fusedBoundary_preserves
 #check Zigolean.MemoryBridge.scratchEnsure_ok_spec

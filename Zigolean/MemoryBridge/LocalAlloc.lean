@@ -4,9 +4,8 @@ The source-level Zig `malloc`/`free` allocator boundary over M1.
 This module states the local allocator contract (`AllocOp.Admissible`), the
 zero-length and overflow checks of `allocSlice`, the fault-free byte-copy loop
 used by growth paths, and the `Scratch` growth/deinit protocol used by
-`zigolean_dom.zig`.  The two-allocation `Sink.grow` rollback and
-`dumps.Buffer.ensure` are not modelled here; they remain open
-allocator-boundary obligations recorded in `Zigolean.MemoryBridge.Register`.
+`zigolean_dom.zig`.  The two-allocation `Sink.grow` rollback and `dumps.Buffer.ensure` are
+modelled in `Zigolean.MemoryBridge.BufferGrowth`.
 
 Everything is over the M1 memory model: `malloc` issues a fresh `.zig` cell
 with `refs = 0` and `borrows = 0`; `free` is M1's `free?`, which only removes a
