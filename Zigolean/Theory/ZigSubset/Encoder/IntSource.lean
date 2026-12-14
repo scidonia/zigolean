@@ -439,6 +439,17 @@ theorem decSpelling_length_le_iff {m k : Nat} (hm : 0 < m) (hk : 0 < k) :
   rw [List.length_map]
   exact Nat.length_toDigits_le_iff (b := 10) (n := m) (k := k) (by decide) hk
 
+/-- The length bound including magnitude zero: `m < 10^k` implies the
+spelling has at most `k` digits. -/
+theorem decSpelling_length_le_of_lt {m k : Nat} (hk : 0 < k) (h : m < 10 ^ k) :
+    (decSpelling m).length ≤ k := by
+  by_cases hm : m = 0
+  · subst hm
+    rw [decSpelling_lt 0 (by decide)]
+    simp only [List.length_singleton]
+    omega
+  · exact (decSpelling_length_le_iff (Nat.pos_of_ne_zero hm) hk).mpr h
+
 /-- `length = k` exactly on the magnitude interval `[10^(k-1), 10^k)`. -/
 theorem decSpelling_length_eq_iff {m k : Nat} (hm : 0 < m) (hk : 0 < k) :
     (decSpelling m).length = k ↔ 10 ^ (k - 1) ≤ m ∧ m < 10 ^ k := by
@@ -480,6 +491,13 @@ theorem intSpelling_length {negative : Bool} {magnitude : Nat} :
   unfold intSpelling
   rw [List.length_append]
   cases negative <;> simp
+
+theorem intSpelling_nonempty (negative : Bool) (magnitude : Nat) :
+    intSpelling negative magnitude ≠ [] := by
+  unfold intSpelling
+  cases negative with
+  | false => simpa using (decSpelling_spec magnitude).1
+  | true => simp
 
 /-- D1's integer text of `±magnitude` is the byte string of `intSpelling`
 excluding the `-0` spelling the writer never produces. -/
@@ -2908,6 +2926,415 @@ theorem writeDigits_with_digitCount_closed {m m' : Mem} {p : Ptr} {off : Nat}
       (intSpelling negative magnitude) :=
   writeDigits_with_digitCount hpw hmag hw decimalDigitCountSpec_holds h
 
+/-! ## Success of the writers under a reserved span -/
+
+/-- A byte-store sequence succeeds from an explicit writable window. -/
+theorem storeBytesFrom_some {m : Mem} {p : Ptr} {k : Nat} {bs : List UInt8}
+    (hw : ∀ i, i < bs.length → p.Writable m (k + i)) :
+    ∃ m', storeBytesFrom m p k bs = some m' := by
+  induction bs generalizing m k with
+  | nil => exact ⟨m, rfl⟩
+  | cons b bs ih =>
+      have hk : p.Writable m k := by
+        have h0 := hw 0 (by simp)
+        simpa using h0
+      obtain ⟨m1, hst⟩ := Ptr.writable_store (i := k) (v := b.toNat) hk
+      have hrest : ∃ m2, storeBytesFrom m1 p (k + 1) bs = some m2 := by
+        refine ih ?_
+        intro i hi
+        have hwi : p.Writable m (k + (i + 1)) := hw (i + 1) (by simp [hi])
+        have hq0 : p.Writable m1 (k + (i + 1)) :=
+          ⟨hwi.1, Ptr.store_preserves_bounds hst hwi.2⟩
+        have heq : k + (i + 1) = k + 1 + i := by omega
+        rwa [heq] at hq0
+      obtain ⟨m2, hm2⟩ := hrest
+      refine ⟨m2, ?_⟩
+      simp only [storeBytesFrom, hst]
+      exact hm2
+
+theorem writePairM_some {m : Mem} {p : Ptr} {off i : Nat}
+    (hw : ∀ k, k < 2 → p.Writable m (off + k)) :
+    ∃ m', writePairM m p off i = some m' := by
+  unfold writePairM
+  exact storeBytesFrom_some (p := p) (k := off) (bs := pairBytes i) (by
+    intro k hk
+    rw [pairBytes_length] at hk
+    exact hw k hk)
+
+theorem write4PadM_some {m : Mem} {p : Ptr} {off n : Nat}
+    (hw : ∀ k, k < 4 → p.Writable m (off + k)) :
+    ∃ m', write4PadM m p off n = some m' := by
+  unfold write4PadM
+  have hfirst : ∃ m1, storeBytesFrom m p off (pairBytes (n / 100)) = some m1 := by
+    refine storeBytesFrom_some ?_
+    intro k hk
+    rw [pairBytes_length] at hk
+    exact hw k (by omega)
+  obtain ⟨m1, hm1⟩ := hfirst
+  have hw1 : ∀ k, k < 2 → p.Writable m1 ((off + 2) + k) := by
+    intro k hk
+    have hwi : p.Writable m (off + (2 + k)) := hw (2 + k) (by omega)
+    have hq := writable_of_storeBytesFrom (p := p) (bs := pairBytes (n / 100)) hm1 hwi
+    have heq : off + (2 + k) = off + 2 + k := by omega
+    rwa [heq] at hq
+  obtain ⟨m2, hm2⟩ := storeBytesFrom_some (p := p) (bs := pairBytes (n % 100))
+    (k := off + 2) (by
+      intro k hk
+      rw [pairBytes_length] at hk
+      exact hw1 k hk)
+  refine ⟨m2, ?_⟩
+  simp only [hm1, hm2]
+
+theorem write4M_some {m : Mem} {p : Ptr} {off n : Nat}
+    (hn : n < 10000)
+    (hw : ∀ k, k < 4 → p.Writable m (off + k)) :
+    ∃ m', write4M m p off n = some ((decSpelling n).length, m') := by
+  unfold write4M
+  by_cases h100 : n < 100
+  · rw [if_pos h100]
+    by_cases h10 : n < 10
+    · rw [if_pos h10]
+      have hlen : (decSpelling n).length = 1 := by
+        rw [decSpelling_lt n h10]
+        rfl
+      obtain ⟨m', hm'⟩ := storeBytesFrom_some (p := p) (k := off)
+        (bs := [0x30 + UInt8.ofNat n]) (by
+          intro i hi
+          have hi0 : i = 0 := by simp at hi; omega
+          subst hi0
+          simpa using hw 0 (by omega))
+      refine ⟨m', ?_⟩
+      simp [hm', hlen]
+    · rw [if_neg h10]
+      have hdec : decSpelling n = pairBytes n := decSpelling_two (by omega) h100
+      have hlen : (decSpelling n).length = 2 := by
+        rw [hdec]
+        rfl
+      obtain ⟨m', hm'⟩ := storeBytesFrom_some (p := p) (k := off)
+        (bs := pairBytes n) (by
+          intro i hi
+          rw [pairBytes_length] at hi
+          exact hw i (by omega))
+      refine ⟨m', ?_⟩
+      simp [hm', hlen]
+  · rw [if_neg h100]
+    by_cases h1000 : n < 1000
+    · rw [if_pos h1000]
+      have hdec : decSpelling n =
+          [0x30 + UInt8.ofNat (n / 100)] ++ pairBytes (n % 100) :=
+        decSpelling_three (by omega) h1000
+      have hlen : (decSpelling n).length = 3 := by
+        rw [hdec]
+        simp [pairBytes_length]
+      obtain ⟨m1, hm1⟩ := storeBytesFrom_some (p := p) (k := off)
+        (bs := [0x30 + UInt8.ofNat (n / 100)]) (by
+          intro i hi
+          have hi0 : i = 0 := by simp at hi; omega
+          subst hi0
+          simpa using hw 0 (by omega))
+      obtain ⟨m2, hm2⟩ := storeBytesFrom_some (p := p)
+        (k := off + 1) (bs := pairBytes (n % 100)) (by
+          intro i hi
+          rw [pairBytes_length] at hi
+          have hwi : p.Writable m (off + (1 + i)) := hw (1 + i) (by omega)
+          have hq := writable_of_storeBytesFrom (p := p)
+            (bs := [0x30 + UInt8.ofNat (n / 100)]) hm1 hwi
+          simpa [Nat.add_assoc] using hq)
+      refine ⟨m2, ?_⟩
+      simp [hm1, hm2, hlen]
+    · rw [if_neg h1000]
+      have hdec : decSpelling n =
+          pairBytes (n / 100) ++ pairBytes (n % 100) :=
+        decSpelling_four (by omega) hn
+      have hlen : (decSpelling n).length = 4 := by
+        rw [hdec]
+        simp [pairBytes_length]
+      obtain ⟨m1, hm1⟩ := storeBytesFrom_some (p := p) (k := off)
+        (bs := pairBytes (n / 100)) (by
+          intro i hi
+          rw [pairBytes_length] at hi
+          exact hw i (by omega))
+      obtain ⟨m2, hm2⟩ := storeBytesFrom_some (p := p)
+        (k := off + 2) (bs := pairBytes (n % 100)) (by
+          intro i hi
+          rw [pairBytes_length] at hi
+          have hwi : p.Writable m (off + (2 + i)) := hw (2 + i) (by omega)
+          have hq := writable_of_storeBytesFrom (p := p)
+            (bs := pairBytes (n / 100)) hm1 hwi
+          simpa [Nat.add_assoc] using hq)
+      refine ⟨m2, ?_⟩
+      simp [hm1, hm2, hlen]
+
+private theorem writeDigits32Body_some {m0 : Mem} {p : Ptr} {off1 signLen magnitude : Nat}
+    (hpw : p.width = 1) (hmag : magnitude < 2 ^ 32)
+    (hw : ∀ k, k < 11 → p.Writable m0 (off1 + k)) :
+    ∃ m', writeDigits32Body m0 p off1 signLen magnitude =
+      some (signLen + (decSpelling magnitude).length, m') := by
+  unfold writeDigits32Body
+  by_cases h4 : magnitude < 10000
+  · rw [if_pos h4]
+    obtain ⟨m1, hm1⟩ := write4M_some (m := m0) (p := p) (off := off1)
+      (n := magnitude) h4 (fun k hk => hw k (by omega))
+    refine ⟨m1, ?_⟩
+    simp [hm1]
+  · rw [if_neg h4]
+    by_cases h8 : magnitude < 100000000
+    · rw [if_pos h8]
+      have hle4 : (decSpelling (magnitude / 10000)).length ≤ 4 := by
+        refine decSpelling_length_le_of_lt (k := 4) (by decide) ?_
+        rw [Nat.div_lt_iff_lt_mul (by decide : 0 < 10000)]
+        omega
+      obtain ⟨m1, hm1⟩ := write4M_some (m := m0) (p := p) (off := off1)
+        (n := magnitude / 10000) (by omega) (fun k hk => hw k (by omega))
+      have hw1 : ∀ k, k < 4 →
+          p.Writable m1 ((off1 + (decSpelling (magnitude / 10000)).length) + k) := by
+        intro k hk
+        have hwi : p.Writable m0
+            (off1 + ((decSpelling (magnitude / 10000)).length + k)) :=
+          hw _ (by omega)
+        have hq := write4M_writable hpw hm1 hwi
+        simpa [Nat.add_assoc] using hq
+      obtain ⟨m2, hm2⟩ := write4PadM_some (m := m1) (p := p)
+        (off := off1 + (decSpelling (magnitude / 10000)).length)
+        (n := magnitude % 10000) hw1
+      have hdec := decSpelling_split_1e4 (by omega : 10000 ≤ magnitude)
+      have hlen : (decSpelling magnitude).length =
+          (decSpelling (magnitude / 10000)).length + 4 := by
+        rw [hdec, List.length_append,
+          pad4_length (Nat.mod_lt magnitude (by decide : 0 < 10000))]
+      refine ⟨m2, ?_⟩
+      rw [hlen]
+      simp [hm1, hm2, Nat.add_assoc]
+    · rw [if_neg h8]
+      have hbase : 100000000 ≤ magnitude := by omega
+      have hqlt : magnitude / 100000000 < 100 := by
+        rw [Nat.div_lt_iff_lt_mul (by decide : 0 < 100000000)]
+        have hpow : (2 : Nat) ^ 32 = 4294967296 := by decide
+        omega
+      by_cases hhi : magnitude / 100000000 ≥ 10
+      · rw [if_pos hhi]
+        obtain ⟨m1, hm1⟩ := writePairM_some (m := m0) (p := p) (off := off1)
+          (i := magnitude / 100000000) (fun k hk => hw k (by omega))
+        have hwAll1 : ∀ j, j < 11 → p.Writable m1 (off1 + j) := by
+          intro j hj
+          have hwi : p.Writable m0 (off1 + j) := hw j hj
+          exact writePairM_writable hpw hm1 hwi
+        have hw1 : ∀ k, k < 4 → p.Writable m1 ((off1 + 2) + k) := by
+          intro k hk
+          have := hwAll1 (2 + k) (by omega)
+          simpa [Nat.add_assoc] using this
+        obtain ⟨m2, hm2⟩ := write4PadM_some (m := m1) (p := p) (off := off1 + 2)
+          (n := magnitude % 100000000 / 10000) hw1
+        have hwAll2 : ∀ j, j < 11 → p.Writable m2 (off1 + j) := by
+          intro j hj
+          have hwi : p.Writable m1 (off1 + j) := hwAll1 j hj
+          exact write4PadM_writable hpw hm2 hwi
+        have hw2 : ∀ k, k < 4 → p.Writable m2 ((off1 + 2 + 4) + k) := by
+          intro k hk
+          have := hwAll2 (6 + k) (by omega)
+          simpa [show off1 + 2 + 4 + k = off1 + (6 + k) from by omega] using this
+        obtain ⟨m3, hm3⟩ := write4PadM_some (m := m2) (p := p)
+          (off := off1 + 2 + 4) (n := magnitude % 10000) hw2
+        have hlenq : (decSpelling (magnitude / 100000000)).length = 2 := by
+          rw [decSpelling_two hhi hqlt]
+          rfl
+        have hmod1 : magnitude % 100000000 / 10000 < 10000 := by
+          rw [Nat.div_lt_iff_lt_mul (by decide : 0 < 10000),
+            show (10000 : Nat) * 10000 = 100000000 from by decide]
+          exact Nat.mod_lt magnitude (by decide : 0 < 100000000)
+        have hlen : (decSpelling magnitude).length = 2 + 4 + 4 := by
+          rw [decSpelling_split_1e8 hbase, List.length_append, List.length_append,
+            hlenq, pad4_length hmod1,
+            pad4_length (Nat.mod_lt magnitude (by decide : 0 < 10000))]
+        refine ⟨m3, ?_⟩
+        rw [hlen]
+        simp [hm1, hm2, hm3, Nat.add_assoc]
+      · rw [if_neg hhi]
+        obtain ⟨m1, hm1⟩ := storeBytesFrom_some (p := p) (k := off1)
+          (bs := [0x30 + UInt8.ofNat (magnitude / 100000000)]) (by
+            intro i hi
+            have hi0 : i = 0 := by simp at hi; omega
+            subst hi0
+            simpa using hw 0 (by omega))
+        have hwAll1 : ∀ j, j < 11 →
+            p.Writable m1 (off1 + j) := by
+          intro j hj
+          have hwi : p.Writable m0 (off1 + j) := hw j hj
+          have hq := writable_of_storeBytesFrom (p := p)
+            (bs := [0x30 + UInt8.ofNat (magnitude / 100000000)]) hm1 hwi
+          exact hq
+        have hw1 : ∀ k, k < 4 → p.Writable m1 ((off1 + 1) + k) := by
+          intro k hk
+          have := hwAll1 (1 + k) (by omega)
+          simpa [Nat.add_assoc] using this
+        obtain ⟨m2, hm2⟩ := write4PadM_some (m := m1) (p := p) (off := off1 + 1)
+          (n := magnitude % 100000000 / 10000) hw1
+        have hwAll2 : ∀ j, j < 11 → p.Writable m2 (off1 + j) := by
+          intro j hj
+          have hwi : p.Writable m1 (off1 + j) := hwAll1 j hj
+          exact write4PadM_writable hpw hm2 hwi
+        have hw2 : ∀ k, k < 4 → p.Writable m2 ((off1 + 1 + 4) + k) := by
+          intro k hk
+          have := hwAll2 (5 + k) (by omega)
+          simpa [show off1 + 1 + 4 + k = off1 + (5 + k) from by omega] using this
+        obtain ⟨m3, hm3⟩ := write4PadM_some (m := m2) (p := p)
+          (off := off1 + 1 + 4) (n := magnitude % 10000) hw2
+        have hltq : magnitude / 100000000 < 10 := by omega
+        have hlenq : (decSpelling (magnitude / 100000000)).length = 1 := by
+          rw [decSpelling_lt (magnitude / 100000000) hltq]
+          rfl
+        have hmod1 : magnitude % 100000000 / 10000 < 10000 := by
+          rw [Nat.div_lt_iff_lt_mul (by decide : 0 < 10000),
+            show (10000 : Nat) * 10000 = 100000000 from by decide]
+          exact Nat.mod_lt magnitude (by decide : 0 < 100000000)
+        have hlen : (decSpelling magnitude).length = 1 + 4 + 4 := by
+          rw [decSpelling_split_1e8 hbase, List.length_append, List.length_append,
+            hlenq, pad4_length hmod1,
+            pad4_length (Nat.mod_lt magnitude (by decide : 0 < 10000))]
+        refine ⟨m3, ?_⟩
+        rw [hlen]
+        simp [hm1, hm2, hm3, Nat.add_assoc]
+
+theorem writeDigits32M_some {m : Mem} {p : Ptr} {off : Nat}
+    {negative : Bool} {magnitude : Nat}
+    (hpw : p.width = 1) (hmag : magnitude < 2 ^ 32)
+    (hw : ∀ k, k < 12 → p.Writable m (off + k)) :
+    ∃ m', writeDigits32M m p off negative magnitude =
+      some ((intSpelling negative magnitude).length, m') := by
+  rw [writeDigits32M_eq_body]
+  cases negative with
+  | false =>
+    simp only [Bool.false_eq_true, ite_false]
+    obtain ⟨m', hm'⟩ := writeDigits32Body_some (m0 := m) (p := p) (off1 := off)
+      (signLen := 0) (magnitude := magnitude) hpw hmag (fun k hk => hw k (by omega))
+    refine ⟨m', ?_⟩
+    rw [hm', intSpelling_length]
+    simp
+  | true =>
+    simp only [ite_true]
+    obtain ⟨m0, hm0⟩ := storeBytesFrom_some (p := p) (k := off)
+      (bs := [0x2D]) (by
+        intro i hi
+        have hi0 : i = 0 := by simp at hi; omega
+        subst hi0
+        simpa using hw 0 (by omega))
+    simp only [hm0]
+    have hw0 : ∀ k, k < 11 → p.Writable m0 (off + 1 + k) := by
+      intro k hk
+      have hwi : p.Writable m (off + (1 + k)) := hw (1 + k) (by omega)
+      have hq := writable_of_storeBytesFrom (p := p) (bs := [0x2D]) hm0 hwi
+      simpa [Nat.add_assoc] using hq
+    obtain ⟨m', hm'⟩ := writeDigits32Body_some (m0 := m0) (p := p) (off1 := off + 1)
+      (signLen := 1) (magnitude := magnitude) hpw hmag hw0
+    refine ⟨m', ?_⟩
+    rw [hm', intSpelling_length]
+    simp
+
+theorem writeDigitsLoopAux_some (p : Ptr) (off : Nat) :
+    ∀ (fuel x i : Nat) (m : Mem),
+      (∀ k, k < i → p.Writable m (off + k)) →
+      ∃ m', writeDigitsLoopAux p off fuel m x i = some m' := by
+  intro fuel
+  induction fuel with
+  | zero => intro x i m _; exact ⟨m, rfl⟩
+  | succ fuel ih =>
+      intro x i m hw
+      unfold writeDigitsLoopAux
+      by_cases h2 : 2 ≤ i
+      · rw [if_pos h2]
+        have hpair : ∀ k, k < (pairBytes (x % 100)).length →
+            p.Writable m ((off + i - 2) + k) := by
+          intro k hk
+          rw [pairBytes_length] at hk
+          have heq : (off + i - 2) + k = off + (i - 2 + k) := by omega
+          rw [heq]
+          exact hw (i - 2 + k) (by omega)
+        obtain ⟨m1, hm1⟩ := storeBytesFrom_some (p := p)
+          (k := off + i - 2) (bs := pairBytes (x % 100)) hpair
+        rw [hm1]
+        have hw1 : ∀ k, k < i - 2 → p.Writable m1 (off + k) := by
+          intro k hk
+          have hwin := writable_window_of_storeBytesFrom (p := p) (q := p)
+            (bs := pairBytes (x % 100)) (k := off + i - 2) (n := i) (base := off) hm1
+            (fun j hj => hw j hj)
+          exact hwin k (by omega)
+        exact ih (x / 100) (i - 2) m1 hw1
+      · rw [if_neg h2]
+        by_cases h1 : i = 1
+        · rw [if_pos h1]
+          have hw0 : p.Writable m off := by simpa using hw 0 (by omega)
+          obtain ⟨m', hm'⟩ := storeBytesFrom_some (p := p) (k := off)
+            (bs := [0x30 + UInt8.ofNat x]) (by
+              intro k hk
+              have hk0 : k = 0 := by simp at hk; omega
+              subst hk0
+              simpa using hw0)
+          exact ⟨m', by simp [hm']⟩
+        · rw [if_neg h1]
+          exact ⟨m, rfl⟩
+
+private theorem writeDigitsBody_large_some {m0 : Mem} {p : Ptr}
+    {off1 signLen magnitude n : Nat}
+    (hpw : p.width = 1) (hmag : magnitude < 2 ^ 64)
+    (hge : 100000000 ≤ magnitude) (hn : n = decimalDigitCountSrc magnitude)
+    (hw : ∀ k, k < 20 → p.Writable m0 (off1 + k)) :
+    ∃ m', writeDigitsBody m0 p off1 signLen magnitude n =
+      some (signLen + n, m') := by
+  have hlen : n = (decSpelling magnitude).length := by
+    rw [hn]
+    exact decimalDigitCountSpec_holds magnitude hmag
+  have hnle : n ≤ 20 := by
+    rw [hlen]
+    exact decSpelling_length_le_of_lt (k := 20) (by decide)
+      (by
+        have hpow : (2 : Nat) ^ 64 < 10 ^ 20 := by decide
+        omega)
+  unfold writeDigitsBody
+  rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+  obtain ⟨m', hm'⟩ := writeDigitsLoopAux_some p off1 (n / 2 + 1) magnitude n m0
+    (fun k hk => hw k (by omega))
+  refine ⟨m', ?_⟩
+  simp [writeDigitsLoop, hm']
+
+theorem writeDigitsM_large_some {m : Mem} {p : Ptr} {off : Nat}
+    {negative : Bool} {magnitude : Nat}
+    (hpw : p.width = 1) (hmag : magnitude < 2 ^ 64)
+    (hge : 100000000 ≤ magnitude)
+    (hw : ∀ k, k < 21 → p.Writable m (off + k)) :
+    ∃ m', writeDigitsM m p off negative magnitude
+        (decimalDigitCountSrc magnitude) =
+      some ((intSpelling negative magnitude).length, m') := by
+  rw [writeDigitsM_eq_body]
+  cases negative with
+  | false =>
+    simp only [Bool.false_eq_true, ite_false]
+    obtain ⟨m', hm'⟩ := writeDigitsBody_large_some (m0 := m) (p := p) (off1 := off)
+      (signLen := 0) (magnitude := magnitude) (n := decimalDigitCountSrc magnitude)
+      hpw hmag hge rfl (fun k hk => hw k (by omega))
+    refine ⟨m', ?_⟩
+    rw [hm', intSpelling_length, decimalDigitCountSpec_holds magnitude hmag]
+    simp
+  | true =>
+    simp only [ite_true]
+    obtain ⟨m0, hm0⟩ := storeBytesFrom_some (p := p) (k := off)
+      (bs := [0x2D]) (by
+        intro i hi
+        have hi0 : i = 0 := by simp at hi; omega
+        subst hi0
+        simpa using hw 0 (by omega))
+    simp only [hm0]
+    have hw0 : ∀ k, k < 20 → p.Writable m0 (off + 1 + k) := by
+      intro k hk
+      have hwi : p.Writable m (off + (1 + k)) := hw (1 + k) (by omega)
+      have hq := writable_of_storeBytesFrom (p := p) (bs := [0x2D]) hm0 hwi
+      simpa [Nat.add_assoc] using hq
+    obtain ⟨m', hm'⟩ := writeDigitsBody_large_some (m0 := m0) (p := p) (off1 := off + 1)
+      (signLen := 1) (magnitude := magnitude) (n := decimalDigitCountSrc magnitude)
+      hpw hmag hge rfl hw0
+    refine ⟨m', ?_⟩
+    rw [hm', intSpelling_length, decimalDigitCountSpec_holds magnitude hmag]
+    simp
+
 /-! ## Non-vacuity witnesses -/
 
 /-- The `-0` spelling never arises, and the source's spelling of zero is a single
@@ -3049,6 +3476,15 @@ theorem witness_writeDigits32_zero_applies {m' : Mem}
 #print axioms writeDigits32_zero
 #print axioms writeDigits_with_digitCount
 #print axioms writeDigits_with_digitCount_closed
+#print axioms storeBytesFrom_some
+#print axioms writePairM_some
+#print axioms write4M_some
+#print axioms write4PadM_some
+#print axioms writeDigits32Body_some
+#print axioms writeDigits32M_some
+#print axioms writeDigitsLoopAux_some
+#print axioms writeDigitsBody_large_some
+#print axioms writeDigitsM_large_some
 #print axioms witness_writeDigits_zero_applies
 #print axioms witness_writeDigits32_zero_applies
 #print axioms decSpelling_lt
@@ -3060,9 +3496,11 @@ theorem witness_writeDigits32_zero_applies {m' : Mem}
 #print axioms decSpelling_spec
 #print axioms decSpelling_length_spec
 #print axioms decSpelling_length_le_iff
+#print axioms decSpelling_length_le_of_lt
 #print axioms decSpelling_length_eq_iff
 #print axioms decSpelling_length_of_bounds
 #print axioms intSpelling_length
+#print axioms intSpelling_nonempty
 #print axioms intSpelling_eq_intText
 #print axioms decDigitsLut_pair
 #print axioms pairBytes_eq_decSpelling

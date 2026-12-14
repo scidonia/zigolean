@@ -12,18 +12,28 @@ lets the cursor be proved before `BufferSource`.
 
 Pinned slices (whole file `python/src/zigolean_dumps.zig`, sha256
 `113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4`):
-`refill` `:569-574` (`68eb5e7b…ef67`), `putByte` `:576-580` (`a1f55e3c…80c5`),
-`appendBytes` `:597-602` (`21a6f1bd…7f92`).
+`init` `:547-549` (`9ca0768a…26a6`), `room` `:551-553` (`d87f9420…6cd`),
+`sync` `:556-558` (`de68b17d…fb0`), `reacquire` `:563-566`
+(`1dcbce03…27f`), `refill` `:569-574` (`68eb5e7b…ef67`), `putByte`
+`:576-580` (`a1f55e3c…80c5`), `putNewlineIndent` `:583-593`
+(`fcf86bbb…8e5`), `appendBytes` `:597-602` (`21a6f1bd…7f92`),
+`putUnchecked` `:605-608` (`2d08defd…d1f`), `putIntUnchecked` `:614-620`
+(`6f989698…5f3`), `putBoolUnchecked` `:622-628` (`b2bfb65e…baf`),
+`putNullUnchecked` `:630-633` (`1022e952…084`), `putFloatUnchecked`
+`:635-642` (`6552feb1…92f2`), `putFloat` `:645-656` (`a4bcb5a5…9e3`),
+`putEscape` `:853-856` (`9242ae51…957b`).
 
 Facts the committed growth postcondition does not state are named rather than
 assumed, in `EnsureFrame`: the memory stays well formed, the new heap span is a
 writable byte view, the capacity stays inside the word, and an admitted growth
-request never silently refuses.  `BufferHeapWritable` is the cursor's own
-byte-view fact.  The address-space side of an ensure request is an explicit
-hypothesis of each caller (`c.used + want < 2 ^ 64`), because the committed
-postcondition does not bound the capacity.  All are hypotheses, never axioms.
+request never silently refuses.  `BufferHeapWritable` is the shared heap-span
+byte-view fact from `Encoder.Externs`.  The address-space side of an ensure
+request is an explicit hypothesis of each caller (`c.used + want < 2 ^ 64`),
+because the committed postcondition does not bound the capacity.  All are
+hypotheses, never axioms.
 -/
 import Zigolean.Theory.ZigSubset.Encoder.Externs
+import Zigolean.Theory.ZigSubset.Encoder.IntSource
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -72,18 +82,156 @@ def appendBytesSourceText : String :=
 def appendBytesSha256 : String :=
   "21a6f1bd107e57203babd897fce479558ab65ea8ab25263e391a9d1ef32a7f92"
 
-/-! ## Two facts of the heap span -/
+/-- Exact text of `Cursor.init` (`python/src/zigolean_dumps.zig:547-549`),
+sha256 `9ca0768a…26a6`. -/
+def initSourceText : String :=
+  "    pub inline fn init(buf: *Buffer) Cursor {\n" ++
+  "        return .{ .buf = buf, .p = buf.base() + buf.len, .end = buf.base() + buf.cap };\n" ++
+  "    }\n"
 
-/-- The buffer's heap span, when present, is a byte view a writer may store
-through: width one (so element `k` is byte `offset + k`) and not const. -/
-def BufferHeapWritable (b : BufferState) : Prop :=
-  ∀ p, b.heap = some p → p.width = 1 ∧ p.isConst = false
+def initSha256 : String :=
+  "9ca0768ac9ec8421d2355727ea1236ee4439c628e8c5978f09ba2ab2cdfe26a6"
 
-/-- `BufferHeapWritable` supplies the byte-view hypothesis of the write
-helpers. -/
-theorem bufferHeapWidth_of_writable {b : BufferState} (h : BufferHeapWritable b) :
-    BufferHeapWidth b :=
-  fun p hp => (h p hp).1
+/-- Exact text of `Cursor.room` (`:551-553`), sha256 `d87f9420…6cd`. -/
+def roomSourceText : String :=
+  "    pub inline fn room(self: *const Cursor) usize {\n" ++
+  "        return @intFromPtr(self.end) - @intFromPtr(self.p);\n" ++
+  "    }\n"
+
+def roomSha256 : String :=
+  "d87f9420e88c3d476c24584f14952ebd983df07c44e5e14565c4aea04ff7b6cd"
+
+/-- Exact text of `Cursor.sync` (`:556-558`), sha256 `de68b17d…fb0`. -/
+def syncSourceText : String :=
+  "    pub inline fn sync(self: *Cursor) void {\n" ++
+  "        self.buf.len = @intFromPtr(self.p) - @intFromPtr(self.buf.baseConst());\n" ++
+  "    }\n"
+
+def syncSha256 : String :=
+  "de68b17d570bb87630fdc5b9b36c11807a31e0fa3963cb8c4820254270841fb0"
+
+/-- Exact text of `Cursor.reacquire` (`:563-566`), sha256 `1dcbce03…27f`. -/
+def reacquireSourceText : String :=
+  "    pub inline fn reacquire(self: *Cursor) void {\n" ++
+  "        self.p = self.buf.base() + self.buf.len;\n" ++
+  "        self.end = self.buf.base() + self.buf.cap;\n" ++
+  "    }\n"
+
+def reacquireSha256 : String :=
+  "1dcbce032a46e0265ad296aa9c3172d34dc655d728c8f3f1c0877c0f52dd627f"
+
+/-- Exact text of `Cursor.putNewlineIndent` (`:583-593`), sha256
+`fcf86bbb…8e5`. -/
+def putNewlineIndentSourceText : String :=
+  "    pub fn putNewlineIndent(self: *Cursor, width: usize) EncodeError!void {\n" ++
+  "        try self.putByte('\\n');\n" ++
+  "        var left = width;\n" ++
+  "        while (left != 0) {\n" ++
+  "            if (self.room() == 0) try self.refill(@min(left, 256));\n" ++
+  "            const chunk = @min(left, self.room());\n" ++
+  "            @memset(self.p[0..chunk], ' ');\n" ++
+  "            self.p += chunk;\n" ++
+  "            left -= chunk;\n" ++
+  "        }\n" ++
+  "    }\n"
+
+def putNewlineIndentSha256 : String :=
+  "fcf86bbb166d85c22b7a50130f6eb1fffb6d51b96d939bebc0d1f5b4647e08e5"
+
+/-- Exact text of `Cursor.putUnchecked` (`:605-608`), sha256
+`2d08defd…d1f`. -/
+def putUncheckedSourceText : String :=
+  "    pub inline fn putUnchecked(self: *Cursor, s: []const u8) void {\n" ++
+  "        copyBytes(self.p, s);\n" ++
+  "        self.p += s.len;\n" ++
+  "    }\n"
+
+def putUncheckedSha256 : String :=
+  "2d08defd3e79ddaf4bc6f07825e94e2731c023ae3659efebf1feffd5ad656d1f"
+
+/-- Exact text of `Cursor.putIntUnchecked` (`:614-620`), sha256
+`6f989698…5f3`. -/
+def putIntUncheckedSourceText : String :=
+  "    pub inline fn putIntUnchecked(self: *Cursor, negative: bool, magnitude: u64) void {\n" ++
+  "        if (magnitude <= max_u32) {\n" ++
+  "            self.p += writeDigits32(self.p, negative, @intCast(magnitude));\n" ++
+  "        } else {\n" ++
+  "            self.p += writeDigits(self.p, negative, magnitude);\n" ++
+  "        }\n" ++
+  "    }\n"
+
+def putIntUncheckedSha256 : String :=
+  "6f989698e23018df62e4219c25ba2a79089c5d83dbe9a78e8f91b6793f65d5f3"
+
+/-- Exact text of `Cursor.putBoolUnchecked` (`:622-628`), sha256
+`b2bfb65e…baf`. -/
+def putBoolUncheckedSourceText : String :=
+  "    pub inline fn putBoolUnchecked(self: *Cursor, value: bool) void {\n" ++
+  "        // Both spellings fit one word; the trailing zero bytes are never part\n" ++
+  "        // of the output.\n" ++
+  "        const pattern: u64 = if (value) 0x00000000_65757274 else 0x00000065_736c6166;\n" ++
+  "        storeWord(self.p, pattern);\n" ++
+  "        self.p += if (value) 4 else 5;\n" ++
+  "    }\n"
+
+def putBoolUncheckedSha256 : String :=
+  "b2bfb65e09eabc9c4ba98fdf355afc0de3f54d8bdd924ae3adec37b323ec3baf"
+
+/-- Exact text of `Cursor.putNullUnchecked` (`:630-633`), sha256
+`1022e952…084`. -/
+def putNullUncheckedSourceText : String :=
+  "    pub inline fn putNullUnchecked(self: *Cursor) void {\n" ++
+  "        storeWord32(self.p, 0x6c6c756e);\n" ++
+  "        self.p += 4;\n" ++
+  "    }\n"
+
+def putNullUncheckedSha256 : String :=
+  "1022e952be1bf9b4700e0125fbcc48020f3607cc6eda0ea2c1c596a3707f6084"
+
+/-- Exact text of `Cursor.putFloatUnchecked` (`:635-642`), sha256
+`6552feb1…92f2`. -/
+def putFloatUncheckedSourceText : String :=
+  "    pub fn putFloatUnchecked(self: *Cursor, value: f64) EncodeError!void {\n" ++
+  "        if (!std.math.isFinite(value)) return error.NonFiniteFloat;\n" ++
+  "        if (writeShortFloat(self.p, value)) |len| {\n" ++
+  "            self.p += len;\n" ++
+  "            return;\n" ++
+  "        }\n" ++
+  "        try self.putFloat(value);\n" ++
+  "    }\n"
+
+def putFloatUncheckedSha256 : String :=
+  "6552feb1d51d5f10239b8c8e20010c2e295c0766e2d2a8e67a3024a9133892f2"
+
+/-- Exact text of `Cursor.putFloat` (`:645-656`), sha256 `a4bcb5a5…9e3`. -/
+def putFloatSourceText : String :=
+  "    pub fn putFloat(self: *Cursor, value: f64) EncodeError!void {\n" ++
+  "        if (!std.math.isFinite(value)) return error.NonFiniteFloat;\n" ++
+  "        if (self.room() < max_short_float) try self.refill(max_short_float);\n" ++
+  "        if (writeShortFloat(self.p, value)) |len| {\n" ++
+  "            self.p += len;\n" ++
+  "            return;\n" ++
+  "        }\n" ++
+  "        var tmp: [64]u8 = undefined;\n" ++
+  "        const text = std.fmt.float.render(&tmp, value, .{ .mode = .scientific }) catch\n" ++
+  "            return error.NoMemory;\n" ++
+  "        try self.appendBytes(text);\n" ++
+  "    }\n"
+
+def putFloatSha256 : String :=
+  "a4bcb5a54934ee15a6de8ed85f9e369a657e6ae671b685e8b4c1f2097d91a9e3"
+
+/-- Exact text of `Cursor.putEscape` (`:853-856`), sha256 `9242ae51…957b`. -/
+def putEscapeSourceText : String :=
+  "    inline fn putEscape(self: *Cursor, b: u8) EncodeError!void {\n" ++
+  "        if (self.room() < 8) try self.refill(16);\n" ++
+  "        self.p += writeEscape(self.p, b);\n" ++
+  "    }\n"
+
+def putEscapeSha256 : String :=
+  "9242ae51f5588a6533853d0b9ac6adbb3f6d4bf238160479f3f9a90defcb957b"
+
+/-! ## Explicit growth hypotheses -/
 
 /-- The facts a growth step must keep that the committed growth postcondition
 does not state: the resulting memory is well formed, the heap span stays a
@@ -792,6 +940,250 @@ theorem putUnchecked_spec {m : Mem} {c : CursorState} {s : List UInt8} {bs : Lis
   have hstep := setBytesStep hwf hc.buffer hbytes hc.fits hbw rfl hk hr2
   exact ⟨hstep.1, hstep.2.1, hstep.2.2.1, hstep.2.2.2.1, setBytes_cap hr2⟩
 
+/-! ## `putIntUnchecked` dispatch -/
+
+/-- The source's `scalar_room` (`python/src/zigolean_dumps.zig:222`): the room
+every scalar writer assumes has already been reserved. -/
+def scalarRoom : Nat := 64
+
+/-- The source's `max_u32` (`python/src/zigolean_dumps.zig:458`): the largest
+magnitude the 32-bit writer receives under `@intCast`. -/
+def maxU32 : Nat := 0xFFFF_FFFF
+
+theorem maxU32_eq : maxU32 = 2 ^ 32 - 1 := by decide
+
+theorem two_pow_32_eq : (2 : Nat) ^ 32 = 4294967296 := by decide
+
+/-- The source branch condition `magnitude <= max_u32` is exactly the
+representability condition `magnitude < 2 ^ 32` of the `@intCast` to `u32`. -/
+theorem putIntUnchecked_branch_true_iff (magnitude : Nat) :
+    (magnitude ≤ maxU32) ↔ magnitude < 2 ^ 32 := by
+  rw [maxU32_eq, two_pow_32_eq]
+  omega
+
+/-- The source `scalar_room` covers the signed decimal spelling of every
+`u64` magnitude, so both writers fit the reserved scalar span. -/
+theorem intSpelling_length_le_scalarRoom {negative : Bool} {magnitude : Nat}
+    (hmag : magnitude < 2 ^ 64) :
+    (intSpelling negative magnitude).length ≤ scalarRoom := by
+  have hpow : (2 : Nat) ^ 64 < 10 ^ 20 := by decide
+  have hlt : magnitude < 10 ^ 20 := by omega
+  have hlen : (decSpelling magnitude).length ≤ 20 :=
+    decSpelling_length_le_of_lt (k := 20) (by decide) hlt
+  rw [intSpelling_length]
+  unfold scalarRoom
+  cases negative <;> simp <;> omega
+
+/-- The branch-selected integer writer over an M1 byte span: `writeDigits32`
+when `magnitude ≤ max_u32`, otherwise `writeDigits` with the source's digit
+count. -/
+def putIntUncheckedRawM (m : Mem) (p : Ptr) (off : Nat) (negative : Bool)
+    (magnitude : Nat) : Option (Nat × Mem) :=
+  if magnitude ≤ maxU32 then
+    writeDigits32M m p off negative magnitude
+  else
+    writeDigitsM m p off negative magnitude (decimalDigitCountSrc magnitude)
+
+/-- Under a writable 21-byte span, the dispatch succeeds and the chosen writer
+returns the signed spelling's length. -/
+theorem putIntUncheckedRaw_some {m : Mem} {p : Ptr} {off : Nat}
+    {negative : Bool} {magnitude : Nat}
+    (hpw : p.width = 1) (hmag : magnitude < 2 ^ 64)
+    (hw : ∀ k, k < 21 → p.Writable m (off + k)) :
+    ∃ m', putIntUncheckedRawM m p off negative magnitude =
+      some ((intSpelling negative magnitude).length, m') := by
+  unfold putIntUncheckedRawM
+  by_cases hle : magnitude ≤ maxU32
+  · rw [if_pos hle]
+    have hlt : magnitude < 2 ^ 32 :=
+      (putIntUnchecked_branch_true_iff magnitude).mp hle
+    exact writeDigits32M_some hpw hlt (fun k hk => hw k (by omega))
+  · rw [if_neg hle]
+    have hge : 100000000 ≤ magnitude := by
+      rw [maxU32_eq] at hle
+      omega
+    exact writeDigitsM_large_some hpw hmag hge (fun k hk => hw k (by omega))
+
+/-- Both dispatch branches write the same `intSpelling` bytes: the low branch
+is the 32-bit writer under its `magnitude < 2 ^ 32` domain, and the high branch
+is the 64-bit writer with the source digit count. -/
+theorem putIntUncheckedRaw_spec {m m' : Mem} {p : Ptr} {off : Nat}
+    {negative : Bool} {magnitude : Nat}
+    (hpw : p.width = 1) (hmag : magnitude < 2 ^ 64)
+    (hw : ∀ k, k < 21 → p.Writable m (off + k))
+    (h : putIntUncheckedRawM m p off negative magnitude =
+      some ((intSpelling negative magnitude).length, m')) :
+    ObservedFrom m' p off (intSpelling negative magnitude).length
+      (intSpelling negative magnitude) := by
+  unfold putIntUncheckedRawM at h
+  by_cases hle : magnitude ≤ maxU32
+  · rw [if_pos hle] at h
+    have hlt : magnitude < 2 ^ 32 :=
+      (putIntUnchecked_branch_true_iff magnitude).mp hle
+    exact writeDigits32_spec hpw hlt (fun k hk => hw k (by omega)) h
+  · rw [if_neg hle] at h
+    exact writeDigits_with_digitCount_closed hpw hmag (fun k hk => hw k (by omega)) h
+
+/-- The cursor-level model of `putIntUnchecked`: the unchecked write of the
+signed spelling into the reserved cursor span. -/
+def putIntUncheckedM (m : Mem) (c : CursorState) (negative : Bool)
+    (magnitude : Nat) : Option (Mem × CursorState) :=
+  putUncheckedM m c (intSpelling negative magnitude)
+
+/-- The written spelling is observed on the cursor's heap span in the cursor
+result memory itself. -/
+theorem putIntUnchecked_observed
+    {m : Mem} {c : CursorState} {negative : Bool} {magnitude : Nat}
+    {bs : List UInt8} {m' : Mem} {c' : CursorState} {p : Ptr}
+    (hh : c.buf.heap = some p)
+    (hwf : m.WF) (hc : CursorWellFormed m c) (hbytes : CursorBytes m c bs)
+    (hbw : BufferHeapWritable c.buf) (hmag : magnitude < 2 ^ 64)
+    (hroom : scalarRoom ≤ c.room)
+    (h : putIntUncheckedM m c negative magnitude = some (m', c')) :
+    ObservedFrom m' p c.used (intSpelling negative magnitude).length
+      (intSpelling negative magnitude) := by
+  have hlen : (intSpelling negative magnitude).length ≤ c.room :=
+    Nat.le_trans (intSpelling_length_le_scalarRoom hmag) hroom
+  have hk : ∀ i, i < (intSpelling negative magnitude).length →
+      c.used + i < c.buf.cap := by
+    intro i hi
+    simp only [CursorState.room] at hlen
+    omega
+  unfold putIntUncheckedM putUncheckedM at h
+  obtain ⟨r2, hr2, hfin⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨m2, b2⟩ := r2
+  cases hfin
+  obtain ⟨-, -, -, hb2heap, -, hbytes2, -, -, -⟩ :=
+    setBytes_spec hwf hc.buffer (bufferHeapWidth_of_writable hbw) hk hr2
+  have hb2p : b2.heap = some p := by rw [hb2heap, hh]
+  have hpos : 0 < (intSpelling negative magnitude).length := by
+    have hne := intSpelling_nonempty negative magnitude
+    exact List.length_pos_iff.mpr hne
+  have h0init : BufferInit m2 b2 c.used := by
+    have h0 := (hbytes2 0 hpos).2
+    simpa using h0
+  unfold BufferInit at h0init
+  rw [hb2p] at h0init
+  obtain ⟨cell, hcell, hgen, _⟩ := h0init
+  refine ⟨Nat.le_refl _, cell, hcell, hgen, ?_⟩
+  intro k hklen
+  have hb := hbytes2 k hklen
+  have hbyte := hb.1
+  unfold BufferByte at hbyte
+  rw [hb2p] at hbyte
+  simp only [hcell, hgen, if_pos] at hbyte
+  have hinitk := hb.2
+  unfold BufferInit at hinitk
+  rw [hb2p] at hinitk
+  obtain ⟨cellk, hcellk, hgenk, hinitk'⟩ := hinitk
+  have hceq : cellk = cell := Option.some.inj (hcellk.symm.trans hcell)
+  rw [hceq] at hgenk hinitk'
+  refine ⟨?_, ?_⟩
+  · simpa [Nat.add_assoc] using hbyte
+  · simpa [Nat.add_assoc] using hinitk'
+
+/-- `putIntUnchecked` inherits the unchecked-write postcondition under the
+source's `scalar_room` reservation and the explicit `u64` magnitude domain. -/
+theorem putIntUnchecked_spec {m : Mem} {c : CursorState} {negative : Bool}
+    {magnitude : Nat} {bs : List UInt8} {m' : Mem} {c' : CursorState}
+    (hwf : m.WF) (hc : CursorWellFormed m c) (hbytes : CursorBytes m c bs)
+    (hbw : BufferHeapWritable c.buf) (hmag : magnitude < 2 ^ 64)
+    (hroom : scalarRoom ≤ c.room)
+    (h : putIntUncheckedM m c negative magnitude = some (m', c')) :
+    m'.WF ∧ CursorWellFormed m' c' ∧
+      CursorBytes m' c' (bs ++ intSpelling negative magnitude) ∧
+      BufferHeapWritable c'.buf ∧ c'.buf.cap = c.buf.cap := by
+  have hlen : (intSpelling negative magnitude).length ≤ c.room :=
+    Nat.le_trans (intSpelling_length_le_scalarRoom hmag) hroom
+  have h' : putUncheckedM m c (intSpelling negative magnitude) = some (m', c') := by
+    simpa only [putIntUncheckedM] using h
+  exact putUnchecked_spec hwf hc hbytes hbw hlen h'
+
+/-- The cursor result and any raw dispatch run observe the same spelling bytes
+at the cursor's heap span: the cursor memory itself satisfies the raw-dispatch
+observed-bytes predicate, and every raw dispatch run on the same span satisfies
+the same predicate. -/
+theorem putIntUnchecked_dispatch_spec
+    {m : Mem} {c : CursorState} {negative : Bool} {magnitude : Nat}
+    {bs : List UInt8} {m' : Mem} {c' : CursorState} {p : Ptr}
+    (hh : c.buf.heap = some p) (hpw : p.width = 1)
+    (hwf : m.WF) (hc : CursorWellFormed m c) (hbytes : CursorBytes m c bs)
+    (hbw : BufferHeapWritable c.buf) (hmag : magnitude < 2 ^ 64)
+    (hroom : scalarRoom ≤ c.room)
+    (hw : ∀ k, k < 21 → p.Writable m (c.used + k))
+    (h : putIntUncheckedM m c negative magnitude = some (m', c')) :
+    (m'.WF ∧ CursorWellFormed m' c' ∧
+      CursorBytes m' c' (bs ++ intSpelling negative magnitude) ∧
+      BufferHeapWritable c'.buf ∧ c'.buf.cap = c.buf.cap) ∧
+    ObservedFrom m' p c.used (intSpelling negative magnitude).length
+      (intSpelling negative magnitude) ∧
+    (∀ mraw, putIntUncheckedRawM m p c.used negative magnitude =
+        some ((intSpelling negative magnitude).length, mraw) →
+      ObservedFrom mraw p c.used (intSpelling negative magnitude).length
+        (intSpelling negative magnitude)) := by
+  refine ⟨putIntUnchecked_spec hwf hc hbytes hbw hmag hroom h,
+    putIntUnchecked_observed hh hwf hc hbytes hbw hmag hroom h, ?_⟩
+  intro mraw hmraw
+  exact putIntUncheckedRaw_spec hpw hmag hw hmraw
+
+/-- The dispatch boundary is exact: `max_u32` takes the 32-bit branch and
+`max_u32 + 1` takes the 64-bit branch. -/
+theorem witness_putIntUnchecked_boundary :
+    decide (0 ≤ maxU32) = true ∧
+      decide (4294967295 ≤ maxU32) = true ∧
+      decide (4294967296 ≤ maxU32) = false := by
+  decide
+
+/-- Successful raw writes on both dispatch branches at the concrete witness
+memory and pointer, with the low branch at `42` and the high branch at
+`2 ^ 32`. -/
+theorem witness_putIntUncheckedRaw_low :
+    ∃ m' : Mem, putIntUncheckedRawM witnessMem witnessPtr 0 false 42 =
+      some ((intSpelling false 42).length, m') :=
+  putIntUncheckedRaw_some witnessPtr_width (by decide)
+    (fun k hk => witnessPtr_writable (by omega))
+
+theorem witness_putIntUncheckedRaw_high :
+    ∃ m' : Mem,
+      putIntUncheckedRawM witnessMem witnessPtr 0 false 4294967296 =
+        some ((intSpelling false 4294967296).length, m') :=
+  putIntUncheckedRaw_some witnessPtr_width (by decide)
+    (fun k hk => witnessPtr_writable (by omega))
+
+theorem witness_putIntUncheckedRaw_low_obs :
+    ∃ m' : Mem,
+      putIntUncheckedRawM witnessMem witnessPtr 0 false 42 =
+          some ((intSpelling false 42).length, m') ∧
+        ObservedFrom m' witnessPtr 0 (intSpelling false 42).length
+          (intSpelling false 42) := by
+  obtain ⟨m', hm'⟩ := witness_putIntUncheckedRaw_low
+  exact ⟨m', hm',
+    putIntUncheckedRaw_spec witnessPtr_width (by decide)
+      (fun k hk => witnessPtr_writable (by omega)) hm'⟩
+
+theorem witness_putIntUncheckedRaw_high_obs :
+    ∃ m' : Mem,
+      putIntUncheckedRawM witnessMem witnessPtr 0 false 4294967296 =
+          some ((intSpelling false 4294967296).length, m') ∧
+        ObservedFrom m' witnessPtr 0 (intSpelling false 4294967296).length
+          (intSpelling false 4294967296) := by
+  obtain ⟨m', hm'⟩ := witness_putIntUncheckedRaw_high
+  exact ⟨m', hm',
+    putIntUncheckedRaw_spec witnessPtr_width (by decide)
+      (fun k hk => witnessPtr_writable (by omega)) hm'⟩
+
+/-- The shared model spelling at a concrete magnitude in each sign. -/
+theorem witness_putIntUnchecked_spelling :
+    intSpelling false 42 = [0x34, 0x32] ∧
+      intSpelling true 42 = [0x2D, 0x34, 0x32] := by
+  constructor
+  · unfold intSpelling
+    simp only [Bool.false_eq_true, ite_false, List.nil_append]
+    exact witness_decSpelling_42
+  · unfold intSpelling
+    simp only [ite_true, List.singleton_append]
+    rw [witness_decSpelling_42]
+
 /-! ## Success of the writers -/
 
 theorem setByte_some {m : Mem} {b : BufferState} {k : Nat} {x : UInt8}
@@ -964,7 +1356,6 @@ theorem witness_cursor_room_zero :
         (⟨witnessBuffer, 0⟩ : CursorState).buf.cap :=
   cursor_room_zero_iff (by decide)
 
-#print axioms bufferHeapWidth_of_writable
 #print axioms ensureClamp
 #print axioms witness_ensureFrame
 #print axioms bufferByte_update_len
@@ -997,6 +1388,21 @@ theorem witness_cursor_room_zero :
 #print axioms appendBytes_spec
 #print axioms boolSpelling_word
 #print axioms putUnchecked_spec
+#print axioms maxU32_eq
+#print axioms two_pow_32_eq
+#print axioms putIntUnchecked_branch_true_iff
+#print axioms intSpelling_length_le_scalarRoom
+#print axioms putIntUncheckedRaw_some
+#print axioms putIntUncheckedRaw_spec
+#print axioms putIntUnchecked_dispatch_spec
+#print axioms putIntUnchecked_observed
+#print axioms putIntUnchecked_spec
+#print axioms witness_putIntUnchecked_boundary
+#print axioms witness_putIntUncheckedRaw_low
+#print axioms witness_putIntUncheckedRaw_high
+#print axioms witness_putIntUncheckedRaw_low_obs
+#print axioms witness_putIntUncheckedRaw_high_obs
+#print axioms witness_putIntUnchecked_spelling
 #print axioms setByte_some
 #print axioms setBytes_some
 #print axioms refillM_some

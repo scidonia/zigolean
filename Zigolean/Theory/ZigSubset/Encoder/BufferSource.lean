@@ -98,16 +98,8 @@ def deinitSourceText : String :=
 
 def deinitSha256 : String := "21c9af431793de90792f1abd91fc858a62efa49dc1c0e35751a8466fbedf50a9"
 
-/-- The grown span is a writable byte view: one byte wide and not const, so a
-logical byte offset is a writable element.  `BufferHeapWidth` is the width half;
-the store path also needs the span not to be a const view. -/
-def BufferSpanWritable (b : BufferState) : Prop :=
-  ∀ p, b.heap = some p → p.width = 1 ∧ p.isConst = false
-
-theorem bufferSpanWritable_width {b : BufferState} (h : BufferSpanWritable b) :
-    BufferHeapWidth b := by
-  intro p hp
-  exact (h p hp).1
+-- `BufferHeapWritable` (defined once in `Encoder.Externs`) is the shared
+-- writable-byte-view fact supplied by the growth walls.
 
 /-! ## Capacity growth -/
 
@@ -482,7 +474,7 @@ theorem appendByte_spec
 
 private theorem setByte_some_of_spanWritable
     {m : Mem} {b : BufferState} {k : Nat} {x : UInt8}
-    (hb : BufferWellFormed m b) (hsw : BufferSpanWritable b) (hk : k < b.cap) :
+    (hb : BufferWellFormed m b) (hsw : BufferHeapWritable b) (hk : k < b.cap) :
     ∃ r, setByte m b k x = some r := by
   cases hh : b.heap with
   | none =>
@@ -503,7 +495,7 @@ private theorem setByte_some_of_spanWritable
 private theorem appendByteM_some
     (ensure : Mem → BufferState → Nat → Option (Mem × BufferState))
     {m : Mem} {b : BufferState} {x : UInt8}
-    (hb : BufferWellFormed m b) (hsw : BufferSpanWritable b) (hroom : b.len < b.cap) :
+    (hb : BufferWellFormed m b) (hsw : BufferHeapWritable b) (hroom : b.len < b.cap) :
     ∃ r, appendByteM ensure m b x = some r := by
   unfold appendByteM
   have hnot : ¬ b.len >= b.cap := by omega
@@ -520,7 +512,7 @@ def appendByteProc (ensure : Mem → BufferState → Nat → Option (Mem × Buff
     SourceProc (BufferState × List UInt8 × UInt8) (BufferState × List UInt8) where
   sourceText := appendByteSourceText
   sourceSha256 := appendByteSha256
-  pre := fun m x => BufferWellFormed m x.1 ∧ BufferSpanWritable x.1 ∧
+  pre := fun m x => BufferWellFormed m x.1 ∧ BufferHeapWritable x.1 ∧
     BufferBytes m x.1 x.2.1 ∧ x.1.len < x.1.cap ∧ x.1.cap < 2 ^ 64
   run := fun m x =>
     match appendByteM ensure m x.1 x.2.2 with
@@ -545,7 +537,7 @@ theorem appendByte_refines_pinned
   · intro m x hm hpre y m' hrun
     obtain ⟨b, bs, byte⟩ := x
     obtain ⟨hb, hsw, hbytes, hroom, hcaplt⟩ := hpre
-    have hbw : BufferHeapWidth b := bufferSpanWritable_width hsw
+    have hbw : BufferHeapWidth b := bufferHeapWidth_of_writable hsw
     cases hsome : appendByteM ensure m b byte with
     | none =>
         simp only [appendByteProc, hsome] at hrun
@@ -631,7 +623,7 @@ theorem witness_appendByteRefines_nonvacuous :
       have hk' : k < witnessAppendBuf.len := hk
       simp only [witnessAppendBuf] at hk'
       exact absurd hk' (Nat.not_lt_zero k)
-  have hsw : BufferSpanWritable witnessAppendBuf := by
+  have hsw : BufferHeapWritable witnessAppendBuf := by
     intro p hp
     rw [witnessAppendBuf_heap hp]
     exact ⟨hwidth, hconst⟩
@@ -652,7 +644,7 @@ theorem witness_appendByteRefines_nonvacuous :
       (witnessAppendBuf, [], 0x41) :=
     ⟨hbwf, hsw, hbytes, hroom, hcaplt⟩
   obtain ⟨r, hr⟩ := appendByteM_some (fun _ _ _ => none) (x := 0x41) hbwf hsw hroom
-  have hbw : BufferHeapWidth witnessAppendBuf := bufferSpanWritable_width hsw
+  have hbw : BufferHeapWidth witnessAppendBuf := bufferHeapWidth_of_writable hsw
   have hspec := appendByteM_room (fun _ _ _ => none) (x := 0x41) halloc_wf hbwf hbw hbytes hroom hr
   refine ⟨hpre, r, ?_, ?_⟩
   · simp only [appendByteProc, hr]
@@ -1071,7 +1063,7 @@ private structure GrowPath (m : Mem) (b : BufferState) (extra : Nat)
   ownership : OwnershipPreserved m m'
   width : BufferHeapWidth b'
   wf : m'.WF
-  spanWritable : BufferSpanWritable b'
+  spanWritable : BufferHeapWritable b'
 
 private theorem growCore_of_path {m : Mem} {b : BufferState} {extra : Nat}
     {m' : Mem} {b' : BufferState} (hp : GrowPath m b extra m' b') :
@@ -1430,7 +1422,7 @@ private theorem ensureWith_owner_core
     (h : ensureWith grow freeOrKeep mallocOp copyOp m b extra = some (m', b')) :
     GrowCore m b extra m' b' ∧
       (BufferHeapWidth b → BufferHeapWidth b') ∧
-      (BufferSpanWritable b → BufferSpanWritable b') ∧
+      (BufferHeapWritable b → BufferHeapWritable b') ∧
       (GrowIdentity grow → PostIdentity b b') := by
   simp only [ensureWith, hown] at h
   by_cases hover : b.len + extra < 2 ^ 64
@@ -1504,7 +1496,7 @@ private theorem ensureWith_unowned_core
     (h : ensureWith grow freeOrKeep mallocOp copyOp m b extra = some (m', b')) :
     GrowCore m b extra m' b' ∧
       (BufferHeapWidth b → BufferHeapWidth b') ∧
-      (BufferSpanWritable b → BufferSpanWritable b') ∧
+      (BufferHeapWritable b → BufferHeapWritable b') ∧
       PostIdentity b b' := by
   simp only [ensureWith, hown] at h
   by_cases hover : b.len + extra < 2 ^ 64
@@ -1594,7 +1586,7 @@ private theorem ensureWith_owner_post
     (h : ensureWith grow freeOrKeep mallocOp copyOp m b extra = some (m', b')) :
     BufferEnsurePost m b extra m' b' ∧
       (BufferHeapWidth b → BufferEnsurePostFull m b extra m' b') ∧
-      (BufferSpanWritable b → BufferSpanWritable b') := by
+      (BufferHeapWritable b → BufferHeapWritable b') := by
   obtain ⟨hcore, hwidth, hspan, hid⟩ :=
     ensureWith_owner_core grow release mallocOp copyOp hwf hb hown hcontract hframe hgwf hcopy h
   exact ⟨ensurePost_of_core hcore (hid hident),
@@ -1612,7 +1604,7 @@ private theorem ensureWith_unowned_post
     (h : ensureWith grow freeOrKeep mallocOp copyOp m b extra = some (m', b')) :
     BufferEnsurePost m b extra m' b' ∧
       (BufferHeapWidth b → BufferEnsurePostFull m b extra m' b') ∧
-      (BufferSpanWritable b → BufferSpanWritable b') := by
+      (BufferHeapWritable b → BufferHeapWritable b') := by
   obtain ⟨hcore, hwidth, hspan, hid⟩ :=
     ensureWith_unowned_core grow release mallocOp copyOp hwf hb hown hmalloc hcopy h
   exact ⟨ensurePost_of_core hcore hid,
@@ -1718,9 +1710,9 @@ theorem ensureWith_heapWritable
     (hwf : m.WF) (hb : BufferWellFormed m b)
     (hcontract : OwnerContract grow release) (hframe : GrowFrame grow)
     (hgrowwf : GrowWF grow) (hmalloc : MallocWall mallocOp) (hcopy : CopyWall copyOp)
-    (hsw : BufferSpanWritable b)
+    (hsw : BufferHeapWritable b)
     (h : ensureWith grow freeOrKeep mallocOp copyOp m b extra = some (m', b')) :
-    BufferSpanWritable b' := by
+    BufferHeapWritable b' := by
   by_cases hown : b.owner = none
   · obtain ⟨_, _, hspan, _⟩ := ensureWith_unowned_core grow release mallocOp copyOp
       hwf hb hown hmalloc hcopy h
@@ -1829,7 +1821,6 @@ theorem ensureWith_success
 #print axioms growWF_growFresh
 #print axioms freeOrKeep_spec
 #print axioms ensure_noop
-#print axioms bufferSpanWritable_width
 #print axioms reset_spec
 #print axioms deinitB_obligation
 #print axioms ensure_owner

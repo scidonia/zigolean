@@ -29,16 +29,19 @@ Pinned slices (whole file `python/src/zigolean_dumps.zig`, sha256
 `:782-840` (`b96c2d2c…6ae2`).
 
 The SIMD and scan helpers remain behind the `CleanPrefixWall` and are not
-modelled internally; each pinned below is the wall's source in
-`python/src/zigolean_dumps.zig`:
+modelled internally; each helper below has its exact source slice pinned in
+`python/src/zigolean_dumps.zig` (the final row names the byte-wise predicate
+transcribed from the four mask helpers, not a single source slice):
 
 | helper | lines | sha256 |
 | --- | --- | --- |
-| `copyCleanPrefix` | 1123-1177 | `21a8e82eb6937a1af3d54aa8df3e9446553068ec70344e115d183d877e1af437` |
-| `specialMask` | 1175-1181 | `633d24a4995bdb983aea40d570935049d0314eb9b82b0d5b1d3e8921f5a46329` |
-| `specialMask8` + `specialMask4` | 1088-1101 | `9df5a40c6c5346a19f4cc57f62d3956a8c4ab3def3f7ffc78f96cd36de52a71d` |
-| `cleanWord` | 1106-1119 | `cd1f5932ae7988fdde283c0c0bf9858372fd10f41c00481e6022beddea941a8e` |
-| `specialMask1` (byte-wise predicate transcription of `specialMask`/`specialMask8`/`specialMask4`) | 1088-1101 and 1175-1181 | `9df5a40c…2a71d`, `633d24a4…6329` |
+| `specialMask32` | 994-999 | `874cbd3ea33b7a6fd21922610c4a09c7cc046e0c01275e076c7c74c682d35fcb` |
+| `specialMask8` | 1088-1093 | `fd40dc6d31b82e822313a1556f14bce9ed98c15640df2010eeb3088c2735153a` |
+| `specialMask4` | 1096-1101 | `b14f92110b605c08ca404a4946b99b1f86f67b575d71f2bba4fcadddc2e5ddab` |
+| `cleanWord` | 1106-1114 | `ae7fd1bc583bf0f46258727126aeaa97e69772aaf8955721aecdd29f3fd3f4ef` |
+| `copyCleanPrefix` | 1123-1172 | `c97f153fcadc0e3755994e188ede88c6412896fa3bd940106de2c40f489ce160` |
+| `specialMask` | 1175-1180 | `ae98f2bd2d2074864e8602f33ef5c3557afcb00c973fcb75a529a3d3aed4a130` |
+| `specialMask1` (byte-wise predicate transcription of the four mask helpers `specialMask32`, `specialMask8`, `specialMask4`, `specialMask`) | 994-999, 1088-1093, 1096-1101, 1175-1180 | the four exact slice digests in the rows above |
 
 The code-point/UTF-8 layer (`encodeCharsShipped`) is a separate adapter bridge
 and is not claimed here.
@@ -259,6 +262,128 @@ def escapeBodyFromSourceText : String :=
 
 def escapeBodyFromSha256 : String :=
   "b96c2d2c465d5a8dcc91d405f60594ae372b7f3e21c5dd4539a244209fa76ae2"
+
+/-! ## Pinned SIMD wall helper slices -/
+
+/-- Exact text of `specialMask32` (`python/src/zigolean_dumps.zig:994-999`),
+sha256 `874cbd3e…5fcb`. -/
+def specialMask32SourceText : String :=
+  "inline fn specialMask32(block: @Vector(32, u8)) u32 {\n" ++
+  "    const control = block < @as(@Vector(32, u8), @splat(0x20));\n" ++
+  "    const quote = block == @as(@Vector(32, u8), @splat('\"'));\n" ++
+  "    const backslash = block == @as(@Vector(32, u8), @splat('\\\\'));\n" ++
+  "    return @bitCast(control | quote | backslash);\n" ++
+  "}\n"
+
+def specialMask32Sha256 : String :=
+  "874cbd3ea33b7a6fd21922610c4a09c7cc046e0c01275e076c7c74c682d35fcb"
+
+/-- Exact text of `specialMask8` (`:1088-1093`), sha256 `fd40dc6d…153a`. -/
+def specialMask8SourceText : String :=
+  "inline fn specialMask8(block: @Vector(8, u8)) u8 {\n" ++
+  "    const control = block < @as(@Vector(8, u8), @splat(0x20));\n" ++
+  "    const quote = block == @as(@Vector(8, u8), @splat('\"'));\n" ++
+  "    const backslash = block == @as(@Vector(8, u8), @splat('\\\\'));\n" ++
+  "    return @bitCast(control | quote | backslash);\n" ++
+  "}\n"
+
+def specialMask8Sha256 : String :=
+  "fd40dc6d31b82e822313a1556f14bce9ed98c15640df2010eeb3088c2735153a"
+
+/-- Exact text of `specialMask4` (`:1096-1101`), sha256 `b14f9211…ddab`. -/
+def specialMask4SourceText : String :=
+  "inline fn specialMask4(block: @Vector(4, u8)) u4 {\n" ++
+  "    const control = block < @as(@Vector(4, u8), @splat(0x20));\n" ++
+  "    const quote = block == @as(@Vector(4, u8), @splat('\"'));\n" ++
+  "    const backslash = block == @as(@Vector(4, u8), @splat('\\\\'));\n" ++
+  "    return @bitCast(control | quote | backslash);\n" ++
+  "}\n"
+
+def specialMask4Sha256 : String :=
+  "b14f92110b605c08ca404a4946b99b1f86f67b575d71f2bba4fcadddc2e5ddab"
+
+/-- Exact text of `cleanWord` (`:1106-1114`), sha256 `ae7fd1bc…f4ef`. -/
+def cleanWordSourceText : String :=
+  "inline fn cleanWord(word: u64) bool {\n" ++
+  "    const low = word -% @as(u64, 0x2020202020202020);\n" ++
+  "    const below_32 = low & ~word & @as(u64, 0x8080808080808080);\n" ++
+  "    const quote = word ^ @as(u64, 0x2222222222222222);\n" ++
+  "    const has_quote = (quote -% @as(u64, 0x0101010101010101)) & ~quote & @as(u64, 0x8080808080808080);\n" ++
+  "    const slash = word ^ @as(u64, 0x5c5c5c5c5c5c5c5c);\n" ++
+  "    const has_slash = (slash -% @as(u64, 0x0101010101010101)) & ~slash & @as(u64, 0x8080808080808080);\n" ++
+  "    return (below_32 | has_quote | has_slash) == 0;\n" ++
+  "}\n"
+
+def cleanWordSha256 : String :=
+  "ae7fd1bc583bf0f46258727126aeaa97e69772aaf8955721aecdd29f3fd3f4ef"
+
+/-- Exact text of `copyCleanPrefix` (`:1123-1172`), sha256 `c97f153f…e160`. -/
+def copyCleanPrefixSourceText : String :=
+  "inline fn copyCleanPrefix(out: [*]u8, value: []const u8) usize {\n" ++
+  "    const len = value.len;\n" ++
+  "    if (len >= 16) {\n" ++
+  "        var i: usize = 0;\n" ++
+  "        while (i + 16 <= len) : (i += 16) {\n" ++
+  "            const block: @Vector(16, u8) = value[i..][0..16].*;\n" ++
+  "            if (specialMask(block) != 0) return i;\n" ++
+  "            out[i..][0..16].* = block;\n" ++
+  "        }\n" ++
+  "        if (i < len) {\n" ++
+  "            const start = len - 16;\n" ++
+  "            const tail: @Vector(16, u8) = value[start..][0..16].*;\n" ++
+  "            if (specialMask(tail) != 0) return start;\n" ++
+  "            out[start..][0..16].* = tail;\n" ++
+  "        }\n" ++
+  "        return len;\n" ++
+  "    }\n" ++
+  "    if (len >= 8) {\n" ++
+  "        const head: @Vector(8, u8) = value[0..8].*;\n" ++
+  "        if (specialMask8(head) != 0) return 0;\n" ++
+  "        @as(*align(1) @Vector(8, u8), @ptrCast(out)).* = head;\n" ++
+  "        if (len == 8) return len;\n" ++
+  "        const tail: @Vector(8, u8) = value[len - 8 ..][0..8].*;\n" ++
+  "        if (specialMask8(tail) != 0) return 0;\n" ++
+  "        @as(*align(1) @Vector(8, u8), @ptrCast(out + len - 8)).* = tail;\n" ++
+  "        return len;\n" ++
+  "    }\n" ++
+  "    if (len >= 4) {\n" ++
+  "        const head: @Vector(4, u8) = value[0..4].*;\n" ++
+  "        if (specialMask4(head) != 0) return 0;\n" ++
+  "        if (len == 4) {\n" ++
+  "            @as(*align(1) @Vector(4, u8), @ptrCast(out)).* = head;\n" ++
+  "            return len;\n" ++
+  "        }\n" ++
+  "        const tail: @Vector(4, u8) = value[len - 4 ..][0..4].*;\n" ++
+  "        if (specialMask4(tail) != 0) return 0;\n" ++
+  "        @as(*align(1) @Vector(4, u8), @ptrCast(out)).* = head;\n" ++
+  "        @as(*align(1) @Vector(4, u8), @ptrCast(out + len - 4)).* = tail;\n" ++
+  "        return len;\n" ++
+  "    }\n" ++
+  "    // A body shorter than one machine word is cheaper to test and copy byte\n" ++
+  "    // by byte than through the escape table's indexed load.\n" ++
+  "    var i: usize = 0;\n" ++
+  "    while (i < len) : (i += 1) {\n" ++
+  "        const b = value[i];\n" ++
+  "        if (b < 0x20 or b == '\"' or b == '\\\\') return 0;\n" ++
+  "        out[i] = b;\n" ++
+  "    }\n" ++
+  "    return len;\n" ++
+  "}\n"
+
+def copyCleanPrefixSha256 : String :=
+  "c97f153fcadc0e3755994e188ede88c6412896fa3bd940106de2c40f489ce160"
+
+/-- Exact text of `specialMask` (`:1175-1180`), sha256 `ae98f2bd…a130`. -/
+def specialMaskSourceText : String :=
+  "inline fn specialMask(block: @Vector(16, u8)) u16 {\n" ++
+  "    const control = block < @as(@Vector(16, u8), @splat(0x20));\n" ++
+  "    const quote = block == @as(@Vector(16, u8), @splat('\"'));\n" ++
+  "    const backslash = block == @as(@Vector(16, u8), @splat('\\\\'));\n" ++
+  "    return @bitCast(control | quote | backslash);\n" ++
+  "}\n"
+
+def specialMaskSha256 : String :=
+  "ae98f2bd2d2074864e8602f33ef5c3557afcb00c973fcb75a529a3d3aed4a130"
 
 /-! ## The list view of D1's escaping -/
 

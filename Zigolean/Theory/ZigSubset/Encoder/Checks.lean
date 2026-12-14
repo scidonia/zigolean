@@ -61,6 +61,12 @@ def encoderDumpsAnchors : List String :=
     "return row[7];",
     "inline fn needsEscape(b: u8) bool {",
     "return escape_table[b][7] != 0;",
+    -- Externs and constants anchored by the encoder slice.
+    "extern fn malloc(n: usize) ?*anyopaque;",
+    "extern fn free(p: ?*anyopaque) void;",
+    "pub const scalar_room = 64;",
+    "const max_u32: u64 = 0xFFFF_FFFF;",
+    "const max_short_float = 32;",
     -- Buffer, growth, and the single-byte/append writers.
     "pub const Buffer = struct {",
     "const inline_cap = 512;",
@@ -101,6 +107,7 @@ def encoderDumpsAnchors : List String :=
     "pub fn appendBytes(self: *Cursor, s: []const u8) EncodeError!void {",
     "if (s.len > self.room()) try self.refill(s.len);",
     "pub inline fn putUnchecked(self: *Cursor, s: []const u8) void {",
+    "pub inline fn putIntUnchecked(self: *Cursor, negative: bool, magnitude: u64) void {",
     "pub inline fn putBoolUnchecked(self: *Cursor, value: bool) void {",
     "pub inline fn putNullUnchecked(self: *Cursor) void {",
     -- Cycle and depth guard.
@@ -157,7 +164,16 @@ def encoderDumpsAnchors : List String :=
     putCheckedQuotedSourceText,
     escapeBodyReservedSourceText,
     escapeBodyFromSourceText,
-    copyBytesSourceText ]
+    copyBytesSourceText,
+    -- Cursor helpers.
+    initSourceText, roomSourceText, syncSourceText, reacquireSourceText,
+    putNewlineIndentSourceText, putUncheckedSourceText, putIntUncheckedSourceText,
+    putBoolUncheckedSourceText, putNullUncheckedSourceText,
+    putFloatUncheckedSourceText, putFloatSourceText, putEscapeSourceText,
+    -- SIMD wall helpers and exact store words.
+    storeWord32SourceText, storeWordSourceText,
+    specialMask32SourceText, specialMask8SourceText, specialMask4SourceText,
+    cleanWordSourceText, copyCleanPrefixSourceText, specialMaskSourceText ]
 
 /-- Anchors in `python/src/zigolean_json_ext.zig` for the dumps option adapter
 and snapshot/refcount obligations that remain outside this slice. -/
@@ -192,7 +208,14 @@ def encoderSliceDigests : List String :=
     pow10Sha256, decimalDigitCountSha256,
     putStringSha256, putReservedQuotedSha256,
     putStringReservedSha256, putCheckedQuotedSha256,
-    escapeBodyReservedSha256, escapeBodyFromSha256 ]
+    escapeBodyReservedSha256, escapeBodyFromSha256,
+    initSha256, roomSha256, syncSha256, reacquireSha256,
+    putNewlineIndentSha256, putUncheckedSha256, putIntUncheckedSha256,
+    putBoolUncheckedSha256, putNullUncheckedSha256,
+    putFloatUncheckedSha256, putFloatSha256, putEscapeSha256,
+    storeWord32Sha256, storeWordSha256,
+    specialMask32Sha256, specialMask8Sha256, specialMask4Sha256,
+    cleanWordSha256, copyCleanPrefixSha256, specialMaskSha256 ]
 
 def digestShapeOk (s : String) : Bool :=
   s.length == 64 && s.all (fun c => ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f'))
