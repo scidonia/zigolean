@@ -101,14 +101,12 @@ def Refines (p : Program) (o : ExternOracle) (m : SourceModel) : Prop :=
 theorem Program.wf_comptime {p : Program} (h : p.wf = true) :
     p.asserts.all (ComptimeAssertion.holds p.layout) = true := by
   unfold Program.wf at h
-  simp only [Bool.and_eq_true] at h
-  exact h.1.1.2
+  simp_all only [Bool.and_eq_true]
 
 /-- `Program.wf` exposes every function body's typing. -/
 theorem Program.wf_bodies {p : Program} (h : p.wf = true) :
     p.funcs.all (Func.wf p) = true := by
   unfold Program.wf at h
-  simp only [Bool.and_eq_true] at h
-  exact h.1.1.1.1.2
+  simp_all only [Bool.and_eq_true]
 
 end Zigolean.Theory.ZigSubset

@@ -33,7 +33,7 @@ semantics or models; it cannot prove those implementations here.
 - N2: no actual Zig-to-Z0 translation; C5 witness is conditional; P2 anchors/scope.
 - N3b: cursor `putIntUnchecked` dispatch, pin/anchor coverage, buffer-span duplication.
 - N4b: `ParserAdmissible`, `InputOps.Admissible`, `SinkGrow.ok`, C2 duplicate ownership, C3 raw-pointer/buffer release.
-- N5: 62 wall rows for G1-G12; f64 scalar globals; only two shipped functions hand-encoded.
+- N5/R5: source closure now covers the shipped `Options.fromBits`, `isNoncharacter`, `isWs` (fused and sink), `isDigit`, `isRunEnd`, and `needsEscape` slices with parser+encoder guards, anchors/hashes, and denotations; wall manifest reduced from 62 to 60 rows (G1 bitwise and G2 scalar-global rows removed; G3 `token_end`/`escape_table` data modeled while `hex_nibble` data and all comptime initializers remain walls); f64 scalar globals admitted as bit patterns while f64 arithmetic/formatting/literals remain unsupported.
 - D2: S8 is now unconditional via N1; C5-style float semantics remain as proved.
 - L2: L29b landed; no open semantic item from L2 is carried here.
 

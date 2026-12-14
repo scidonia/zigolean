@@ -50,6 +50,9 @@ abbrev Span := Zigolean.Core.Span
 abbrev LocalId := Zigolean.Core.LocalId
 abbrev Mutability := Zigolean.Core.Mutability
 
+instance : BEq Span where
+  beq a b := a.start == b.start && a.stop == b.stop
+
 /-! ## Error sets -/
 
 /-- A finite Zig error set. Zig spells it `error{A, B}`; the union operator is
@@ -618,6 +621,10 @@ inductive Expr where
   | addrOf (s : Span) (ty : Ty) (e : Expr)
   | deref (s : Span) (ty : Ty) (e : Expr)
   | comptimeConst (s : Span) (ty : Ty) (name : String)
+  /-- A module-level table global, read as a value; the table is data pinned
+  by the source program metadata, not evaluated at runtime. -/
+  | tableConst (s : Span) (ty : Ty) (name : String)
+deriving BEq
 
 inductive Stmt where
   | skip (s : Span)
@@ -646,6 +653,7 @@ inductive Stmt where
   | errdeferStmt (s : Span) (body : Stmt)
   | exprStmt (s : Span) (e : Expr)
   | comptimeCheck (s : Span) (cond : Bool) (msg : String)
+deriving BEq
 
 namespace Expr
 
@@ -682,6 +690,7 @@ def ty : Expr → Ty
   | .addrOf _ t _ => t
   | .deref _ t _ => t
   | .comptimeConst _ t _ => t
+  | .tableConst _ t _ => t
 
 def span : Expr → Span
   | .unitLit s => s
@@ -715,6 +724,7 @@ def span : Expr → Span
   | .addrOf s _ _ => s
   | .deref s _ _ => s
   | .comptimeConst s _ _ => s
+  | .tableConst s _ _ => s
 
 end Expr
 
@@ -750,7 +760,7 @@ structure Param where
   span : Span
   id : LocalId
   ty : Ty
-deriving Repr
+deriving Repr, BEq
 
 structure Func where
   span : Span
@@ -758,6 +768,7 @@ structure Func where
   params : List Param
   ret : Ty
   body : Stmt
+deriving BEq
 
 structure ExternDecl where
   id : Nat
@@ -787,16 +798,50 @@ namespace GlobalDecl
 
 /-- Conservative well-formedness of a scalar global: the type is admitted and
 the payload fits its representable scalar range (`bool` is `0` or `1`, an
-integer is below `2 ^ bits`). `f64` globals are not representable by
-`SVal.ofIntAt?` and are rejected rather than admitted with a faulting lookup. -/
+integer is below `2 ^ bits`, an `f64` is a 64-bit pattern below `2 ^ 64`). -/
 def wf (d : GlobalDecl) : Bool :=
   d.ty.wf &&
     match d.ty with
     | .int _ b => decide (d.value < 2 ^ b)
     | .bool => decide (d.value ≤ 1)
+    | .f64 => decide (d.value < 2 ^ 64)
     | _ => false
 
 end GlobalDecl
+
+/-- A module-level table global's literal data: scalars or nested arrays. -/
+inductive TableVal where
+  | scalar (n : Nat)
+  | array (xs : List TableVal)
+deriving Repr, BEq
+
+namespace TableVal
+
+/-- Conservative element-wise fit of literal table data against its declared
+type. `f64` elements are 64-bit bit patterns; aggregates other than arrays and
+pointer-shaped tables are outside the admitted table subset. -/
+def fits : TableVal → Ty → Bool
+  | .scalar n, .bool => decide (n ≤ 1)
+  | .scalar n, .int _ b => decide (n < 2 ^ b)
+  | .scalar n, .f64 => decide (n < 2 ^ 64)
+  | .array xs, .array k elem =>
+      decide (xs.length = k) && xs.all (fun x => x.fits elem)
+  | _, _ => false
+
+end TableVal
+
+/-- One module-level table global: its name, declared type, and literal data. -/
+structure TableDecl where
+  name : String
+  ty : Ty
+  value : TableVal
+deriving Repr, BEq
+
+namespace TableDecl
+
+def wf (d : TableDecl) : Bool := d.ty.wf && d.value.fits d.ty
+
+end TableDecl
 
 /-- The source-level program interface: functions, extern declarations, the
 entry function, the aggregate layout facts the comptime checks consume, and
@@ -808,6 +853,7 @@ structure Program where
   entry : Nat
   layout : LayoutTable
   globals : List GlobalDecl := []
+  tables : List TableDecl := []
 
 namespace Program
 
@@ -833,6 +879,10 @@ def namesUnique (p : Program) : Bool :=
 
 def globalsUnique (p : Program) : Bool :=
   let names := p.globals.map (fun g => g.name)
+  names.all (fun n => decide ((names.filter (fun m => m == n)).length = 1))
+
+def tablesUnique (p : Program) : Bool :=
+  let names := p.tables.map (fun t => t.name)
   names.all (fun n => decide ((names.filter (fun m => m == n)).length = 1))
 
 end Program
@@ -1036,6 +1086,11 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
         (match p.globals.find? (fun d => d.name == name) with
          | some g => (g.ty == t) && g.wf
          | none => false)
+  | fuel + 1, .tableConst s t name =>
+      s.wf && t.wf &&
+        (match p.tables.find? (fun d => d.name == name) with
+         | some d => (d.ty == t) && d.wf
+         | none => false)
 
 /-- Conservative statement well-formedness at a return type, signature
 environment, layout table, and local context. -/
@@ -1119,11 +1174,12 @@ namespace Program
 function body well typed, every extern signature well formed, and every
 comptime assertion true under the layout table. -/
 def wf (p : Program) : Bool :=
-  p.entryOk && p.namesUnique &&
+  (p.entryOk && p.namesUnique &&
     p.funcs.all (Func.wf p) &&
     p.externs.all (fun e => e.params.all Ty.wf && e.ret.wf) &&
     p.asserts.all (ComptimeAssertion.holds p.layout) &&
-    p.globals.all GlobalDecl.wf && p.globalsUnique
+    p.globals.all GlobalDecl.wf && p.globalsUnique) &&
+    (p.tables.all TableDecl.wf && p.tablesUnique)
 
 end Program
 

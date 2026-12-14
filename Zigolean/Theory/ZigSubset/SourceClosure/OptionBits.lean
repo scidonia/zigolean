@@ -1,10 +1,12 @@
 /-
-The Z0 transcription of the shipped `Options.fromBits`
+The Z0 program for the shipped `Options.fromBits`
 (`python/src/zigolean_dumps.zig:48-64`, method at `55-63`). The function reads
 the five module-level `u64` mask constants and returns an `Options` struct
-literal whose bool fields are `(bits & opt_*) != 0`. The transcription is
-pinned only by source anchors and digests (checked in
-`SourceClosure.Checks`); no parser or actual-Zig refinement is claimed here.
+literal whose bool fields are `(bits & opt_*) != 0`. `Encoded.lean` checks
+that parsing the exact source slice with the repository parser and encoding
+its AST yields this program; source text and the recorded line range are
+checked in `SourceClosure.Checks`, and the recorded digest is verified out of
+band. Actual-Zig compiler fidelity remains outside the model.
 -/
 import Zigolean.Theory.ZigSubset.SourceClosure.Bitwise
 import Zigolean.Theory.ZigSubset.Encoder.OptionsSource

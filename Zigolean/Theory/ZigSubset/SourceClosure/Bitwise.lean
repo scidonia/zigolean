@@ -2,7 +2,7 @@
 Bitwise/shift evaluation and comptime-global resolution for the conservative
 Z0 extension. The theorems here prove the unsigned same-width semantics, the
 scalar global lookup contract, and the runTask unfolding lemmas used by the
-two encoded source-closure programs.
+encoded source-closure programs.
 -/
 import Zigolean.Theory.ZigSubset.Semantics
 

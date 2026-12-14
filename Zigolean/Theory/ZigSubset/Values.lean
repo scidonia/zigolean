@@ -30,12 +30,13 @@ deriving Repr, BEq, DecidableEq
 namespace SVal
 
 /-- Build a scalar of a type from a natural number. `bool` maps nonzero to
-`true`; an integer requires the bit pattern to fit its width; every other type
-is rejected. -/
+`true`; an integer requires the bit pattern to fit its width; an `f64` is a
+64-bit pattern below `2 ^ 64`; every other type is rejected. -/
 def ofIntAt? (t : Ty) (n : Nat) : Option SVal :=
   match t with
   | .bool => if n ≤ 1 then some (.bool (decide (n ≠ 0))) else none
   | .int s b => if n < 2 ^ b then some (.int s b n) else none
+  | .f64 => if n < 2 ^ 64 then some (.f64 (UInt64.ofNat n)) else none
   | _ => none
 
 end SVal
@@ -141,6 +142,26 @@ def field? (v : Val) (name : String) : Option Val :=
 def hasTy (v : Val) (t : Ty) : Bool := v.ty? == some t
 
 end Val
+
+mutual
+/-- Materialize literal table data at a declared type. -/
+def TableVal.toValList? (elem : Ty) : List TableVal → Option (List Val)
+  | [] => some []
+  | x :: xs =>
+      match TableVal.toVal? elem x, TableVal.toValList? elem xs with
+      | some v, some vs => some (v :: vs)
+      | _, _ => none
+
+def TableVal.toVal? (ty : Ty) : TableVal → Option Val
+  | .scalar n => (SVal.ofIntAt? ty n).map Val.scalar
+  | .array xs =>
+      match ty with
+      | .array k elem =>
+          if xs.length = k then
+            (TableVal.toValList? elem xs).map (fun vs => Val.array elem vs)
+          else none
+      | _ => none
+end
 
 private def svalEqD : SVal → SVal → Bool
   | .unit, .unit => true
