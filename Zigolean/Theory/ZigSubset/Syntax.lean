@@ -1115,9 +1115,29 @@ def Stmt.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Stmt → Bool
          | _ => false)
   | fuel + 1, .storeField s base field rhs =>
       s.wf && base.wf p ret Γ fuel && rhs.wf p ret Γ fuel &&
-        (match base.ty.fieldType? field with
-         | some ty => rhs.ty == ty
-         | none => false)
+        (match base.ty with
+         | .strct _ _ _ =>
+             match base.ty.fieldType? field with
+             | some ty => rhs.ty == ty
+             | none => false
+         | .ptr false elem =>
+             match elem.fieldType? field with
+             | some ty =>
+                 rhs.ty == ty &&
+                   (match ty with
+                    | .bool | .int _ 8 | .int _ 32 | .int _ 64 | .f64 => true
+                    | _ => false) &&
+                   (match elem with
+                    | .strct name _ _ =>
+                        match p.layout.lookup name with
+                        | some entry =>
+                            match lookupPair? entry.offsets field, ty.byteSize? with
+                            | some off, some sz => decide (off + sz ≤ entry.size)
+                            | _, _ => false
+                        | none => false
+                    | _ => false)
+             | none => false
+         | _ => false)
   | fuel + 1, .block s body => s.wf && body.wf p ret Γ fuel
   | fuel + 1, .ite s cond t e =>
       s.wf && cond.wf p ret Γ fuel && cond.ty == .bool && t.wf p ret Γ fuel && e.wf p ret Γ fuel

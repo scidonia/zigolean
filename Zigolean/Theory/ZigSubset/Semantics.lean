@@ -419,6 +419,28 @@ def evalIndex (h : Heap) (base idx : Val) : Except SemFault Val :=
   | .singlePtr _ _, some _ => .error (.mem .outOfBounds)
   | _, _ => .error .typeMismatch
 
+/-- Store one scalar field of a struct through a single-item pointer. The
+field offset comes from the program's aggregate layout table; the write goes
+through the pin model's checked little-endian byte store at the resulting byte
+address. -/
+def storePtrField? (p : Program) (d : PtrDesc) (elemTy : Ty) (field : String)
+    (v : Val) (h : Heap) : Except SemFault Heap :=
+  match elemTy with
+  | .strct name _ fts =>
+      match lookupPair? fts field, p.layout.lookup name with
+      | some fty, some entry =>
+          match lookupPair? entry.offsets field, fty.toCoreTy?, fty.byteSize? with
+          | some off, some core, some sz =>
+              if off + sz ≤ entry.size then
+                let fd : PtrDesc :=
+                  { alloc := d.alloc, offset := d.offset + off, elem := core,
+                    isConst := d.isConst, many := false }
+                liftAccessExcept (PtrOps.writeVal? fd fty h 0 v)
+              else .error .unsupportedLayout
+          | _, _, _ => .error .unsupportedLayout
+      | _, _ => .error .unsupportedLayout
+  | _ => .error .typeMismatch
+
 /-- Pattern matching on a value. -/
 def Pat.matches (p : Pat) (v : Val) : Bool :=
   match p with
@@ -723,6 +745,10 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                             | .error _ => .ex (.faulted (.constAssign x))
                           else .ex (.faulted (.badField field))
                       | _ => .ex (.faulted (.badField field))
+                  | .singlePtr d elemTy, some _ =>
+                      match storePtrField? p d elemTy field vv st''.heap with
+                      | .ok h' => .ex (.normal { st'' with heap := h' })
+                      | .error f => .ex (.faulted f)
                   | _, _ => .ex (.faulted (.badField field))
               | _ => .ex (.faulted .unsupported)))
       | .block _ body =>
