@@ -179,14 +179,113 @@ def validDocument_depth_le : Prop :=
 def validDocument_tokenCount_le : Prop :=
   ∀ (bs : Bytes) (v : Value), ValidDocument bs v → Value.tokenCount v ≤ bs.length
 
-/-- The observable-pair classification of the fused parser's refusal: the
-whole-document UTF-8 check is the only source of `badUtf8` and overrides every
-parse refusal; an `unexpectedEnd` is reported at a quote and trailing data
-before the document's end, while every other reason carries an in-document
-offset; a depth verdict is an opening bracket inside the document.  The
-relational per-reason sites are not functions of `(bs, r)` and are not stated
-here. -/
+/-- A literal refusal site: the attempted word, its matched prefix (at least one
+byte, because the first literal byte always matches before `literalWord` can
+fail), and the byte that either fails the run-end test or breaks the word. -/
+def BadLiteralSite (bs : Bytes) (off : Nat) : Prop :=
+  ∃ (start : Nat) (text : List UInt8) (e : Nat),
+    (text = [0x74, 0x72, 0x75, 0x65] ∨
+      text = [0x66, 0x61, 0x6C, 0x73, 0x65] ∨
+      text = [0x6E, 0x75, 0x6C, 0x6C]) ∧
+    start + e = off ∧ 0 < e ∧ e ≤ text.length ∧
+    (∀ j : Nat, j < e → bs[start + j]? = some (text.getD j 0)) ∧
+    ((e = text.length ∧
+        ∃ b : UInt8, bs[off]? = some b ∧ isRunEnd b = false) ∨
+      (e < text.length ∧
+        (bs[off]? = none ∨
+          ∃ b : UInt8, bs[off]? = some b ∧ b ≠ text.getD e 0)))
+
+/-- A number refusal site: the input ends there, the byte there is not a digit,
+or it is the digit that follows the lexeme's leading zero (the only digit a
+number refusal can name). -/
+def BadNumberSite (bs : Bytes) (off : Nat) : Prop :=
+  bs[off]? = none ∨
+    (∃ b : UInt8, bs[off]? = some b ∧ isDigit b = false) ∨
+    (∃ b : UInt8,
+      bs[off]? = some b ∧ isDigit b = true ∧ 0 < off ∧ bs[off - 1]? = some 0x30)
+
+/-- An escape refusal site: a backslash followed by an invalid short escape, or
+by `u` and a four-hex run containing a non-hex digit. -/
+def BadEscapeSite (bs : Bytes) (off : Nat) : Prop :=
+  bs[off]? = some 0x5C ∧
+    ((∃ e : UInt8, bs[off + 1]? = some e ∧ EscVal e = none ∧ e ≠ 0x75) ∨
+      (bs[off + 1]? = some 0x75 ∧
+        ∃ (j : Nat) (b : UInt8),
+          j < 4 ∧ bs[off + 2 + j]? = some b ∧ HexVal b = none))
+
+/-- A noncharacter refusal site: the body policy scan flags a raw noncharacter
+at the offset for some enclosing body window, or a `\u` escape (with or without
+its low half) whose code point is a noncharacter. -/
+def NoncharSite (bs : Bytes) (off : Nat) : Prop :=
+  (∃ (lo to : Nat),
+      lo ≤ off ∧ off < to ∧ to ≤ bs.length ∧ bodyNonchar bs lo to = some off) ∨
+    (bs[off]? = some 0x5C ∧ bs[off + 1]? = some 0x75 ∧
+      ∃ (h0 h1 h2 h3 : UInt8) (cp : Nat),
+        bs[off + 2]? = some h0 ∧ bs[off + 3]? = some h1 ∧
+        bs[off + 4]? = some h2 ∧ bs[off + 5]? = some h3 ∧
+        Hex4 h0 h1 h2 h3 = some cp ∧
+        (IsNoncharacter cp = true ∨
+          (IsHighSurrogate cp ∧
+            ∃ (l0 l1 l2 l3 : UInt8) (lo : Nat),
+              bs[off + 6]? = some 0x5C ∧ bs[off + 7]? = some 0x75 ∧
+              bs[off + 8]? = some l0 ∧ bs[off + 9]? = some l1 ∧
+              bs[off + 10]? = some l2 ∧ bs[off + 11]? = some l3 ∧
+              Hex4 l0 l1 l2 l3 = some lo ∧ IsLowSurrogate lo ∧
+              IsNoncharacter
+                (0x10000 + (cp - 0xD800) * 0x400 + (lo - 0xDC00)) = true)))
+
+/-- An unpaired-surrogate refusal site: a `\u` escape whose unit is a lone low
+surrogate, or a high surrogate with no valid low escape after it. -/
+def SurrogateSite (bs : Bytes) (off : Nat) : Prop :=
+  bs[off]? = some 0x5C ∧ bs[off + 1]? = some 0x75 ∧
+    ∃ (h0 h1 h2 h3 : UInt8) (cp : Nat),
+      bs[off + 2]? = some h0 ∧ bs[off + 3]? = some h1 ∧
+      bs[off + 4]? = some h2 ∧ bs[off + 5]? = some h3 ∧
+      Hex4 h0 h1 h2 h3 = some cp ∧
+      (IsLowSurrogate cp ∨
+        (IsHighSurrogate cp ∧
+          ¬ ∃ (l0 l1 l2 l3 : UInt8) (lo : Nat),
+              bs[off + 6]? = some 0x5C ∧ bs[off + 7]? = some 0x75 ∧
+              bs[off + 8]? = some l0 ∧ bs[off + 9]? = some l1 ∧
+              bs[off + 10]? = some l2 ∧ bs[off + 11]? = some l3 ∧
+              Hex4 l0 l1 l2 l3 = some lo ∧ IsLowSurrogate lo))
+
+/-- The full refusal classification of the fused parser.  The whole-document
+UTF-8 check is the only source of `badUtf8` and overrides every parse refusal;
+an `unexpectedEnd` is reported at a quote and trailing data before the
+document's end; every other reason carries an in-document offset at which that
+reason's own site condition holds; a depth verdict is an opening bracket inside
+the document.  `expectedComma` is the one site whose test also names the tail's
+own closer (`]` for an element tail, `}` for a member tail); the observable pair
+does not carry which tail it was, so that clause states the part of the test
+that is a function of the pair, `bs[offset]? ≠ some 0x2C`, and the symmetric
+disjunction over the two closers is the same proposition. -/
 def refusal_classification : Prop :=
+  (∀ (bs : Bytes) (r : Refusal), fusedParse bs = .invalid r →
+      (r.reason = .badUtf8 ↔ ¬ Utf8Chars bs) ∧
+      (r.reason = .badUtf8 → r.offset = bs.length) ∧
+      (r.reason = .unexpectedEnd → bs[r.offset]? = some 0x22) ∧
+      (r.reason = .trailingData → r.offset < bs.length) ∧
+      (r.reason ≠ .badUtf8 → strictUtf8 bs = true ∧ r.offset ≤ bs.length) ∧
+      (r.reason = .expectedColon → bs[r.offset]? ≠ some 0x3A) ∧
+      (r.reason = .expectedComma → bs[r.offset]? ≠ some 0x2C) ∧
+      (r.reason = .badLiteral → BadLiteralSite bs r.offset) ∧
+      (r.reason = .badNumber → BadNumberSite bs r.offset) ∧
+      (r.reason = .badEscape → BadEscapeSite bs r.offset) ∧
+      (r.reason = .controlCharacter →
+        ∃ b : UInt8, bs[r.offset]? = some b ∧ b < 0x20) ∧
+      (r.reason = .noncharacter → NoncharSite bs r.offset) ∧
+      (r.reason = .unpairedSurrogate → SurrogateSite bs r.offset) ∧
+      (r.reason = .unexpectedByte →
+        bs[r.offset]? = none ∨
+          ∃ b : UInt8, bs[r.offset]? = some b ∧ b ≠ 0x22)) ∧
+  (∀ (bs : Bytes) (o : Nat), fusedParse bs = .depthExceeded o →
+      o < bs.length ∧ (bs[o]? = some 0x5B ∨ bs[o]? = some 0x7B)) ∧
+  (∀ (bs : Bytes) (o : Nat), ¬ Utf8Chars bs → fusedParse bs ≠ .depthExceeded o)
+
+/-- The intermediate observable-pair classification of the 29th target,
+retained as the corollary of the full classification. -/
+def refusal_classification_observable : Prop :=
   (∀ (bs : Bytes) (r : Refusal), fusedParse bs = .invalid r →
       (r.reason = .badUtf8 ↔ ¬ Utf8Chars bs) ∧
       (r.reason = .badUtf8 → r.offset = bs.length) ∧
