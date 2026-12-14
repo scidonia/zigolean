@@ -121,6 +121,14 @@ def hexNibbleFusedSourceText : String :=
   "    break :blk t;\n" ++
   "};\n"
 
+def specialMaskFusedSourceText : String :=
+  "inline fn specialMask(v: @Vector(32, u8)) u32 {\n" ++
+  "    const qm = v == @as(@Vector(32, u8), @splat('\"'));\n" ++
+  "    const bm = v == @as(@Vector(32, u8), @splat('\\\\'));\n" ++
+  "    const cm = v < @as(@Vector(32, u8), @splat(0x20));\n" ++
+  "    return @bitCast(qm | bm | cm);\n" ++
+  "}\n"
+
 def hex4AtFusedSourceText : String :=
   "const Hex4 = struct {\n" ++
   "    cp: u32,\n" ++
@@ -250,6 +258,9 @@ def hexNibbleFusedSha256 : String :=
   "b2f144f6352c451c9b54f2af3cc097c2882abea8fad86e21871294754570a72f"
 def hex4AtFusedSha256 : String :=
   "52611643bdbc8bad930029a2e8d124ef08bc9416f291fd6008e6ad3e7209bd58"
+
+def specialMaskFusedSha256 : String :=
+  "143eac932e8b1eb83e9e7f02b5560c59fd2ae046cd268fb03e7066b6fdd013af"
 
 def loadsErrorSha256 : String :=
   "ea785eb732dac7c9ec0accea1fe8860cc1b18a9f7e97ab31c654a9f3e3c7f68c"
@@ -382,7 +393,9 @@ def sourcePins : List SourcePin :=
     ⟨"sink.reason_depth_exceeded", "python/src/zigolean_sink.zig", 103, 103,
       sinkReasonDepthSourceText, sinkReasonDepthSha256⟩,
     ⟨"sink.neLit", "python/src/zigolean_sink.zig", 362, 384,
-      neLitSinkSourceText, neLitSinkSha256⟩ ]
+      neLitSinkSourceText, neLitSinkSha256⟩,
+    ⟨"specialMask", "python/src/zigolean_fused_ext.zig", 108, 113,
+      specialMaskFusedSourceText, specialMaskFusedSha256⟩ ]
 
 private def isLowerHexDigest (s : String) : Bool :=
   s.length == 64 &&
@@ -390,7 +403,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 19 := by decide
+theorem sourcePins_count : sourcePins.length = 20 := by decide
 
 theorem sourcePins_digests :
     sourcePins.all (fun p => isLowerHexDigest p.sha256) = true := by
@@ -616,6 +629,45 @@ def neLitProgram : Program :=
   { funcs := [neLitFunc], externs := [], asserts := [], entry := 0,
     layout := [], globals := [], tables := [] }
 
+/-- The source-encoded `specialMask` slice: lane-wise vector comparisons and
+bitwise OR over a 32-lane `u8` parameter, `@splat` materialized as a builtin,
+and a boolean-vector `@bitCast` to `u32`. -/
+def specialMaskFunc : Func :=
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, .vector 32 Ty.u8⟩]
+    ret := Ty.u32
+    body :=
+      .decl s100 .const 1 (.vector 32 .bool)
+        (.binop s100 (.vector 32 .bool) .eq
+          (.local s100 0 (.vector 32 Ty.u8))
+          (.cast s100 .ascribe (.vector 32 Ty.u8)
+            (.builtin s100 (.vector 32 Ty.u8) .splat
+              [.intLit s100 Ty.u8 0x22])))
+        (.decl s100 .const 2 (.vector 32 .bool)
+          (.binop s100 (.vector 32 .bool) .eq
+            (.local s100 0 (.vector 32 Ty.u8))
+            (.cast s100 .ascribe (.vector 32 Ty.u8)
+              (.builtin s100 (.vector 32 Ty.u8) .splat
+                [.intLit s100 Ty.u8 0x5C])))
+          (.decl s100 .const 3 (.vector 32 .bool)
+            (.binop s100 (.vector 32 .bool) .lt
+              (.local s100 0 (.vector 32 Ty.u8))
+              (.cast s100 .ascribe (.vector 32 Ty.u8)
+                (.builtin s100 (.vector 32 Ty.u8) .splat
+                  [.intLit s100 Ty.u8 0x20])))
+            (.ret s100
+              (.cast s100 .bitCast Ty.u32
+                (.binop s100 (.vector 32 .bool) .bitOr
+                  (.binop s100 (.vector 32 .bool) .bitOr
+                    (.local s100 1 (.vector 32 .bool))
+                    (.local s100 2 (.vector 32 .bool)))
+                  (.local s100 3 (.vector 32 .bool)))))))}
+
+def specialMaskProgram : Program :=
+  { funcs := [specialMaskFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
+
 /-- The typed `LoadsError` record declaration pinned at `sink:52-56`. -/
 def loadsErrorTy : Ty :=
   .strct "LoadsError" true
@@ -807,6 +859,10 @@ private def matchesProgram (p : Program) (fs : List Func)
 
 #guard (match encodeSource? (plainCtx uniformSpans) neLitSinkSourceText with
   | some p => matchesProgram p [neLitFunc] [] []
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans) specialMaskFusedSourceText with
+  | some p => matchesProgram p [specialMaskFunc] [] []
   | none => false)
 
 private def sinkWalkCtx : EncCtx :=

@@ -12,6 +12,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.Hex4
 import Zigolean.Theory.ZigSubset.SourceClosure.PointerFields
 import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
 import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
+import Zigolean.Theory.ZigSubset.SourceClosure.SpecialMask
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -390,5 +391,28 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms parserFailDepth_program_denotation
 #print axioms neLit_program_wf
 #print axioms neLit_program_denotation
+#print axioms Ty.vector_wf_iff
+#print axioms Ty.vector_eq_iff
+#print axioms Val.vector_ty
+#print axioms Val.vector_eq_iff
+#print axioms vectorBoolNat_lt
+#print axioms evalBin_vector_eq
+#print axioms evalBin_vector_ne
+#print axioms evalBin_vector_cmp
+#print axioms evalBin_vector_bitwise
+#print axioms evalCast_bitCast_vector_bool
+#print axioms runTask_expr_splat
+#print axioms specialMaskModel_lt
+#print axioms specialMask_program_wf
+#print axioms specialMask_program_denotation
+#print axioms witness_specialMask_clean
+#print axioms witness_specialMask_allControl
+#print axioms witness_specialMask_quote0
+#print axioms witness_specialMask_backslash31
+#print axioms witness_specialMask_mixed
+#print axioms witness_specialMask_clean_run
+#print axioms witness_ty_vector_zero_lanes_wf_false
+#print axioms witness_castOK_bitCast_vector32bool_u32
+#print axioms witness_castOK_bitCast_vector32u8_u32_false
 
 end Zigolean.Theory.ZigSubset.SourceClosure

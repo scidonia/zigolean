@@ -21,7 +21,10 @@ the Python fast path uses, counted in
   statements, and comptime checks.
 
 Unsupported and named here rather than approximated: Zig `union(enum)`,
-SIMD vectors and `@splat`/`@ctz`, floating-point arithmetic and formatting
+SIMD forms outside the admitted lane-wise vector subset (vector memory
+loads/stores, `@reduce`, vector arithmetic, array `@splat`, `@ctz`/`@clz`,
+and `@bitCast` other than a boolean vector to a same-width unsigned integer),
+floating-point arithmetic and formatting
 (only the bit pattern is carried), arbitrary-precision integers, `std.*`
 semantics, `@import`, `@export`, `@extern`, raw address conversions,
 `anytype`/comptime type generics and reflection, volatile/atomic access,
@@ -93,6 +96,7 @@ inductive Ty where
   | optional (elem : Ty)
   | errorUnion (errs : ErrorSet) (ok : Ty)
   | array (n : Nat) (elem : Ty)
+  | vector (lanes : Nat) (elem : Ty)
   | strct (name : String) (isExtern : Bool) (fields : List (String × Ty))
   | enumTy (name : String) (backing : Ty) (variants : List (String × Nat))
   | fnPtr (params : List Ty) (ret : Ty) (cCall : Bool)
@@ -138,6 +142,7 @@ def bits : Ty → Nat
   | .optional e => e.bits + 1
   | .errorUnion _ ok => ok.bits + 1
   | .array n e => n * e.bits
+  | .vector n e => n * e.bits
   | .strct _ _ _ => 0
   | .enumTy _ b _ => b.bits
   | .fnPtr _ _ _ => 64
@@ -161,6 +166,7 @@ def byteSize? : Ty → Option Nat
       | _ => e.byteSize?.map (fun s => s + 1)
   | .errorUnion _ _ => none
   | .array n e => e.byteSize?.map (fun s => n * s)
+  | .vector n e => if e.bits = 0 then none else some ((n * e.bits + 7) / 8)
   | .strct _ _ _ => none
   | .enumTy _ b _ => b.byteSize?
   | .fnPtr _ _ _ => some 8
@@ -180,6 +186,7 @@ def alignOf? : Ty → Option Nat
   | .optional e => e.alignOf?
   | .errorUnion _ _ => none
   | .array _ e => e.alignOf?
+  | .vector _ e => e.alignOf?
   | .strct _ _ _ => none
   | .enumTy _ b _ => b.alignOf?
   | .fnPtr _ _ _ => some 8
@@ -272,6 +279,7 @@ def wf : Ty → Bool
   | .optional e => e.wf
   | .errorUnion errs ok => (!errs.isEmpty) && ok.wf
   | .array _ e => e.wf
+  | .vector n e => decide (0 < n ∧ 0 < e.bits) && e.wf
   | .strct _ _ _ => true
   | .enumTy _ b vs => b.isInt && (!vs.isEmpty)
   | .fnPtr _ _ _ => true
@@ -293,6 +301,7 @@ def tyEqD : Ty → Ty → Bool
   | .optional t1, .optional t2 => tyEqD t1 t2
   | .errorUnion es1 t1, .errorUnion es2 t2 => decide (es1 = es2) && tyEqD t1 t2
   | .array k1 t1, .array k2 t2 => decide (k1 = k2) && tyEqD t1 t2
+  | .vector n1 t1, .vector n2 t2 => decide (n1 = n2) && tyEqD t1 t2
   | .strct nm1 ex1 fs1, .strct nm2 ex2 fs2 => decide (nm1 = nm2 ∧ ex1 = ex2) && fieldEqD fs1 fs2
   | .enumTy nm1 b1 vs1, .enumTy nm2 b2 vs2 => decide (nm1 = nm2 ∧ vs1 = vs2) && tyEqD b1 b2
   | .fnPtr ps1 r1 c1, .fnPtr ps2 r2 c2 => decide (c1 = c2) && tyListEqD ps1 ps2 && tyEqD r1 r2
@@ -370,6 +379,13 @@ private theorem tyEqD_sound : (a b : Ty) → tyEqD a b = true → a = b
           rcases h with ⟨rfl, ht⟩
           rw [tyEqD_sound t1 t2 ht]
       | _ => simp [tyEqD] at h
+  | .vector n1 t1, b, h => by
+      cases b with
+      | vector n2 t2 =>
+          simp only [tyEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨rfl, ht⟩
+          rw [tyEqD_sound t1 t2 ht]
+      | _ => simp [tyEqD] at h
   | .strct nm1 ex1 fs1, b, h => by
       cases b with
       | strct nm2 ex2 fs2 =>
@@ -431,6 +447,7 @@ private theorem tyEqD_refl : (a : Ty) → tyEqD a a = true
   | .optional t => by simp [tyEqD, tyEqD_refl t]
   | .errorUnion es t => by simp [tyEqD, tyEqD_refl t]
   | .array k t => by simp [tyEqD, tyEqD_refl t]
+  | .vector n t => by simp [tyEqD, tyEqD_refl t]
   | .strct nm ex fs => by simp [tyEqD, fieldEqD_refl fs]
   | .enumTy nm b vs => by simp [tyEqD, tyEqD_refl b]
   | .fnPtr ps r c => by simp [tyEqD, tyListEqD_refl ps, tyEqD_refl r]
@@ -461,6 +478,28 @@ theorem Ty.eq_iff (a b : Ty) : Ty.eq a b = true ↔ a = b :=
   ⟨Ty.eq_sound, fun h => by subst h; exact Ty.eq_refl a⟩
 
 instance : BEq Ty := ⟨Ty.eq⟩
+
+/-- A vector type is well formed exactly when it has a positive lane count,
+a positive-width element type, and a well-formed element type. -/
+theorem Ty.vector_wf_iff (n : Nat) (e : Ty) :
+    (Ty.vector n e).wf = true ↔ 0 < n ∧ 0 < e.bits ∧ e.wf = true := by
+  simp only [Ty.wf, Bool.and_eq_true, decide_eq_true_eq]
+  constructor
+  · intro h
+    exact ⟨h.1.1, h.1.2, h.2⟩
+  · intro h
+    exact ⟨⟨h.1, h.2.1⟩, h.2.2⟩
+
+/-- Vector type equality is exactly lane-count and element-type equality. -/
+theorem Ty.vector_eq_iff (n1 n2 : Nat) (e1 e2 : Ty) :
+    (Ty.vector n1 e1 == Ty.vector n2 e2) = true ↔ n1 = n2 ∧ e1 = e2 := by
+  change tyEqD (.vector n1 e1) (.vector n2 e2) = true ↔ n1 = n2 ∧ e1 = e2
+  constructor
+  · intro h
+    simp only [tyEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+    exact ⟨h.1, tyEqD_sound e1 e2 h.2⟩
+  · rintro ⟨rfl, rfl⟩
+    simp [tyEqD, tyEqD_refl]
 
 /-! ## Layout facts -/
 
@@ -548,7 +587,7 @@ deriving Repr, BEq, DecidableEq
 /-- The layout builtins the fast path uses at comptime. `memcpy` is the
 `std.mem` operation; the rest are `@sizeOf`, `@offsetOf`, `@max`, `@min`. -/
 inductive Builtin where
-  | sizeOf | offsetOf | memcpy | max | min
+  | sizeOf | offsetOf | memcpy | max | min | splat
 deriving Repr, BEq, DecidableEq
 
 /-- A `switch` pattern. `intExact`/`intRange` match integer values,
@@ -925,8 +964,11 @@ def castOK (k : CastKind) (src to : Ty) : Bool :=
   | .intCast => src.isInt && to.isInt
   | .truncate => src.isInt && to.isInt && to.bits ≤ src.bits
   | .bitCast =>
-      src.byteSize?.isSome && src.byteSize? == to.byteSize? &&
-        ((src.isInt || src == .f64) && (to.isInt || to == .f64))
+      (src.byteSize?.isSome && src.byteSize? == to.byteSize? &&
+        ((src.isInt || src == .f64) && (to.isInt || to == .f64))) ||
+      (match src, to with
+       | .vector n .bool, .int false w => decide (n = w)
+       | _, _ => false)
   | .ptrCast => src.isPointer && to.isPointer
   | .alignCast => src == to
   | .constCast => src.isPointer && to.isPointer
@@ -934,13 +976,27 @@ def castOK (k : CastKind) (src to : Ty) : Bool :=
 /-- A binary operator's carried result type, given its operands' types. -/
 def binOpTy (op : BinOp) (a b : Ty) : Option Ty :=
   match op with
-  | .eq | .ne => if a == b then some .bool else none
-  | .lt | .le | .gt | .ge => if a == b && a.isInt then some .bool else none
+  | .eq | .ne =>
+      if a == b then
+        match a with
+        | .vector n _ => some (.vector n .bool)
+        | _ => some .bool
+      else none
+  | .lt | .le | .gt | .ge =>
+      if a == b then
+        match a with
+        | .vector n e => if e.isInt then some (.vector n .bool) else none
+        | _ => if a.isInt then some .bool else none
+      else none
   | .and | .or => if a == .bool && b == .bool then some .bool else none
   | .add | .sub | .addWrap | .mul | .mulWrap =>
       if a == b && a.isInt then some a else none
   | .bitAnd | .bitOr | .bitXor =>
-      if a == b && a.isUnsigned then some a else none
+      if a == b then
+        match a with
+        | .vector _ e => if e == .bool || e.isUnsigned then some a else none
+        | _ => if a.isUnsigned then some a else none
+      else none
   | .shl | .shr =>
       if a.isUnsigned && b.isUnsigned then some a else none
 
@@ -1087,6 +1143,11 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
          | .memcpy, [_, _, _], .unit => true
          | .max, [a, b'], tt => a.ty == b'.ty && tt == a.ty
          | .min, [a, b'], tt => a.ty == b'.ty && tt == a.ty
+         | .splat, [a], tt =>
+             tt.wf &&
+               (match tt with
+                | .vector _ e => a.ty == e
+                | _ => false)
          | _, _, _ => false)
   | fuel + 1, .typeRef s _ => s.wf
   | fuel + 1, .structLit s t fields =>

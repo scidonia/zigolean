@@ -38,7 +38,7 @@ def gapBitwiseAnd : GapEvidence :=
    "Z0 now has unsigned same-width bitwise-and in SourceClosure; Options.fromBits and isNoncharacter source slices are parsed, encoded and denote their models; signed bitwise and multiplication/widening remain unmodeled"⟩
 def gapBitwiseOr : GapEvidence :=
   ⟨.bitwiseOr, bitwiseAndAnchor,
-   "Z0 now has unsigned same-width bitwise-or in SourceClosure; signed bitwise and multiplication/widening remain unmodeled, and no shipped bitwise-or function is source-encoded yet"⟩
+   "Z0 now has unsigned same-width bitwise-or in SourceClosure; Options.fromBits, isNoncharacter and specialMask source slices are parsed, encoded and denote their models; signed bitwise and multiplication/widening remain unmodeled"⟩
 def gapShiftLeft : GapEvidence :=
   ⟨.shiftLeft, bitwiseAndAnchor,
    "Z0 now has unsigned same-width integer shifts with width-overflow faults in SourceClosure; no shipped shift use is source-encoded yet"⟩
@@ -46,13 +46,13 @@ def gapShiftRight : GapEvidence :=
   ⟨.shiftRight, bitwiseAndAnchor,
    "Z0 now has unsigned same-width integer shifts with width-overflow faults in SourceClosure; no shipped shift use is source-encoded yet"⟩
 def gapSimdVector : GapEvidence :=
-  ⟨.simdVector, simdAnchor, "Z0 Ty has no SIMD vector type"⟩
+  ⟨.simdVector, simdAnchor, "Z0 now has partial lane-wise vector types in SourceClosure for comparisons/bitwise, @splat and boolean-vector @bitCast; specialMask is source-encoded and denoted; vector memory loads/stores and vector arithmetic remain unmodeled"⟩
 def gapSimdSplat : GapEvidence :=
-  ⟨.simdSplat, simdAnchor, "Z0 Expr has no @splat builtin"⟩
+  ⟨.simdSplat, simdAnchor, "Z0 now has Builtin.splat for vector @splat in SourceClosure; specialMask is source-encoded and denoted; array @splat remains unmodeled"⟩
 def gapSimdReduce : GapEvidence :=
   ⟨.simdReduce, simdAnchor, "Z0 has no @reduce builtin"⟩
 def gapSimdBitCast : GapEvidence :=
-  ⟨.simdBitCast, simdAnchor, "Z0 has no vector bitCast builtin"⟩
+  ⟨.simdBitCast, simdAnchor, "Z0 now has boolean-vector-to-same-width-unsigned-integer @bitCast in SourceClosure; specialMask is source-encoded and denoted; other vector bitCasts remain unmodeled"⟩
 def gapCtzZero : GapEvidence :=
   ⟨.ctzZero, simdAnchor, "Z0 has no @ctz builtin"⟩
 def gapFloatArithmetic : GapEvidence :=

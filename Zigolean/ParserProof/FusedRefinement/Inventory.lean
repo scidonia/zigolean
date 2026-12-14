@@ -93,7 +93,7 @@ def bitwiseAndAnchor : SourceAnchor :=
 
 def simdAnchor : SourceAnchor :=
   { file := "python/src/zigolean_fused_ext.zig",
-    startLine := 108, endLine := 112, symbol := "specialMask" }
+    startLine := 108, endLine := 113, symbol := "specialMask" }
 
 def floatAnchor : SourceAnchor :=
   { file := "python/src/zigolean_fused_ext.zig",
