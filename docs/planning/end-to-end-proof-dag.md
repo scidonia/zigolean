@@ -187,3 +187,18 @@ Added obligations:
 
 C4 must be completed before M3; C5 before Z4/Z8. No memory-safety claim may rely
 on differential tests alone.
+
+## Remaining north-star DAG (after L2/L29b)
+
+Status: active. Main ad6b899. Proved: E1-E4, Z0, C1-C7, D1-D2 (conditional S8), M1, L1-L2/L29b.
+Remaining items:
+- N1 Float glue: complete `Float.Model` canonical inverse and `Float.ofNat` fast-path agreement; realize `FloatModelGlue` and make S8 unconditional.
+- N2 Parser refinement: formal source-level refinement of the actual Zig fused parser/loader (`zigolean_fused_ext`, `zigolean_sink`, `zigolean_dom`) to L1/L2 and M1, including memory safety.
+- N3 Encoder refinement: formal source-level refinement of the actual Zig encoder (`zigolean_dumps`) to D1/D2 and M1, including snapshot/options/adapters and memory safety.
+- N4 Memory/FFI bridge: connect M1/C1-C7 to the actual Zig/CPython ABI, allocator, input buffers, private APIs, ownership, and error paths; discharge M2-M4 under the CPython/compiler interface.
+- N5 Integration X1: `loads_dumps` end-to-end theorem over supported PyJson objects.
+- N6 Integration X2/X6: `dumps_loads` canonical/refusal theorem and final report.
+- N7 External trust: Zig compiler/LLVM/ABI (X3), CPython interpreter (X4/C8), libc/allocator/machine (X5). These are not repository proofs; they remain explicit assumptions or require external verification.
+
+Dependencies: N1 independent; N2/N3/N4 independent foundations; N5 after N1/N2/N3/N4; N6 after N5; N7 external across all claims.
+Gates: all proof files sorry-free, no native_decide, allowed axioms only, whole-project kernel check, z1/z7, Pass 1/Pass 2/drift; no claim of unconditional end-to-end until N7 is separately discharged.
