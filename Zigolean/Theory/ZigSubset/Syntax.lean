@@ -93,7 +93,7 @@ inductive Ty where
   | strct (name : String) (isExtern : Bool) (fields : List (String × Ty))
   | enumTy (name : String) (backing : Ty) (variants : List (String × Nat))
   | fnPtr (params : List Ty) (ret : Ty) (cCall : Bool)
-deriving Repr, BEq
+deriving Repr
 
 namespace Ty
 
@@ -275,6 +275,190 @@ def wf : Ty → Bool
 
 end Ty
 
+mutual
+/-- Transparent structural equality on types. -/
+def tyEqD : Ty → Ty → Bool
+  | .unit, .unit => true
+  | .bool, .bool => true
+  | .f64, .f64 => true
+  | .opaque, .opaque => true
+  | .int s1 b1, .int s2 b2 => decide (s1 = s2 ∧ b1 = b2)
+  | .slice c1 t1, .slice c2 t2 => decide (c1 = c2) && tyEqD t1 t2
+  | .manyPtr c1 t1, .manyPtr c2 t2 => decide (c1 = c2) && tyEqD t1 t2
+  | .sentinelPtr c1 t1, .sentinelPtr c2 t2 => decide (c1 = c2) && tyEqD t1 t2
+  | .ptr c1 t1, .ptr c2 t2 => decide (c1 = c2) && tyEqD t1 t2
+  | .optional t1, .optional t2 => tyEqD t1 t2
+  | .errorUnion es1 t1, .errorUnion es2 t2 => decide (es1 = es2) && tyEqD t1 t2
+  | .array k1 t1, .array k2 t2 => decide (k1 = k2) && tyEqD t1 t2
+  | .strct nm1 ex1 fs1, .strct nm2 ex2 fs2 => decide (nm1 = nm2 ∧ ex1 = ex2) && fieldEqD fs1 fs2
+  | .enumTy nm1 b1 vs1, .enumTy nm2 b2 vs2 => decide (nm1 = nm2 ∧ vs1 = vs2) && tyEqD b1 b2
+  | .fnPtr ps1 r1 c1, .fnPtr ps2 r2 c2 => decide (c1 = c2) && tyListEqD ps1 ps2 && tyEqD r1 r2
+  | _, _ => false
+/-- Transparent equality on struct field lists. -/
+def fieldEqD : List (String × Ty) → List (String × Ty) → Bool
+  | [], [] => true
+  | (nm1, t1) :: r1, (nm2, t2) :: r2 => decide (nm1 = nm2) && tyEqD t1 t2 && fieldEqD r1 r2
+  | _, _ => false
+/-- Transparent equality on type lists. -/
+def tyListEqD : List Ty → List Ty → Bool
+  | [], [] => true
+  | t1 :: r1, t2 :: r2 => tyEqD t1 t2 && tyListEqD r1 r2
+  | _, _ => false
+end
+
+mutual
+private theorem tyEqD_sound : (a b : Ty) → tyEqD a b = true → a = b
+  | .unit, b, h => by cases b <;> simp [tyEqD] at h <;> rfl
+  | .bool, b, h => by cases b <;> simp [tyEqD] at h <;> rfl
+  | .f64, b, h => by cases b <;> simp [tyEqD] at h <;> rfl
+  | .opaque, b, h => by cases b <;> simp [tyEqD] at h <;> rfl
+  | .int s1 b1, b, h => by
+      cases b with
+      | int s2 b2 =>
+          simp only [tyEqD, decide_eq_true_eq] at h
+          rcases h with ⟨rfl, rfl⟩
+          rfl
+      | _ => simp [tyEqD] at h
+  | .slice c1 t1, b, h => by
+      cases b with
+      | slice c2 t2 =>
+          simp only [tyEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨rfl, ht⟩
+          rw [tyEqD_sound t1 t2 ht]
+      | _ => simp [tyEqD] at h
+  | .manyPtr c1 t1, b, h => by
+      cases b with
+      | manyPtr c2 t2 =>
+          simp only [tyEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨rfl, ht⟩
+          rw [tyEqD_sound t1 t2 ht]
+      | _ => simp [tyEqD] at h
+  | .sentinelPtr c1 t1, b, h => by
+      cases b with
+      | sentinelPtr c2 t2 =>
+          simp only [tyEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨rfl, ht⟩
+          rw [tyEqD_sound t1 t2 ht]
+      | _ => simp [tyEqD] at h
+  | .ptr c1 t1, b, h => by
+      cases b with
+      | ptr c2 t2 =>
+          simp only [tyEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨rfl, ht⟩
+          rw [tyEqD_sound t1 t2 ht]
+      | _ => simp [tyEqD] at h
+  | .optional t1, b, h => by
+      cases b with
+      | optional t2 =>
+          simp only [tyEqD] at h
+          rw [tyEqD_sound t1 t2 h]
+      | _ => simp [tyEqD] at h
+  | .errorUnion es1 t1, b, h => by
+      cases b with
+      | errorUnion es2 t2 =>
+          simp only [tyEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨rfl, ht⟩
+          rw [tyEqD_sound t1 t2 ht]
+      | _ => simp [tyEqD] at h
+  | .array k1 t1, b, h => by
+      cases b with
+      | array k2 t2 =>
+          simp only [tyEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨rfl, ht⟩
+          rw [tyEqD_sound t1 t2 ht]
+      | _ => simp [tyEqD] at h
+  | .strct nm1 ex1 fs1, b, h => by
+      cases b with
+      | strct nm2 ex2 fs2 =>
+          simp only [tyEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨⟨rfl, rfl⟩, hfs⟩
+          rw [fieldEqD_sound fs1 fs2 hfs]
+      | _ => simp [tyEqD] at h
+  | .enumTy nm1 b1 vs1, b, h => by
+      cases b with
+      | enumTy nm2 b2 vs2 =>
+          simp only [tyEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨⟨rfl, rfl⟩, hb⟩
+          rw [tyEqD_sound b1 b2 hb]
+      | _ => simp [tyEqD] at h
+  | .fnPtr ps1 r1 c1, b, h => by
+      cases b with
+      | fnPtr ps2 r2 c2 =>
+          simp only [tyEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨⟨rfl, hps⟩, hr⟩
+          rw [tyListEqD_sound ps1 ps2 hps, tyEqD_sound r1 r2 hr]
+      | _ => simp [tyEqD] at h
+
+private theorem fieldEqD_sound : (xs ys : List (String × Ty)) →
+    fieldEqD xs ys = true → xs = ys
+  | [], ys, h => by cases ys <;> simp [fieldEqD] at h <;> rfl
+  | (nm1, t1) :: r1, ys, h => by
+      cases ys with
+      | nil => simp [fieldEqD] at h
+      | cons q ys' =>
+          cases q with
+          | mk nm2 t2 =>
+              simp only [fieldEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+              rcases h with ⟨⟨rfl, ht⟩, hrest⟩
+              rw [tyEqD_sound t1 t2 ht, fieldEqD_sound r1 ys' hrest]
+
+private theorem tyListEqD_sound : (xs ys : List Ty) →
+    tyListEqD xs ys = true → xs = ys
+  | [], ys, h => by cases ys <;> simp [tyListEqD] at h <;> rfl
+  | t1 :: r1, ys, h => by
+      cases ys with
+      | nil => simp [tyListEqD] at h
+      | cons t2 r2 =>
+          simp only [tyListEqD, Bool.and_eq_true] at h
+          rcases h with ⟨ht, hrest⟩
+          rw [tyEqD_sound t1 t2 ht, tyListEqD_sound r1 r2 hrest]
+end
+
+mutual
+private theorem tyEqD_refl : (a : Ty) → tyEqD a a = true
+  | .unit => rfl
+  | .bool => rfl
+  | .int s b => by simp [tyEqD]
+  | .f64 => rfl
+  | .opaque => rfl
+  | .slice c t => by simp [tyEqD, tyEqD_refl t]
+  | .manyPtr c t => by simp [tyEqD, tyEqD_refl t]
+  | .sentinelPtr c t => by simp [tyEqD, tyEqD_refl t]
+  | .ptr c t => by simp [tyEqD, tyEqD_refl t]
+  | .optional t => by simp [tyEqD, tyEqD_refl t]
+  | .errorUnion es t => by simp [tyEqD, tyEqD_refl t]
+  | .array k t => by simp [tyEqD, tyEqD_refl t]
+  | .strct nm ex fs => by simp [tyEqD, fieldEqD_refl fs]
+  | .enumTy nm b vs => by simp [tyEqD, tyEqD_refl b]
+  | .fnPtr ps r c => by simp [tyEqD, tyListEqD_refl ps, tyEqD_refl r]
+
+private theorem fieldEqD_refl : (fs : List (String × Ty)) →
+    fieldEqD fs fs = true
+  | [] => rfl
+  | (nm, t) :: rest => by simp [fieldEqD, tyEqD_refl t, fieldEqD_refl rest]
+
+private theorem tyListEqD_refl : (ts : List Ty) → tyListEqD ts ts = true
+  | [] => rfl
+  | t :: rest => by simp [tyListEqD, tyEqD_refl t, tyListEqD_refl rest]
+end
+
+/-- Transparent structural equality on types. -/
+def Ty.eq (a b : Ty) : Bool := tyEqD a b
+
+/-- Equality of types is sound. -/
+theorem Ty.eq_sound {a b : Ty} (h : Ty.eq a b = true) : a = b :=
+  tyEqD_sound a b h
+
+/-- Equality of types is reflexive. -/
+theorem Ty.eq_refl (a : Ty) : Ty.eq a a = true :=
+  tyEqD_refl a
+
+/-- Type equality holds exactly on equal types. -/
+theorem Ty.eq_iff (a b : Ty) : Ty.eq a b = true ↔ a = b :=
+  ⟨Ty.eq_sound, fun h => by subst h; exact Ty.eq_refl a⟩
+
+instance : BEq Ty := ⟨Ty.eq⟩
+
 /-! ## Layout facts -/
 
 /-- The externally supplied layout of one aggregate: its byte size and the
@@ -335,11 +519,13 @@ inductive BinOp where
   | add | sub | addWrap | mulWrap
   | eq | ne | lt | le | gt | ge
   | and | or
+  | bitAnd | bitOr | bitXor | shl | shr
 deriving Repr, BEq, DecidableEq
 
 inductive UnOp where
   | not
   | neg
+  | bitNot
 deriving Repr, BEq, DecidableEq
 
 /-- An explicit coercion or builtin cast. `ascribe` is `@as` and the ordinary
@@ -589,14 +775,39 @@ structure Sig where
   variadic : Bool
 deriving Repr, BEq
 
+/-- A scalar global constant declared at module scope: its name, its declared
+type, and its value as a natural number payload. -/
+structure GlobalDecl where
+  name : String
+  ty : Ty
+  value : Nat
+deriving Repr, BEq
+
+namespace GlobalDecl
+
+/-- Conservative well-formedness of a scalar global: the type is admitted and
+the payload fits its representable scalar range (`bool` is `0` or `1`, an
+integer is below `2 ^ bits`). `f64` globals are not representable by
+`SVal.ofIntAt?` and are rejected rather than admitted with a faulting lookup. -/
+def wf (d : GlobalDecl) : Bool :=
+  d.ty.wf &&
+    match d.ty with
+    | .int _ b => decide (d.value < 2 ^ b)
+    | .bool => decide (d.value ≤ 1)
+    | _ => false
+
+end GlobalDecl
+
 /-- The source-level program interface: functions, extern declarations, the
-entry function, and the aggregate layout facts the comptime checks consume. -/
+entry function, the aggregate layout facts the comptime checks consume, and
+the scalar global constants. -/
 structure Program where
   funcs : List Func
   externs : List ExternDecl
   asserts : List ComptimeAssertion
   entry : Nat
   layout : LayoutTable
+  globals : List GlobalDecl := []
 
 namespace Program
 
@@ -618,6 +829,10 @@ def entryOk (p : Program) : Bool := (p.func? p.entry).isSome
 
 def namesUnique (p : Program) : Bool :=
   let names := p.funcs.map (fun f => f.id) ++ p.externs.map (fun e => e.id)
+  names.all (fun n => decide ((names.filter (fun m => m == n)).length = 1))
+
+def globalsUnique (p : Program) : Bool :=
+  let names := p.globals.map (fun g => g.name)
   names.all (fun n => decide ((names.filter (fun m => m == n)).length = 1))
 
 end Program
@@ -674,11 +889,14 @@ def binOpTy (op : BinOp) (a b : Ty) : Option Ty :=
   | .and | .or => if a == .bool && b == .bool then some .bool else none
   | .add | .sub | .addWrap | .mulWrap =>
       if a == b && a.isInt then some a else none
+  | .bitAnd | .bitOr | .bitXor | .shl | .shr =>
+      if a == b && a.isUnsigned then some a else none
 
 def unOpTy (op : UnOp) (a : Ty) : Option Ty :=
   match op with
   | .not => if a == .bool then some .bool else none
   | .neg => if a.isInt then some a else none
+  | .bitNot => if a.isUnsigned then some a else none
 
 /-- Whether a statement's return expression is admitted at the function's
 return type. An error-union function admits the success payload (implicit
@@ -813,7 +1031,11 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
          | _ => false)
   | fuel + 1, .deref s t e =>
       s.wf && e.wf p ret Γ fuel && (e.ty.ptrElem? == some t)
-  | fuel + 1, .comptimeConst s t _ => s.wf && t.wf
+  | fuel + 1, .comptimeConst s t name =>
+      s.wf && t.wf &&
+        (match p.globals.find? (fun d => d.name == name) with
+         | some g => (g.ty == t) && g.wf
+         | none => false)
 
 /-- Conservative statement well-formedness at a return type, signature
 environment, layout table, and local context. -/
@@ -900,7 +1122,8 @@ def wf (p : Program) : Bool :=
   p.entryOk && p.namesUnique &&
     p.funcs.all (Func.wf p) &&
     p.externs.all (fun e => e.params.all Ty.wf && e.ret.wf) &&
-    p.asserts.all (ComptimeAssertion.holds p.layout)
+    p.asserts.all (ComptimeAssertion.holds p.layout) &&
+    p.globals.all GlobalDecl.wf && p.globalsUnique
 
 end Program
 

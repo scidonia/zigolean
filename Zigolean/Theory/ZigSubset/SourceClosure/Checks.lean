@@ -1,0 +1,342 @@
+/-
+Source-anchor preflight and axiom census for the source-closure modules. The
+`#eval` checks verify that every pinned source snippet and every `WallRow`
+anchor occurs verbatim in the working Zig files; a missing anchor fails
+elaboration. This is a source-text preflight, not a Zig parser or semantics.
+-/
+import Zigolean.Theory.ZigSubset.SourceClosure.OptionBits
+import Zigolean.Theory.ZigSubset.SourceClosure.Noncharacter
+import Zigolean.Theory.ZigSubset.SourceClosure.Walls
+
+set_option autoImplicit false
+set_option linter.unusedVariables false
+
+namespace Zigolean.Theory.ZigSubset.SourceClosure
+
+open Zigolean.Theory.ZigSubset
+open Zigolean.Theory.ZigSubset.Encoder
+
+private def anchorsPresent (source : String) (anchors : List String) : Bool :=
+  anchors.all (fun (a : String) => a.length > 0 && (source.splitOn a).length > 1)
+
+/-- Exact anchors for `Options.fromBits` in `python/src/zigolean_dumps.zig`. -/
+private def optionSourceAnchors : List String :=
+  [ "pub const opt_indent_2: u64 = 1;",
+    "pub const opt_non_str_keys: u64 = 4;",
+    "pub const opt_sort_keys: u64 = 32;",
+    "pub const opt_strict_integer: u64 = 64;",
+    "pub const opt_append_newline: u64 = 1024;",
+    "pub fn fromBits(bits: u64) Options {",
+    ".indent_2 = bits & opt_indent_2 != 0,",
+    ".non_str_keys = bits & opt_non_str_keys != 0,",
+    ".sort_keys = bits & opt_sort_keys != 0,",
+    ".strict_integer = bits & opt_strict_integer != 0,",
+    ".append_newline = bits & opt_append_newline != 0,",
+    optionsFromBitsSourceText ]
+
+/-- Exact anchors for `isNoncharacter` in
+`python/src/zigolean_fused_ext.zig`. -/
+private def noncharacterSourceAnchors : List String :=
+  [ "fn isNoncharacter(cp: u32) bool {",
+    "return (cp >= 0xFDD0 and cp <= 0xFDEF) or (cp & 0xFFFE) == 0xFFFE;",
+    isNoncharacterSourceText ]
+
+/-- Additional anchor expectations named by the source-gap inventory, file by
+file. -/
+private def dumpsInventoryAnchors : List String :=
+  [ "opt_indent_2", "@intFromPtr", "std.fmt", "@memset", "fromBits" ]
+
+private def fusedInventoryAnchors : List String :=
+  [ "@Vector", "const token_end", "defer", "@memset", "isNoncharacter" ]
+
+#eval do
+  let dumps ← IO.FS.readFile "python/src/zigolean_dumps.zig"
+  if anchorsPresent dumps optionSourceAnchors then
+    IO.println s!"SourceClosure option anchors: all {optionSourceAnchors.length} occur in python/src/zigolean_dumps.zig"
+  else
+    let missing := optionSourceAnchors.filter
+      (fun (a : String) => a.length == 0 || (dumps.splitOn a).length == 1)
+    throw (IO.userError s!"SourceClosure option anchors missing: {missing}")
+  let ext ← IO.FS.readFile "python/src/zigolean_fused_ext.zig"
+  if anchorsPresent ext noncharacterSourceAnchors then
+    IO.println s!"SourceClosure noncharacter anchors: all {noncharacterSourceAnchors.length} occur in python/src/zigolean_fused_ext.zig"
+  else
+    let missing := noncharacterSourceAnchors.filter
+      (fun (a : String) => a.length == 0 || (ext.splitOn a).length == 1)
+    throw (IO.userError s!"SourceClosure noncharacter anchors missing: {missing}")
+  if anchorsPresent dumps dumpsInventoryAnchors then
+    IO.println s!"SourceClosure inventory anchors (dumps): all {dumpsInventoryAnchors.length} occur"
+  else
+    let missing := dumpsInventoryAnchors.filter
+      (fun (a : String) => a.length == 0 || (dumps.splitOn a).length == 1)
+    throw (IO.userError s!"SourceClosure inventory anchors missing in dumps: {missing}")
+  if anchorsPresent ext fusedInventoryAnchors then
+    IO.println s!"SourceClosure inventory anchors (fused): all {fusedInventoryAnchors.length} occur"
+  else
+    let missing := fusedInventoryAnchors.filter
+      (fun (a : String) => a.length == 0 || (ext.splitOn a).length == 1)
+    throw (IO.userError s!"SourceClosure inventory anchors missing in fused_ext: {missing}")
+  if wallRows.isEmpty then
+    throw (IO.userError "SourceClosure wallRows is empty")
+  for r in wallRows do
+    let src ← IO.FS.readFile r.source
+    if r.lineAnchor.length == 0 || (src.splitOn r.lineAnchor).length ≤ 1 then
+      throw (IO.userError s!"SourceClosure wall anchor missing: {r.source} :: {r.lineAnchor}")
+  IO.println s!"SourceClosure wall rows: {wallRows.length} rows, all anchors present"
+
+/-- A missing-global negative control for the C5 well-formedness contract. -/
+def optionsFromBitsProgramNoGlobals : Program :=
+  { optionsFromBitsProgram with globals := [] }
+
+theorem witness_optionsFromBits_missing_globals_wf_false :
+    optionsFromBitsProgramNoGlobals.wf = false := by
+  decide
+
+/-- A non-square scalar global rejected by the C2 well-formedness contract. -/
+theorem witness_globalDecl_bool2_wf_false :
+    (GlobalDecl.mk "g" .bool 2).wf = false := by
+  decide
+
+/-- C1 concrete bitwise-and witness: 0x41 & 0x0F = 1. -/
+theorem witness_evalBin_bitAnd_8 :
+    evalBin .bitAnd (Val.scalar (.int false 8 0x41))
+      (Val.scalar (.int false 8 0x0F)) =
+      .ok (.scalar (.int false 8 1)) := by
+  have h := (evalBin_unsigned_bit_spec 8 0x41 0x0F
+    (by decide) (by decide) (by decide)).1
+  have hland : (0x41 &&& 0x0F : Nat) = 1 := by decide
+  simpa [hland] using h
+
+/-- C1 shift boundary witness: shift count 8 at width 8 faults overflow. -/
+theorem witness_evalBin_shl_overflow_8 :
+    evalBin .shl (Val.scalar (.int false 8 1))
+      (Val.scalar (.int false 8 8)) = .error .overflow := by
+  have h := evalBin_unsigned_bit_spec 8 1 8
+    (by decide) (by decide) (by decide)
+  exact h.2.2.2.2.1 (by decide)
+
+/-- C1 bitwise-not witness: ~0 at width 8 is 255. -/
+theorem witness_evalUn_bitNot_0 :
+    evalUn .bitNot (Val.scalar (.int false 8 0)) =
+      .ok (.scalar (.int false 8 255)) := by
+  simpa using evalUn_bitNot_spec 8 0 (by decide) (by decide)
+
+/-- C2 positive global lookup witness. -/
+private def witnessGlobalProgram : Program :=
+  { funcs := [], externs := [], asserts := [], entry := 0, layout := [],
+    globals := [⟨"g", Ty.u64, 7⟩] }
+
+theorem witness_comptimeConst_g7 :
+    runTask witnessGlobalProgram ExternOracle.never 1
+        (.expr initialState
+          (.comptimeConst (Zigolean.Core.Span.mk 0 1) Ty.u64 "g")) =
+      .ev (.ok (.scalar (.int false 64 7)) initialState) := by
+  have hfind : witnessGlobalProgram.globals.find? (fun d => d.name == "g") =
+      some ⟨"g", Ty.u64, 7⟩ := by
+    simp [witnessGlobalProgram]
+  refine comptimeConst_eval_global witnessGlobalProgram ExternOracle.never 0
+    initialState (Zigolean.Core.Span.mk 0 1) Ty.u64 "g"
+    ⟨"g", Ty.u64, 7⟩ (.scalar (.int false 64 7)) hfind rfl ?_
+  simp [Val.ofIntAt?, SVal.ofIntAt?]
+
+/-- C2 negative unbound-global witness: empty table faults unmodeledComptime. -/
+theorem witness_comptimeConst_missing_fault :
+    runTask optionsFromBitsProgramNoGlobals ExternOracle.never 1
+        (.expr initialState
+          (.comptimeConst (Zigolean.Core.Span.mk 0 1) Ty.u64 "missing")) =
+      .ev (.fault (.unmodeledComptime "missing")) := by
+  rw [runTask.eq_def]
+  simp [optionsFromBitsProgramNoGlobals, optionsFromBitsProgram]
+
+/-- C3 concrete mask-equivalence cases (positive and negative). -/
+theorem witness_and_fffe_cases :
+    (0xFFFE &&& 0xFFFE = 0xFFFE) ∧
+    (0xFFFF &&& 0xFFFE = 0xFFFE) ∧
+    (0x1FFFE &&& 0xFFFE = 0xFFFE) ∧
+    (0 &&& 0xFFFE ≠ 0xFFFE) ∧
+    (0xFDD0 &&& 0xFFFE ≠ 0xFFFE) ∧
+    (0xFFFD &&& 0xFFFE ≠ 0xFFFE) ∧
+    (0x10000 &&& 0xFFFE ≠ 0xFFFE) := by decide
+
+/-- C4 concrete IsNoncharacter truth-table witnesses. -/
+theorem witness_isNoncharacter_values :
+    LeanLLVM.JSON.IsNoncharacter 0xFDD0 = true ∧
+    LeanLLVM.JSON.IsNoncharacter 0xFDEF = true ∧
+    LeanLLVM.JSON.IsNoncharacter 0xFDF0 = false ∧
+    LeanLLVM.JSON.IsNoncharacter 0xFFFE = true ∧
+    LeanLLVM.JSON.IsNoncharacter 0xFFFF = true ∧
+    LeanLLVM.JSON.IsNoncharacter 0x10000 = false := by decide
+
+/-- Concrete C6 witness at bits 65 (indent_2 and strict_integer set). -/
+theorem witness_optionsFromBits_bits65 :
+    ∃ v st, runRaw optionsFromBitsProgram ExternOracle.never 32
+        [Val.scalar (.int false 64 65)] = .ok v st ∧
+      decodeSourceOptions v = some (SourceOptions.fromBits 65) ∧
+      (decodeSourceOptions v).map SourceOptions.toModel =
+        some (Zigolean.Python.Dumps.Options.ofBits 65) :=
+  optionsFromBits_program_denotation 65 (by decide)
+
+/-- Concrete C8 witness at the first noncharacter U+FDD0. -/
+theorem witness_isNoncharacter_0xFDD0 :
+    ∃ v st, runRaw isNoncharacterProgram ExternOracle.never 32
+        [Val.scalar (.int false 32 0xFDD0)] = .ok v st ∧
+      v = .scalar (.bool (LeanLLVM.JSON.IsNoncharacter 0xFDD0)) :=
+  isNoncharacter_program_denotation 0xFDD0 (by decide)
+
+/-- C6 concrete witnesses at the remaining ledger bit words. -/
+theorem witness_optionsFromBits_bits0 :
+    ∃ v st, runRaw optionsFromBitsProgram ExternOracle.never 32
+        [Val.scalar (.int false 64 0)] = .ok v st ∧
+      decodeSourceOptions v = some (SourceOptions.fromBits 0) ∧
+      (decodeSourceOptions v).map SourceOptions.toModel =
+        some (Zigolean.Python.Dumps.Options.ofBits 0) :=
+  optionsFromBits_program_denotation 0 (by decide)
+
+theorem witness_optionsFromBits_bits16 :
+    ∃ v st, runRaw optionsFromBitsProgram ExternOracle.never 32
+        [Val.scalar (.int false 64 16)] = .ok v st ∧
+      decodeSourceOptions v = some (SourceOptions.fromBits 16) ∧
+      (decodeSourceOptions v).map SourceOptions.toModel =
+        some (Zigolean.Python.Dumps.Options.ofBits 16) :=
+  optionsFromBits_program_denotation 16 (by decide)
+
+theorem witness_optionsFromBits_bits1024 :
+    ∃ v st, runRaw optionsFromBitsProgram ExternOracle.never 32
+        [Val.scalar (.int false 64 1024)] = .ok v st ∧
+      decodeSourceOptions v = some (SourceOptions.fromBits 1024) ∧
+      (decodeSourceOptions v).map SourceOptions.toModel =
+        some (Zigolean.Python.Dumps.Options.ofBits 1024) :=
+  optionsFromBits_program_denotation 1024 (by decide)
+
+/-- C6 negative decode witnesses: a non-struct value and a malformed struct yield none. -/
+theorem witness_decodeSourceOptions_wrong_shape :
+    decodeSourceOptions (.scalar (.bool true)) = none := by
+  rfl
+
+theorem witness_decodeSourceOptions_malformed_struct :
+    decodeSourceOptions
+      (.strct .unit [("indent_2", .scalar (.bool true))]) = none := by
+  simp [decodeSourceOptions, lookupPair?]
+
+/-- C7 negative control: a signed i32 parameter is rejected by Program.wf. -/
+private def signedIsNoncharacterProgram : Program :=
+  { isNoncharacterProgram with
+      funcs := [{ isNoncharacterFunc with
+        params := [⟨Zigolean.Core.Span.mk 0 8, 0, Ty.int true 32⟩] }] }
+
+theorem witness_isNoncharacter_signed_param_wf_false :
+    signedIsNoncharacterProgram.wf = false := by
+  decide
+
+/-- C8 concrete truth/false/mask-boundary witnesses. -/
+theorem witness_isNoncharacter_0x41 :
+    ∃ v st, runRaw isNoncharacterProgram ExternOracle.never 32
+        [Val.scalar (.int false 32 0x41)] = .ok v st ∧
+      v = .scalar (.bool (LeanLLVM.JSON.IsNoncharacter 0x41)) :=
+  isNoncharacter_program_denotation 0x41 (by decide)
+
+theorem witness_isNoncharacter_0xFDEF :
+    ∃ v st, runRaw isNoncharacterProgram ExternOracle.never 32
+        [Val.scalar (.int false 32 0xFDEF)] = .ok v st ∧
+      v = .scalar (.bool (LeanLLVM.JSON.IsNoncharacter 0xFDEF)) :=
+  isNoncharacter_program_denotation 0xFDEF (by decide)
+
+theorem witness_isNoncharacter_0xFDF0 :
+    ∃ v st, runRaw isNoncharacterProgram ExternOracle.never 32
+        [Val.scalar (.int false 32 0xFDF0)] = .ok v st ∧
+      v = .scalar (.bool (LeanLLVM.JSON.IsNoncharacter 0xFDF0)) :=
+  isNoncharacter_program_denotation 0xFDF0 (by decide)
+
+theorem witness_isNoncharacter_0xFFFE :
+    ∃ v st, runRaw isNoncharacterProgram ExternOracle.never 32
+        [Val.scalar (.int false 32 0xFFFE)] = .ok v st ∧
+      v = .scalar (.bool (LeanLLVM.JSON.IsNoncharacter 0xFFFE)) :=
+  isNoncharacter_program_denotation 0xFFFE (by decide)
+
+theorem witness_isNoncharacter_0xFFFF :
+    ∃ v st, runRaw isNoncharacterProgram ExternOracle.never 32
+        [Val.scalar (.int false 32 0xFFFF)] = .ok v st ∧
+      v = .scalar (.bool (LeanLLVM.JSON.IsNoncharacter 0xFFFF)) :=
+  isNoncharacter_program_denotation 0xFFFF (by decide)
+
+theorem witness_isNoncharacter_0x10000 :
+    ∃ v st, runRaw isNoncharacterProgram ExternOracle.never 32
+        [Val.scalar (.int false 32 0x10000)] = .ok v st ∧
+      v = .scalar (.bool (LeanLLVM.JSON.IsNoncharacter 0x10000)) :=
+  isNoncharacter_program_denotation 0x10000 (by decide)
+
+theorem witness_isNoncharacter_0x1FFFE :
+    ∃ v st, runRaw isNoncharacterProgram ExternOracle.never 32
+        [Val.scalar (.int false 32 0x1FFFE)] = .ok v st ∧
+      v = .scalar (.bool (LeanLLVM.JSON.IsNoncharacter 0x1FFFE)) :=
+  isNoncharacter_program_denotation 0x1FFFE (by decide)
+
+theorem witness_isNoncharacter_0x10FFFF :
+    ∃ v st, runRaw isNoncharacterProgram ExternOracle.never 32
+        [Val.scalar (.int false 32 0x10FFFF)] = .ok v st ∧
+      v = .scalar (.bool (LeanLLVM.JSON.IsNoncharacter 0x10FFFF)) :=
+  isNoncharacter_program_denotation 0x10FFFF (by decide)
+
+theorem witness_isNoncharacter_0x110000 :
+    ∃ v st, runRaw isNoncharacterProgram ExternOracle.never 32
+        [Val.scalar (.int false 32 0x110000)] = .ok v st ∧
+      v = .scalar (.bool (LeanLLVM.JSON.IsNoncharacter 0x110000)) :=
+  isNoncharacter_program_denotation 0x110000 (by decide)
+
+#print axioms and_lt_two_pow
+#print axioms ty_beq_self
+#print axioms evalBin_unsigned_bit_spec
+#print axioms evalUn_bitNot_spec
+#print axioms comptimeConst_eval_global
+#print axioms Expr.wf_comptimeConst
+#print axioms and_fffe_eq_iff
+#print axioms isNoncharacter_bridge
+#print axioms optionsFromBits_program_wf
+#print axioms optionsFromBits_program_denotation
+#print axioms isNoncharacter_program_wf
+#print axioms isNoncharacter_program_denotation
+#print axioms wallRows_nonempty
+#print axioms Ty.eq_sound
+#print axioms Ty.eq_refl
+#print axioms Ty.eq_iff
+#print axioms Val.eq_sound
+#print axioms Val.eq_refl
+#print axioms Val.eq_iff
+#print axioms runTask_expr_local
+#print axioms runTask_expr_intLit
+#print axioms runTask_expr_binop
+#print axioms runTask_args_nil
+#print axioms runTask_args_cons
+#print axioms runTask_expr_structLit
+#print axioms runTask_stmt_ret
+#print axioms runTask_defers_nil_succ
+#print axioms runTask_stmt_block_returned
+#print axioms runTask_call_returned
+#print axioms witness_optionsFromBits_missing_globals_wf_false
+#print axioms witness_globalDecl_bool2_wf_false
+#print axioms witness_evalBin_bitAnd_8
+#print axioms witness_evalBin_shl_overflow_8
+#print axioms witness_evalUn_bitNot_0
+#print axioms witness_comptimeConst_g7
+#print axioms witness_comptimeConst_missing_fault
+#print axioms witness_and_fffe_cases
+#print axioms witness_isNoncharacter_values
+#print axioms witness_optionsFromBits_bits65
+#print axioms witness_optionsFromBits_bits0
+#print axioms witness_optionsFromBits_bits16
+#print axioms witness_optionsFromBits_bits1024
+#print axioms witness_decodeSourceOptions_wrong_shape
+#print axioms witness_decodeSourceOptions_malformed_struct
+#print axioms witness_isNoncharacter_signed_param_wf_false
+#print axioms witness_isNoncharacter_0xFDD0
+#print axioms witness_isNoncharacter_0x41
+#print axioms witness_isNoncharacter_0xFDEF
+#print axioms witness_isNoncharacter_0xFDF0
+#print axioms witness_isNoncharacter_0xFFFE
+#print axioms witness_isNoncharacter_0xFFFF
+#print axioms witness_isNoncharacter_0x10000
+#print axioms witness_isNoncharacter_0x1FFFE
+#print axioms witness_isNoncharacter_0x10FFFF
+#print axioms witness_isNoncharacter_0x110000
+
+end Zigolean.Theory.ZigSubset.SourceClosure
