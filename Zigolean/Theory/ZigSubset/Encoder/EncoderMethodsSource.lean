@@ -12,9 +12,9 @@ buffer appender refinements and the proved decimal-bound check, and
 `stringValue` composes the cursor `putString` writer and `sync`.  The remaining
 non-float `Encoder` method bodies (`deinit`, `top`, `close`, the bracket
 writers, `nullValue`, `boolValue`) and the cursor newline/bracket writers are
-source-refined in `EncoderTailSource`; `floatValue` remains the only method
-wall, and the `Encoder` struct declaration keeps its own struct-level wall row
-in `Encoder.RefinementWalls`.
+source-refined in `EncoderTailSource`; `floatValue` and the `Encoder` field
+declaration are refined over the supplied renderers and default field
+initializers in `EncoderFloatSource`.
 -/
 import Zigolean.Theory.ZigSubset.Encoder.DecimalTextSource
 import Zigolean.Theory.ZigSubset.Encoder.BufferSource

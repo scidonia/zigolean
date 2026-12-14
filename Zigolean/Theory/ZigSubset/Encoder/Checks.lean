@@ -24,6 +24,7 @@ import Zigolean.Theory.ZigSubset.Encoder.StringSource
 import Zigolean.Theory.ZigSubset.Encoder.DecimalTextSource
 import Zigolean.Theory.ZigSubset.Encoder.EncoderMethodsSource
 import Zigolean.Theory.ZigSubset.Encoder.EncoderTailSource
+import Zigolean.Theory.ZigSubset.Encoder.EncoderFloatSource
 import Zigolean.CPython.AdapterRefinement
 import Zigolean.CPython.LayoutSource
 
@@ -187,6 +188,12 @@ def encoderDumpsAnchors : List String :=
     escapeBodyReservedSourceText,
     escapeBodyFromSourceText,
     copyBytesSourceText,
+    pow10F64SourceText,
+    encoderDeclSourceText,
+    bufferDefaultsSourceText,
+    guardDefaultsSourceText,
+    appendShortFloatSourceText,
+    floatValueSourceText,
     -- Cursor helpers.
     initSourceText, roomSourceText, syncSourceText, reacquireSourceText,
     putNewlineIndentSourceText, putUncheckedSourceText, putIntUncheckedSourceText,
@@ -207,6 +214,8 @@ def adapterAnchors : List String :=
     "Py_IncRef(items[i]);",
     "fn releaseRefs(snap: RefSnapshot) void {",
     optionFromObjectSourceText,
+    snapshotRefsSourceText,
+    releaseRefsSourceText,
     unicodeSpanSourceText,
     longTagSourceText,
     longDigitsSourceText,
@@ -247,7 +256,10 @@ def encoderSliceDigests : List String :=
     encoderDeinitSha256, encoderTopSha256, encoderCloseSha256,
     encoderBeginArraySha256, encoderEndArraySha256,
     encoderBeginObjectSha256, encoderEndObjectSha256,
-    encoderNullSha256, encoderBoolSha256, optionFromObjectSha256,
+    encoderNullSha256, encoderBoolSha256, pow10F64Sha256, encoderDeclSha256,
+    bufferDefaultsSha256, guardDefaultsSha256,
+    appendShortFloatSha256, floatValueSha256,
+    optionFromObjectSha256, snapshotRefsSha256, releaseRefsSha256,
     unicodeSpanSha256, longTagSha256, longDigitsSha256 ]
 
 def digestShapeOk (s : String) : Bool :=

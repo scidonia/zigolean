@@ -15,10 +15,15 @@ Three pieces are proved here:
 * The adapter container snapshot capture/release (`snapshotRefs` /
   `releaseRefs`, `zigolean_json_ext.zig:1993-2012`) as concrete retain/release
   operations over M1 `Mem` satisfying `Relation.SnapshotSpec`,
-  `Obligations.SnapshotReleaseSpec`, and `Obligations.SnapshotTarget`.
+  `Obligations.SnapshotReleaseSpec`, and `Obligations.SnapshotTarget`.  Both
+  source slices are pinned by exact text/digest, with source-level loop
+  denotations for zero-count capture, size-overflow/allocator refusal, copied
+  occurrence retention, and release round-trip over the CPython `Heap`.
 * The same per-occurrence reference accounting over the CPython `Heap`
   (`Heap.incRef` / `Heap.decRef`) with a lookup formula for capture and its
-  inverse on release.
+  inverse on release.  The `snapshotRefs` and `releaseRefs` slices are pinned
+  by exact text and SHA-256 digest, with source loop denotations for the
+  zero-count, overflow, allocator-outcome, copied-list, and release cases.
 
 This is a refinement of the pure models over stated read outcomes and memory
 operations, not a semantics of the CPython interpreter (X4) or the Zig compiler
@@ -28,7 +33,8 @@ SHA-256 digest, and the branch trace over the observed CPython reads
 its refinement to the D1 option model.  The CPython object reads, exception
 setting, interpreter overflow call and pending-exception return remain the
 function-level ABI wall in `Encoder.RefinementWalls`; `Encoder.Checks` verifies
-the source pin anchors.
+the source pin anchors, including the pinned `snapshotRefs`/`releaseRefs`
+slices.
 -/
 import Zigolean.CPython.Options
 import Zigolean.CPython.Refcount
@@ -302,6 +308,87 @@ def Heap.releaseAll (h : Heap) : List ObjId → Heap
   | [] => h
   | o :: os => (h.decRef o).releaseAll os
 
+/-! ## Snapshot source pins and array-loop denotation -/
+
+/-- Exact text of `snapshotRefs` (`python/src/zigolean_json_ext.zig:1993-2004`),
+sha256 `a40522925d2ead8138faa669d52ccd0a9b25288c9c0e1f56731ac33a99561836`. -/
+def snapshotRefsSourceText : String :=
+  "fn snapshotRefs(items: [*]*PyObject, count: usize) EncodeFailure!RefSnapshot {\n" ++
+  "    if (count == 0) return .{};\n" ++
+  "    const bytes = std.math.mul(usize, count, @sizeOf(*PyObject)) catch return error.NoMemory;\n" ++
+  "    const raw = malloc(bytes) orelse return error.NoMemory;\n" ++
+  "    const copy: [*]*PyObject = @ptrCast(@alignCast(raw));\n" ++
+  "    var i: usize = 0;\n" ++
+  "    while (i < count) : (i += 1) {\n" ++
+  "        copy[i] = items[i];\n" ++
+  "        Py_IncRef(items[i]);\n" ++
+  "    }\n" ++
+  "    return .{ .items = copy, .count = count };\n" ++
+  "}\n"
+
+def snapshotRefsSha256 : String :=
+  "a40522925d2ead8138faa669d52ccd0a9b25288c9c0e1f56731ac33a99561836"
+
+/-- Exact text of `releaseRefs` (`python/src/zigolean_json_ext.zig:2006-2012`),
+sha256 `43a8c9091f5f72fa5857f2e8c39be9be05b8ae758c3c86bf2a549d06f50caca5`. -/
+def releaseRefsSourceText : String :=
+  "fn releaseRefs(snap: RefSnapshot) void {\n" ++
+  "    if (snap.items) |items| {\n" ++
+  "        var i: usize = 0;\n" ++
+  "        while (i < snap.count) : (i += 1) Py_DecRef(items[i]);\n" ++
+  "        free(@ptrCast(items));\n" ++
+  "    }\n" ++
+  "}\n"
+
+def releaseRefsSha256 : String :=
+  "43a8c9091f5f72fa5857f2e8c39be9be05b8ae758c3c86bf2a549d06f50caca5"
+
+theorem snapshot_sources_pin_shape :
+    snapshotRefsSha256.length = 64 ∧ releaseRefsSha256.length = 64 := by
+  decide
+
+/-- The source snapshot record: the copied member array, absent for count zero. -/
+structure RefSnapshotSource where
+  items : Option (List ObjId)
+  count : Nat
+
+/-- The source `snapshotRefs` loop over an abstract pointer-array read: zero
+count returns the empty snapshot; a nonempty array checks `count * 8` overflow
+and the allocator outcome, then copies every occurrence and retains it once. -/
+def snapshotRefsSource (h : Heap) (items : List ObjId) (mallocOk : Bool) :
+    Except SourceError (RefSnapshotSource × Heap) :=
+  match items with
+  | [] => .ok ({ items := none, count := 0 }, h)
+  | _ :: _ =>
+      if 2 ^ 64 ≤ items.length * 8 then .error .noMemory
+      else if !mallocOk then .error .noMemory
+      else .ok ({ items := some items, count := items.length }, h.retainAll items)
+
+/-- The source `releaseRefs` loop over the snapshot array: the loop bound is
+`snap.count`, so exactly that many initial copied occurrences are released; a
+snapshot produced by `snapshotRefs` has `count = items.length`. -/
+def releaseRefsSource (h : Heap) (snap : RefSnapshotSource) : Heap :=
+  match snap.items with
+  | none => h
+  | some items => h.releaseAll (items.take snap.count)
+
+/-- Every successful source capture copies exactly the input occurrence list and
+retains each occurrence; every refusal is `NoMemory`. -/
+theorem snapshotRefs_source_denotation (h : Heap) (items : List ObjId)
+    (mallocOk : Bool) :
+    match snapshotRefsSource h items mallocOk with
+    | .ok (snap, h') =>
+        (items = [] ∧ snap.items = none ∧ snap.count = 0 ∧ h' = h) ∨
+          (items ≠ [] ∧ snap.items = some items ∧ snap.count = items.length ∧
+            h' = h.retainAll items)
+    | .error err => err = .noMemory := by
+  unfold snapshotRefsSource
+  cases items with
+  | nil => simp
+  | cons o rest =>
+      cases mallocOk <;> by_cases hov : 2 ^ 64 ≤ (rest.length + 1) * 8 <;>
+        simp [hov]
+
 /-- Capture raises each live member's observed count by its number of
 occurrences in the list. -/
 theorem Heap.lookup_retainAll (h : Heap) (members : List ObjId) (x : ObjId) :
@@ -366,6 +453,19 @@ theorem Heap.snapshot_lookup_roundtrip (h : Heap) (members : List ObjId)
       simp only [Option.map_some, Option.some.injEq]
       congr 1
       simp [Nat.add_sub_cancel]
+
+/-- A released successful capture restores every live object's observed count
+to its pre-capture value, and a zero-count snapshot leaves the heap unchanged. -/
+theorem releaseRefs_source_denotation (h : Heap) (items : List ObjId) (x : ObjId) :
+    (releaseRefsSource (h.retainAll items)
+        { items := some items, count := items.length }).lookup x =
+      h.lookup x ∧
+    releaseRefsSource h { items := none, count := 0 } = h := by
+  constructor
+  · unfold releaseRefsSource
+    simp only [List.take_length]
+    exact Heap.snapshot_lookup_roundtrip h items x
+  · rfl
 
 theorem witness_heap_snapshot_duplicate :
     countRef 0 [0, 1, 0] = 2 ∧
@@ -688,6 +788,9 @@ theorem snapshotTarget_holds : SnapshotTarget snapshotOp := by
 #print axioms Zigolean.CPython.optionFromObject_source_refines
 #print axioms Zigolean.CPython.adapterOptionObligation_holds
 #print axioms Zigolean.CPython.witness_optionFromObject_bits
+#print axioms Zigolean.CPython.snapshot_sources_pin_shape
+#print axioms Zigolean.CPython.snapshotRefs_source_denotation
+#print axioms Zigolean.CPython.releaseRefs_source_denotation
 #print axioms Zigolean.CPython.Heap.lookup_retainAll
 #print axioms Zigolean.CPython.Heap.lookup_releaseAll
 #print axioms Zigolean.CPython.Heap.snapshot_lookup_roundtrip
