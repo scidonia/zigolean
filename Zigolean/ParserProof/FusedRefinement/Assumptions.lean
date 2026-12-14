@@ -34,13 +34,17 @@ structure GapEvidence where
 deriving Repr, DecidableEq
 
 def gapBitwiseAnd : GapEvidence :=
-  ⟨.bitwiseAnd, bitwiseAndAnchor, "Z0 has no bitwise-and expression or semantics"⟩
+  ⟨.bitwiseAnd, bitwiseAndAnchor,
+   "Z0 now has unsigned same-width bitwise-and in the SourceClosure extension; source transcription of shipped bitwise uses is not modeled"⟩
 def gapBitwiseOr : GapEvidence :=
-  ⟨.bitwiseOr, bitwiseAndAnchor, "Z0 BinOp has no bitwise-or on integers"⟩
+  ⟨.bitwiseOr, bitwiseAndAnchor,
+   "Z0 now has unsigned same-width bitwise-or in the SourceClosure extension; source transcription of shipped bitwise uses is not modeled"⟩
 def gapShiftLeft : GapEvidence :=
-  ⟨.shiftLeft, bitwiseAndAnchor, "Z0 has no integer shift expression"⟩
+  ⟨.shiftLeft, bitwiseAndAnchor,
+   "Z0 now has unsigned same-width integer shifts with width-overflow faults in the SourceClosure extension; source transcription is not modeled"⟩
 def gapShiftRight : GapEvidence :=
-  ⟨.shiftRight, bitwiseAndAnchor, "Z0 has no integer shift expression"⟩
+  ⟨.shiftRight, bitwiseAndAnchor,
+   "Z0 now has unsigned same-width integer shifts with width-overflow faults in the SourceClosure extension; source transcription is not modeled"⟩
 def gapSimdVector : GapEvidence :=
   ⟨.simdVector, simdAnchor, "Z0 Ty has no SIMD vector type"⟩
 def gapSimdSplat : GapEvidence :=
@@ -154,12 +158,12 @@ def reductionNoDecidableEqRunRes : ReductionEvidence :=
    "RunRes, EvalRes, EvalArgsRes, and Exit have no DecidableEq"⟩
 def reductionProgramWf : ReductionEvidence :=
   ⟨.programWfKernelReduction,
-   ⟨"Zigolean/Theory/ZigSubset/Syntax.lean", 899, 907, "Program.wf"⟩,
-   "Program.wf does not reduce as a closed Bool computation under decide +kernel"⟩
+   ⟨"Zigolean/Theory/ZigSubset/Syntax.lean", 1121, 1126, "Program.wf"⟩,
+   "Program.wf reductions on concrete programs require transparent BEq Ty/Val and explicit unfolding; the two concrete programs in Zigolean.Theory.ZigSubset.SourceClosure reduce under decide, while general closed reduction is not assumed"⟩
 def reductionNoConcreteCompletion : ReductionEvidence :=
   ⟨.noConcreteRunCompletion,
-   ⟨"Zigolean/Theory/ZigSubset/Semantics.lean", 421, 421, "runTask 0"⟩,
-   "no closed concrete completion witness for a Z0 runTask is claimed; see Example.lean:54-62"⟩
+   ⟨"Zigolean/Theory/ZigSubset/Semantics.lean", 444, 445, "runTask 0"⟩,
+   "no general closed concrete completion witness for a Z0 runTask is claimed; the SourceClosure modules prove specific fuel-32 runRaw completions by explicit unfolding lemmas; see Example.lean:54-62"⟩
 
 def reductionObstacles : List ReductionEvidence :=
   [reductionNoDecidableEqOutcome, reductionNoDecidableEqRunRes,

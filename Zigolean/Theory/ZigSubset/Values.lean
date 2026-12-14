@@ -74,7 +74,7 @@ inductive Val where
   | enum (ty : Ty) (variant : String) (n : Nat)
   | strct (ty : Ty) (fields : List (String × Val))
   | fnPtr (ty : Ty) (fid : Nat)
-deriving Repr, BEq
+deriving Repr
 
 namespace Val
 
@@ -141,6 +141,238 @@ def field? (v : Val) (name : String) : Option Val :=
 def hasTy (v : Val) (t : Ty) : Bool := v.ty? == some t
 
 end Val
+
+private def svalEqD : SVal → SVal → Bool
+  | .unit, .unit => true
+  | .bool b1, .bool b2 => decide (b1 = b2)
+  | .int s1 w1 n1, .int s2 w2 n2 => decide (s1 = s2 ∧ w1 = w2 ∧ n1 = n2)
+  | .f64 u1, .f64 u2 => decide (u1 = u2)
+  | _, _ => false
+
+private theorem svalEqD_sound (a b : SVal) (h : svalEqD a b = true) : a = b := by
+  cases a <;> cases b <;> simp_all [svalEqD, decide_eq_true_eq]
+
+private theorem svalEqD_refl (a : SVal) : svalEqD a a = true := by
+  cases a <;> simp [svalEqD]
+
+mutual
+/-- Transparent structural equality on values. -/
+def valEqD : Val → Val → Bool
+  | .scalar a, .scalar b => svalEqD a b
+  | .slice d1 t1, .slice d2 t2 => decide (d1 = d2) && Ty.eq t1 t2
+  | .manyPtr d1 t1, .manyPtr d2 t2 => decide (d1 = d2) && Ty.eq t1 t2
+  | .singlePtr d1 t1, .singlePtr d2 t2 => decide (d1 = d2) && Ty.eq t1 t2
+  | .opt t1 o1, .opt t2 o2 =>
+      Ty.eq t1 t2 &&
+        (match o1, o2 with
+         | none, none => true
+         | some a, some b => valEqD a b
+         | _, _ => false)
+  | .array t1 xs1, .array t2 xs2 => Ty.eq t1 t2 && valListEqD xs1 xs2
+  | .err t1 k1, .err t2 k2 => Ty.eq t1 t2 && decide (k1 = k2)
+  | .ok t1 v1, .ok t2 v2 => Ty.eq t1 t2 && valEqD v1 v2
+  | .enum t1 s1 k1, .enum t2 s2 k2 => Ty.eq t1 t2 && decide (s1 = s2 ∧ k1 = k2)
+  | .strct t1 fs1, .strct t2 fs2 => Ty.eq t1 t2 && fieldValEqD fs1 fs2
+  | .fnPtr t1 f1, .fnPtr t2 f2 => Ty.eq t1 t2 && decide (f1 = f2)
+  | _, _ => false
+/-- Transparent equality on value lists. -/
+def valListEqD : List Val → List Val → Bool
+  | [], [] => true
+  | a :: as, b :: bs => valEqD a b && valListEqD as bs
+  | _, _ => false
+/-- Transparent equality on struct-value field lists. -/
+def fieldValEqD : List (String × Val) → List (String × Val) → Bool
+  | [], [] => true
+  | (nm1, v1) :: r1, (nm2, v2) :: r2 =>
+      decide (nm1 = nm2) && valEqD v1 v2 && fieldValEqD r1 r2
+  | _, _ => false
+end
+
+/-- Transparent equality on optional values. -/
+def optValEqD : Option Val → Option Val → Bool
+  | none, none => true
+  | some a, some b => valEqD a b
+  | _, _ => false
+
+private theorem valEqD_opt (t1 : Ty) (o1 : Option Val)
+    (t2 : Ty) (o2 : Option Val) :
+    valEqD (.opt t1 o1) (.opt t2 o2) = (Ty.eq t1 t2 && optValEqD o1 o2) := by
+  cases o1 <;> cases o2 <;> rfl
+
+mutual
+private theorem valEqD_sound : (a b : Val) → valEqD a b = true → a = b
+  | .scalar v1, b, h => by
+      cases b with
+      | scalar v2 =>
+          simp only [valEqD] at h
+          exact congrArg Val.scalar (svalEqD_sound v1 v2 h)
+      | _ => simp [valEqD] at h
+  | .slice d1 t1, b, h => by
+      cases b with
+      | slice d2 t2 =>
+          simp only [valEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨hd, ht⟩
+          rw [hd, Ty.eq_sound ht]
+      | _ => simp [valEqD] at h
+  | .manyPtr d1 t1, b, h => by
+      cases b with
+      | manyPtr d2 t2 =>
+          simp only [valEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨hd, ht⟩
+          rw [hd, Ty.eq_sound ht]
+      | _ => simp [valEqD] at h
+  | .singlePtr d1 t1, b, h => by
+      cases b with
+      | singlePtr d2 t2 =>
+          simp only [valEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨hd, ht⟩
+          rw [hd, Ty.eq_sound ht]
+      | _ => simp [valEqD] at h
+  | .opt t1 o1, b, h => by
+      cases b with
+      | opt t2 o2 =>
+          rw [valEqD_opt] at h
+          simp only [Bool.and_eq_true] at h
+          rcases h with ⟨ht, ho⟩
+          rw [Ty.eq_sound ht]
+          cases o1 with
+          | none =>
+              cases o2 with
+              | none => rfl
+              | some _ => simp [optValEqD] at ho
+          | some a =>
+              cases o2 with
+              | none => simp [optValEqD] at ho
+              | some b2 =>
+                  simp only [optValEqD] at ho
+                  rw [valEqD_sound a b2 ho]
+      | _ => simp [valEqD] at h
+  | .array t1 xs1, b, h => by
+      cases b with
+      | array t2 xs2 =>
+          simp only [valEqD, Bool.and_eq_true] at h
+          rcases h with ⟨ht, hxs⟩
+          rw [Ty.eq_sound ht, valListEqD_sound xs1 xs2 hxs]
+      | _ => simp [valEqD] at h
+  | .err t1 k1, b, h => by
+      cases b with
+      | err t2 k2 =>
+          simp only [valEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨ht, hk⟩
+          rw [Ty.eq_sound ht, hk]
+      | _ => simp [valEqD] at h
+  | .ok t1 v1, b, h => by
+      cases b with
+      | ok t2 v2 =>
+          simp only [valEqD, Bool.and_eq_true] at h
+          rcases h with ⟨ht, hv⟩
+          rw [Ty.eq_sound ht, valEqD_sound v1 v2 hv]
+      | _ => simp [valEqD] at h
+  | .enum t1 s1 k1, b, h => by
+      cases b with
+      | enum t2 s2 k2 =>
+          simp only [valEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨ht, ⟨hs, hk⟩⟩
+          rw [Ty.eq_sound ht, hs, hk]
+      | _ => simp [valEqD] at h
+  | .strct t1 fs1, b, h => by
+      cases b with
+      | strct t2 fs2 =>
+          simp only [valEqD, Bool.and_eq_true] at h
+          rcases h with ⟨ht, hfs⟩
+          rw [Ty.eq_sound ht, fieldValEqD_sound fs1 fs2 hfs]
+      | _ => simp [valEqD] at h
+  | .fnPtr t1 f1, b, h => by
+      cases b with
+      | fnPtr t2 f2 =>
+          simp only [valEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+          rcases h with ⟨ht, hf⟩
+          rw [Ty.eq_sound ht, hf]
+      | _ => simp [valEqD] at h
+
+private theorem valListEqD_sound : (xs ys : List Val) →
+    valListEqD xs ys = true → xs = ys
+  | [], ys, h => by cases ys <;> simp [valListEqD] at h <;> rfl
+  | x :: xs, ys, h => by
+      cases ys with
+      | nil => simp [valListEqD] at h
+      | cons y ys' =>
+          simp only [valListEqD, Bool.and_eq_true] at h
+          rcases h with ⟨hxy, hrest⟩
+          rw [valEqD_sound x y hxy, valListEqD_sound xs ys' hrest]
+
+private theorem fieldValEqD_sound : (xs ys : List (String × Val)) →
+    fieldValEqD xs ys = true → xs = ys
+  | [], ys, h => by cases ys <;> simp [fieldValEqD] at h <;> rfl
+  | (nm1, v1) :: r1, ys, h => by
+      cases ys with
+      | nil => simp [fieldValEqD] at h
+      | cons q ys' =>
+          cases q with
+          | mk nm2 v2 =>
+              simp only [fieldValEqD, Bool.and_eq_true, decide_eq_true_eq] at h
+              rcases h with ⟨⟨hnm, hv⟩, hrest⟩
+              rw [hnm, valEqD_sound v1 v2 hv, fieldValEqD_sound r1 ys' hrest]
+end
+
+private theorem optValEqD_sound : (a b : Option Val) →
+    optValEqD a b = true → a = b
+  | none, b, h => by cases b <;> simp [optValEqD] at h <;> rfl
+  | some x, b, h => by
+      cases b with
+      | none => simp [optValEqD] at h
+      | some y =>
+          simp only [optValEqD] at h
+          rw [valEqD_sound x y h]
+
+mutual
+private theorem valEqD_refl : (a : Val) → valEqD a a = true
+  | .scalar v => by simp [valEqD, svalEqD_refl]
+  | .slice d t => by simp [valEqD, Ty.eq_refl]
+  | .manyPtr d t => by simp [valEqD, Ty.eq_refl]
+  | .singlePtr d t => by simp [valEqD, Ty.eq_refl]
+  | .opt t o => by
+      cases o with
+      | none => simp [valEqD, Ty.eq_refl]
+      | some v => simp [valEqD, Ty.eq_refl, valEqD_refl v]
+  | .array t xs => by simp [valEqD, Ty.eq_refl, valListEqD_refl xs]
+  | .err t k => by simp [valEqD, Ty.eq_refl]
+  | .ok t v => by simp [valEqD, Ty.eq_refl, valEqD_refl v]
+  | .enum t s k => by simp [valEqD, Ty.eq_refl]
+  | .strct t fs => by simp [valEqD, Ty.eq_refl, fieldValEqD_refl fs]
+  | .fnPtr t f => by simp [valEqD, Ty.eq_refl]
+
+private theorem valListEqD_refl : (xs : List Val) → valListEqD xs xs = true
+  | [] => by simp [valListEqD]
+  | v :: vs => by simp [valListEqD, valEqD_refl v, valListEqD_refl vs]
+
+private theorem fieldValEqD_refl : (fs : List (String × Val)) →
+    fieldValEqD fs fs = true
+  | [] => by simp [fieldValEqD]
+  | (nm, v) :: rest => by simp [fieldValEqD, valEqD_refl v, fieldValEqD_refl rest]
+end
+
+private theorem optValEqD_refl (o : Option Val) : optValEqD o o = true := by
+  cases o with
+  | none => simp [optValEqD]
+  | some v => simp [optValEqD, valEqD_refl v]
+
+/-- Transparent structural equality on values. -/
+def Val.eq (a b : Val) : Bool := valEqD a b
+
+/-- Equality of values is sound. -/
+theorem Val.eq_sound {a b : Val} (h : Val.eq a b = true) : a = b :=
+  valEqD_sound a b h
+
+/-- Equality of values is reflexive. -/
+theorem Val.eq_refl (a : Val) : Val.eq a a = true :=
+  valEqD_refl a
+
+/-- Value equality holds exactly on equal values. -/
+theorem Val.eq_iff (a b : Val) : Val.eq a b = true ↔ a = b :=
+  ⟨Val.eq_sound, fun h => by subst h; exact Val.eq_refl a⟩
+
+instance : BEq Val := ⟨Val.eq⟩
 
 /-- Integer construction has the requested type. This is the type-discipline
 fact arithmetic and the explicit integer casts use. -/

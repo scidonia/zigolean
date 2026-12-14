@@ -257,6 +257,24 @@ def evalBin (op : BinOp) (a b : Val) : Except SemFault Val :=
              | .gt => decide (n < m)
              | _ => decide (n ≤ m))))
       | _, _ => .error .typeMismatch
+  | .bitAnd | .bitOr | .bitXor | .shl | .shr =>
+      match a.ty?, b.ty?, a.asNat?, b.asNat? with
+      | some (.int s w), some (.int s' w'), some m, some n =>
+          if s || s' || decide (w ≠ w') then .error .unsupportedSignedArith
+          else
+            match op with
+            | .bitAnd => .ok (.scalar (.int false w (m &&& n)))
+            | .bitOr => .ok (.scalar (.int false w (m ||| n)))
+            | .bitXor => .ok (.scalar (.int false w (m ^^^ n)))
+            | .shl =>
+                if n < w then
+                  .ok (.scalar (.int false w ((m * 2 ^ n) % (2 ^ w))))
+                else .error .overflow
+            | .shr =>
+                if n < w then .ok (.scalar (.int false w (m / 2 ^ n)))
+                else .error .overflow
+            | _ => .error .unsupported
+      | _, _, _, _ => .error .typeMismatch
   | .add | .sub | .addWrap | .mulWrap =>
       match a.ty?, b.ty?, a.asNat?, b.asNat? with
       | some (.int s w), some (.int s' w'), some m, some n =>
@@ -303,6 +321,12 @@ def evalUn (op : UnOp) (a : Val) : Except SemFault Val :=
             match Val.ofIntAt? (.int true w) ((2 ^ w - n) % 2 ^ w) with
             | some v => .ok v
             | none => .error .overflow
+      | _, _ => .error .typeMismatch
+  | .bitNot =>
+      match a.ty?, a.asNat? with
+      | some (.int false w), some m =>
+          .ok (.scalar (.int false w ((2 ^ w - 1) - m)))
+      | some (.int true _), some _ => .error .unsupportedSignedArith
       | _, _ => .error .typeMismatch
 
 /-- Apply an explicit cast. `ascribe` is the identity/widening/const coercion;
@@ -608,7 +632,15 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                 | .ok x => .ev (.ok x st')
                 | .error f => .ev (.fault f)
             | _ => .ev (.fault .typeMismatch))
-      | .comptimeConst _ _ name => .ev (.fault (.unmodeledComptime name))
+      | .comptimeConst _ ty name =>
+          match p.globals.find? (fun d => d.name == name) with
+          | some g =>
+              if g.ty == ty then
+                match Val.ofIntAt? g.ty g.value with
+                | some v => .ev (.ok v st)
+                | none => .ev (.fault .typeMismatch)
+              else .ev (.fault .typeMismatch)
+          | none => .ev (.fault (.unmodeledComptime name))
   | fuel + 1, .args st es =>
       match es with
       | [] => .evArgs (.ok [] st)
