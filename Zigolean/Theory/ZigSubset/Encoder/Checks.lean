@@ -21,6 +21,8 @@ import Zigolean.Theory.ZigSubset.Encoder.CursorSource
 import Zigolean.Theory.ZigSubset.Encoder.IntSource
 import Zigolean.Theory.ZigSubset.Encoder.GuardSource
 import Zigolean.Theory.ZigSubset.Encoder.StringSource
+import Zigolean.Theory.ZigSubset.Encoder.DecimalTextSource
+import Zigolean.Theory.ZigSubset.Encoder.EncoderMethodsSource
 
 open Zigolean.Theory.ZigSubset.Encoder
 open Zigolean.Python.Dumps
@@ -158,6 +160,13 @@ def encoderDumpsAnchors : List String :=
     write4PadSourceText,
     pow10SourceText,
     decimalDigitCountSourceText,
+    decimalWithin53SourceText,
+    decimalWithin64SourceText,
+    openSourceText,
+    "pub const max_strict_integer: u64 = 9007199254740991;",
+    intMagnitudeSourceText,
+    intDecimalSourceText,
+    stringValueSourceText,
     putStringSourceText,
     putReservedQuotedSourceText,
     putStringReservedSourceText,
@@ -215,7 +224,9 @@ def encoderSliceDigests : List String :=
     putFloatUncheckedSha256, putFloatSha256, putEscapeSha256,
     storeWord32Sha256, storeWordSha256,
     specialMask32Sha256, specialMask8Sha256, specialMask4Sha256,
-    cleanWordSha256, copyCleanPrefixSha256, specialMaskSha256 ]
+    cleanWordSha256, copyCleanPrefixSha256, specialMaskSha256,
+    decimalWithin53Sha256, decimalWithin64Sha256,
+    openSha256, intMagnitudeSha256, intDecimalSha256, stringValueSha256 ]
 
 def digestShapeOk (s : String) : Bool :=
   s.length == 64 && s.all (fun c => ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f'))
