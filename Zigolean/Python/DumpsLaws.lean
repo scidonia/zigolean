@@ -8,12 +8,10 @@ The unconditional existential round trip is false — the 1025-deep chain is
 `RoundTrips` and is refused at the fixed budget — so S2 is stated for successful walks,
 with `s2_depth_counterexample` and `dumps_roundtrip_false` as the refutation.
 
-S8 is **not** proved unconditionally.  Its value-text law is delivered as
-`S8.float_value_roundtrip_of_glue`, conditional on the interface hypothesis
-`S8.FloatModelGlue`, whose five fields are properties of `Float.Model`'s
-`pack`/`unpack` image and of the `Float.ofNat` fast path that the pinned library does
-not state.  The interface is a hypothesis, not an axiom, and it is unrealized: this
-module makes no unconditional S8 claim.
+S8 is proved unconditionally as `S8.float_value_roundtrip`.  Its value-text law is
+also available in the conditional form `S8.float_value_roundtrip_of_glue`, over the
+interface hypothesis `S8.FloatModelGlue`, which is realized here by the concrete term
+`S8.float_model_glue` from `Zigolean.Python.FloatGlue`.  The interface is not an axiom.
 
 The models they speak about are in `Zigolean.Python.Dumps`.
 
@@ -26,6 +24,7 @@ because the encoder emits noncharacters raw while the reference parser refuses
 them.
 -/
 import Zigolean.Python.Dumps
+import Zigolean.Python.FloatGlue
 import Zigolean.JsonCodec.Laws
 
 set_option autoImplicit false
@@ -3152,12 +3151,13 @@ theorem float_shortest_zero_false :
 
 /-! ### The S8 float interface
 
-The unconditional `float_value_roundtrip` needs five `Float.Model` facts the pinned
-library does not state: the `pack`/`unpack` round trips for finite values and the
-`Float.ofNat` fast-path agreement with `Float.Model.ofScientific`.  The `S8` namespace
-below proves every other step and delivers the law as
-`float_value_roundtrip_of_glue`, conditional on `FloatModelGlue`.  The interface is
-unrealized here; no unconditional form of the law is stated. -/
+The unconditional `float_value_roundtrip` rests on the five `Float.Model` facts
+established in `Zigolean.Python.FloatGlue`: the canonical `pack`/`unpack` inverse,
+its consequences for `abs` and `neg`, the `Float.ofNat` fast-path agreement with
+`Float.Model.ofScientific`, and the zero-magnitude split.  The `S8` namespace below
+proves every other step, realizes `FloatModelGlue` as `float_model_glue`, and states
+both the conditional `float_value_roundtrip_of_glue` and the unconditional
+`float_value_roundtrip`. -/
 
 namespace S8
 
@@ -3590,7 +3590,7 @@ theorem lt_of_le_false {a b : Float.Model}
     a.lt b = true :=
   (lt_le_complement ha hb).mpr h
 
-/-! ## Part 3: the missing `Float.Model` facts
+/-! ## Part 3: the `Float.Model` facts consumed by S8
 
 `Float.Model` ships no lemma about its operations: `UnpackedFloat`'s docstring says it
 "exists solely for the purpose of supporting `Float.Model`", that "It is not a goal of
@@ -3620,7 +3620,16 @@ structure FloatModelGlue : Prop where
   abs_eq_zero : ∀ f : Float, Float.isFinite f = true → Float.abs f = 0 →
     f = 0 ∨ f = (-0.0)
 
-/-! ## Part 4: S8 modulo the missing model facts -/
+/-- The five `Float.Model` facts of `FloatModelGlue`, provided by
+`Zigolean.Python.FloatGlue`. -/
+theorem float_model_glue : FloatModelGlue where
+  abs_isFinite := Zigolean.Python.FloatGlue.abs_isFinite
+  abs_of_nonneg := Zigolean.Python.FloatGlue.abs_of_nonneg
+  neg_abs_of_neg := Zigolean.Python.FloatGlue.neg_abs_of_neg
+  ofNat_eq_ofScientific := Zigolean.Python.FloatGlue.ofNat_eq_ofScientific
+  abs_eq_zero := Zigolean.Python.FloatGlue.abs_eq_zero
+
+/-! ## Part 4: the S8 value-text law -/
 
 /-- The least `k` carrying a `ShortRoundTrips` witness in `[1, 9]`, with minimality. -/
 theorem exists_least_short (f : Float) :
@@ -3741,13 +3750,17 @@ theorem float_value_roundtrip_of_glue (g : FloatModelGlue) (r : FloatRenderers)
         rw [hs.2.2.2.2.2.2 f hf hle9 hlt15 hnof hnone] at hsf
         cases hsf
 
+/-- S8: the supplied value text denotes the value. -/
+theorem float_value_roundtrip (r : FloatRenderers) (hp : ValueTextPolicy r)
+    (hs : ShortFormPolicy r.shortForm) (f : Float) (hf : Float.isFinite f = true)
+    (hg : DecimalModel (r.scientific f) f) :
+    DecimalModel (r.valueText f) f :=
+  float_value_roundtrip_of_glue float_model_glue r hp hs f hf hg
+
 /-! ## Part 5: consistency of the glue
 
-The glue is not vacuous or false: each field is expected of the model's intended
-`pack`/`unpack` contract, and the fields' antecedents are satisfiable at concrete points
-that the kernel checks by reduction.  (No counterexample is known; the frozen statement
-is intended to be semantically true, and what is missing is a proof of the five facts
-from the shipped lemma budget.) -/
+The glue is realized by `float_model_glue`; its fields' antecedents are also
+satisfiable at concrete points that the kernel checks by reduction. -/
 
 example : (Float.abs (-2.0)).toModel.isFinite = true := by decide
 
