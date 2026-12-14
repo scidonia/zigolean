@@ -1,0 +1,981 @@
+/-
+Source-text-pinned Z0 encodings of shipped parser and encoder functions.
+
+Each function below has an exact source slice (with file path, inclusive line
+range, source text, and SHA-256) and a Z0 `Func` produced at build time by
+`Encoding.encodeSource?` from the repository's JSON-fragment Zig parser. The
+`#guard`s check that parsing the exact source slice and encoding its AST yields
+the recorded Z0 program; `Checks.lean` checks each slice text at its recorded
+line range, and the recorded SHA-256 digests are verified out of band
+(`sed -n 'start,endp' file | sha256sum`); the denotation theorems below prove
+what that program computes. The parser/encoder is not a verified Zig compiler;
+it establishes the source-AST-to-Z0 link for these slices only.
+-/
+import Zigolean.Theory.ZigSubset.SourceClosure.Encoding
+import Zigolean.Theory.ZigSubset.SourceClosure.Bitwise
+import Zigolean.Theory.ZigSubset.SourceClosure.Noncharacter
+import Zigolean.Theory.ZigSubset.SourceClosure.OptionBits
+import Zigolean.Theory.ZigSubset.Encoder.EscapeSource
+import Zigolean.ParserProof.Core.Phases
+import Zigolean.ParserProof.ModelFused.Bytes
+
+set_option autoImplicit false
+set_option linter.unusedVariables false
+set_option maxRecDepth 10000
+
+namespace Zigolean.Theory.ZigSubset.SourceClosure
+
+open Zigolean.Theory.ZigSubset
+open Zigolean.Theory.ZigSubset.Encoder
+
+/-! ## Exact source slices -/
+
+def isWsFusedSourceText : String :=
+  "fn isWs(c: u8) bool {\n" ++
+  "    return c == ' ' or c == '\\n' or c == '\\r' or c == '\\t';\n" ++
+  "}\n"
+
+def isWsSinkSourceText : String :=
+  "fn isWs(c: u8) bool {\n" ++
+  "    return c == ' ' or c == '\\n' or c == '\\r' or c == '\\t';\n" ++
+  "}\n"
+
+def isDigitFusedSourceText : String :=
+  "fn isDigit(c: u8) bool {\n" ++
+  "    return c >= '0' and c <= '9';\n" ++
+  "}\n"
+
+def isRunEndFusedSourceText : String :=
+  "inline fn isRunEnd(c: u8) bool {\n" ++
+  "    return token_end[c];\n" ++
+  "}\n"
+
+def needsEscapeDumpsSourceText : String :=
+  "inline fn needsEscape(b: u8) bool {\n" ++
+  "    return escape_table[b][7] != 0;\n" ++
+  "}\n"
+
+def optionsDumpsSourceText : String :=
+  "pub const opt_indent_2: u64 = 1;\n" ++
+  "pub const opt_non_str_keys: u64 = 4;\n" ++
+  "pub const opt_sort_keys: u64 = 32;\n" ++
+  "pub const opt_strict_integer: u64 = 64;\n" ++
+  "pub const opt_append_newline: u64 = 1024;\n" ++
+  "\n" ++
+  "/// The flags a `dumps` call sets, decoded once at the adapter boundary.\n" ++
+  "pub const Options = struct {\n" ++
+  "    indent_2: bool = false,\n" ++
+  "    non_str_keys: bool = false,\n" ++
+  "    sort_keys: bool = false,\n" ++
+  "    strict_integer: bool = false,\n" ++
+  "    append_newline: bool = false,\n" ++
+  "\n" ++
+  "    pub fn fromBits(bits: u64) Options {\n" ++
+  "        return .{\n" ++
+  "            .indent_2 = bits & opt_indent_2 != 0,\n" ++
+  "            .non_str_keys = bits & opt_non_str_keys != 0,\n" ++
+  "            .sort_keys = bits & opt_sort_keys != 0,\n" ++
+  "            .strict_integer = bits & opt_strict_integer != 0,\n" ++
+  "            .append_newline = bits & opt_append_newline != 0,\n" ++
+  "        };\n" ++
+  "    }\n" ++
+  "};\n"
+
+def tokenEndFusedSourceText : String :=
+  "const token_end: [256]bool = blk: {\n" ++
+  "    var t: [256]bool = @splat(false);\n" ++
+  "    for ([_]u8{ ' ', '\\t', '\\n', '\\r', '{', '}', '[', ']', ',', ':', '\"' }) |c| t[c] = true;\n" ++
+  "    break :blk t;\n" ++
+  "};\n"
+
+def escapeTableDumpsSourceText : String :=
+  "const escape_table: [256][8]u8 = blk: {\n" ++
+  "    var table: [256][8]u8 = undefined;\n" ++
+  "    for (0..256) |i| table[i] = .{ 0, 0, 0, 0, 0, 0, 0, 0 };\n" ++
+  "    for (0..0x20) |i| {\n" ++
+  "        table[i] = .{ '\\\\', 'u', '0', '0', hex[i >> 4], hex[i & 0xf], 0, 6 };\n" ++
+  "    }\n" ++
+  "    table['\"'] = .{ '\\\\', '\"', 0, 0, 0, 0, 0, 2 };\n" ++
+  "    table['\\\\'] = .{ '\\\\', '\\\\', 0, 0, 0, 0, 0, 2 };\n" ++
+  "    table[0x08] = .{ '\\\\', 'b', 0, 0, 0, 0, 0, 2 };\n" ++
+  "    table[0x09] = .{ '\\\\', 't', 0, 0, 0, 0, 0, 2 };\n" ++
+  "    table[0x0a] = .{ '\\\\', 'n', 0, 0, 0, 0, 0, 2 };\n" ++
+  "    table[0x0c] = .{ '\\\\', 'f', 0, 0, 0, 0, 0, 2 };\n" ++
+  "    table[0x0d] = .{ '\\\\', 'r', 0, 0, 0, 0, 0, 2 };\n" ++
+  "    break :blk table;\n" ++
+  "};\n"
+
+/-- SHA-256 digests of the exact slices above (inclusive line ranges, newline
+terminated), verified out of band with `sed -n 'start,endp' file | sha256sum`. -/
+def isWsFusedSha256 : String :=
+  "38f6e054d39416cefe0b55fd60c79b0c4e24fb98c6b6d283307fe630c95b5285"
+def isWsSinkSha256 : String :=
+  "38f6e054d39416cefe0b55fd60c79b0c4e24fb98c6b6d283307fe630c95b5285"
+def isDigitFusedSha256 : String :=
+  "2b3e325fa945be9247dbee65a1b751ca696bcbeede94d6cfe13ff8f07ded38e6"
+def isRunEndFusedSha256 : String :=
+  "ab9ffe263e6b23b260ae31489945720c214017885ff716e9a542d2f47962b3f2"
+def needsEscapeDumpsSha256 : String :=
+  "a7398387613cabc4c53d7828194fcc572a1eeb755fc3b74e519aeb2a714e04b3"
+def optionsDumpsSha256 : String :=
+  "5102acf2c00c3ae6ca39cfb5282f37f325f904d7d1f23b298b406541232ffe53"
+def tokenEndFusedSha256 : String :=
+  "d76a75ac3620601e4fbbc09c40357b0b15017e6c75d118bcdd8ba836e4f475eb"
+def escapeTableDumpsSha256 : String :=
+  "b3f7f4beb24887925057f48ec605b9c621a4cbcd6cea2d8cf80be2525def9fab"
+
+/-! ## Source-pinned table data -/
+
+/-- `token_end[b]` uses the existing fused parser byte model. -/
+def tokenEndByte (b : Nat) : Bool :=
+  Zigolean.ParserProof.ModelFused.isRunEnd (UInt8.ofNat b)
+
+def tokenEndValue : TableVal :=
+  .array ((List.range 256).map fun i =>
+    .scalar (if tokenEndByte i then 1 else 0))
+
+def tokenEndTable : TableDecl :=
+  { name := "token_end"
+    ty := .array 256 .bool
+    value := tokenEndValue }
+
+def escapeTableValue : TableVal :=
+  .array ((List.range 256).map fun i =>
+    let row := Zigolean.Theory.ZigSubset.Encoder.sourceEscapeRow (UInt8.ofNat i)
+    .array (row.map fun x => .scalar x.toNat))
+
+def escapeTable : TableDecl :=
+  { name := "escape_table"
+    ty := .array 256 (.array 8 Ty.u8)
+    value := escapeTableValue }
+
+/-! ## Encoder span policies -/
+
+private abbrev s100 : Span := ⟨0, 100⟩
+private abbrev s8 : Span := ⟨0, 8⟩
+private abbrev s1 : Span := ⟨0, 1⟩
+
+private def uniformSpans : EncSpans :=
+  { fnSpan := s100, paramSpan := s100, exprSpan := s100,
+    topExprSpan := s100, stmtSpan := s100, blockSpan := s100 }
+
+private def optionsSpans : EncSpans :=
+  { fnSpan := s100, paramSpan := s8, exprSpan := s1,
+    topExprSpan := s100, stmtSpan := s100, blockSpan := s100 }
+
+private def noncharacterSpans : EncSpans :=
+  { fnSpan := s100, paramSpan := s8, exprSpan := s100,
+    topExprSpan := s100, stmtSpan := s100, blockSpan := s100 }
+
+private def plainCtx (sp : EncSpans) (tables : List TableDecl := []) : EncCtx :=
+  { tables := tables, spans := sp }
+
+/-- One pinned source slice: symbol, repository-relative file, inclusive line
+range, exact text, and its SHA-256 digest (digest checked out of band). -/
+structure SourcePin where
+  symbol : String
+  path : String
+  startLine : Nat
+  endLine : Nat
+  sourceText : String
+  sha256 : String
+deriving Repr
+
+def sourcePins : List SourcePin :=
+  [ ⟨"isWs (fused)", "python/src/zigolean_fused_ext.zig", 82, 84,
+      isWsFusedSourceText, isWsFusedSha256⟩,
+    ⟨"isWs (sink)", "python/src/zigolean_sink.zig", 302, 304,
+      isWsSinkSourceText, isWsSinkSha256⟩,
+    ⟨"isDigit", "python/src/zigolean_fused_ext.zig", 86, 88,
+      isDigitFusedSourceText, isDigitFusedSha256⟩,
+    ⟨"isRunEnd", "python/src/zigolean_fused_ext.zig", 98, 100,
+      isRunEndFusedSourceText, isRunEndFusedSha256⟩,
+    ⟨"isNoncharacter", "python/src/zigolean_fused_ext.zig", 102, 104,
+      isNoncharacterSourceText,
+      "4b6ee2ae390fffdb60db8d966fc8a9587f3848d0d2537c1dba07052370e6640a"⟩,
+    ⟨"needsEscape", "python/src/zigolean_dumps.zig", 1182, 1184,
+      needsEscapeDumpsSourceText, needsEscapeDumpsSha256⟩,
+    ⟨"Options.fromBits", "python/src/zigolean_dumps.zig", 41, 64,
+      optionsDumpsSourceText, optionsDumpsSha256⟩,
+    ⟨"token_end", "python/src/zigolean_fused_ext.zig", 92, 96,
+      tokenEndFusedSourceText, tokenEndFusedSha256⟩,
+    ⟨"escape_table", "python/src/zigolean_dumps.zig", 944, 958,
+      escapeTableDumpsSourceText, escapeTableDumpsSha256⟩ ]
+
+private def isLowerHexDigest (s : String) : Bool :=
+  s.length == 64 &&
+    s.toList.all (fun c =>
+      decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
+        (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
+
+theorem sourcePins_count : sourcePins.length = 9 := by decide
+
+theorem sourcePins_digests :
+    sourcePins.all (fun p => isLowerHexDigest p.sha256) = true := by
+  decide
+
+/-! ## Encoded programs -/
+
+def isWsFunc : Func :=
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, Ty.u8⟩]
+    ret := .bool
+    body :=
+      .ret s100
+        (.binop s100 .bool .or
+          (.binop s100 .bool .or
+            (.binop s100 .bool .or
+              (.binop s100 .bool .eq (.local s100 0 Ty.u8) (.intLit s100 Ty.u8 0x20))
+              (.binop s100 .bool .eq (.local s100 0 Ty.u8) (.intLit s100 Ty.u8 0x0A)))
+            (.binop s100 .bool .eq (.local s100 0 Ty.u8) (.intLit s100 Ty.u8 0x0D)))
+          (.binop s100 .bool .eq (.local s100 0 Ty.u8) (.intLit s100 Ty.u8 0x09))) }
+
+def isWsProgram : Program :=
+  { funcs := [isWsFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
+
+def isDigitFunc : Func :=
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, Ty.u8⟩]
+    ret := .bool
+    body :=
+      .ret s100
+        (.binop s100 .bool .and
+          (.binop s100 .bool .ge (.local s100 0 Ty.u8) (.intLit s100 Ty.u8 0x30))
+          (.binop s100 .bool .le (.local s100 0 Ty.u8) (.intLit s100 Ty.u8 0x39))) }
+
+def isDigitProgram : Program :=
+  { funcs := [isDigitFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
+
+def isRunEndFunc : Func :=
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, Ty.u8⟩]
+    ret := .bool
+    body :=
+      .ret s100
+        (.index s100 .bool
+          (.tableConst s100 (.array 256 .bool) "token_end")
+          (.local s100 0 Ty.u8)) }
+
+def isRunEndProgram : Program :=
+  { funcs := [isRunEndFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [tokenEndTable] }
+
+def needsEscapeFunc : Func :=
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, Ty.u8⟩]
+    ret := .bool
+    body :=
+      .ret s100
+        (.binop s100 .bool .ne
+          (.index s100 Ty.u8
+            (.index s100 (.array 8 Ty.u8)
+              (.tableConst s100 (.array 256 (.array 8 Ty.u8)) "escape_table")
+              (.local s100 0 Ty.u8))
+            (.intLit s100 Ty.usize 7))
+          (.intLit s100 Ty.u8 0)) }
+
+def needsEscapeProgram : Program :=
+  { funcs := [needsEscapeFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [escapeTable] }
+
+/-! ## Build-time parse + encode checks -/
+
+private def matchesProgram (p : Program) (fs : List Func)
+    (gs : List GlobalDecl) (ts : List TableDecl) : Bool :=
+  p.funcs == fs && p.globals == gs && p.tables == ts &&
+    p.externs.isEmpty && p.asserts.isEmpty && p.layout.isEmpty && p.entry == 0
+
+#guard (match encodeSource? (plainCtx uniformSpans) isWsFusedSourceText with
+  | some p => matchesProgram p [isWsFunc] [] []
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans) isWsSinkSourceText with
+  | some p => matchesProgram p [isWsFunc] [] []
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans) isDigitFusedSourceText with
+  | some p => matchesProgram p [isDigitFunc] [] []
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans [tokenEndTable]) isRunEndFusedSourceText with
+  | some p => matchesProgram p [isRunEndFunc] [] [tokenEndTable]
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans [escapeTable]) needsEscapeDumpsSourceText with
+  | some p => matchesProgram p [needsEscapeFunc] [] [escapeTable]
+  | none => false)
+
+#guard (match encodeSource? (plainCtx noncharacterSpans) isNoncharacterSourceText with
+  | some p => matchesProgram p [isNoncharacterFunc] [] []
+  | none => false)
+
+#guard (match encodeSource? (plainCtx optionsSpans) optionsDumpsSourceText with
+  | some p => matchesProgram p [fromBitsFunc] maskGlobals []
+  | none => false)
+
+/-! ## Pure-expression evaluation and the encoded predicate denotations -/
+
+private def exprDepth : Expr → Nat
+  | .binop _ _ _ a b => 1 + max (exprDepth a) (exprDepth b)
+  | .index _ _ a b => 1 + max (exprDepth a) (exprDepth b)
+  | _ => 1
+
+private def evalPureExpr (p : Program) (st : State) : Expr → Option (Val × State)
+  | .unitLit _ => some (.scalar .unit, st)
+  | .boolLit _ b => some (.scalar (.bool b), st)
+  | .intLit _ t n => (Val.ofIntAt? t n).map (fun v => (v, st))
+  | .local _ x _ =>
+      match Env.lookup st.env x with
+      | some b => some (b.val, st)
+      | none => none
+  | .binop _ _ op a b =>
+      match evalPureExpr p st a with
+      | none => none
+      | some (va, st1) =>
+          match evalPureExpr p st1 b with
+          | none => none
+          | some (vb, st2) =>
+              match evalBin op va vb with
+              | .ok v => some (v, st2)
+              | .error _ => none
+  | .tableConst _ ty name =>
+      match p.tables.find? (fun d => d.name == name) with
+      | some d =>
+          if d.ty == ty then
+            (d.value.toVal? ty).map (fun v => (v, st))
+          else none
+      | none => none
+  | .index _ _ base idx =>
+      match evalPureExpr p st base with
+      | none => none
+      | some (vb, st1) =>
+          match evalPureExpr p st1 idx with
+          | none => none
+          | some (vi, st2) =>
+              match evalIndex st2.heap vb vi with
+              | .ok v => some (v, st2)
+              | .error _ => none
+  | _ => none
+
+private theorem runTask_expr_pure (p : Program) (o : ExternOracle) :
+    ∀ (fuel : Nat) (e : Expr) (st : State) (v : Val) (st' : State),
+      exprDepth e ≤ fuel →
+      evalPureExpr p st e = some (v, st') →
+      runTask p o fuel (.expr st e) = .ev (.ok v st') := by
+  intro fuel
+  induction fuel with
+  | zero =>
+      intro e st v st' hd he
+      have hpos : 0 < exprDepth e := by
+        cases e <;> simp [exprDepth] <;> omega
+      omega
+  | succ F ih =>
+      intro e st v st' hd he
+      cases e with
+      | unitLit s =>
+          simp only [evalPureExpr, Option.some.injEq, Prod.mk.injEq] at he
+          obtain ⟨rfl, rfl⟩ := he
+          rw [runTask.eq_def]
+      | boolLit s b =>
+          simp only [evalPureExpr, Option.some.injEq, Prod.mk.injEq] at he
+          obtain ⟨rfl, rfl⟩ := he
+          rw [runTask.eq_def]
+      | intLit s t n =>
+          simp only [evalPureExpr] at he
+          cases hv : Val.ofIntAt? t n with
+          | none => simp [hv] at he
+          | some x =>
+              simp only [hv, Option.map_some, Option.some.injEq, Prod.mk.injEq] at he
+              obtain ⟨rfl, rfl⟩ := he
+              rw [runTask.eq_def]
+              simp [hv]
+      | «local» s x t =>
+          simp only [evalPureExpr] at he
+          cases hl : Env.lookup st.env x with
+          | none => simp [hl] at he
+          | some b =>
+              simp only [hl, Option.some.injEq, Prod.mk.injEq] at he
+              obtain ⟨rfl, rfl⟩ := he
+              rw [runTask.eq_def]
+              simp [hl]
+      | binop s ty op a b =>
+          simp only [exprDepth] at hd
+          have hmax : max (exprDepth a) (exprDepth b) ≤ F := by omega
+          have hda : exprDepth a ≤ F :=
+            Nat.le_trans (Nat.le_max_left _ _) hmax
+          have hdb : exprDepth b ≤ F :=
+            Nat.le_trans (Nat.le_max_right _ _) hmax
+          simp only [evalPureExpr] at he
+          cases ha : evalPureExpr p st a with
+          | none => simp [ha] at he
+          | some ra =>
+              obtain ⟨va, st1⟩ := ra
+              cases hb : evalPureExpr p st1 b with
+              | none => simp [ha, hb] at he
+              | some rb =>
+                  obtain ⟨vb, st2⟩ := rb
+                  cases ho : evalBin op va vb with
+                  | error f => simp [ha, hb, ho] at he
+                  | ok v0 =>
+                      simp only [ha, hb, ho, Option.some.injEq, Prod.mk.injEq] at he
+                      obtain ⟨rfl, rfl⟩ := he
+                      have hRa := ih a st va st1 hda ha
+                      have hRb := ih b st1 vb st2 hdb hb
+                      rw [runTask.eq_def]
+                      simp [evalThen, TaskRes.asEval, hRa, hRb, ho]
+      | tableConst s ty name =>
+          simp only [evalPureExpr] at he
+          cases ht : p.tables.find? (fun d => d.name == name) with
+          | none => simp [ht] at he
+          | some d =>
+              by_cases hty : d.ty == ty
+              · cases hv : d.value.toVal? ty with
+                | none => simp [ht, hty, hv] at he
+                | some v0 =>
+                    simp only [ht, hty, hv, if_true, Option.map_some,
+                      Option.some.injEq, Prod.mk.injEq] at he
+                    obtain ⟨rfl, rfl⟩ := he
+                    rw [runTask.eq_def]
+                    simp [ht, hty, hv]
+              · simp [ht, hty] at he
+      | index s ty base idx =>
+          simp only [exprDepth] at hd
+          have hmax : max (exprDepth base) (exprDepth idx) ≤ F := by omega
+          have hdb : exprDepth base ≤ F :=
+            Nat.le_trans (Nat.le_max_left _ _) hmax
+          have hdi : exprDepth idx ≤ F :=
+            Nat.le_trans (Nat.le_max_right _ _) hmax
+          simp only [evalPureExpr] at he
+          cases hb : evalPureExpr p st base with
+          | none => simp [hb] at he
+          | some rb =>
+              obtain ⟨vb, st1⟩ := rb
+              cases hi : evalPureExpr p st1 idx with
+              | none => simp [hb, hi] at he
+              | some ri =>
+                  obtain ⟨vi, st2⟩ := ri
+                  cases hev : evalIndex st2.heap vb vi with
+                  | error f => simp [hb, hi, hev] at he
+                  | ok v0 =>
+                      simp only [hb, hi, hev, Option.some.injEq, Prod.mk.injEq] at he
+                      obtain ⟨rfl, rfl⟩ := he
+                      have hRb := ih base st vb st1 hdb hb
+                      have hRi := ih idx st1 vi st2 hdi hi
+                      rw [runTask.eq_def]
+                      simp [evalThen, TaskRes.asEval, hRb, hRi, hev]
+      | f64Lit s bits => simp [evalPureExpr] at he
+      | strLit s str => simp [evalPureExpr] at he
+      | errLit s t n => simp [evalPureExpr] at he
+      | nullLit s t => simp [evalPureExpr] at he
+      | undefinedLit s t => simp [evalPureExpr] at he
+      | unop s t op a => simp [evalPureExpr] at he
+      | cast s k t a => simp [evalPureExpr] at he
+      | len s a => simp [evalPureExpr] at he
+      | subslice s t a lo hi => simp [evalPureExpr] at he
+      | field s t a name => simp [evalPureExpr] at he
+      | unwrapOpt s t a => simp [evalPureExpr] at he
+      | orelseE s t a d => simp [evalPureExpr] at he
+      | catchE s t errs a x d => simp [evalPureExpr] at he
+      | tryE s t errs a => simp [evalPureExpr] at he
+      | switchE s t scrut arms dflt => simp [evalPureExpr] at he
+      | call s fid t args => simp [evalPureExpr] at he
+      | callExtern s fid t args => simp [evalPureExpr] at he
+      | callIndirect s t callee args => simp [evalPureExpr] at he
+      | builtin s t b args => simp [evalPureExpr] at he
+      | typeRef s ref => simp [evalPureExpr] at he
+      | structLit s t fields => simp [evalPureExpr] at he
+      | arrayLit s t elems => simp [evalPureExpr] at he
+      | addrOf s t a => simp [evalPureExpr] at he
+      | deref s t a => simp [evalPureExpr] at he
+      | comptimeConst s t name => simp [evalPureExpr] at he
+
+private theorem nat_beq_eq_decide (a b : Nat) : (a == b) = decide (a = b) := by
+  by_cases h : a = b
+  · subst h
+    have hrefl : (a == a) = true := by simp
+    rw [hrefl]
+    simp
+  · have hfalse : (a == b) = false := by
+      cases hb : (a == b) with
+      | false => rfl
+      | true => exact absurd ((beq_iff_eq).mp hb) h
+    rw [hfalse, decide_eq_false h]
+
+private theorem val_int_eq_decide (w x y : Nat) :
+    (Val.scalar (.int false w x) == Val.scalar (.int false w y)) =
+      decide (x = y) := by
+  by_cases h : x = y
+  · subst h
+    have hrefl : (Val.scalar (.int false w x) == Val.scalar (.int false w x)) = true :=
+      Val.eq_refl _
+    rw [hrefl]
+    simp
+  · have hvalne : Val.scalar (.int false w x) ≠ Val.scalar (.int false w y) := by
+      intro hq
+      injection hq with hsv
+      injection hsv with _ _ hxy
+      exact h hxy
+    have hfalse : (Val.scalar (.int false w x) == Val.scalar (.int false w y)) = false := by
+      cases hb : (Val.scalar (.int false w x) == Val.scalar (.int false w y)) with
+      | false => rfl
+      | true => exact absurd (Val.eq_sound hb) hvalne
+    rw [hfalse, decide_eq_false h]
+
+private theorem val_int_ne_decide (w x y : Nat) :
+    (Val.scalar (.int false w x) != Val.scalar (.int false w y)) =
+      decide (x ≠ y) := by
+  have h : (Val.scalar (.int false w x) != Val.scalar (.int false w y)) =
+      !(Val.scalar (.int false w x) == Val.scalar (.int false w y)) := rfl
+  rw [h, val_int_eq_decide]
+  by_cases hxy : x = y
+  · subst hxy; simp
+  · have hd : decide (x = y) = false := decide_eq_false hxy
+    have hdn : decide (x ≠ y) = true := decide_eq_true hxy
+    rw [hd, hdn]; rfl
+
+private theorem ofIntAt_u8 (n : Nat) (hn : n < 2 ^ 8) :
+    Val.ofIntAt? Ty.u8 n = some (.scalar (.int false 8 n)) := by
+  simp [Val.ofIntAt?, SVal.ofIntAt?, hn]
+
+@[simp] private theorem evalBin_eq_u (w a b : Nat) :
+    evalBin .eq (.scalar (.int false w a)) (.scalar (.int false w b)) =
+      .ok (.scalar (.bool (decide (a = b)))) := by
+  simp [evalBin, val_int_eq_decide]
+
+@[simp] private theorem evalBin_ne_u (w a b : Nat) :
+    evalBin .ne (.scalar (.int false w a)) (.scalar (.int false w b)) =
+      .ok (.scalar (.bool (decide (a ≠ b)))) := by
+  simp [evalBin, val_int_ne_decide]
+
+@[simp] private theorem evalBin_ge_u (w a b : Nat) :
+    evalBin .ge (.scalar (.int false w a)) (.scalar (.int false w b)) =
+      .ok (.scalar (.bool (decide (b ≤ a)))) := by
+  simp [evalBin, Val.asNat?]
+
+@[simp] private theorem evalBin_le_u (w a b : Nat) :
+    evalBin .le (.scalar (.int false w a)) (.scalar (.int false w b)) =
+      .ok (.scalar (.bool (decide (a ≤ b)))) := by
+  simp [evalBin, Val.asNat?]
+
+@[simp] private theorem evalBin_and_bool (a b : Bool) :
+    evalBin .and (.scalar (.bool a)) (.scalar (.bool b)) =
+      .ok (.scalar (.bool (a && b))) := by
+  simp [evalBin, Val.asBool?]
+
+@[simp] private theorem evalBin_or_bool (a b : Bool) :
+    evalBin .or (.scalar (.bool a)) (.scalar (.bool b)) =
+      .ok (.scalar (.bool (a || b))) := by
+  simp [evalBin, Val.asBool?]
+
+private theorem runRaw_ret_pure (p : Program) (f : Func) (e : Expr)
+    (arg v : Val)
+    (hentry : p.entry = 0) (hfunc : p.func? 0 = some f)
+    (hbody : f.body = .ret f.span e) (hlen : f.params.length = 1)
+    (hExpr : runTask p ExternOracle.never 60
+      (.expr { initialState with env := Env.ofParams f.params [arg], defers := [] } e) =
+      .ev (.ok v { initialState with env := Env.ofParams f.params [arg], defers := [] }))
+    (hty : v.hasTy f.ret = true) :
+    runRaw p ExternOracle.never 63 [arg] = .ok v initialState := by
+  let stP : State :=
+    { initialState with env := Env.ofParams f.params [arg], defers := [] }
+  have hExpr' : runTask p ExternOracle.never 60 (.expr stP e) = .ev (.ok v stP) := hExpr
+  have hRet : runTask p ExternOracle.never 61 (.stmt stP (.ret f.span e)) =
+      .ex (.returned v stP) :=
+    runTask_stmt_ret p ExternOracle.never 60 stP f.span e v stP hExpr'
+  have hBody : runTask p ExternOracle.never 61 (.stmt stP f.body) =
+      .ex (.returned v stP) := by
+    rw [hbody]
+    exact hRet
+  have hBlock : runTask p ExternOracle.never 62
+      (.stmt stP (Stmt.block f.span f.body)) = .ex (.returned v stP) := by
+    have hb : runTask p ExternOracle.never 61
+        (.stmt { stP with defers := [] } f.body) = .ex (.returned v stP) := by
+      have hdef : stP.defers = [] := rfl
+      simpa [hdef] using hBody
+    exact runTask_stmt_block_returned p ExternOracle.never 60 stP f.span f.body v stP hb rfl
+  have hCall : runTask p ExternOracle.never 63 (.call 0 [arg] initialState) =
+      .run (.ok v { stP with env := initialState.env, defers := initialState.defers }) := by
+    exact runTask_call_returned p ExternOracle.never 62 0 [arg] initialState f v stP
+      hfunc (by simp [hlen]) (by simpa [stP] using hBlock) hty
+  have hrun : runRaw p ExternOracle.never 63 [arg] =
+      .ok v { stP with env := initialState.env, defers := initialState.defers } := by
+    simp only [runRaw, call, hentry]
+    rw [hCall]
+    rfl
+  simpa [stP] using hrun
+
+theorem isWs_program_wf : isWsProgram.wf = true := by decide
+
+theorem isWs_program_denotation (c : Nat) (hc : c < 2 ^ 8) :
+    ∃ v st, runRaw isWsProgram ExternOracle.never 63
+        [Val.scalar (.int false 8 c)] = .ok v st ∧
+      v = .scalar (.bool (Zigolean.ParserProof.Core.isWsSpace c)) := by
+  let p := isWsProgram
+  let f := isWsFunc
+  let e := Expr.binop s100 .bool .or
+    (Expr.binop s100 .bool .or
+      (Expr.binop s100 .bool .or
+        (Expr.binop s100 .bool .eq (Expr.local s100 0 Ty.u8) (Expr.intLit s100 Ty.u8 0x20))
+        (Expr.binop s100 .bool .eq (Expr.local s100 0 Ty.u8) (Expr.intLit s100 Ty.u8 0x0A)))
+      (Expr.binop s100 .bool .eq (Expr.local s100 0 Ty.u8) (Expr.intLit s100 Ty.u8 0x0D)))
+    (Expr.binop s100 .bool .eq (Expr.local s100 0 Ty.u8) (Expr.intLit s100 Ty.u8 0x09))
+  let arg : Val := .scalar (.int false 8 c)
+  let stP : State := { initialState with env := Env.ofParams f.params [arg], defers := [] }
+  let result : Val := .scalar (.bool (Zigolean.ParserProof.Core.isWsSpace c))
+  have heval : evalPureExpr p stP e = some (result, stP) := by
+    simp [evalPureExpr, e, stP, f, p, isWsFunc, result, arg, Env.ofParams, Env.lookup,
+      Val.ofIntAt?, SVal.ofIntAt?, ofIntAt_u8 c hc,
+      Zigolean.ParserProof.Core.isWsSpace, nat_beq_eq_decide]
+  have hExpr : runTask p ExternOracle.never 60 (.expr stP e) = .ev (.ok result stP) :=
+    runTask_expr_pure p ExternOracle.never 60 e stP result stP (by decide) heval
+  have hty : result.hasTy f.ret = true := by
+    simp [result, f, isWsFunc, Val.hasTy, Val.ty?, ty_beq_self]
+  have hfunc : p.func? 0 = some f := by simp [p, isWsProgram, f, isWsFunc, Program.func?]
+  have hlen : f.params.length = 1 := rfl
+  have hentry : p.entry = 0 := rfl
+  have hrun := runRaw_ret_pure p f e arg result hentry hfunc rfl hlen hExpr hty
+  exact ⟨result, initialState, hrun, rfl⟩
+
+theorem isDigit_program_wf : isDigitProgram.wf = true := by decide
+
+theorem isDigit_program_denotation (c : Nat) (hc : c < 2 ^ 8) :
+    ∃ v st, runRaw isDigitProgram ExternOracle.never 63
+        [Val.scalar (.int false 8 c)] = .ok v st ∧
+      v = .scalar (.bool
+        (Zigolean.ParserProof.ModelFused.isDigit (UInt8.ofNat c))) := by
+  let p := isDigitProgram
+  let f := isDigitFunc
+  let e := Expr.binop s100 .bool .and
+    (Expr.binop s100 .bool .ge (Expr.local s100 0 Ty.u8) (Expr.intLit s100 Ty.u8 0x30))
+    (Expr.binop s100 .bool .le (Expr.local s100 0 Ty.u8) (Expr.intLit s100 Ty.u8 0x39))
+  let arg : Val := .scalar (.int false 8 c)
+  let stP : State := { initialState with env := Env.ofParams f.params [arg], defers := [] }
+  let result : Val := .scalar (.bool
+    (Zigolean.ParserProof.ModelFused.isDigit (UInt8.ofNat c)))
+  have hc' : UInt8.ofNat c = UInt8.ofNat c := rfl
+  have hto : (UInt8.ofNat c).toNat = c := by
+    rw [UInt8.toNat_ofNat', Nat.mod_eq_of_lt (by omega : c < 2 ^ 8)]
+  have h30 : ((0x30 : UInt8) ≤ UInt8.ofNat c) ↔ (0x30 : Nat) ≤ c := by
+    rw [UInt8.le_iff_toNat_le, hto]
+    simp
+  have h39 : (UInt8.ofNat c ≤ (0x39 : UInt8)) ↔ c ≤ 0x39 := by
+    rw [UInt8.le_iff_toNat_le, hto]
+    simp
+  have hresult : Zigolean.ParserProof.ModelFused.isDigit (UInt8.ofNat c) =
+      (decide (0x30 ≤ c) && decide (c ≤ 0x39)) := by
+    unfold Zigolean.ParserProof.ModelFused.isDigit
+    by_cases h1 : (0x30 : Nat) ≤ c
+    · have h1' : ((0x30 : UInt8) ≤ UInt8.ofNat c) := h30.mpr h1
+      by_cases h2 : c ≤ 0x39
+      · have h2' : UInt8.ofNat c ≤ (0x39 : UInt8) := h39.mpr h2
+        simp [h1, h2, h1', h2']
+      · have h2' : ¬ (UInt8.ofNat c ≤ (0x39 : UInt8)) := fun hh => h2 (h39.mp hh)
+        simp [h1, h2, h1', h2']
+    · have h1' : ¬ ((0x30 : UInt8) ≤ UInt8.ofNat c) := fun hh => h1 (h30.mp hh)
+      simp [h1, h1']
+  have heval' : evalPureExpr p stP e = some (result, stP) := by
+    simp [evalPureExpr, e, stP, f, p, isDigitFunc, result, arg, Env.ofParams, Env.lookup,
+      Val.ofIntAt?, SVal.ofIntAt?, ofIntAt_u8 c hc, hresult]
+  have hExpr : runTask p ExternOracle.never 60 (.expr stP e) = .ev (.ok result stP) :=
+    runTask_expr_pure p ExternOracle.never 60 e stP result stP (by decide) heval'
+  have hty : result.hasTy f.ret = true := by
+    simp [result, f, isDigitFunc, Val.hasTy, Val.ty?, ty_beq_self]
+  have hfunc : p.func? 0 = some f := by simp [p, isDigitProgram, f, isDigitFunc, Program.func?]
+  have hlen : f.params.length = 1 := rfl
+  have hentry : p.entry = 0 := rfl
+  have hrun := runRaw_ret_pure p f e arg result hentry hfunc rfl hlen hExpr hty
+  exact ⟨result, initialState, hrun, rfl⟩
+
+/-! ## Table materialization and the table-backed predicates -/
+
+private theorem toValList?_map_bool :
+    ∀ (xs : List Nat) (f : Nat → Bool),
+      TableVal.toValList? .bool
+          (xs.map fun i => .scalar (if f i then 1 else 0)) =
+        some (xs.map fun i => .scalar (.bool (f i)))
+  | [], _ => rfl
+  | x :: xs, f => by
+      have hx : TableVal.toVal? .bool (.scalar (if f x then 1 else 0)) =
+          some (.scalar (.bool (f x))) := by
+        cases h : f x <;> simp [TableVal.toVal?, SVal.ofIntAt?, h]
+      simpa [List.map_cons, TableVal.toValList?, hx, toValList?_map_bool xs f]
+
+private theorem tokenEndValue_toVal :
+    tokenEndValue.toVal? (.array 256 .bool) =
+      some (.array .bool
+        ((List.range 256).map fun i => .scalar (.bool (tokenEndByte i)))) := by
+  unfold tokenEndValue
+  simp [TableVal.toVal?, toValList?_map_bool]
+
+private theorem range_map_get? {α : Type} (f : Nat → α) {n i : Nat}
+    (hi : i < n) :
+    ((List.range n).map f)[i]? = some (f i) := by
+  rw [List.getElem?_map, List.getElem?_range hi]
+  rfl
+
+private theorem evalIndex_array_int (h : Zigolean.Semantics.Model.Heap)
+    (elem : Ty) (elems : List Val) (w i : Nat) :
+    evalIndex h (.array elem elems) (.scalar (.int false w i)) =
+      match elems[i]? with
+      | some v => .ok v
+      | none => .error (.mem .outOfBounds) := by
+  simp only [evalIndex, Val.asNat?]
+  cases elems[i]? <;> rfl
+
+private theorem toValList?_map_u8 :
+    ∀ (xs : List UInt8),
+      TableVal.toValList? Ty.u8
+          (xs.map fun x => .scalar x.toNat) =
+        some (xs.map fun x => Val.scalar (.int false 8 x.toNat))
+  | [] => rfl
+  | x :: xs => by
+      have hx : x.toNat < 2 ^ 8 := x.toNat_lt
+      have hhead : TableVal.toVal? Ty.u8 (.scalar x.toNat) =
+          some (.scalar (.int false 8 x.toNat)) := by
+        simp [TableVal.toVal?, SVal.ofIntAt?, hx]
+      simpa [List.map_cons, TableVal.toValList?, hhead, toValList?_map_u8 xs]
+
+private theorem rowToVal? (b : UInt8) :
+    TableVal.toVal? (.array 8 Ty.u8)
+      (.array ((sourceEscapeRow b).map fun x => .scalar x.toNat)) =
+    some (.array Ty.u8
+      ((sourceEscapeRow b).map fun x => Val.scalar (.int false 8 x.toNat))) := by
+  have hlen : (sourceEscapeRow b).length = 8 :=
+    (Zigolean.Theory.ZigSubset.Encoder.escape_table_spec b).1
+  simp [TableVal.toVal?, hlen, toValList?_map_u8]
+
+private theorem toValList?_escapeRows :
+    ∀ (xs : List Nat),
+      TableVal.toValList? (.array 8 Ty.u8)
+        (xs.map fun i =>
+          let row := sourceEscapeRow (UInt8.ofNat i)
+          .array (row.map fun x => .scalar x.toNat)) =
+      some (xs.map fun i =>
+        let row := sourceEscapeRow (UInt8.ofNat i)
+        Val.array Ty.u8 (row.map fun x => Val.scalar (.int false 8 x.toNat)))
+  | [] => rfl
+  | x :: xs => by
+      have hx := rowToVal? (UInt8.ofNat x)
+      simpa [List.map_cons, TableVal.toValList?, hx, toValList?_escapeRows xs]
+
+private theorem escapeTableValue_toVal :
+    escapeTableValue.toVal? (.array 256 (.array 8 Ty.u8)) =
+      some (.array (.array 8 Ty.u8)
+        ((List.range 256).map fun i =>
+          let row := sourceEscapeRow (UInt8.ofNat i)
+          Val.array Ty.u8 (row.map fun x => Val.scalar (.int false 8 x.toNat)))) := by
+  unfold escapeTableValue
+  simp [TableVal.toVal?, toValList?_escapeRows]
+
+theorem isRunEnd_program_wf : isRunEndProgram.wf = true := by decide
+
+theorem isRunEnd_program_denotation (b : UInt8) :
+    ∃ v st, runRaw isRunEndProgram ExternOracle.never 63
+        [Val.scalar (.int false 8 b.toNat)] = .ok v st ∧
+      v = .scalar (.bool (Zigolean.ParserProof.ModelFused.isRunEnd b)) := by
+  let p := isRunEndProgram
+  let f := isRunEndFunc
+  let e := Expr.index s100 .bool
+    (Expr.tableConst s100 (.array 256 .bool) "token_end")
+    (Expr.local s100 0 Ty.u8)
+  let arg : Val := .scalar (.int false 8 b.toNat)
+  let stP : State := { initialState with env := Env.ofParams f.params [arg], defers := [] }
+  let rows : List Val :=
+    (List.range 256).map fun i => .scalar (.bool (tokenEndByte i))
+  let result : Val := .scalar (.bool (Zigolean.ParserProof.ModelFused.isRunEnd b))
+  have hb_lt : b.toNat < 256 := b.toNat_lt
+  have heval0 : evalPureExpr p stP e = some (.scalar (.bool (tokenEndByte b.toNat)), stP) := by
+    simp [evalPureExpr, e, p, isRunEndProgram, isRunEndFunc, tokenEndTable,
+      f, arg, stP, Env.ofParams, Env.lookup, tokenEndValue_toVal, evalIndex_array_int,
+      range_map_get? (fun i => Val.scalar (.bool (tokenEndByte i))) hb_lt,
+      ty_beq_self]
+  have hresult : Zigolean.ParserProof.ModelFused.isRunEnd b = tokenEndByte b.toNat := by
+    unfold tokenEndByte
+    rw [show UInt8.ofNat b.toNat = b from UInt8.ofNat_toNat]
+  have heval : evalPureExpr p stP e = some (result, stP) := by
+    have hr : result = .scalar (.bool (tokenEndByte b.toNat)) := by
+      simp [result, hresult]
+    rw [hr]
+    exact heval0
+  have hExpr : runTask p ExternOracle.never 60 (.expr stP e) = .ev (.ok result stP) :=
+    runTask_expr_pure p ExternOracle.never 60 e stP result stP (by decide) heval
+  have hty : result.hasTy f.ret = true := by
+    simp [result, f, isRunEndFunc, Val.hasTy, Val.ty?, ty_beq_self]
+  have hfunc : p.func? 0 = some f := by
+    simp [p, isRunEndProgram, f, isRunEndFunc, Program.func?]
+  have hlen : f.params.length = 1 := rfl
+  have hentry : p.entry = 0 := rfl
+  have hrun := runRaw_ret_pure p f e arg result hentry hfunc rfl hlen hExpr hty
+  exact ⟨result, initialState, hrun, rfl⟩
+
+private theorem map_u8_get? (xs : List UInt8) {i : Nat} (hi : i < xs.length) :
+    (xs.map fun x => Val.scalar (.int false 8 x.toNat))[i]? =
+      some (Val.scalar (.int false 8 (xs.getD i 0).toNat)) := by
+  rw [List.getElem?_map, List.getElem?_eq_getElem hi]
+  have hgd : xs.getD i 0 = xs[i] := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
+    rfl
+  rw [hgd]
+  rfl
+
+private theorem escapeRow_lookup_seven (b : UInt8) :
+    ((sourceEscapeRow b).map fun x => Val.scalar (.int false 8 x.toNat))[7]? =
+      some (Val.scalar (.int false 8 ((sourceEscapeRow b).getD 7 0).toNat)) := by
+  have hlen := (Zigolean.Theory.ZigSubset.Encoder.escape_table_spec b).1
+  have h7 : 7 < (sourceEscapeRow b).length := by omega
+  exact map_u8_get? (sourceEscapeRow b) h7
+
+theorem needsEscape_program_wf : needsEscapeProgram.wf = true := by decide
+
+theorem needsEscape_program_denotation (b : UInt8) :
+    ∃ v st, runRaw needsEscapeProgram ExternOracle.never 63
+        [Val.scalar (.int false 8 b.toNat)] = .ok v st ∧
+      v = .scalar (.bool (needsEscapeSrc b)) := by
+  let p := needsEscapeProgram
+  let f := needsEscapeFunc
+  let e := Expr.binop s100 .bool .ne
+    (Expr.index s100 Ty.u8
+      (Expr.index s100 (.array 8 Ty.u8)
+        (Expr.tableConst s100 (.array 256 (.array 8 Ty.u8)) "escape_table")
+        (Expr.local s100 0 Ty.u8))
+      (Expr.intLit s100 Ty.usize 7))
+    (Expr.intLit s100 Ty.u8 0)
+  let arg : Val := .scalar (.int false 8 b.toNat)
+  let stP : State := { initialState with env := Env.ofParams f.params [arg], defers := [] }
+  let x : Nat := ((sourceEscapeRow b).getD 7 0).toNat
+  let result : Val := .scalar (.bool (needsEscapeSrc b))
+  have hb_lt : b.toNat < 256 := b.toNat_lt
+  have hrowLen : rowLen b = x :=
+    (Zigolean.Theory.ZigSubset.Encoder.escape_table_spec b).2.1
+  have hresult : decide (x ≠ 0) = needsEscapeSrc b := by
+    unfold needsEscapeSrc
+    rw [hrowLen]
+    by_cases hx : x = 0 <;> simp [hx]
+  have hrowLen8 : (sourceEscapeRow b).length = 8 :=
+    (Zigolean.Theory.ZigSubset.Encoder.escape_table_spec b).1
+  have heval0 : evalPureExpr p stP e =
+      some (.scalar (.bool (decide (x ≠ 0))), stP) := by
+    simp [evalPureExpr, e, p, needsEscapeProgram, needsEscapeFunc, escapeTable,
+      f, arg, stP, Env.ofParams, Env.lookup,
+      Val.ofIntAt?, SVal.ofIntAt?, escapeTableValue_toVal, evalIndex_array_int,
+      range_map_get? (fun i =>
+        Val.array Ty.u8 ((sourceEscapeRow (UInt8.ofNat i)).map
+          fun y => Val.scalar (.int false 8 y.toNat))) hb_lt,
+      ty_beq_self, UInt8.ofNat_toNat, escapeRow_lookup_seven b, x,
+      List.getD_eq_getElem?_getD]
+  have heval : evalPureExpr p stP e = some (result, stP) := by
+    have hr : result = .scalar (.bool (decide (x ≠ 0))) := by
+      simp [result, hresult]
+    rw [hr]
+    exact heval0
+  have hExpr : runTask p ExternOracle.never 60 (.expr stP e) = .ev (.ok result stP) :=
+    runTask_expr_pure p ExternOracle.never 60 e stP result stP (by decide) heval
+  have hty : result.hasTy f.ret = true := by
+    simp [result, f, needsEscapeFunc, Val.hasTy, Val.ty?, ty_beq_self]
+  have hfunc : p.func? 0 = some f := by
+    simp [p, needsEscapeProgram, f, needsEscapeFunc, Program.func?]
+  have hlen : f.params.length = 1 := rfl
+  have hentry : p.entry = 0 := rfl
+  have hrun := runRaw_ret_pure p f e arg result hentry hfunc rfl hlen hExpr hty
+  exact ⟨result, initialState, hrun, rfl⟩
+
+/-! ## Non-vacuity witnesses and f64/table admission checks -/
+
+theorem witness_sval_ofIntAt_f64_zero :
+    SVal.ofIntAt? .f64 0 = some (.f64 0) := by
+  decide
+
+theorem witness_sval_ofIntAt_f64_max :
+    SVal.ofIntAt? .f64 (2 ^ 64 - 1) = some (.f64 (UInt64.ofNat (2 ^ 64 - 1))) := by
+  decide
+
+theorem witness_sval_ofIntAt_f64_out_of_range :
+    SVal.ofIntAt? .f64 (2 ^ 64) = none := by
+  decide
+
+theorem witness_globalDecl_f64_wf :
+    (GlobalDecl.mk "f" .f64 0x3ff0000000000000).wf = true ∧
+      (GlobalDecl.mk "f" .f64 (2 ^ 64)).wf = false := by
+  decide
+
+theorem witness_tokenEndTable_wf : tokenEndTable.wf = true := by decide
+
+theorem witness_escapeTable_wf : escapeTable.wf = true := by decide
+
+theorem witness_isWs_true :
+    ∃ st, runRaw isWsProgram ExternOracle.never 63
+      [Val.scalar (.int false 8 0x20)] = .ok (.scalar (.bool true)) st := by
+  obtain ⟨v, st, hrun, hv⟩ := isWs_program_denotation 0x20 (by decide)
+  refine ⟨st, ?_⟩
+  rw [hv] at hrun
+  have hsp : Zigolean.ParserProof.Core.isWsSpace 0x20 = true := by decide
+  simpa [hsp] using hrun
+
+theorem witness_isWs_false :
+    ∃ st, runRaw isWsProgram ExternOracle.never 63
+      [Val.scalar (.int false 8 0x41)] = .ok (.scalar (.bool false)) st := by
+  obtain ⟨v, st, hrun, hv⟩ := isWs_program_denotation 0x41 (by decide)
+  refine ⟨st, ?_⟩
+  rw [hv] at hrun
+  have hsp : Zigolean.ParserProof.Core.isWsSpace 0x41 = false := by decide
+  simpa [hsp] using hrun
+
+theorem witness_isDigit_true :
+    ∃ st, runRaw isDigitProgram ExternOracle.never 63
+      [Val.scalar (.int false 8 0x30)] = .ok (.scalar (.bool true)) st := by
+  obtain ⟨v, st, hrun, hv⟩ := isDigit_program_denotation 0x30 (by decide)
+  refine ⟨st, ?_⟩
+  rw [hv] at hrun
+  simpa [Zigolean.ParserProof.ModelFused.isDigit] using hrun
+
+theorem witness_isDigit_false :
+    ∃ st, runRaw isDigitProgram ExternOracle.never 63
+      [Val.scalar (.int false 8 0x41)] = .ok (.scalar (.bool false)) st := by
+  obtain ⟨v, st, hrun, hv⟩ := isDigit_program_denotation 0x41 (by decide)
+  refine ⟨st, ?_⟩
+  rw [hv] at hrun
+  simpa [Zigolean.ParserProof.ModelFused.isDigit] using hrun
+
+theorem witness_isRunEnd_true :
+    ∃ st, runRaw isRunEndProgram ExternOracle.never 63
+      [Val.scalar (.int false 8 0x7B)] = .ok (.scalar (.bool true)) st := by
+  obtain ⟨v, st, hrun, hv⟩ := isRunEnd_program_denotation 0x7B
+  refine ⟨st, ?_⟩
+  rw [hv] at hrun
+  have hr : Zigolean.ParserProof.ModelFused.isRunEnd 0x7B = true := by decide
+  simpa [hr] using hrun
+
+theorem witness_isRunEnd_false :
+    ∃ st, runRaw isRunEndProgram ExternOracle.never 63
+      [Val.scalar (.int false 8 0x41)] = .ok (.scalar (.bool false)) st := by
+  obtain ⟨v, st, hrun, hv⟩ := isRunEnd_program_denotation 0x41
+  refine ⟨st, ?_⟩
+  rw [hv] at hrun
+  have hr : Zigolean.ParserProof.ModelFused.isRunEnd 0x41 = false := by decide
+  simpa [hr] using hrun
+
+theorem witness_needsEscape_true :
+    ∃ st, runRaw needsEscapeProgram ExternOracle.never 63
+      [Val.scalar (.int false 8 0x22)] = .ok (.scalar (.bool true)) st := by
+  obtain ⟨v, st, hrun, hv⟩ := needsEscape_program_denotation 0x22
+  refine ⟨st, ?_⟩
+  rw [hv] at hrun
+  have he : needsEscapeSrc 0x22 = true := by decide
+  simpa [he] using hrun
+
+theorem witness_needsEscape_false :
+    ∃ st, runRaw needsEscapeProgram ExternOracle.never 63
+      [Val.scalar (.int false 8 0x41)] = .ok (.scalar (.bool false)) st := by
+  obtain ⟨v, st, hrun, hv⟩ := needsEscape_program_denotation 0x41
+  refine ⟨st, ?_⟩
+  rw [hv] at hrun
+  have he : needsEscapeSrc 0x41 = false := by decide
+  simpa [he] using hrun
+
+end Zigolean.Theory.ZigSubset.SourceClosure

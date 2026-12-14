@@ -35,16 +35,16 @@ deriving Repr, DecidableEq
 
 def gapBitwiseAnd : GapEvidence :=
   ⟨.bitwiseAnd, bitwiseAndAnchor,
-   "Z0 now has unsigned same-width bitwise-and in the SourceClosure extension; source transcription of shipped bitwise uses is not modeled"⟩
+   "Z0 now has unsigned same-width bitwise-and in SourceClosure; Options.fromBits and isNoncharacter source slices are parsed, encoded and denote their models; signed bitwise and multiplication/widening remain unmodeled"⟩
 def gapBitwiseOr : GapEvidence :=
   ⟨.bitwiseOr, bitwiseAndAnchor,
-   "Z0 now has unsigned same-width bitwise-or in the SourceClosure extension; source transcription of shipped bitwise uses is not modeled"⟩
+   "Z0 now has unsigned same-width bitwise-or in SourceClosure; signed bitwise and multiplication/widening remain unmodeled, and no shipped bitwise-or function is source-encoded yet"⟩
 def gapShiftLeft : GapEvidence :=
   ⟨.shiftLeft, bitwiseAndAnchor,
-   "Z0 now has unsigned same-width integer shifts with width-overflow faults in the SourceClosure extension; source transcription is not modeled"⟩
+   "Z0 now has unsigned same-width integer shifts with width-overflow faults in SourceClosure; no shipped shift use is source-encoded yet"⟩
 def gapShiftRight : GapEvidence :=
   ⟨.shiftRight, bitwiseAndAnchor,
-   "Z0 now has unsigned same-width integer shifts with width-overflow faults in the SourceClosure extension; source transcription is not modeled"⟩
+   "Z0 now has unsigned same-width integer shifts with width-overflow faults in SourceClosure; no shipped shift use is source-encoded yet"⟩
 def gapSimdVector : GapEvidence :=
   ⟨.simdVector, simdAnchor, "Z0 Ty has no SIMD vector type"⟩
 def gapSimdSplat : GapEvidence :=
@@ -158,12 +158,12 @@ def reductionNoDecidableEqRunRes : ReductionEvidence :=
    "RunRes, EvalRes, EvalArgsRes, and Exit have no DecidableEq"⟩
 def reductionProgramWf : ReductionEvidence :=
   ⟨.programWfKernelReduction,
-   ⟨"Zigolean/Theory/ZigSubset/Syntax.lean", 1121, 1126, "Program.wf"⟩,
-   "Program.wf reductions on concrete programs require transparent BEq Ty/Val and explicit unfolding; the two concrete programs in Zigolean.Theory.ZigSubset.SourceClosure reduce under decide, while general closed reduction is not assumed"⟩
+   ⟨"Zigolean/Theory/ZigSubset/Syntax.lean", 1176, 1182, "Program.wf"⟩,
+   "Program.wf reductions on concrete programs require transparent BEq Ty/Val and explicit unfolding; the encoded SourceClosure programs reduce their static checks under decide, while general closed reduction is not assumed"⟩
 def reductionNoConcreteCompletion : ReductionEvidence :=
   ⟨.noConcreteRunCompletion,
    ⟨"Zigolean/Theory/ZigSubset/Semantics.lean", 444, 445, "runTask 0"⟩,
-   "no general closed concrete completion witness for a Z0 runTask is claimed; the SourceClosure modules prove specific fuel-32 runRaw completions by explicit unfolding lemmas; see Example.lean:54-62"⟩
+   "no general closed concrete completion witness for a Z0 runTask is claimed; the SourceClosure modules prove specific fuel-32 (Options/isNoncharacter) and fuel-63 (encoded predicates) runRaw completions by explicit unfolding lemmas"⟩
 
 def reductionObstacles : List ReductionEvidence :=
   [reductionNoDecidableEqOutcome, reductionNoDecidableEqRunRes,

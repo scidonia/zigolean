@@ -7,6 +7,7 @@ elaboration. This is a source-text preflight, not a Zig parser or semantics.
 import Zigolean.Theory.ZigSubset.SourceClosure.OptionBits
 import Zigolean.Theory.ZigSubset.SourceClosure.Noncharacter
 import Zigolean.Theory.ZigSubset.SourceClosure.Walls
+import Zigolean.Theory.ZigSubset.SourceClosure.Encoded
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -83,6 +84,17 @@ private def fusedInventoryAnchors : List String :=
     if r.lineAnchor.length == 0 || (src.splitOn r.lineAnchor).length ≤ 1 then
       throw (IO.userError s!"SourceClosure wall anchor missing: {r.source} :: {r.lineAnchor}")
   IO.println s!"SourceClosure wall rows: {wallRows.length} rows, all anchors present"
+  for p in sourcePins do
+    let src ← IO.FS.readFile p.path
+    if p.sourceText.length == 0 || (src.splitOn p.sourceText).length ≤ 1 then
+      throw (IO.userError s!"SourceClosure source pin missing: {p.symbol} in {p.path}")
+    let before := (src.splitOn p.sourceText).headD ""
+    let nlBefore := (before.toList.filter (fun c => c = '\n')).length
+    let nlIn := (p.sourceText.toList.filter (fun c => c = '\n')).length
+    if p.startLine = 0 || p.endLine < p.startLine ||
+        nlBefore + 1 ≠ p.startLine || p.startLine + nlIn - 1 ≠ p.endLine then
+      throw (IO.userError s!"SourceClosure source pin line mismatch: {p.symbol} in {p.path}: expected {p.startLine}-{p.endLine}")
+  IO.println s!"SourceClosure source pins: {sourcePins.length} slices, all occur verbatim at their recorded line ranges"
 
 /-- A missing-global negative control for the C5 well-formedness contract. -/
 def optionsFromBitsProgramNoGlobals : Program :=
@@ -338,5 +350,31 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_isNoncharacter_0x1FFFE
 #print axioms witness_isNoncharacter_0x10FFFF
 #print axioms witness_isNoncharacter_0x110000
+#print axioms wallRows_length
+#print axioms remainingUnsupported_nonempty
+#print axioms sourcePins_count
+#print axioms sourcePins_digests
+#print axioms isWs_program_wf
+#print axioms isWs_program_denotation
+#print axioms isDigit_program_wf
+#print axioms isDigit_program_denotation
+#print axioms isRunEnd_program_wf
+#print axioms isRunEnd_program_denotation
+#print axioms needsEscape_program_wf
+#print axioms needsEscape_program_denotation
+#print axioms witness_sval_ofIntAt_f64_zero
+#print axioms witness_sval_ofIntAt_f64_max
+#print axioms witness_sval_ofIntAt_f64_out_of_range
+#print axioms witness_globalDecl_f64_wf
+#print axioms witness_tokenEndTable_wf
+#print axioms witness_escapeTable_wf
+#print axioms witness_isWs_true
+#print axioms witness_isWs_false
+#print axioms witness_isDigit_true
+#print axioms witness_isDigit_false
+#print axioms witness_isRunEnd_true
+#print axioms witness_isRunEnd_false
+#print axioms witness_needsEscape_true
+#print axioms witness_needsEscape_false
 
 end Zigolean.Theory.ZigSubset.SourceClosure

@@ -1,10 +1,12 @@
 /-
-The Z0 transcription of the shipped parser predicate
+The Z0 program for the shipped parser predicate
 `isNoncharacter` (`python/src/zigolean_fused_ext.zig:102-104`). The predicate
 tests the noncharacter range `0xFDD0..0xFDEF` and the low-sixteen-bit mask
-`cp & 0xFFFE == 0xFFFE`. The transcription is pinned only by source anchors
-and digests (checked in `SourceClosure.Checks`); the equivalence with
-`LeanLLVM.JSON.IsNoncharacter` is stated as a theorem obligation, not assumed.
+`cp & 0xFFFE == 0xFFFE`. `Encoded.lean` checks that parsing the exact source
+slice with the repository parser and encoding its AST yields this program;
+source text and the recorded line range are checked in `SourceClosure.Checks`,
+and the recorded digest is verified out of band. The equivalence with
+`LeanLLVM.JSON.IsNoncharacter` is a proved theorem, not an assumption.
 -/
 import Zigolean.Theory.ZigSubset.SourceClosure.Bitwise
 import LeanLLVM.JSON.Bytes

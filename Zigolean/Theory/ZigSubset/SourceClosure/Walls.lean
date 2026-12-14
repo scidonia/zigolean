@@ -32,38 +32,36 @@ structure WallRow where
   reason : String
 deriving Repr, DecidableEq
 
-/-- The exact wall/extension-disposition manifest for G1–G12. -/
+/-- The exact wall/extension-disposition manifest for the remaining source
+forms outside the Z0 source encoding and denotation.
+
+G1 (unsigned bitwise in `Options.fromBits`) and G2 (scalar `u64` globals) are
+no longer wall rows: `Encoded.lean` parses the pinned source slices, encodes
+them into Z0 `Program`s, and proves their denotation. Z0 also admits `f64`
+scalar globals as 64-bit patterns (witnessed), but no shipped f64 literal or
+global initializer is source-encoded and f64 arithmetic/formatting remains
+unsupported. G3's `token_end` and `escape_table` table data are modeled as source-pinned
+data (`Program.tables`), while `hex_nibble` table data is not encoded and all
+three `blk:`/@splat/for initializers are still not executed, so the three G3
+rows remain as comptime-block walls. -/
 def wallRows : List WallRow :=
-  [ -- G1: unsigned bitwise/shift extension; signed bitwise and source
-    -- transcription remain outside the denotation.
-    { kind := .bitwiseOps
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := ".indent_2 = bits & opt_indent_2 != 0,"
-      status := "extension-surface-not-denoted"
-      reason := "unsigned same-width &, |, ^, <<, >> and unary ~ added to Z0; signed bitwise, multiplication/widening, and source transcription are not denoted" },
-    -- G2: scalar global constants extension; aggregate/table globals remain
-    -- walls.
-    { kind := .scalarGlobal
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "pub const opt_indent_2: u64 = 1;"
-      status := "extension-surface-not-denoted"
-      reason := "Program.globals models admitted scalar bool/integer constants (f64 scalar globals are rejected); aggregate and table globals are not modeled and source transcription is not verified" },
-    -- G3: aggregate/table globals and comptime blocks.
-    { kind := .globalTable
+  [ -- G3: aggregate/table global data is modeled, but its comptime block
+    -- initializer is not executed or source-encoded.
+    { kind := .comptimeBlock
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "const token_end: [256]bool = blk: {"
       status := "wall"
-      reason := "static aggregate array/table global is not modeled" },
+      reason := "table global data is modeled and source-pinned; the blk/@splat/for initializer is not executed by Z0" },
     { kind := .comptimeBlock
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "const hex_nibble: [256]u8 = blk: {"
       status := "wall"
-      reason := "comptime block initializer and table global are not modeled" },
-    { kind := .globalTable
+      reason := "comptime block initializer is not executed by Z0; hex_nibble table data is not encoded" },
+    { kind := .comptimeBlock
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "const escape_table: [256][8]u8 = blk: {"
       status := "wall"
-      reason := "comptime-initialized aggregate global table is not modeled" },
+      reason := "table global data is modeled and source-pinned; the comptime block initializer is not source-encoded or executed" },
     -- G4: method receivers and pointer-field writes.
     { kind := .methodReceiver
       source := "python/src/zigolean_dumps.zig"
@@ -281,7 +279,7 @@ def wallRows : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "@intFromBool(key)"
       status := "wall"
-      reason := "@intFromBool is not modeled (not needed by the two encoded targets)" },
+      reason := "@intFromBool is not modeled (not needed by the currently encoded predicate and options targets)" },
     { kind := .builtinUnsupported
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "return .{ .x = x, .len = @intCast(@ctz(h) >> 3) };"
@@ -364,8 +362,27 @@ def wallRows : List WallRow :=
       status := "wall"
       reason := "atomics and volatile synchronization are not modeled" } ]
 
+/-- Unsupported forms still recorded outside the wall anchors: f64 arithmetic,
+comparison and formatting; signed bitwise and division/remainder; SIMD,
+std.*, externs, pointer/aggregate layouts, atomics, and computed table
+initializers. -/
+def remainingUnsupported : List String :=
+  [ "f64 arithmetic, comparison, formatting and f64 literal initializers (f64 scalar globals are admitted as bit patterns)",
+    "signed bitwise operators, multiplication/division/remainder, and widening arithmetic",
+    "SIMD vectors, @splat/@reduce/@bitCast, @ctz/@clz, @intFromBool, @memcpy/@memset",
+    "std.* library semantics, @import/@export, variadic externs and C calling conventions",
+    "method receivers, pointer-deref field writes, labelled blocks, slice for-loops and runtime aggregate layout",
+    "atomics/volatile access, anytype/comptime type generics, and computed table initializers" ]
+
 /-- The wall manifest is non-empty. -/
 theorem wallRows_nonempty : wallRows.length > 0 := by
+  decide
+
+/-- The wall manifest has 60 rows after the G1/G2 source-encoded closures. -/
+theorem wallRows_length : wallRows.length = 60 := by
+  decide
+
+theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by
   decide
 
 end Zigolean.Theory.ZigSubset.SourceClosure

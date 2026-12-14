@@ -641,6 +641,15 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                 | none => .ev (.fault .typeMismatch)
               else .ev (.fault .typeMismatch)
           | none => .ev (.fault (.unmodeledComptime name))
+      | .tableConst _ ty name =>
+          match p.tables.find? (fun d => d.name == name) with
+          | some d =>
+              if d.ty == ty then
+                match d.value.toVal? ty with
+                | some v => .ev (.ok v st)
+                | none => .ev (.fault .typeMismatch)
+              else .ev (.fault .typeMismatch)
+          | none => .ev (.fault (.unmodeledComptime name))
   | fuel + 1, .args st es =>
       match es with
       | [] => .evArgs (.ok [] st)
