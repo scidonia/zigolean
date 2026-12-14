@@ -172,6 +172,31 @@ def failDepthFusedSourceText : String :=
   "        return error.Refused;\n" ++
   "    }\n"
 
+def neLitSinkSourceText : String :=
+  "inline fn neLit(q: [*]const u8, n: u64, lit: u64, ln: u32, ei: *u64) bool {\n" ++
+  "    if (n == ln) {\n" ++
+  "        const w: u64 = @as(*align(1) const u64, @ptrCast(q)).*;\n" ++
+  "        const mask: u64 = (@as(u64, 1) << @as(u6, @intCast(8 * ln))) - 1;\n" ++
+  "        if ((w & mask) == lit) return true;\n" ++
+  "    }\n" ++
+  "    var i: u32 = 0;\n" ++
+  "    while (i < ln) : (i += 1) {\n" ++
+  "        if (@as(u64, i) >= n) {\n" ++
+  "            ei.* = i;\n" ++
+  "            return false;\n" ++
+  "        }\n" ++
+  "        if (q[@intCast(i)] != @as(u8, @truncate(lit >> @as(u6, @intCast(8 * i))))) {\n" ++
+  "            ei.* = i;\n" ++
+  "            return false;\n" ++
+  "        }\n" ++
+  "    }\n" ++
+  "    if (n != @as(u64, ln)) {\n" ++
+  "        ei.* = ln;\n" ++
+  "        return false;\n" ++
+  "    }\n" ++
+  "    return true;\n" ++
+  "}\n"
+
 def sinkReasonDepthSourceText : String :=
   "pub const reason_depth_exceeded: c_int = 18;\n"
 def loadsErrorSourceText : String :=
@@ -239,6 +264,8 @@ def parserFieldsFusedSha256 : String :=
   "06b81f24eee5054b373b416b07be24bdcb330289623a7863be31c48b84bcb6f0"
 def failDepthFusedSha256 : String :=
   "ee5dd6bcb8044de8ad7cc952f0d951d691432e57fa2e3d6d466531eed0e97bf5"
+def neLitSinkSha256 : String :=
+  "95428b06bb0718a133e3e435ca7ea78b9a2320ac683ae2b30a402e21ebe4e16a"
 def sinkReasonDepthSha256 : String :=
   "0f171ffaa87ab86a237d573a19609f3b1c333a73362c8238dc198c61cd787852"
 
@@ -353,7 +380,9 @@ def sourcePins : List SourcePin :=
     ⟨"Parser.fail/Parser.failDepth", "python/src/zigolean_fused_ext.zig", 212, 220,
       failDepthFusedSourceText, failDepthFusedSha256⟩,
     ⟨"sink.reason_depth_exceeded", "python/src/zigolean_sink.zig", 103, 103,
-      sinkReasonDepthSourceText, sinkReasonDepthSha256⟩ ]
+      sinkReasonDepthSourceText, sinkReasonDepthSha256⟩,
+    ⟨"sink.neLit", "python/src/zigolean_sink.zig", 362, 384,
+      neLitSinkSourceText, neLitSinkSha256⟩ ]
 
 private def isLowerHexDigest (s : String) : Bool :=
   s.length == 64 &&
@@ -361,7 +390,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 18 := by decide
+theorem sourcePins_count : sourcePins.length = 19 := by decide
 
 theorem sourcePins_digests :
     sourcePins.all (fun p => isLowerHexDigest p.sha256) = true := by
@@ -497,6 +526,95 @@ def hex4AtFunc : Func :=
 def hex4AtProgram : Program :=
   { funcs := [hex4AtFunc], externs := [], asserts := [], entry := 0,
     layout := [], globals := [], tables := [hexNibbleTable] }
+
+/-- The source-encoded `sink.neLit` slice: the padded fast path compare and the
+byte loop with its `ei` write-backs, in Z0. -/
+def neLitFunc : Func :=
+  let qTy : Ty := .manyPtr true Ty.u8
+  let eiTy : Ty := .ptr false Ty.u64
+  let q : Expr := .local s100 0 qTy
+  let n : Expr := .local s100 1 Ty.u64
+  let lit : Expr := .local s100 2 Ty.u64
+  let ln : Expr := .local s100 3 Ty.u32
+  let ei : Expr := .local s100 4 eiTy
+  let ln64 : Expr := .cast s100 .ascribe Ty.u64 ln
+  let iLoc : Expr := .local s100 5 Ty.u32
+  let i64 : Expr := .cast s100 .ascribe Ty.u64 iLoc
+  let u6Ty : Ty := Ty.int false 6
+  let wExpr : Expr :=
+    .deref s100 Ty.u64
+      (.cast s100 .ascribe (.ptr true Ty.u64)
+        (.cast s100 .ptrCast (.ptr true Ty.u64) q))
+  let mul8 (e : Expr) : Expr :=
+    .binop s100 Ty.u32 .mul (.intLit s100 Ty.u32 8) e
+  let toU6 (e : Expr) : Expr :=
+    .cast s100 .ascribe u6Ty (.cast s100 .intCast u6Ty e)
+  let maskExpr : Expr :=
+    .binop s100 Ty.u64 .sub
+      (.binop s100 Ty.u64 .shl
+        (.cast s100 .ascribe Ty.u64 (.intLit s100 Ty.u64 1))
+        (toU6 (mul8 ln)))
+      (.intLit s100 Ty.u64 1)
+  let w : Expr := .local s100 5 Ty.u64
+  let mask : Expr := .local s100 6 Ty.u64
+  let skip : Stmt := .skip s100
+  let retTrue : Stmt := .ret s100 (.boolLit s100 true)
+  let retFalse : Stmt := .ret s100 (.boolLit s100 false)
+  let innerIf : Stmt :=
+    .seq s100
+      (.ite s100
+        (.binop s100 .bool .eq (.binop s100 Ty.u64 .bitAnd w mask) lit)
+        retTrue skip)
+      skip
+  let thenOuter : Stmt :=
+    .decl s100 .const 5 Ty.u64 wExpr
+      (.decl s100 .const 6 Ty.u64 maskExpr innerIf)
+  let condOuter : Expr := .binop s100 .bool .eq n ln64
+  let storeI : Stmt := .store s100 ei (.intLit s100 Ty.usize 0) i64
+  let storeLn : Stmt := .store s100 ei (.intLit s100 Ty.usize 0) ln64
+  let thenWrite : Stmt := .seq s100 storeI retFalse
+  let cond1 : Expr :=
+    .binop s100 .bool .ge (.cast s100 .ascribe Ty.u64 iLoc) n
+  let if1 : Stmt :=
+    .ite s100 cond1 thenWrite skip
+  let truncExpr : Expr :=
+    .cast s100 .truncate Ty.u8
+      (.binop s100 Ty.u64 .shr lit (toU6 (mul8 iLoc)))
+  let rhs2 : Expr := .cast s100 .ascribe Ty.u8 truncExpr
+  let idxExpr : Expr :=
+    .index s100 Ty.u8 q (.cast s100 .intCast Ty.usize iLoc)
+  let cond2 : Expr := .binop s100 .bool .ne idxExpr rhs2
+  let then2 : Stmt := .seq s100 storeI retFalse
+  let if2 : Stmt :=
+    .seq s100 (.ite s100 cond2 then2 skip) skip
+  let bodyBranch : Stmt :=
+    .seq s100 if1 if2
+  let condWhile : Expr := .binop s100 .bool .lt iLoc ln
+  let contRhs : Expr :=
+    .binop s100 Ty.u32 .add iLoc (.intLit s100 Ty.u32 1)
+  let contStmt : Stmt := .seq s100 (.assign s100 5 contRhs) skip
+  let whileStmt : Stmt :=
+    .while s100 condWhile none (.seq s100 bodyBranch contStmt)
+  let cond3 : Expr := .binop s100 .bool .ne n ln64
+  let then3 : Stmt := .seq s100 storeLn retFalse
+  let if3 : Stmt :=
+    .seq s100 (.ite s100 cond3 then3 skip) retTrue
+  let afterWhile : Stmt := if3
+  let declI : Stmt :=
+    .decl s100 .var 5 Ty.u32 (.intLit s100 Ty.u32 0)
+      (.seq s100 whileStmt afterWhile)
+  let outerIf : Stmt :=
+    .seq s100 (.ite s100 condOuter thenOuter skip) declI
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, qTy⟩, ⟨s100, 1, Ty.u64⟩, ⟨s100, 2, Ty.u64⟩,
+      ⟨s100, 3, Ty.u32⟩, ⟨s100, 4, eiTy⟩]
+    ret := .bool
+    body := outerIf }
+
+def neLitProgram : Program :=
+  { funcs := [neLitFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
 
 /-- The typed `LoadsError` record declaration pinned at `sink:52-56`. -/
 def loadsErrorTy : Ty :=
@@ -685,6 +803,10 @@ private def matchesProgram (p : Program) (fs : List Func)
 
 #guard (match encodeSource? (plainCtx uniformSpans [hexNibbleTable]) hex4AtFusedSourceText with
   | some p => matchesProgram p [hex4AtFunc] [] [hexNibbleTable]
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans) neLitSinkSourceText with
+  | some p => matchesProgram p [neLitFunc] [] []
   | none => false)
 
 private def sinkWalkCtx : EncCtx :=

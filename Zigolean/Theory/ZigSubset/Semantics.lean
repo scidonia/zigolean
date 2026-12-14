@@ -257,7 +257,7 @@ def evalBin (op : BinOp) (a b : Val) : Except SemFault Val :=
              | .gt => decide (n < m)
              | _ => decide (n ≤ m))))
       | _, _ => .error .typeMismatch
-  | .bitAnd | .bitOr | .bitXor | .shl | .shr =>
+  | .bitAnd | .bitOr | .bitXor =>
       match a.ty?, b.ty?, a.asNat?, b.asNat? with
       | some (.int s w), some (.int s' w'), some m, some n =>
           if s || s' || decide (w ≠ w') then .error .unsupportedSignedArith
@@ -266,16 +266,23 @@ def evalBin (op : BinOp) (a b : Val) : Except SemFault Val :=
             | .bitAnd => .ok (.scalar (.int false w (m &&& n)))
             | .bitOr => .ok (.scalar (.int false w (m ||| n)))
             | .bitXor => .ok (.scalar (.int false w (m ^^^ n)))
-            | .shl =>
-                if n < w then
-                  .ok (.scalar (.int false w ((m * 2 ^ n) % (2 ^ w))))
-                else .error .overflow
-            | .shr =>
-                if n < w then .ok (.scalar (.int false w (m / 2 ^ n)))
-                else .error .overflow
             | _ => .error .unsupported
       | _, _, _, _ => .error .typeMismatch
-  | .add | .sub | .addWrap | .mulWrap =>
+  | .shl | .shr =>
+      match a.ty?, b.ty?, a.asNat?, b.asNat? with
+      | some (.int false w), some (.int false _), some m, some n =>
+          match op with
+          | .shl =>
+              if n < w then
+                .ok (.scalar (.int false w ((m * 2 ^ n) % (2 ^ w))))
+              else .error .overflow
+          | .shr =>
+              if n < w then .ok (.scalar (.int false w (m / 2 ^ n)))
+              else .error .overflow
+          | _ => .error .unsupported
+      | some (.int true _), _, _, _ => .error .unsupportedSignedArith
+      | _, _, _, _ => .error .typeMismatch
+  | .add | .sub | .addWrap | .mul | .mulWrap =>
       match a.ty?, b.ty?, a.asNat?, b.asNat? with
       | some (.int s w), some (.int s' w'), some m, some n =>
           if s || s' || decide (w ≠ w') then .error .unsupportedSignedArith
@@ -298,6 +305,12 @@ def evalBin (op : BinOp) (a b : Val) : Except SemFault Val :=
                 match Val.ofIntAt? (.int false w) ((m + n) % mod) with
                 | some v => .ok v
                 | none => .error .overflow
+            | .mul =>
+                if m * n < mod then
+                  match Val.ofIntAt? (.int false w) (m * n) with
+                  | some v => .ok v
+                  | none => .error .overflow
+                else .error .overflow
             | _ =>
                 match Val.ofIntAt? (.int false w) ((m * n) % mod) with
                 | some v => .ok v

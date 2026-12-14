@@ -367,7 +367,7 @@ std.*, externs, pointer/aggregate layouts, atomics, and computed table
 initializers. -/
 def remainingUnsupported : List String :=
   [ "f64 arithmetic, comparison, formatting and f64 literal initializers (f64 scalar globals are admitted as bit patterns)",
-    "signed bitwise operators, multiplication/division/remainder, and widening arithmetic",
+    "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned mul/shift/truncate subset",
     "SIMD vectors, @splat/@reduce/@bitCast, @ctz/@clz, @intFromBool, @memcpy/@memset",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
     "method receivers, pointer-field writes of aggregate fields containing aggregates or non-core field layouts, labelled blocks, slice for-loops and runtime aggregate layout",

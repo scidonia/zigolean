@@ -8,9 +8,11 @@ fused parser model, and the newly encoded `Hex4`/`hex4At` slice denotes the
 source hex escape decoder table over four initialized bytes.
 
 The shipped parser entry and the main parser methods remain outside the source
-encoder and the Z0 subset; `parserSourceWalls` names 41 unencoded parser-path
+encoder and the Z0 subset; `parserSourceWalls` names 40 unencoded parser-path
 slices (the fused entry/parser methods and the remaining sink lexical/walk
 functions) with their working-file anchors and blocking source forms.  The
+shipped `sink.neLit` slice is source-encoded and denoted over an initialized
+eight-byte buffer and eight-byte `ei` target.  The
 shipped `Parser.fail`/`Parser.failDepth` slices are source-encoded and marked
 by the pinned `Refusal` and `Parser` plain-struct field layouts, which are
 externally supplied model facts rather than source-derived ABI.  The shipped
@@ -24,6 +26,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.Encoded
 import Zigolean.Theory.ZigSubset.SourceClosure.Hex4
 import Zigolean.Theory.ZigSubset.SourceClosure.PointerFields
 import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
+import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
 import Zigolean.ParserProof.ModelFused.Bytes
 import Zigolean.ParserProof.Core.Phases
 import LeanLLVM.JSON.Bytes
@@ -113,6 +116,22 @@ theorem parserErrorFlowSourceRefinement :
         st = { initialState with heap := parserFailHeap 1 18 offset }) :=
   ⟨fun reason offset hr ho => parserFail_program_denotation reason offset hr ho,
    fun offset ho => parserFailDepth_program_denotation offset ho⟩
+
+/-- The shipped `sink.neLit` slice denotes its source body over the initialized
+eight-byte document buffer and eight-byte `ei` target, for `ln < 8`: it returns
+whether the literal matched and writes the differing offset on refusal. -/
+theorem neLitSourceRefinement (qbytes : Nat → UInt8) (n lit ln : Nat)
+    (hn : n < 2 ^ 64) (hlit : lit < 2 ^ 64) (hln8 : ln < 8) :
+    ∃ v st, call neLitProgram ExternOracle.never 500 0
+        [neLitQVal, .scalar (.int false 64 n), .scalar (.int false 64 lit),
+         .scalar (.int false 32 ln), neLitEiVal]
+        (neLitStartState qbytes) = .ok v st ∧
+      v = .scalar (.bool (neLitModel qbytes n lit ln).1) ∧
+      st = { initialState with heap :=
+        match (neLitModel qbytes n lit ln).2 with
+        | none => neLitStartHeap qbytes
+        | some w => neLitHeapWith qbytes w } :=
+  neLit_program_denotation qbytes n lit ln hn hlit hln8
 
 /-- One unencoded parser source slice and its exact blocking source form. -/
 structure ParserSourceWall where
@@ -225,9 +244,6 @@ def parserSourceWalls : List ParserSourceWall :=
     ⟨"sink.numGrammar", "python/src/zigolean_sink.zig",
       "inline fn numGrammar(p: [*]const u8, n: u64, errp: *u64) bool {", "simdVector",
       "SIMD comparisons, @ctz, pointer loads/stores, while and pointer writes are not modeled"⟩,
-    ⟨"sink.neLit", "python/src/zigolean_sink.zig",
-      "inline fn neLit(q: [*]const u8, n: u64, lit: u64, ln: u32, ei: *u64) bool {", "comptimeType",
-      "comptime parameters, pointer loads, error-pointer writes and inline loops are not modeled"⟩,
     ⟨"sink.walkBody", "python/src/zigolean_sink.zig",
       "inline fn walkBody(", "jsonSurfaceErrorFlow",
       "pointer/slice parameters, try/catch error unions and loop control flow are not modeled"⟩,
@@ -250,12 +266,12 @@ def parserSourceWalls : List ParserSourceWall :=
       "fn walk(", "externBoundary",
       "extern calls, vector entry loads, pointer/slice state, error unions and sink calls are not modeled"⟩ ]
 
-/-- The parser wall is non-empty and lists the 41 shipped parser-path slices
+/-- The parser wall is non-empty and lists the 40 shipped parser-path slices
 named here. -/
 theorem parserSourceWalls_nonempty : parserSourceWalls.length > 0 := by
   decide
 
-theorem parserSourceWalls_count : parserSourceWalls.length = 41 := by
+theorem parserSourceWalls_count : parserSourceWalls.length = 40 := by
   decide
 
 -- Every parser wall anchor occurs verbatim in its working file.
