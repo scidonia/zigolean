@@ -150,3 +150,6 @@ set_option autoImplicit false
 #print axioms Zigolean.ParserProof.FusedRefinement.w_completionRefining_run
 #print axioms Zigolean.ParserProof.FusedRefinement.w_fuelAdequate_completion
 #print axioms Zigolean.ParserProof.FusedRefinement.w_refinesSource_completion
+#print axioms Zigolean.ParserProof.FusedRefinement.parserLeafSourceRefinement
+#print axioms Zigolean.ParserProof.FusedRefinement.parserSourceWalls_nonempty
+#print axioms Zigolean.ParserProof.FusedRefinement.parserSourceWalls_count

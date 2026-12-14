@@ -1,0 +1,229 @@
+/-
+# Parser source refinement and the exact unencoded wall
+
+The source-encoded parser leaves have exact pinned source slices and Z0
+denotations.  This module bundles those source-to-model facts: `isWs`,
+`isDigit`, `isRunEnd`, and `isNoncharacter` denote the predicates used by the
+fused parser model, and the newly encoded `Hex4`/`hex4At` slice denotes the
+source hex escape decoder table over four initialized bytes.
+
+The shipped parser entry and the main parser methods remain outside the source
+encoder and the Z0 subset; `parserSourceWalls` names 45 unencoded parser-path
+slices (the fused entry/parser methods and the sink lexical/walk functions)
+with their working-file anchors and blocking source forms.  No `RefinesSource`
+claim is made for the shipped parser entry.
+-/
+import Zigolean.ParserProof.FusedRefinement.Assumptions
+import Zigolean.Theory.ZigSubset.SourceClosure.Encoded
+import Zigolean.Theory.ZigSubset.SourceClosure.Hex4
+import Zigolean.ParserProof.ModelFused.Bytes
+import Zigolean.ParserProof.Core.Phases
+import LeanLLVM.JSON.Bytes
+
+set_option autoImplicit false
+
+namespace Zigolean.ParserProof.FusedRefinement
+
+open LeanLLVM.JSON
+open Zigolean.Theory.ZigSubset
+open Zigolean.Theory.ZigSubset.SourceClosure
+
+/-- The supported parser source subset: each pinned source slice is encoded by
+the repository source encoder and its Z0 program denotes the model predicate
+or source table operation. -/
+theorem parserLeafSourceRefinement :
+    (∀ (c : Nat), c < 2 ^ 8 →
+      ∃ v st, runRaw isWsProgram ExternOracle.never 63
+          [Val.scalar (.int false 8 c)] = .ok v st ∧
+        v = .scalar (.bool (Zigolean.ParserProof.Core.isWsSpace c))) ∧
+    (∀ (c : Nat), c < 2 ^ 8 →
+      ∃ v st, runRaw isDigitProgram ExternOracle.never 63
+          [Val.scalar (.int false 8 c)] = .ok v st ∧
+        v = .scalar (.bool
+          (Zigolean.ParserProof.ModelFused.isDigit (UInt8.ofNat c)))) ∧
+    (∀ (b : UInt8),
+      ∃ v st, runRaw isRunEndProgram ExternOracle.never 63
+          [Val.scalar (.int false 8 b.toNat)] = .ok v st ∧
+        v = .scalar (.bool
+          (Zigolean.ParserProof.ModelFused.isRunEnd b))) ∧
+    (∀ (cp : Nat), cp < 2 ^ 32 →
+      ∃ v st, runRaw isNoncharacterProgram ExternOracle.never 32
+          [Val.scalar (.int false 32 cp)] = .ok v st ∧
+        v = .scalar (.bool (LeanLLVM.JSON.IsNoncharacter cp))) ∧
+    (∀ (b0 b1 b2 b3 : UInt8),
+      ∃ v st, call hex4AtProgram ExternOracle.never 100 hex4AtProgram.entry
+          [hexArgVal] (hexStartState b0 b1 b2 b3) = .ok v st ∧
+        v = .strct hex4Ty
+          [("cp", .scalar (.int false 32 (hex4Cp b0 b1 b2 b3))),
+           ("ok", .scalar (.bool (hex4Ok b0 b1 b2 b3)))]) :=
+  ⟨fun c hc => isWs_program_denotation c hc,
+   fun c hc => isDigit_program_denotation c hc,
+   fun b => isRunEnd_program_denotation b,
+   fun cp hcp => isNoncharacter_program_denotation cp hcp,
+   fun b0 b1 b2 b3 => hex4At_program_denotation b0 b1 b2 b3⟩
+
+/-- One unencoded parser source slice and its exact blocking source form. -/
+structure ParserSourceWall where
+  symbol : String
+  source : String
+  lineAnchor : String
+  blocker : String
+  reason : String
+deriving Repr, DecidableEq
+
+/-- The parser entry and method slices outside the source subset, each with
+the exact source anchor that blocks encoding or Z0 denotation. -/
+def parserSourceWalls : List ParserSourceWall :=
+  [ ⟨"specialMask", "python/src/zigolean_fused_ext.zig",
+      "fn specialMask(v: @Vector(32, u8)) u32 {", "simdVector",
+      "SIMD @Vector types, @splat, comparisons and @bitCast are outside Z0"⟩,
+    ⟨"digitRun", "python/src/zigolean_fused_ext.zig",
+      "inline fn digitRun(v: u64) DigitRun {", "wrappingArithmetic",
+      "wrapping subtraction, @ctz and an anonymous struct return are outside the encoder and Z0"⟩,
+    ⟨"digitValue", "python/src/zigolean_fused_ext.zig",
+      "inline fn digitValue(x: u64, len: u6) u64 {", "wrappingArithmetic",
+      "wrapping multiplication/addition, shifts and @intCast are not source-encoded for the lexer"⟩,
+    ⟨"Parser.fail", "python/src/zigolean_fused_ext.zig",
+      "fn fail(self: *Parser, reason: c_int, offset: u64) ScanError {", "methodReceiver",
+      "method receiver, pointer-field write and error-union return are not modeled"⟩,
+    ⟨"Parser.failDepth", "python/src/zigolean_fused_ext.zig",
+      "fn failDepth(self: *Parser, offset: u64) ScanError {", "methodReceiver",
+      "method receiver, pointer-field write and error-union return are not modeled"⟩,
+    ⟨"Parser.skipWs", "python/src/zigolean_fused_ext.zig",
+      "fn skipWs(self: *Parser) void {", "methodReceiver",
+      "method receiver, pointer-field read/write, pointer indexing, while and break are not modeled"⟩,
+    ⟨"Parser.run", "python/src/zigolean_fused_ext.zig",
+      "fn run(self: *Parser) ScanError!void {", "errorSetUnionSource",
+      "method calls, try, error-union return and pointer fields are not modeled"⟩,
+    ⟨"Parser.parseValueHere", "python/src/zigolean_fused_ext.zig",
+      "fn parseValueHere(self: *Parser, depth: u64) ScanError!void {", "methodReceiver",
+      "method receiver, pointer fields, switch statement and try are not modeled"⟩,
+    ⟨"Parser.parseArray", "python/src/zigolean_fused_ext.zig",
+      "fn parseArray(self: *Parser, depth: u64) ScanError!void {", "methodReceiver",
+      "method receiver, sink method calls, try, while and pointer fields are not modeled"⟩,
+    ⟨"Parser.parseObject", "python/src/zigolean_fused_ext.zig",
+      "fn parseObject(self: *Parser, depth: u64) ScanError!void {", "methodReceiver",
+      "method receiver, sink method calls, try, while and pointer fields are not modeled"⟩,
+    ⟨"Parser.policyCheck", "python/src/zigolean_fused_ext.zig",
+      "fn policyCheck(self: *Parser, body_start: u64, close: u64, body_high: bool) ScanError!void {", "externBoundary",
+      "method receiver, extern call, pointer address arithmetic and error unions are not modeled"⟩,
+    ⟨"Parser.codeBuf", "python/src/zigolean_fused_ext.zig",
+      "fn codeBuf(self: *Parser, need: usize) Fail![]u32 {", "errorSetUnionSource",
+      "method receiver, method call, @sizeOf, @ptrCast/@alignCast and slice return are not modeled"⟩,
+    ⟨"Parser.findClose", "python/src/zigolean_fused_ext.zig",
+      "fn findClose(self: *Parser, base0: u64, mask0: u32, pos0: u64) ScanError!u64 {", "simdVector",
+      "method receiver, vector loads, @ctz, continue, pointer arithmetic and shifts are not modeled"⟩,
+    ⟨"Parser.tailClose", "python/src/zigolean_fused_ext.zig",
+      "fn tailClose(self: *Parser, start: u64) ScanError!u64 {", "methodReceiver",
+      "method receiver, pointer fields, pointer indexing, while and try/fail are not modeled"⟩,
+    ⟨"Parser.parseString", "python/src/zigolean_fused_ext.zig",
+      "noinline fn parseString(self: *Parser, comptime cache_keys: bool) ScanError!void {", "comptimeType",
+      "comptime value parameter, switch, catch, orelse, vectors, slices and optional pointers are not modeled"⟩,
+    ⟨"Parser.parseLiteral", "python/src/zigolean_fused_ext.zig",
+      "inline fn parseLiteral(self: *Parser) ScanError!void {", "methodReceiver",
+      "method receiver, try, local record return and sink method call are not modeled"⟩,
+    ⟨"Parser.literalAt", "python/src/zigolean_fused_ext.zig",
+      "inline fn literalAt(", "simdVector",
+      "pointer-typed documented receiver, switch expression and comptime literal tables are not modeled"⟩,
+    ⟨"Parser.literalWord", "python/src/zigolean_fused_ext.zig",
+      "inline fn literalWord(", "comptimeType",
+      "comptime slice/u64 parameters, inline for, pointer load and error unions are not modeled"⟩,
+    ⟨"Parser.parseLiteralRun", "python/src/zigolean_fused_ext.zig",
+      "fn parseLiteralRun(self: *Parser) ScanError!void {", "methodReceiver",
+      "method receiver, errdefer, try, while, pointer stores and sink methods are not modeled"⟩,
+    ⟨"Parser.parseNumber", "python/src/zigolean_fused_ext.zig",
+      "inline fn parseNumber(self: *Parser) ScanError!void {", "floatFormat",
+      "method receiver, pointer fields, while, try, std.math, @floatFromInt, f64 arithmetic and f64/table literals are not modeled"⟩,
+    ⟨"isAscii", "python/src/zigolean_fused_ext.zig",
+      "fn isAscii(doc: [*]const u8, n: u64) bool {", "simdVector",
+      "SIMD vectors, @splat, @reduce, @bitCast, pointer loads and while are not modeled"⟩,
+    ⟨"shortUtf8", "python/src/zigolean_fused_ext.zig",
+      "fn shortUtf8(p: [*]const u8, n: u64) bool {", "jsonSurfaceControl",
+      "switch, continue, pointer loads, while and slice indexing are rejected by the source parser or outside Z0"⟩,
+    ⟨"validUtf8", "python/src/zigolean_fused_ext.zig",
+      "fn validUtf8(doc: [*]const u8, n: u64) Fail!bool {", "externBoundary",
+      "defer, optional pointer, malloc/free, @memset, @memcpy, extern call and error unions are not modeled"⟩,
+    ⟨"materializeInner", "python/src/zigolean_fused_ext.zig",
+      "fn materializeInner(doc: [*]const u8, n: u64, out: *sink.Outcome) Fail!?*PyObject {", "pointerFieldWrite",
+      "pointer-field writes, optional/error unions, catch, switch, defer, extern calls and sink initialization are not modeled"⟩,
+    ⟨"materialize", "python/src/zigolean_fused_ext.zig",
+      "fn materialize(doc: [*]const u8, n: u64, out: *sink.Outcome) callconv(.c) ?*PyObject {", "externBoundary",
+      "C calling convention, exported ABI, optional pointer and catch are outside the source subset"⟩,
+    ⟨"sink.ensureEntryTable", "python/src/zigolean_sink.zig",
+      "fn ensureEntryTable() void {", "atomicAccess",
+      "atomic load/store and the extern entry-table fill are not modeled"⟩,
+    ⟨"sink.Ctx", "python/src/zigolean_sink.zig",
+      "fn Ctx(comptime S: type) type {", "comptimeType",
+      "comptime type parameters and type-returning containers are not modeled"⟩,
+    ⟨"sink.sinkFail", "python/src/zigolean_sink.zig",
+      "inline fn sinkFail(c: anytype, e: Fail) c_int {", "anytypeParam",
+      "anytype parameters and sink-error pointer writes are not modeled"⟩,
+    ⟨"sink.valueAtToken", "python/src/zigolean_sink.zig",
+      "inline fn valueAtToken(", "jsonSurfaceErrorFlow",
+      "context fields, pointer loads, catch/error unions and sink calls are not modeled"⟩,
+    ⟨"sink.materialize", "python/src/zigolean_sink.zig",
+      "pub fn materialize(doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {", "pointerFieldWrite",
+      "exported adapter wrapper, pointer-field writes, error/optional unions and catch are not modeled"⟩,
+    ⟨"sink.materializeWith", "python/src/zigolean_sink.zig",
+      "pub fn materializeWith(comptime S: type, doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {", "comptimeType",
+      "comptime type parameters, anytype sink methods, catch/error unions and pointer fields are not modeled"⟩,
+    ⟨"sink.utf8TailComplete", "python/src/zigolean_sink.zig",
+      "pub fn utf8TailComplete(b: [*]const u8, n: u64) bool {", "pointerAddress",
+      "pointer indexing, while, bitwise and comparisons use a pointer body outside the encoder's scalar subset"⟩,
+    ⟨"sink.hasNoncharByte", "python/src/zigolean_sink.zig",
+      "pub fn hasNoncharByte(p: [*]const u8, n: u64) bool {", "simdVector",
+      "SIMD vector comparisons and @bitCast are not modeled"⟩,
+    ⟨"sink.rejectOf", "python/src/zigolean_sink.zig",
+      "pub fn rejectOf(r: c_int) u64 {", "jsonSurfaceControl",
+      "switch over signed c_int constants is rejected by the measured fragment parser"⟩,
+    ⟨"sink.walkInvalid", "python/src/zigolean_sink.zig",
+      "fn walkInvalid(err: *LoadsError, reason: c_int, offset: u64) c_int {", "pointerFieldWrite",
+      "pointer-deref field writes are not modeled"⟩,
+    ⟨"sink.walkLimit", "python/src/zigolean_sink.zig",
+      "fn walkLimit(err: *LoadsError, reason: c_int, offset: u64) c_int {", "pointerFieldWrite",
+      "pointer-deref field writes are not modeled"⟩,
+    ⟨"sink.numGrammar", "python/src/zigolean_sink.zig",
+      "inline fn numGrammar(p: [*]const u8, n: u64, errp: *u64) bool {", "simdVector",
+      "SIMD comparisons, @ctz, pointer loads/stores, while and pointer writes are not modeled"⟩,
+    ⟨"sink.neLit", "python/src/zigolean_sink.zig",
+      "inline fn neLit(q: [*]const u8, n: u64, lit: u64, ln: u32, ei: *u64) bool {", "comptimeType",
+      "comptime parameters, pointer loads, error-pointer writes and inline loops are not modeled"⟩,
+    ⟨"sink.walkBody", "python/src/zigolean_sink.zig",
+      "inline fn walkBody(", "jsonSurfaceErrorFlow",
+      "pointer/slice parameters, try/catch error unions and loop control flow are not modeled"⟩,
+    ⟨"sink.stringValueAt", "python/src/zigolean_sink.zig",
+      "inline fn stringValueAt(", "methodReceiver",
+      "context receiver fields, sink method calls and pointer/cursor operations are not modeled"⟩,
+    ⟨"sink.parseValueAt", "python/src/zigolean_sink.zig",
+      "fn parseValueAt(comptime empty: bool, comptime policy: bool, c: anytype, depth: u64) c_int {", "anytypeParam",
+      "comptime bool parameters, anytype receiver, pointer fields, catch/error unions and recursion are not modeled"⟩,
+    ⟨"sink.objectLoop", "python/src/zigolean_sink.zig",
+      "fn objectLoop(comptime empty: bool, comptime policy: bool, c: anytype, depth: u64) c_int {", "anytypeParam",
+      "comptime bool parameters, anytype receiver, pointer fields, catch/error unions and recursion are not modeled"⟩,
+    ⟨"sink.arrayLoop", "python/src/zigolean_sink.zig",
+      "fn arrayLoop(comptime empty: bool, comptime policy: bool, c: anytype, depth: u64) c_int {", "anytypeParam",
+      "comptime bool parameters, anytype receiver, pointer fields, catch/error unions and recursion are not modeled"⟩,
+    ⟨"sink.scalarAt", "python/src/zigolean_sink.zig",
+      "inline fn scalarAt(", "jsonSurfaceErrorFlow",
+      "context fields, loops, pointer loads, catch/error unions and sink calls are not modeled"⟩,
+    ⟨"sink.walk", "python/src/zigolean_sink.zig",
+      "fn walk(", "externBoundary",
+      "extern calls, vector entry loads, pointer/slice state, error unions and sink calls are not modeled"⟩ ]
+
+/-- The parser wall is non-empty and lists the 45 shipped parser-path slices
+named here. -/
+theorem parserSourceWalls_nonempty : parserSourceWalls.length > 0 := by
+  decide
+
+theorem parserSourceWalls_count : parserSourceWalls.length = 45 := by
+  decide
+
+-- Every parser wall anchor occurs verbatim in its working file.
+#eval do
+  for w in parserSourceWalls do
+    let src ← IO.FS.readFile w.source
+    if w.lineAnchor.length == 0 || (src.splitOn w.lineAnchor).length ≤ 1 then
+      throw (IO.userError s!"Parser source wall anchor missing: {w.source} :: {w.lineAnchor}")
+  IO.println s!"Parser source walls: {parserSourceWalls.length} slices, all anchors present"
+
+end Zigolean.ParserProof.FusedRefinement

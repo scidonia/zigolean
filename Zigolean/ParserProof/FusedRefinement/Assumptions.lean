@@ -163,7 +163,7 @@ def reductionProgramWf : ReductionEvidence :=
 def reductionNoConcreteCompletion : ReductionEvidence :=
   ⟨.noConcreteRunCompletion,
    ⟨"Zigolean/Theory/ZigSubset/Semantics.lean", 444, 445, "runTask 0"⟩,
-   "no general closed concrete completion witness for a Z0 runTask is claimed; the SourceClosure modules prove specific fuel-32 (Options/isNoncharacter) and fuel-63 (encoded predicates) runRaw completions by explicit unfolding lemmas"⟩
+   "no general closed concrete completion witness for a Z0 runTask is claimed; the SourceClosure modules prove specific fuel-32 (Options/isNoncharacter), fuel-63 (encoded predicates), and fuel-100 (Hex4/hex4At) completions by explicit unfolding lemmas"⟩
 
 def reductionObstacles : List ReductionEvidence :=
   [reductionNoDecidableEqOutcome, reductionNoDecidableEqRunRes,

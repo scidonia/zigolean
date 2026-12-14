@@ -8,6 +8,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.OptionBits
 import Zigolean.Theory.ZigSubset.SourceClosure.Noncharacter
 import Zigolean.Theory.ZigSubset.SourceClosure.Walls
 import Zigolean.Theory.ZigSubset.SourceClosure.Encoded
+import Zigolean.Theory.ZigSubset.SourceClosure.Hex4
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -376,5 +377,7 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_isRunEnd_false
 #print axioms witness_needsEscape_true
 #print axioms witness_needsEscape_false
+#print axioms hex4At_program_wf
+#print axioms hex4At_program_denotation
 
 end Zigolean.Theory.ZigSubset.SourceClosure

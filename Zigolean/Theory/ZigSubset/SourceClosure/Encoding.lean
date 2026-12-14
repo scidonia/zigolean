@@ -86,6 +86,25 @@ partial def resolveEncTy (types : List (String × Ty))
           | some p => .ok p.2
           | none => .error s!"unknown type {n}"
   | .int _ signed bits => .ok (.int signed bits)
+  | .manyPtr _ isConst elem =>
+      match resolveEncTy types elem with
+      | .ok e => .ok (.manyPtr isConst e)
+      | .error msg => .error msg
+  | .ptr _ isConst align elem =>
+      match align with
+      | some (.intLit _ 1) =>
+          match resolveEncTy types elem with
+          | .ok e => .ok (.ptr isConst e)
+          | .error msg => .error msg
+      | _ => .error "only explicit align(1) pointer types are encoded"
+  | .slice _ isConst elem =>
+      match resolveEncTy types elem with
+      | .ok e => .ok (.slice isConst e)
+      | .error msg => .error msg
+  | .array _ len elem =>
+      match resolveEncTy types elem with
+      | .ok e => .ok (.array len e)
+      | .error msg => .error msg
   | _ => .error "unsupported type form in Z0 source encoder"
 
 partial def lookupLocal (ctx : EncCtx) (n : String) :
@@ -126,6 +145,10 @@ partial def inferEncTy (ctx : EncCtx)
       | none => none
   | .unary _ .not _ => some .bool
   | .unary _ _ e => inferEncTy ctx e
+  | .deref _ e =>
+      match inferEncTy ctx e with
+      | some t => t.ptrElem?
+      | none => none
   | .builtin _ .asCast (.asArg t _) =>
       (resolveEncTy ctx.types t).toOption
   | _ => none
@@ -252,10 +275,21 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
           match bty.indexElem? with
           | none => .error s!"index of non-indexable type {reprStr bty}"
           | some elem =>
-              match encodeEncExpr ctx false none idx with
+              let encIdx : Except String (Expr × Ty) :=
+                match encodeEncExpr ctx false none idx with
+                | .ok r => .ok r
+                | .error _ => encodeEncExpr ctx false (some Ty.usize) idx
+              match encIdx with
               | .error msg => .error msg
               | .ok (ie, _) =>
-                  .ok (.index sp elem be ie, elem)
+                  let indexed := Expr.index sp elem be ie
+                  match expected with
+                  | none => .ok (indexed, elem)
+                  | some t =>
+                      if elem == t then .ok (indexed, elem)
+                      else if castOK .ascribe elem t then
+                        .ok (.cast sp .ascribe t indexed, t)
+                      else .error s!"index at {reprStr elem} where {reprStr t} expected"
   | .structLit _ tyName fields =>
       let ty? :=
         match tyName with
@@ -294,6 +328,20 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
       match encodeEncExpr ctx false (some .bool) e with
       | .error msg => .error msg
       | .ok (ee, _) => .ok (.unop sp .bool .not ee, .bool)
+  | .deref _ e =>
+      match encodeEncExpr ctx false none e with
+      | .error msg => .error msg
+      | .ok (ee, ety) =>
+          match ety.ptrElem? with
+          | none => .error s!"deref of non-pointer type {reprStr ety}"
+          | some elem =>
+              match expected with
+              | none => .ok (.deref sp elem ee, elem)
+              | some t =>
+                  if elem == t then .ok (.deref sp elem ee, elem)
+                  else if castOK .ascribe elem t then
+                    .ok (.cast sp .ascribe t (.deref sp elem ee), t)
+                  else .error s!"deref at {reprStr elem} where {reprStr t} expected"
   | .builtin _ .asCast (.asArg t e) =>
       match resolveEncTy ctx.types t with
       | .error msg => .error msg
@@ -301,6 +349,20 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
           match encodeEncExpr ctx false (some ty) e with
           | .error msg => .error msg
           | .ok (ee, _) => .ok (.cast sp .ascribe ty ee, ty)
+  | .builtin _ .ptrCast (.exprs args) =>
+      if args.size ≠ 1 then .error "ptrCast arity"
+      else
+        match expected with
+        | none => .error "ptrCast needs an expected pointer type"
+        | some ty =>
+            if !ty.isPointer then .error "ptrCast target is not a pointer"
+            else
+              match args[0]? with
+              | none => .error "ptrCast arity"
+              | some arg =>
+                  match encodeEncExpr ctx false none arg with
+                  | .error msg => .error msg
+                  | .ok (ee, _) => .ok (.cast sp .ptrCast ty ee, ty)
   | .builtin _ .intCast (.exprs args) =>
       if args.size ≠ 1 then .error "intCast arity"
       else
