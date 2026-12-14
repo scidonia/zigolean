@@ -105,6 +105,41 @@ def escapeTableDumpsSourceText : String :=
   "    break :blk table;\n" ++
   "};\n"
 
+def hexNibbleFusedSourceText : String :=
+  "const hex_nibble: [256]u8 = blk: {\n" ++
+  "    var t: [256]u8 = @splat(0xFF);\n" ++
+  "    var c: usize = 0;\n" ++
+  "    while (c < 256) : (c += 1) {\n" ++
+  "        const b: u8 = @intCast(c);\n" ++
+  "        t[c] = switch (b) {\n" ++
+  "            '0'...'9' => b - '0',\n" ++
+  "            'a'...'f' => b - 'a' + 10,\n" ++
+  "            'A'...'F' => b - 'A' + 10,\n" ++
+  "            else => 0xFF,\n" ++
+  "        };\n" ++
+  "    }\n" ++
+  "    break :blk t;\n" ++
+  "};\n"
+
+def hex4AtFusedSourceText : String :=
+  "const Hex4 = struct {\n" ++
+  "    cp: u32,\n" ++
+  "    ok: bool,\n" ++
+  "};\n" ++
+  "\n" ++
+  "inline fn hex4At(p: [*]const u8) Hex4 {\n" ++
+  "    const w = @as(*align(1) const u32, @ptrCast(p)).*;\n" ++
+  "    const h0: u32 = hex_nibble[@intCast(w & 0xFF)];\n" ++
+  "    const h1: u32 = hex_nibble[@intCast((w >> 8) & 0xFF)];\n" ++
+  "    const h2: u32 = hex_nibble[@intCast((w >> 16) & 0xFF)];\n" ++
+  "    const h3: u32 = hex_nibble[@intCast(w >> 24)];\n" ++
+  "    // An invalid byte is 0xFF, so the OR exceeds a nibble exactly then.\n" ++
+  "    return .{\n" ++
+  "        .cp = (h0 << 12) | (h1 << 8) | (h2 << 4) | h3,\n" ++
+  "        .ok = (h0 | h1 | h2 | h3) < 16,\n" ++
+  "    };\n" ++
+  "}\n"
+
 /-- SHA-256 digests of the exact slices above (inclusive line ranges, newline
 terminated), verified out of band with `sed -n 'start,endp' file | sha256sum`. -/
 def isWsFusedSha256 : String :=
@@ -123,6 +158,10 @@ def tokenEndFusedSha256 : String :=
   "d76a75ac3620601e4fbbc09c40357b0b15017e6c75d118bcdd8ba836e4f475eb"
 def escapeTableDumpsSha256 : String :=
   "b3f7f4beb24887925057f48ec605b9c621a4cbcd6cea2d8cf80be2525def9fab"
+def hexNibbleFusedSha256 : String :=
+  "b2f144f6352c451c9b54f2af3cc097c2882abea8fad86e21871294754570a72f"
+def hex4AtFusedSha256 : String :=
+  "52611643bdbc8bad930029a2e8d124ef08bc9416f291fd6008e6ad3e7209bd58"
 
 /-! ## Source-pinned table data -/
 
@@ -148,6 +187,23 @@ def escapeTable : TableDecl :=
   { name := "escape_table"
     ty := .array 256 (.array 8 Ty.u8)
     value := escapeTableValue }
+
+/-- The shipped `hex_nibble` byte table, with the source switch's `0xFF` for
+every byte outside the three digit ranges. -/
+def hexNibbleByte (b : UInt8) : Nat :=
+  if 0x30 ≤ b ∧ b ≤ 0x39 then b.toNat - 0x30
+  else if 0x61 ≤ b ∧ b ≤ 0x66 then b.toNat - 0x61 + 10
+  else if 0x41 ≤ b ∧ b ≤ 0x46 then b.toNat - 0x41 + 10
+  else 0xFF
+
+def hexNibbleValue : TableVal :=
+  .array ((List.range 256).map fun i =>
+    .scalar (hexNibbleByte (UInt8.ofNat i)))
+
+def hexNibbleTable : TableDecl :=
+  { name := "hex_nibble"
+    ty := .array 256 Ty.u8
+    value := hexNibbleValue }
 
 /-! ## Encoder span policies -/
 
@@ -200,7 +256,11 @@ def sourcePins : List SourcePin :=
     ⟨"token_end", "python/src/zigolean_fused_ext.zig", 92, 96,
       tokenEndFusedSourceText, tokenEndFusedSha256⟩,
     ⟨"escape_table", "python/src/zigolean_dumps.zig", 944, 958,
-      escapeTableDumpsSourceText, escapeTableDumpsSha256⟩ ]
+      escapeTableDumpsSourceText, escapeTableDumpsSha256⟩,
+    ⟨"hex_nibble", "python/src/zigolean_fused_ext.zig", 116, 129,
+      hexNibbleFusedSourceText, hexNibbleFusedSha256⟩,
+    ⟨"Hex4/hex4At", "python/src/zigolean_fused_ext.zig", 133, 149,
+      hex4AtFusedSourceText, hex4AtFusedSha256⟩ ]
 
 private def isLowerHexDigest (s : String) : Bool :=
   s.length == 64 &&
@@ -208,7 +268,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 9 := by decide
+theorem sourcePins_count : sourcePins.length = 11 := by decide
 
 theorem sourcePins_digests :
     sourcePins.all (fun p => isLowerHexDigest p.sha256) = true := by
@@ -284,6 +344,67 @@ def needsEscapeProgram : Program :=
   { funcs := [needsEscapeFunc], externs := [], asserts := [], entry := 0,
     layout := [], globals := [], tables := [escapeTable] }
 
+def hex4Ty : Ty :=
+  .strct "Hex4" false [("cp", Ty.u32), ("ok", .bool)]
+
+def hex4AtFunc : Func :=
+  let pTy : Ty := .manyPtr true Ty.u8
+  let wExpr : Expr :=
+    .deref s100 Ty.u32
+      (.cast s100 .ascribe (.ptr true Ty.u32)
+        (.cast s100 .ptrCast (.ptr true Ty.u32)
+          (.local s100 0 pTy)))
+  let nibbleAt (shift : Nat) : Expr :=
+    let w := Expr.local s100 1 Ty.u32
+    let masked :=
+      if shift = 0 then
+        Expr.binop s100 Ty.u32 .bitAnd w (Expr.intLit s100 Ty.u32 0xFF)
+      else if shift = 24 then
+        Expr.binop s100 Ty.u32 .shr w (Expr.intLit s100 Ty.u32 shift)
+      else
+        Expr.binop s100 Ty.u32 .bitAnd
+          (Expr.binop s100 Ty.u32 .shr w (Expr.intLit s100 Ty.u32 shift))
+          (Expr.intLit s100 Ty.u32 0xFF)
+    let idx :=
+      Expr.cast s100 .intCast Ty.usize masked
+    let elemExpr :=
+      Expr.index s100 Ty.u8
+        (Expr.tableConst s100 (.array 256 Ty.u8) "hex_nibble") idx
+    Expr.cast s100 .ascribe Ty.u32 elemExpr
+  let h0 := Expr.local s100 2 Ty.u32
+  let h1 := Expr.local s100 3 Ty.u32
+  let h2 := Expr.local s100 4 Ty.u32
+  let h3 := Expr.local s100 5 Ty.u32
+  let cpExpr : Expr :=
+    Expr.binop s100 Ty.u32 .bitOr
+      (Expr.binop s100 Ty.u32 .bitOr
+        (Expr.binop s100 Ty.u32 .bitOr
+          (Expr.binop s100 Ty.u32 .shl h0 (Expr.intLit s100 Ty.u32 12))
+          (Expr.binop s100 Ty.u32 .shl h1 (Expr.intLit s100 Ty.u32 8)))
+        (Expr.binop s100 Ty.u32 .shl h2 (Expr.intLit s100 Ty.u32 4)))
+      h3
+  let okExpr : Expr :=
+    Expr.binop s100 .bool .lt
+      (Expr.binop s100 Ty.u32 .bitOr
+        (Expr.binop s100 Ty.u32 .bitOr
+          (Expr.binop s100 Ty.u32 .bitOr h0 h1) h2) h3)
+      (Expr.intLit s100 Ty.u32 16)
+  let retBody : Stmt :=
+    .ret s100 (.structLit s100 hex4Ty [("cp", cpExpr), ("ok", okExpr)])
+  let declH3 : Stmt := .decl s100 .const 5 Ty.u32 (nibbleAt 24) retBody
+  let declH2 : Stmt := .decl s100 .const 4 Ty.u32 (nibbleAt 16) declH3
+  let declH1 : Stmt := .decl s100 .const 3 Ty.u32 (nibbleAt 8) declH2
+  let declH0 : Stmt := .decl s100 .const 2 Ty.u32 (nibbleAt 0) declH1
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, pTy⟩]
+    ret := hex4Ty
+    body := .decl s100 .const 1 Ty.u32 wExpr declH0 }
+
+def hex4AtProgram : Program :=
+  { funcs := [hex4AtFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [hexNibbleTable] }
+
 /-! ## Build-time parse + encode checks -/
 
 private def matchesProgram (p : Program) (fs : List Func)
@@ -317,6 +438,10 @@ private def matchesProgram (p : Program) (fs : List Func)
 
 #guard (match encodeSource? (plainCtx optionsSpans) optionsDumpsSourceText with
   | some p => matchesProgram p [fromBitsFunc] maskGlobals []
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans [hexNibbleTable]) hex4AtFusedSourceText with
+  | some p => matchesProgram p [hex4AtFunc] [] [hexNibbleTable]
   | none => false)
 
 /-! ## Pure-expression evaluation and the encoded predicate denotations -/

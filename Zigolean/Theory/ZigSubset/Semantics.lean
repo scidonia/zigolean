@@ -332,7 +332,8 @@ def evalUn (op : UnOp) (a : Val) : Except SemFault Val :=
 /-- Apply an explicit cast. `ascribe` is the identity/widening/const coercion;
 `intCast` checks the target range; `truncate` takes the low bits; `bitCast`
 reinterprets equal-size integer/`f64` representations; the pointer casts keep
-the descriptor and change the carried type or constness. -/
+the descriptor, update its element width and constness for the target pointer
+type, and change the carried type. -/
 def evalCast (k : CastKind) (to : Ty) (v : Val) : Except SemFault Val :=
   match k with
   | .ascribe =>
@@ -377,10 +378,26 @@ def evalCast (k : CastKind) (to : Ty) (v : Val) : Except SemFault Val :=
       | _, _ => .error .typeMismatch
   | .ptrCast =>
       match to, v with
-      | .ptr c e, .singlePtr d _ => .ok (.singlePtr { d with isConst := c } e)
-      | .manyPtr c e, .manyPtr d _ => .ok (.manyPtr { d with isConst := c } e)
+      | .ptr c e, .singlePtr d _ =>
+          match e.toCoreTy? with
+          | some ce =>
+              .ok (.singlePtr { d with elem := ce, isConst := c, many := false } e)
+          | none => .error .typeMismatch
+      | .ptr c e, .manyPtr d _ =>
+          match e.toCoreTy? with
+          | some ce =>
+              .ok (.singlePtr { d with elem := ce, isConst := c, many := false } e)
+          | none => .error .typeMismatch
+      | .manyPtr c e, .manyPtr d _ =>
+          match e.toCoreTy? with
+          | some ce =>
+              .ok (.manyPtr { d with elem := ce, isConst := c, many := true } e)
+          | none => .error .typeMismatch
       | .manyPtr c e, .singlePtr d _ =>
-          .ok (.manyPtr { d with isConst := c, many := true } e)
+          match e.toCoreTy? with
+          | some ce =>
+              .ok (.manyPtr { d with elem := ce, isConst := c, many := true } e)
+          | none => .error .typeMismatch
       | _, _ => .error .typeMismatch
   | .alignCast => .ok v
   | .constCast =>

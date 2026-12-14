@@ -40,10 +40,12 @@ no longer wall rows: `Encoded.lean` parses the pinned source slices, encodes
 them into Z0 `Program`s, and proves their denotation. Z0 also admits `f64`
 scalar globals as 64-bit patterns (witnessed), but no shipped f64 literal or
 global initializer is source-encoded and f64 arithmetic/formatting remains
-unsupported. G3's `token_end` and `escape_table` table data are modeled as source-pinned
-data (`Program.tables`), while `hex_nibble` table data is not encoded and all
-three `blk:`/@splat/for initializers are still not executed, so the three G3
-rows remain as comptime-block walls. -/
+unsupported. G3's `token_end`, `hex_nibble`, and `escape_table` table data are
+modeled as source-pinned data (`Program.tables`), while all three `blk:`
+initializers are still not executed, so the three G3 rows remain as
+comptime-block walls. The shipped `Hex4`/`hex4At` slice is now
+source-encoded and denoted (`Hex4.lean`), so its `@as(*align(1) const u32,
+@ptrCast(p)).*` load is no longer a wall row. -/
 def wallRows : List WallRow :=
   [ -- G3: aggregate/table global data is modeled, but its comptime block
     -- initializer is not executed or source-encoded.
@@ -56,7 +58,7 @@ def wallRows : List WallRow :=
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "const hex_nibble: [256]u8 = blk: {"
       status := "wall"
-      reason := "comptime block initializer is not executed by Z0; hex_nibble table data is not encoded" },
+      reason := "table global data is modeled and source-pinned; the blk/@splat/while/switch initializer is not executed by Z0" },
     { kind := .comptimeBlock
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "const escape_table: [256][8]u8 = blk: {"
@@ -142,11 +144,6 @@ def wallRows : List WallRow :=
       lineAnchor := "@as(*align(1) u64, @ptrCast(self.p)).* = word;"
       status := "wall"
       reason := "aligned pointer cast and load/store semantics are not modeled" },
-    { kind := .alignmentCast
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "const w = @as(*align(1) const u32, @ptrCast(p)).*;"
-      status := "wall"
-      reason := "aligned pointer load semantics are not modeled" },
     { kind := .alignmentCast
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "const p: [*]u32 = @ptrCast(@alignCast(bytes.ptr));"
@@ -378,8 +375,9 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 60 rows after the G1/G2 source-encoded closures. -/
-theorem wallRows_length : wallRows.length = 60 := by
+/-- The wall manifest has 59 rows after the G1/G2 closures and the encoded
+`hex4At` source slice. -/
+theorem wallRows_length : wallRows.length = 59 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by
