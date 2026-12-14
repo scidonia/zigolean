@@ -17,10 +17,11 @@ declarations are definitions and their lemmas over
 
 Source slices pinned by this module (whole file `python/src/zigolean_dumps.zig`,
 sha256 `113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4`):
-`malloc`/`free` externs `:17-18`, `inline_cap` `:83`, `scalar_room` `:222`,
-`string_reserve_limit` `:227`, `digitCount` `:238-240`, `writeIntText`
-`:244-246`, `max_u32` `:458`, `copyBytes` `:965-991`, `storeWord32`/`storeWord`
-`:1002-1008`.
+`copyBytes` `:965-991`, `storeWord32` `:1002-1004`, `storeWord`
+`:1006-1008`.  The `malloc`/`free` externs `:17-18`, `inline_cap` `:83`,
+`scalar_room` `:222`, `string_reserve_limit` `:227`, `digitCount` `:238-240`,
+`writeIntText` `:244-246`, and `max_u32` `:458` are checked as source anchors
+in `Encoder.Checks` and by the modules that transcribe those definitions.
 
 Byte addressing.  `Ptr.store? p m i v` writes the element starting at byte
 `p.offset + i * p.width`, while the buffer's contents are byte-indexed.  Every
@@ -86,6 +87,26 @@ def copyBytesSourceText : String :=
 
 def copyBytesSha256 : String :=
   "ca5693b54105c94d3a381c0f35194af1d6f4485621f7a6af0362cb81bb34d92a"
+
+/-- Exact text of `storeWord32` (`python/src/zigolean_dumps.zig:1002-1004`),
+sha256 `e81d94b7…f3b2e`. -/
+def storeWord32SourceText : String :=
+  "inline fn storeWord32(p: [*]u8, word: u32) void {\n" ++
+  "    @as(*align(1) u32, @ptrCast(p)).* = word;\n" ++
+  "}\n"
+
+def storeWord32Sha256 : String :=
+  "e81d94b7be8fe5d0368fd6089db33043e9f8c29a83a2a880c69693f4610f3b2e"
+
+/-- Exact text of `storeWord` (`python/src/zigolean_dumps.zig:1006-1008`),
+sha256 `9cf03842…db23e`. -/
+def storeWordSourceText : String :=
+  "inline fn storeWord(p: [*]u8, word: u64) void {\n" ++
+  "    @as(*align(1) u64, @ptrCast(p)).* = word;\n" ++
+  "}\n"
+
+def storeWordSha256 : String :=
+  "9cf03842f9660187ba3499ec5004a74f581820a60328219a8c8606d2f52db23e"
 
 /-! ## Allocation and copy interfaces -/
 
@@ -855,6 +876,16 @@ byte offset `k` is stored at `p.offset + k`.  `BufferWellFormed` does not state
 this, so the byte-indexed writers take it as a hypothesis; the `malloc` and
 owner-grow walls supply it for every span they return. -/
 def BufferHeapWidth (b : BufferState) : Prop := ∀ p, b.heap = some p → p.width = 1
+/-- The buffer's heap span, when present, is a byte view a writer may store
+through: width one (so element `k` is byte `offset + k`) and not const. -/
+def BufferHeapWritable (b : BufferState) : Prop :=
+  ∀ p, b.heap = some p → p.width = 1 ∧ p.isConst = false
+
+/-- `BufferHeapWritable` supplies the byte-view hypothesis of the write
+helpers. -/
+theorem bufferHeapWidth_of_writable {b : BufferState} (h : BufferHeapWritable b) :
+    BufferHeapWidth b :=
+  fun p hp => (h p hp).1
 
 /-! ## Growth postcondition and cursor vocabulary -/
 
@@ -1199,6 +1230,7 @@ theorem setBytes_spec {m : Mem} {b : BufferState} {k : Nat} {bs : List UInt8}
             rw [h2meq (by rw [h1heap]; exact hnone), h1meq hnone]
 
 #print axioms mallocWall_alloc
+#print axioms bufferHeapWidth_of_writable
 #print axioms copyWall_storeBytes
 #print axioms growFresh_identity
 #print axioms growIdentity_bump_violated
