@@ -136,3 +136,11 @@ set_option autoImplicit false
 #print axioms Zigolean.ParserProof.FusedRefinement.witness_documentAgreement_null
 #print axioms Zigolean.ParserProof.FusedRefinement.w_refines_simple_fuel_wall
 #print axioms Zigolean.ParserProof.FusedRefinement.refinesSource_of
+
+#print axioms Zigolean.ParserProof.FusedRefinement.entry_call_not_complete
+#print axioms Zigolean.ParserProof.FusedRefinement.w_fuelAdequate_wall
+#print axioms Zigolean.ParserProof.FusedRefinement.w_refinesSource_wall
+#print axioms Zigolean.ParserProof.FusedRefinement.runTask_expr_orelse_some
+#print axioms Zigolean.ParserProof.FusedRefinement.runTask_expr_call
+#print axioms Zigolean.ParserProof.FusedRefinement.completionProgram_run
+#print axioms Zigolean.ParserProof.FusedRefinement.w_concrete_completion
