@@ -19,6 +19,9 @@ import Zigolean.MemoryBridge.LocalAlloc
 import Zigolean.MemoryBridge.BytesSink
 import Zigolean.MemoryBridge.UnicodeStorage
 import Zigolean.MemoryBridge.DictRefs
+import Zigolean.MemoryBridge.BufferGrowth
+import Zigolean.MemoryBridge.BoundaryWalls
+import Zigolean.MemoryBridge.SourceSlices
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -59,6 +62,9 @@ theorem sourceAnchors_sha256_shaped :
 theorem sourceAnchors_paths_distinct :
     (sourceAnchors.map (fun a => a.path)).Nodup := by decide
 
+theorem sourceSlices_anchor_check :
+    sourceSlices.all (fun s => s.anchoredB) = true := sourceSlices_anchored
+
 /-! ## Obligation areas and status -/
 
 inductive ObligationArea where
@@ -82,10 +88,12 @@ def obligations : List Obligation :=
       "InputBuffer.fusedBoundary_preserves (ParserAdmissible premise)"⟩
   , ⟨"N4-IB2", .inputBuffer, .conditional,
       "InputBuffer.docView_fail_preserves_input (InputOps.Admissible premise)"⟩
-  , ⟨"N4-IB3", .inputBuffer, .open,
-      "ParserAdmissible for the shipped fused materialize is not proved"⟩
-  , ⟨"N4-LA6", .localAlloc, .open,
-      "Sink.grow two-allocation rollback and dumps.Buffer.ensure are not modelled"⟩
+  , ⟨"N4-IB3", .inputBuffer, .wall,
+      "statement wall (not proved): no M1 source-semantics instantiation for shipped zigolean_fused_ext.materialize; BoundaryWalls.parserAdmissible_not_automatic shows the frame is not implied by the input boundary; Register.acquire_duplicate_not_safe shows C2 cannot hold the builder's duplicate cached references"⟩
+  , ⟨"N4-LA6", .localAlloc, .proved,
+      "BufferGrowth.sinkGrow_fail_spec (second-allocation rollback) and noOwnerEnsure_ok_spec/fail_spec, ownerEnsure_ok_spec/fail_spec (Buffer.ensure under AllocOp/OwnerGrow contracts); SinkGrow.ok success branch is modeled only (N4-LA7)"⟩
+  , ⟨"N4-LA7", .localAlloc, .wall,
+      "BufferGrowth.SinkGrow.ok constructor models the success copy/free branch but has no preservation theorem; success-branch state/memory proof is not claimed"⟩
   , ⟨"N4-LA1", .localAlloc, .proved, "LocalAlloc.m1Alloc_admissible"⟩
   , ⟨"N4-LA2", .localAlloc, .proved, "LocalAlloc.sliceAlloc_ok_spec"⟩
   , ⟨"N4-LA3", .localAlloc, .proved, "LocalAlloc.copyLoop_spec"⟩
@@ -101,10 +109,20 @@ def obligations : List Obligation :=
       "UnicodeStorage.newUnicodeKnown_write_bounds (UnicodeStorageAt)"⟩
   , ⟨"N4-US3", .unicodeStorage, .proved,
       "UnicodeStorage.unicodeNew_failure_no_write"⟩
+  , ⟨"N4-US4", .unicodeStorage, .conditional,
+      "UnicodeStorage.newUnicodeFromCodes_write_bounds / newUnicodeFromCodes_stores_succeed / newUnicodeFromCodes_plan_matches_layout (UnicodeStorageAt premise)"⟩
+  , ⟨"N4-US5", .unicodeStorage, .conditional,
+      "UnicodeStorage.newUnicodeKnown_ascii_delegation / newUnicodeKnown_compact_write_bounds / newUnicodeKnown_plan_matches_layout (UnicodeStorageAt premise)"⟩
   , ⟨"N4-DO1", .dictOwnership, .conditional,
       "DictRefs.dictSource_pair_success (fresh unique key)"⟩
   , ⟨"N4-DO2", .dictOwnership, .conditional,
       "DictRefs.dictSource_pair_failure (private dict error)"⟩
+  , ⟨"N4-DO3", .dictOwnership, .conditional,
+      "DictRefs.dictSource_pair_replace (duplicate key; replaced value distinct from dict and not borrowed/exception)"⟩
+  , ⟨"N4-DO4", .dictOwnership, .conditional,
+      "DictRefs.dictSource_hash_failure / dictSource_hash_success_known_pre (PyObject_Hash failure and success)"⟩
+  , ⟨"N4-DO5", .dictOwnership, .conditional,
+      "DictRefs.dictSourceLoop_ok / dictSourceLoop_fail (pair-loop composition; distinct owned pair ids and pair-step premises)"⟩
   , ⟨"N4-RC1", .refcounts, .wall,
       "Register.acquire_duplicate_not_safe (C2 set has no multiplicity)"⟩
   , ⟨"N4-RC2", .refcounts, .proved,
@@ -113,8 +131,8 @@ def obligations : List Obligation :=
       "BytesSink.sinkRelease_safe (errRefs exclusion)"⟩
   , ⟨"N4-EX2", .exceptions, .conditional,
       "DictRefs.dictSource_pair_failure (error-slot hypothesis)"⟩
-  , ⟨"N4-FF1", .ffiBoundary, .conditional,
-      "InputBuffer.InputOps.Admissible external CPython calls"⟩
+  , ⟨"N4-FF1", .ffiBoundary, .wall,
+      "BoundaryWalls.inputOps_admissible_wall / bytesAsStringAndSize_raw_arbitrary / unicodeAsUTF8AndSize_raw_arbitrary: C3/C7 span and release posts do not entail InputOps.Admissible; sampleOps_admissible only witnesses the interface"⟩
   , ⟨"N4-FF2", .ffiBoundary, .wall,
       "Register.bytesAsString_raw_not_tied"⟩
   , ⟨"N4-FF3", .ffiBoundary, .wall,

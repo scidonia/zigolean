@@ -1,0 +1,133 @@
+/-
+Exact path/range/hash pins for the Zig and CPython contract slices the N4
+memory bridge reads.  The slice hashes are `sha256sum` over the inclusive line
+range `startLine..endLine`; `checks/anchors.sh` recomputes every range, file
+hash, line count, a symbol needle in the range, and checks that this manifest
+contains the same path, symbol label and hashes.  The Lean list is the
+structural anchor check (ranges inside the file and sha256-shaped digests).
+-/
+set_option autoImplicit false
+set_option maxHeartbeats 2000000
+set_option linter.unusedVariables false
+set_option linter.unusedSimpArgs false
+
+namespace Zigolean.MemoryBridge
+
+structure SourceSlice where
+  path : String
+  symbol : String
+  startLine : Nat
+  endLine : Nat
+  sliceSha256 : String
+  fileSha256 : String
+  fileLines : Nat
+deriving Repr, DecidableEq
+
+def SourceSlice.anchoredB (s : SourceSlice) : Bool :=
+  !s.path.isEmpty &&
+    decide (s.startLine ≤ s.endLine) &&
+    decide (s.endLine ≤ s.fileLines) &&
+    (s.sliceSha256.length == 64) &&
+    (s.fileSha256.length == 64)
+
+def sourceSlices : List SourceSlice :=
+  [ ⟨"python/src/zigolean_dom.zig", "Scratch.ensure", 198, 213,
+      "2623ee9ae7fdca4a59b82069546c8210bf3dffe092efd3a8efbd06e2007caefe",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "Sink.grow", 712, 733,
+      "4ca947bb3228fe606890c744607586bd92009e7815604168eee964c4fa85d19b",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newAsciiString", 1015, 1030,
+      "140344166974657d96e0d6deb24db31b8c69f291f06fdbd45b490134473f7c88",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newUnicodeKnown", 1064, 1100,
+      "be4df633a1c6f71e709766ac8385b8e1aed8811e499728e5e0ee3cbc0ac47984",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newUnicodeFromCodes", 1113, 1139,
+      "32ca5aee64cf0f8c68d14b24b4e7bd9a57be6b2fa81ae94611fed974b1b17e38",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newDictFromRefs", 1385, 1413,
+      "02a80137eafb411a8315d1e4e3fd087d553551f8d5a95d19f822909803e57a09",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dumps.zig", "Owner/Buffer.ensure", 76, 159,
+      "e0688f5ddd8836cf5ca0e01a5fd7454509b016a18e3c9c6075f0b60ca9716b24",
+      "113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4", 1322⟩
+  , ⟨"python/src/zigolean_dumps.zig", "copyBytes", 965, 991,
+      "ca5693b54105c94d3a381c0f35194af1d6f4485621f7a6af0362cb81bb34d92a",
+      "113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4", 1322⟩
+  , ⟨"python/src/zigolean_fused_ext.zig", "validUtf8", 1063, 1085,
+      "42244cab17422f7f2967552197eaaeef1b8309be1c372ec93fa961bca32cd3c6",
+      "ff1be71d42af04018fdac3669c117f67583fee0ebbbb60d93472477c5f719ac1", 1197⟩
+  , ⟨"python/src/zigolean_fused_ext.zig", "materializeInner", 1090, 1174,
+      "8cc8f1257bcb12cb121e34a2ae38144092ff53be6da96b464cca5ac22f8661e6",
+      "ff1be71d42af04018fdac3669c117f67583fee0ebbbb60d93472477c5f719ac1", 1197⟩
+  , ⟨"python/src/zigolean_fused_ext.zig", "materialize", 1176, 1187,
+      "d5da3b1dabfcc516b650c737a7444355f997780f4d1dbca0d5563c6ceb85381c",
+      "ff1be71d42af04018fdac3669c117f67583fee0ebbbb60d93472477c5f719ac1", 1197⟩
+  , ⟨"python/src/zigolean_json_ext.zig", "docView", 873, 923,
+      "ce71e1b0bce781a64d3e7579c440addf9b44aa5e0790ad3f3ae21fe629ab1b62",
+      "c8bf059934f203500cacde914dfc981a98b91210015a569611a6dd923254bdab", 3151⟩
+  , ⟨"python/src/zigolean_json_ext.zig", "fusedLoads", 931, 940,
+      "076640b4d61c16d66b6d8bb0ecf859778080c70bc31cecb911eec0c323a81ba2",
+      "c8bf059934f203500cacde914dfc981a98b91210015a569611a6dd923254bdab", 3151⟩
+  , ⟨"python/src/zigolean_json_ext.zig", "BytesSink", 2837, 2866,
+      "9c16821afc1c165d695b311ca869848c7ae6058b70133ba4b34deb31493116f3",
+      "c8bf059934f203500cacde914dfc981a98b91210015a569611a6dd923254bdab", 3151⟩
+  , ⟨"Zigolean/CPython/Api.lean", "unicodeNew", 757, 772,
+      "64c836c31068a272a737df660928963b183cf11f3273e61f08ad90e2e6ab6361",
+      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+  , ⟨"Zigolean/CPython/Api.lean", "dictNewPresized", 774, 786,
+      "f7eb60c31e08a1ed90ebb0d7c705c363fe018b7efc50919095e01da752f3c56f",
+      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+  , ⟨"Zigolean/CPython/Api.lean", "dictSetItemKnownHash", 788, 806,
+      "03c170832e7e463f2b79a15d445ab261bffc278dd517078011da4184cd3471fd",
+      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+  , ⟨"Zigolean/CPython/Api.lean", "objectHash", 808, 822,
+      "edde3b9c7f7cb3de45488030ed4d76bf53d5c1a4ddd8f6fd3a833c71b8956150",
+      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+  , ⟨"Zigolean/CPython/Api.lean", "bytesAsString", 1012, 1024,
+      "4e6e72a3fcb8a802ebca53b113a5cc09e5943315a63703a69da9b8efa272ec10",
+      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+  , ⟨"Zigolean/CPython/Api.lean", "bytesAsStringAndSize", 1026, 1042,
+      "6618b34deae6811f3ed1f9332c1288416a0b16c3755315cf6f8a5e1cb035ebbb",
+      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+  , ⟨"Zigolean/CPython/Api.lean", "byteArrayAsString", 1059, 1071,
+      "4018b664ede427ddb878899bd075e4754f3919c8b5abcb9cb35c786af66dceda",
+      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+  , ⟨"Zigolean/CPython/Api.lean", "byteArraySize", 1073, 1085,
+      "69aaa0cdc901ae7e46eda533aded032a97cbff58853c649360aba2389315a24f",
+      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+  , ⟨"Zigolean/CPython/Api.lean", "unicodeAsUTF8AndSize", 1087, 1102,
+      "65c3eb421411c9aaa08dcbb1540b0eebcf6caa17017f09ad079d2fcc8b96cd96",
+      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+  , ⟨"Zigolean/CPython/Api.lean", "objectGetBuffer", 1104, 1121,
+      "3b736cf2e42be6590be90dde21786ad87b27563bbd8bcd688ae455c53b13573a",
+      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+  , ⟨"Zigolean/CPython/Api.lean", "bufferRelease", 1123, 1134,
+      "df7b219c36aa865f9a039ec00a9c80eaa2b188be38c624d3d87b67ce3d895789",
+      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+  , ⟨"Zigolean/CPython/Api.lean", "bytesResize", 1179, 1201,
+      "657b3d5dc96c08fdbed8890286d48c3d35e9ddc96191b4c35fe63de92c8f5020",
+      "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
+  , ⟨"Zigolean/CPython/Layout.lean", "PyUnicodeLayout", 99, 124,
+      "ad148d79c7de26133454ba6cbf425500a924bf005816be29447a1c57b13ce855",
+      "9e0f27bd457c1c91cd8ad15e7a3269627f32dd7e615d2cd933210c97c93af7c7", 254⟩
+  , ⟨"Zigolean/CPython/Layout.lean", "StrKind.ofMaxChar", 126, 131,
+      "92da2fa1c6d509772a8ff9d342e5b210cbbf0d7f69035837a4c4bd119daf1f9b",
+      "9e0f27bd457c1c91cd8ad15e7a3269627f32dd7e615d2cd933210c97c93af7c7", 254⟩
+  , ⟨"Zigolean/CPython/Private.lean", "PrivateBytesPre", 271, 310,
+      "a89e83d5945ab2e13481d3ebb5c6a247001eee5f6acc4fa05c19e8025619c43c",
+      "563a5f3a112f0bed7a6bf139b42a7da42a020040c0792ce238254eb7f778744e", 805⟩
+  , ⟨"Zigolean/CPython/Private.lean", "knownHash_pre_of_model", 462, 511,
+      "43364fecb3b12fba7d8b297ced7aa66dda2b8584b12c5c4db26eb87249382432",
+      "563a5f3a112f0bed7a6bf139b42a7da42a020040c0792ce238254eb7f778744e", 805⟩
+  , ⟨"Zigolean/CPython/Private.lean", "PyHashT/hashScalar", 515, 536,
+      "f90382cf462a116a0ee325835c2b11e1cef5faf3e1f123066971507f817fc22f",
+      "563a5f3a112f0bed7a6bf139b42a7da42a020040c0792ce238254eb7f778744e", 805⟩ ]
+
+theorem sourceSlices_anchored :
+    sourceSlices.all (fun s => s.anchoredB) = true := by decide
+
+theorem sourceSlices_nonempty : sourceSlices.length = 31 := by decide
+
+end Zigolean.MemoryBridge

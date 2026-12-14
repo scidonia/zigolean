@@ -8,9 +8,8 @@ The source-level compact-Unicode write boundary.
 interpreter owns the allocation; this module states the byte-extent contract
 the write requires (`UnicodeStorageAt`), proves the source write addresses are
 inside that extent for these two writers, and proves that a failed
-`PyUnicode_New` returns before either writer runs.  The ASCII-width delegation
-of `newUnicodeKnown` and `newUnicodeFromCodes` are not separately instantiated
-here.  The C4 layout structures (`PyUnicodeLayout`, `StrKind.ofMaxChar`) are
+`PyUnicode_New` returns before either writer runs.  The ASCII-width delegation of `newUnicodeKnown` and the code-point writer
+`newUnicodeFromCodes` are covered by the write-plan bounds below.  The C4 layout structures (`PyUnicodeLayout`, `StrKind.ofMaxChar`) are
 reused unchanged; the interpreter and allocator stay X4/X5.
 -/
 import Zigolean.CPython.Layout
@@ -146,5 +145,208 @@ theorem newAsciiString_stores_succeed {L : PyUnicodeLayout} {m : Mem} {p : Ptr}
     ∀ k, k < len → ∃ m' : Mem, p.store? m (L.asciiHeaderSize + k) 0 = .ok m' := by
   intro k hk
   exact Ptr.storeByte?_exists (newAsciiString_write_bounds hL hs k hk)
+
+/-! ## Code-point construction and the ASCII-width delegation -/
+
+/-- The source's clamped `unicodeWidth`: a past-range `maxchar` clamps to
+`0x10FFFF`.  This is a `Nat` model of the `u32` helper `unicodeWidth`. -/
+def unicodeWidthC (maxchar : Nat) : Nat :=
+  if maxchar > 0x10FFFF then 0x10FFFF else maxchar
+
+theorem unicodeWidthC_le_max (maxchar : Nat) : unicodeWidthC maxchar ≤ 0x10FFFF := by
+  unfold unicodeWidthC
+  by_cases h : maxchar > 0x10FFFF
+  · simp [h]
+  · have hle : maxchar ≤ 0x10FFFF := Nat.le_of_not_gt h
+    simp [h]; omega
+
+/-- The source's ASCII test `width <= 0x7F` is exactly the ASCII layout kind. -/
+theorem unicodeWidthC_ascii_iff (maxchar : Nat) :
+    unicodeWidthC maxchar ≤ 0x7F ↔ StrKind.ofMaxChar maxchar = .ascii := by
+  by_cases hb : maxchar > 0x10FFFF
+  · have h1 : ¬ maxchar ≤ 0x7F := by omega
+    have h2 : ¬ maxchar ≤ 0xFF := by omega
+    have h3 : ¬ maxchar ≤ 0xFFFF := by omega
+    unfold unicodeWidthC StrKind.ofMaxChar
+    simp [hb, h1, h2, h3]
+  · have hwidth : unicodeWidthC maxchar = maxchar := by
+      unfold unicodeWidthC
+      simp [hb]
+    rw [hwidth]
+    unfold StrKind.ofMaxChar
+    by_cases h1 : maxchar ≤ 0x7F
+    · simp [h1]
+    · simp only [h1, ite_false]
+      constructor
+      · intro h; cases h
+      · intro heq
+        by_cases h2 : maxchar ≤ 0xFF
+        · simp [h2] at heq
+        · by_cases h3 : maxchar ≤ 0xFFFF
+          · simp [h2, h3] at heq
+          · simp [h2, h3] at heq
+
+/-- Any in-extent byte range under a `UnicodeStorageAt` cell is writable,
+for arbitrary data offset and code-unit width. -/
+theorem unicodeWrite_bounds {L : PyUnicodeLayout} {m : Mem} {p : Ptr}
+    {nchars dataOffset unitSize : Nat}
+    (hs : UnicodeStorageAt L m p dataOffset unitSize nchars) :
+    ∀ o, o < nchars → ∀ j, j < unitSize →
+      BytesWritable m p (dataOffset + o * unitSize + j) 1 := by
+  intro o ho j hj
+  obtain ⟨cell, hc, hgen, howner, hoff, hwid, hmut, hext⟩ := hs
+  refine ⟨cell, hc, hgen, hwid, hmut, ?_⟩
+  rw [hoff, hext]
+  have : o * unitSize + j < nchars * unitSize := by
+    calc o * unitSize + j < o * unitSize + unitSize := Nat.add_lt_add_left hj _
+      _ = (o + 1) * unitSize := (Nat.succ_mul o unitSize).symm
+      _ ≤ nchars * unitSize := Nat.mul_le_mul_right unitSize (Nat.succ_le_of_lt ho)
+  omega
+
+/-- The data offset selected by the clamped width rule. -/
+def unicodeWidthDataOffset (L : PyUnicodeLayout) (maxchar : Nat) : Nat :=
+  if unicodeWidthC maxchar ≤ 0x7F then L.asciiHeaderSize else L.compactHeaderSize
+
+/-- The code-unit width selected by the clamped width rule. -/
+def unicodeWidthUnitSize (maxchar : Nat) : Nat :=
+  let width := unicodeWidthC maxchar
+  if width ≤ 0x7F then 1
+  else if width < 0x100 then 1
+  else if width < 0x10000 then 2
+  else 4
+
+/-- The clamped-width geometry agrees with the `StrKind.ofMaxChar` layout
+choice used by the `PyUnicode_New` contract. -/
+theorem unicodeKind_width_geometry {L : PyUnicodeLayout} (maxchar : Nat) :
+    unicodeDataOffset L (StrKind.ofMaxChar maxchar) =
+        unicodeWidthDataOffset L maxchar ∧
+      unicodeUnitSize (StrKind.ofMaxChar maxchar) =
+        unicodeWidthUnitSize maxchar := by
+  unfold unicodeWidthDataOffset unicodeWidthUnitSize unicodeWidthC
+  unfold StrKind.ofMaxChar unicodeDataOffset unicodeUnitSize
+  by_cases hbig : maxchar > 0x10FFFF
+  · have h1 : ¬ maxchar ≤ 0x7F := by omega
+    have h2 : ¬ maxchar ≤ 0xFF := by omega
+    have h3 : ¬ maxchar ≤ 0xFFFF := by omega
+    have h0 : ¬ 0x10FFFF ≤ 0x7F := by decide
+    have h00 : ¬ 0x10FFFF < 0x100 := by decide
+    have h000 : ¬ 0x10FFFF < 0x10000 := by decide
+    simp [hbig, h1, h2, h3, h0, h00, h000]
+  · have hbf : ¬ maxchar > 0x10FFFF := hbig
+    by_cases h1 : maxchar ≤ 0x7F
+    · simp [hbf, h1]
+    · have hn1 : ¬ maxchar ≤ 0x7F := h1
+      by_cases h2 : maxchar ≤ 0xFF
+      · have h2lt : maxchar < 0x100 := by omega
+        simp [hbf, hn1, h2, h2lt]
+      · have hn2 : ¬ maxchar ≤ 0xFF := h2
+        have hn2lt : ¬ maxchar < 0x100 := by omega
+        by_cases h3 : maxchar ≤ 0xFFFF
+        · have h3lt : maxchar < 0x10000 := by omega
+          simp [hbf, hn1, hn2, h3, hn2lt, h3lt]
+        · have hn3 : ¬ maxchar ≤ 0xFFFF := h3
+          have hn3lt : ¬ maxchar < 0x10000 := by omega
+          simp [hbf, hn1, hn2, hn3, hn2lt, hn3lt]
+
+/-- The write geometry of `newUnicodeKnown`: ASCII width delegates to
+`newAsciiString`, while the compact branches write at the compact header with
+unit widths 1, 2, or 4. -/
+structure UnicodeWritePlan where
+  dataOffset : Nat
+  unitSize : Nat
+  delegatedAscii : Bool
+deriving DecidableEq, Repr
+
+def newUnicodeKnownPlan (L : PyUnicodeLayout) (maxchar : Nat) : UnicodeWritePlan :=
+  { dataOffset := unicodeWidthDataOffset L maxchar
+    unitSize := unicodeWidthUnitSize maxchar
+    delegatedAscii := decide (unicodeWidthC maxchar ≤ 0x7F) }
+
+/-- The write geometry of `newUnicodeFromCodes`: the ASCII branch writes at
+the ASCII header, the remaining branches at the compact header. -/
+def newUnicodeFromCodesPlan (L : PyUnicodeLayout) (maxchar : Nat) : UnicodeWritePlan :=
+  { dataOffset := unicodeWidthDataOffset L maxchar
+    unitSize := unicodeWidthUnitSize maxchar
+    delegatedAscii := false }
+
+/-- `newUnicodeKnown`'s ASCII-width delegation: when the clamped width is at
+most `0x7F`, the source returns through `newAsciiString` and writes `byte_len`
+bytes at the ASCII header, not the compact header. -/
+theorem newUnicodeKnown_ascii_delegation {L : PyUnicodeLayout} {m : Mem} {p : Ptr}
+    {byte_len maxchar : Nat} (hL : L.Assumptions)
+    (hwidth : unicodeWidthC maxchar ≤ 0x7F)
+    (hs : UnicodeStorageAt L m p L.asciiHeaderSize 1 byte_len) :
+    (newUnicodeKnownPlan L maxchar).delegatedAscii = true ∧
+      (newUnicodeKnownPlan L maxchar).dataOffset = L.asciiHeaderSize ∧
+      (newUnicodeKnownPlan L maxchar).unitSize = 1 ∧
+      ∀ k, k < byte_len → BytesWritable m p (L.asciiHeaderSize + k) 1 := by
+  have hdec : decide (unicodeWidthC maxchar ≤ 0x7F) = true := decide_eq_true hwidth
+  refine ⟨?_, ?_, ?_, newAsciiString_write_bounds hL hs⟩
+  · unfold newUnicodeKnownPlan; exact hdec
+  · unfold newUnicodeKnownPlan unicodeWidthDataOffset; simp [hwidth]
+  · unfold newUnicodeKnownPlan unicodeWidthUnitSize; simp [hwidth]
+
+/-- The compact branches of `newUnicodeKnown` stay inside the allocation at
+their selected header and unit width. -/
+theorem newUnicodeKnown_compact_write_bounds {L : PyUnicodeLayout} {m : Mem} {p : Ptr}
+    {nchars maxchar : Nat}
+    (hnonascii : ¬ unicodeWidthC maxchar ≤ 0x7F)
+    (hs : UnicodeStorageAt L m p
+      (newUnicodeKnownPlan L maxchar).dataOffset
+      (newUnicodeKnownPlan L maxchar).unitSize nchars) :
+    ∀ o, o < nchars → ∀ j, j < (newUnicodeKnownPlan L maxchar).unitSize →
+      BytesWritable m p
+        ((newUnicodeKnownPlan L maxchar).dataOffset + o *
+          (newUnicodeKnownPlan L maxchar).unitSize + j) 1 :=
+  fun o ho j hj => unicodeWrite_bounds hs o ho j hj
+
+/-- The `newUnicodeKnown` plan follows `StrKind.ofMaxChar`: one unit byte for
+Latin-1, two for BMP, four for UCS-4, and the ASCII header for ASCII width. -/
+theorem newUnicodeKnown_plan_matches_layout {L : PyUnicodeLayout} {maxchar : Nat} :
+    (newUnicodeKnownPlan L maxchar).dataOffset =
+        unicodeDataOffset L (StrKind.ofMaxChar maxchar) ∧
+      (newUnicodeKnownPlan L maxchar).unitSize =
+        unicodeUnitSize (StrKind.ofMaxChar maxchar) := by
+  have h := unicodeKind_width_geometry (L := L) maxchar
+  unfold newUnicodeKnownPlan
+  exact ⟨h.1.symm, h.2.symm⟩
+
+/-- `newUnicodeFromCodes` stays inside the allocation on every branch: ASCII
+data at `0x28`, and Latin-1/BMP/UCS-4 code units at the compact header. -/
+theorem newUnicodeFromCodes_write_bounds {L : PyUnicodeLayout} {m : Mem} {p : Ptr}
+    {nchars maxchar : Nat}
+    (hs : UnicodeStorageAt L m p
+      (newUnicodeFromCodesPlan L maxchar).dataOffset
+      (newUnicodeFromCodesPlan L maxchar).unitSize nchars) :
+    ∀ o, o < nchars → ∀ j, j < (newUnicodeFromCodesPlan L maxchar).unitSize →
+      BytesWritable m p
+        ((newUnicodeFromCodesPlan L maxchar).dataOffset + o *
+          (newUnicodeFromCodesPlan L maxchar).unitSize + j) 1 :=
+  fun o ho j hj => unicodeWrite_bounds hs o ho j hj
+
+/-- Every attempted byte store of `newUnicodeFromCodes` succeeds: ASCII and
+Latin-1 bytes, BMP two-byte units, and UCS-4 four-byte units all lie inside the
+allocated cell. -/
+theorem newUnicodeFromCodes_stores_succeed {L : PyUnicodeLayout} {m : Mem} {p : Ptr}
+    {nchars maxchar : Nat}
+    (hs : UnicodeStorageAt L m p
+      (newUnicodeFromCodesPlan L maxchar).dataOffset
+      (newUnicodeFromCodesPlan L maxchar).unitSize nchars) :
+    ∀ o, o < nchars → ∀ j, j < (newUnicodeFromCodesPlan L maxchar).unitSize →
+      ∃ m' : Mem, p.store? m
+        ((newUnicodeFromCodesPlan L maxchar).dataOffset + o *
+          (newUnicodeFromCodesPlan L maxchar).unitSize + j) 0 = .ok m' :=
+  fun o ho j hj => Ptr.storeByte?_exists (newUnicodeFromCodes_write_bounds hs o ho j hj)
+
+/-- `newUnicodeFromCodes`'s branch data offsets and unit sizes match the
+`PyUnicode_New` layout kind selected for the same clamped `maxchar`. -/
+theorem newUnicodeFromCodes_plan_matches_layout {L : PyUnicodeLayout} {maxchar : Nat} :
+    (newUnicodeFromCodesPlan L maxchar).dataOffset =
+        unicodeDataOffset L (StrKind.ofMaxChar maxchar) ∧
+      (newUnicodeFromCodesPlan L maxchar).unitSize =
+        unicodeUnitSize (StrKind.ofMaxChar maxchar) := by
+  have h := unicodeKind_width_geometry (L := L) maxchar
+  unfold newUnicodeFromCodesPlan
+  exact ⟨h.1.symm, h.2.symm⟩
 
 end Zigolean.MemoryBridge
