@@ -370,7 +370,7 @@ def remainingUnsupported : List String :=
     "signed bitwise operators, multiplication/division/remainder, and widening arithmetic",
     "SIMD vectors, @splat/@reduce/@bitCast, @ctz/@clz, @intFromBool, @memcpy/@memset",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
-    "method receivers, aggregate-typed pointer-field writes or non-core field layouts, labelled blocks, slice for-loops and runtime aggregate layout",
+    "method receivers, pointer-field writes of aggregate fields containing aggregates or non-core field layouts, labelled blocks, slice for-loops and runtime aggregate layout",
     "atomics/volatile access, anytype/comptime type generics, and computed table initializers" ]
 
 /-- The wall manifest is non-empty. -/

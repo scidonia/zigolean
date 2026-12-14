@@ -10,6 +10,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.Walls
 import Zigolean.Theory.ZigSubset.SourceClosure.Encoded
 import Zigolean.Theory.ZigSubset.SourceClosure.Hex4
 import Zigolean.Theory.ZigSubset.SourceClosure.PointerFields
+import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -383,5 +384,8 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms sinkWalk_program_wf
 #print axioms walkInvalid_program_denotation
 #print axioms walkLimit_program_denotation
+#print axioms fusedError_program_wf
+#print axioms parserFail_program_denotation
+#print axioms parserFailDepth_program_denotation
 
 end Zigolean.Theory.ZigSubset.SourceClosure

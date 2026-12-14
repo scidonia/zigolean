@@ -962,6 +962,34 @@ def retOK (ret : Ty) (e : Expr) : Bool :=
          | _ => false)
     | _, _ => false
 
+/-- The byte size of a field type written through a single-item pointer: a
+scalar field uses its modeled byte size, and a plain struct field uses the
+layout-table entry for that struct. -/
+def fieldStorableSize? (lt : LayoutTable) (t : Ty) : Option Nat :=
+  match t with
+  | .bool | .int _ 8 | .int _ 32 | .int _ 64 | .f64 => t.byteSize?
+  | .strct name _ _ => (lt.lookup name).map (fun e => e.size)
+  | _ => none
+
+/-- Whether a field value of type `t` can be written through a pointer field
+store: scalar fields are written directly, and a plain struct field whose
+layout is supplied is written by its scalar fields at their pinned offsets. -/
+def fieldStorable? (lt : LayoutTable) (t : Ty) : Bool :=
+  match t with
+  | .bool | .int _ 8 | .int _ 32 | .int _ 64 | .f64 => true
+  | .strct name _ fs =>
+      match lt.lookup name with
+      | some e =>
+          fs.all (fun (fn, ft) =>
+            match ft with
+            | .bool | .int _ 8 | .int _ 32 | .int _ 64 | .f64 =>
+                match lookupPair? e.offsets fn, ft.byteSize? with
+                | some off, some sz => decide (off + sz ≤ e.size)
+                | _, _ => false
+            | _ => false)
+      | none => false
+  | _ => false
+
 /-- Conservative expression well-formedness at a function return type and a
 local context. The carried type must be the rule's result type. -/
 def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
@@ -1124,14 +1152,13 @@ def Stmt.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Stmt → Bool
              match elem.fieldType? field with
              | some ty =>
                  rhs.ty == ty &&
-                   (match ty with
-                    | .bool | .int _ 8 | .int _ 32 | .int _ 64 | .f64 => true
-                    | _ => false) &&
+                   fieldStorable? p.layout ty &&
                    (match elem with
                     | .strct name _ _ =>
                         match p.layout.lookup name with
                         | some entry =>
-                            match lookupPair? entry.offsets field, ty.byteSize? with
+                            match lookupPair? entry.offsets field,
+                                fieldStorableSize? p.layout ty with
                             | some off, some sz => decide (off + sz ≤ entry.size)
                             | _, _ => false
                         | none => false
