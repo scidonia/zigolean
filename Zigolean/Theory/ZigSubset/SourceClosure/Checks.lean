@@ -11,6 +11,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.Encoded
 import Zigolean.Theory.ZigSubset.SourceClosure.Hex4
 import Zigolean.Theory.ZigSubset.SourceClosure.PointerFields
 import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
+import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -387,5 +388,7 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms fusedError_program_wf
 #print axioms parserFail_program_denotation
 #print axioms parserFailDepth_program_denotation
+#print axioms neLit_program_wf
+#print axioms neLit_program_denotation
 
 end Zigolean.Theory.ZigSubset.SourceClosure

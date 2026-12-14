@@ -177,7 +177,7 @@ private def zBinOp? : Zigolean.JsonSurface.Syntax.BinOp → Option BinOp
   | .shr => some .shr
   | .add => some .add
   | .sub => some .sub
-  | .mul => none
+  | .mul => some .mul
 
 private def isCmpOp : Zigolean.JsonSurface.Syntax.BinOp → Bool
   | .eq | .ne | .lt | .le | .gt | .ge => true
@@ -230,7 +230,10 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
       | some p =>
           let ty := p.2.1
           match expected with
-          | some t => if ty == t then .ok (.local sp p.1 ty, ty)
+          | some t =>
+              if ty == t then .ok (.local sp p.1 ty, ty)
+              else if castOK .ascribe ty t then
+                .ok (.cast sp .ascribe t (.local sp p.1 ty), t)
               else .error s!"local {n} has type {reprStr ty}, expected {reprStr t}"
           | none => .ok (.local sp p.1 ty, ty)
       | none =>
@@ -421,7 +424,15 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
       match resolveEncTy ctx.types t with
       | .error msg => .error msg
       | .ok ty =>
-          match encodeEncExpr ctx false (some ty) e with
+          let inner : Except String (Expr × Ty) :=
+            match inferEncTy ctx e with
+            | some src =>
+                if src == ty then encodeEncExpr ctx false (some ty) e
+                else if castOK .ascribe src ty then
+                  encodeEncExpr ctx false (some src) e
+                else .error s!"cannot ascribe {reprStr src} to {reprStr ty}"
+            | none => encodeEncExpr ctx false (some ty) e
+          match inner with
           | .error msg => .error msg
           | .ok (ee, _) => .ok (.cast sp .ascribe ty ee, ty)
   | .builtin _ .ptrCast (.exprs args) =>
@@ -450,6 +461,18 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                 match encodeEncExpr ctx false none arg with
                 | .error msg => .error msg
                 | .ok (ee, _) => .ok (.cast sp .intCast ty ee, ty)
+  | .builtin _ .truncate (.exprs args) =>
+      if args.size ≠ 1 then .error "truncate arity"
+      else
+        match expected with
+        | none => .error "truncate needs an expected type"
+        | some ty =>
+            match args[0]? with
+            | none => .error "truncate arity"
+            | some arg =>
+                match encodeEncExpr ctx false none arg with
+                | .error msg => .error msg
+                | .ok (ee, _) => .ok (.cast sp .truncate ty ee, ty)
   | _ => .error "unsupported expression form in Z0 source encoder"
 
 partial def encodeEncBlockStmts (ctx : EncCtx)
@@ -558,6 +581,24 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                                         (.storeField ctx.spans.stmtSpan baseE name ve) body)
                       | _ => .error "field assignment base is not a mutable pointer"
               | _ => .error "unsupported field assignment base"
+          | .deref _ (.ident _ bname) =>
+              match ctx.locals.find?
+                  (fun p : String × LocalId × Ty × Mutability => p.1 == bname) with
+              | none => .error s!"unbound deref assignment base {bname}"
+              | some (_, id, bty, _) =>
+                  match bty with
+                  | .ptr false elem =>
+                      match encodeEncExpr ctx false (some elem) value with
+                      | .error msg => .error msg
+                      | .ok (ve, _) =>
+                          let baseE := Expr.local ctx.spans.exprSpan id bty
+                          let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                          match encodeEncBlockStmts ctx rest with
+                          | .error msg => .error msg
+                          | .ok body =>
+                              .ok (.seq ctx.spans.stmtSpan
+                                (.store ctx.spans.stmtSpan baseE idxE ve) body)
+                  | _ => .error "deref assignment base is not a mutable pointer"
           | _ => .error "unsupported assignment target in Z0 source encoder"
       | .assign _ lhs .addEq value =>
           match lhs with
@@ -578,6 +619,67 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                             .ok (.seq ctx.spans.stmtSpan
                               (.assign ctx.spans.stmtSpan id rhs) body)
           | _ => .error "unsupported += target in Z0 source encoder"
+      | .ifThen _ cond thenB elseB =>
+          let encBranch (b : Zigolean.JsonSurface.Syntax.Branch) :
+              Except String Stmt :=
+            match b with
+            | .block blk =>
+                match blk with
+                | .mk stmts _ => encodeEncBlockStmts ctx stmts.toList
+            | .stmt st => encodeEncBlockStmts ctx [st]
+          match encodeEncExpr ctx false (some .bool) cond with
+          | .error msg => .error msg
+          | .ok (ce, _) =>
+              match encBranch thenB with
+              | .error msg => .error msg
+              | .ok thenS =>
+                  match elseB with
+                  | none =>
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.ite ctx.spans.stmtSpan ce thenS
+                              (.skip ctx.spans.stmtSpan)) body)
+                  | some eb =>
+                      match encBranch eb with
+                      | .error msg => .error msg
+                      | .ok elseS =>
+                          match encodeEncBlockStmts ctx rest with
+                          | .error msg => .error msg
+                          | .ok body =>
+                              .ok (.seq ctx.spans.stmtSpan
+                                (.ite ctx.spans.stmtSpan ce thenS elseS) body)
+      | .whileLoop _ cond body cont =>
+          let encBranch (b : Zigolean.JsonSurface.Syntax.Branch) :
+              Except String Stmt :=
+            match b with
+            | .block blk =>
+                match blk with
+                | .mk stmts _ => encodeEncBlockStmts ctx stmts.toList
+            | .stmt st => encodeEncBlockStmts ctx [st]
+          match encodeEncExpr ctx false (some .bool) cond with
+          | .error msg => .error msg
+          | .ok (ce, _) =>
+              match encBranch body with
+              | .error msg => .error msg
+              | .ok bodyS =>
+                  let fullBody : Except String Stmt :=
+                    match cont with
+                    | none => .ok bodyS
+                    | some cs =>
+                        match encodeEncBlockStmts ctx [cs] with
+                        | .error msg => .error msg
+                        | .ok csE =>
+                            .ok (.seq ctx.spans.stmtSpan bodyS csE)
+                  match fullBody with
+                  | .error msg => .error msg
+                  | .ok bodyFull =>
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.while ctx.spans.stmtSpan ce none bodyFull) body)
       | .discard _ value =>
           match encodeEncExpr ctx false none value with
           | .error msg => .error msg

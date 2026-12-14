@@ -519,7 +519,7 @@ end ComptimeAssertion
 /-! ## Operators, patterns, casts -/
 
 inductive BinOp where
-  | add | sub | addWrap | mulWrap
+  | add | sub | addWrap | mul | mulWrap
   | eq | ne | lt | le | gt | ge
   | and | or
   | bitAnd | bitOr | bitXor | shl | shr
@@ -937,10 +937,12 @@ def binOpTy (op : BinOp) (a b : Ty) : Option Ty :=
   | .eq | .ne => if a == b then some .bool else none
   | .lt | .le | .gt | .ge => if a == b && a.isInt then some .bool else none
   | .and | .or => if a == .bool && b == .bool then some .bool else none
-  | .add | .sub | .addWrap | .mulWrap =>
+  | .add | .sub | .addWrap | .mul | .mulWrap =>
       if a == b && a.isInt then some a else none
-  | .bitAnd | .bitOr | .bitXor | .shl | .shr =>
+  | .bitAnd | .bitOr | .bitXor =>
       if a == b && a.isUnsigned then some a else none
+  | .shl | .shr =>
+      if a.isUnsigned && b.isUnsigned then some a else none
 
 def unOpTy (op : UnOp) (a : Ty) : Option Ty :=
   match op with
@@ -1140,6 +1142,7 @@ def Stmt.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Stmt → Bool
         (match base.ty with
          | .slice false elem => rhs.ty == elem
          | .manyPtr false elem => rhs.ty == elem
+         | .ptr false elem => rhs.ty == elem
          | _ => false)
   | fuel + 1, .storeField s base field rhs =>
       s.wf && base.wf p ret Γ fuel && rhs.wf p ret Γ fuel &&
