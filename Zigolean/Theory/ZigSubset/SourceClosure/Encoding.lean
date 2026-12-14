@@ -46,6 +46,8 @@ structure EncCtx where
   globals : List GlobalDecl := []
   tables : List TableDecl := []
   types : List (String × Ty) := []
+  defaults : List (String × List (String × Nat)) := []
+  errorNames : List (String × Nat) := []
   layout : LayoutTable := []
   next : Nat := 0
   retTy : Ty := .unit
@@ -181,6 +183,24 @@ private def isCmpOp : Zigolean.JsonSurface.Syntax.BinOp → Bool
   | .eq | .ne | .lt | .le | .gt | .ge => true
   | _ => false
 
+private def encLiteralNat? (e : Zigolean.JsonSurface.Syntax.Expr) : Option Nat :=
+  match e with
+  | .intLit _ v => some v
+  | .boolLit _ b => some (if b then 1 else 0)
+  | .charLit _ txt => decodeCharLit txt
+  | _ => none
+
+private def defaultFieldExpr (sp : Span) (ty : Ty) (v : Nat) :
+    Except String Expr :=
+  match ty with
+  | .bool =>
+      if v ≤ 1 then .ok (.boolLit sp (decide (v ≠ 0)))
+      else .error "bool field default out of range"
+  | .int _ b =>
+      if v < 2 ^ b then .ok (.intLit sp ty v)
+      else .error "integer field default out of range"
+  | _ => .error "non-scalar field default in Z0 source encoder"
+
 partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
     (e : Zigolean.JsonSurface.Syntax.Expr) : Except String (Expr × Ty) :=
   let sp := if top then ctx.spans.topExprSpan else ctx.spans.exprSpan
@@ -309,7 +329,7 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
       | none => .error "struct literal has no resolvable type"
       | some tys =>
           match tys with
-          | .strct _ _ fts =>
+          | .strct sname _ fts =>
               let rec go (acc : List (String × Expr))
                   (fs : List Zigolean.JsonSurface.Syntax.FieldInit) :
                   Except String (List (String × Expr)) :=
@@ -318,19 +338,67 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                 | f :: rest =>
                     match f with
                     | .mk fname _ fval _ =>
-                        match fts.find? (fun p : String × Ty => p.1 == fname) with
-                        | none => .error s!"unknown field {fname}"
-                        | some (_, fty) =>
-                            match encodeEncExpr ctx false (some fty) fval with
-                            | .error msg => .error msg
-                            | .ok (fe, _) => go ((fname, fe) :: acc) rest
+                        if acc.any (fun p : String × Expr => p.1 == fname) then
+                          .error s!"duplicate field {fname}"
+                        else
+                          match fts.find? (fun p : String × Ty => p.1 == fname) with
+                          | none => .error s!"unknown field {fname}"
+                          | some (_, fty) =>
+                              match encodeEncExpr ctx false (some fty) fval with
+                              | .error msg => .error msg
+                              | .ok (fe, _) => go ((fname, fe) :: acc) rest
+              let rec complete (provided : List (String × Expr))
+                  (acc : List (String × Expr))
+                  (rest : List (String × Ty)) : Except String (List (String × Expr)) :=
+                match rest with
+                | [] => .ok acc
+                | (fname, fty) :: more =>
+                    match provided.find? (fun p : String × Expr => p.1 == fname) with
+                    | some (_, fe) => complete provided (acc ++ [(fname, fe)]) more
+                    | none =>
+                        match ctx.defaults.find?
+                            (fun p : String × List (String × Nat) => p.1 == sname) with
+                        | some (_, defs) =>
+                            match defs.find? (fun p : String × Nat => p.1 == fname) with
+                            | some (_, dv) =>
+                                match defaultFieldExpr sp fty dv with
+                                | .error msg => .error msg
+                                | .ok de => complete provided (acc ++ [(fname, de)]) more
+                            | none => .error s!"missing field {fname} and no default"
+                        | none => .error s!"missing field {fname} and no default"
               match go [] fields.toList with
               | .error msg => .error msg
               | .ok fieldsZ =>
-                  if fieldsZ.length = fts.length then
-                    .ok (.structLit sp tys fieldsZ, tys)
-                  else .error "struct literal field count mismatch"
+                  match complete fieldsZ [] fts with
+                  | .error msg => .error msg
+                  | .ok fieldsC =>
+                      if fieldsC.length = fts.length then
+                        .ok (.structLit sp tys fieldsC, tys)
+                      else .error "struct literal field count mismatch"
           | _ => .error "struct literal at non-struct type"
+  | .field _ base name =>
+      match base with
+      | .ident _ "error" =>
+          match expected with
+          | none => .error "error literal needs an expected error-union type"
+          | some ty =>
+              match ty, ctx.errorNames.find? (fun p : String × Nat => p.1 == name) with
+              | .errorUnion errs _, some (_, code) =>
+                  if errs.contains code then .ok (.errLit sp ty code, ty)
+                  else .error s!"error {name} is not in the expected error set"
+              | .errorUnion _ _, none =>
+                  .error s!"unknown error name {name}"
+              | _, _ => .error "error literal at non-error-union type"
+      | .ident _ "sink" =>
+          match ctx.globals.find? (fun g => g.name == name) with
+          | none => .error s!"unknown sink constant {name}"
+          | some g =>
+              match expected with
+              | some t =>
+                  if g.ty == t then .ok (.comptimeConst sp g.ty g.name, g.ty)
+                  else .error s!"sink constant {name} has type {reprStr g.ty}, expected {reprStr t}"
+              | none => .ok (.comptimeConst sp g.ty g.name, g.ty)
+      | _ => .error "unsupported field expression in Z0 source encoder"
   | .unary _ .not e =>
       match encodeEncExpr ctx false (some .bool) e with
       | .error msg => .error msg
@@ -581,22 +649,30 @@ partial def encodeEncItems (ctx : EncCtx)
           match init with
           | .anonStruct _ isExtern sItems =>
               let rec fieldsOf (acc : List (String × Ty))
+                  (defs : List (String × Nat))
                   (xs : List Zigolean.JsonSurface.Syntax.StructItem) :
-                  Except String (List (String × Ty)) :=
+                  Except String (List (String × Ty) × List (String × Nat)) :=
                 match xs with
-                | [] => .ok acc.reverse
+                | [] => .ok (acc.reverse, defs.reverse)
                 | .field fd :: more =>
                     match fd with
-                    | .mk fname _ fty _ _ =>
+                    | .mk fname _ fty default _ =>
                         match resolveEncTy ctx.types fty with
                         | .error msg => .error msg
-                        | .ok ft => fieldsOf ((fname, ft) :: acc) more
-                | .fnDecl _ :: more => fieldsOf acc more
-              match fieldsOf [] sItems.toList with
+                        | .ok ft =>
+                            let defs' :=
+                              match default.bind encLiteralNat? with
+                              | some v => (fname, v) :: defs
+                              | none => defs
+                            fieldsOf ((fname, ft) :: acc) defs' more
+                | .fnDecl _ :: more => fieldsOf acc defs more
+              match fieldsOf [] [] sItems.toList with
               | .error msg => .error msg
-              | .ok fields =>
+              | .ok (fields, defs) =>
                   let strTy : Ty := .strct name isExtern fields
-                  let ctx1 := { ctx with types := (name, strTy) :: ctx.types }
+                  let ctx1 := { ctx with
+                    types := (name, strTy) :: ctx.types
+                    defaults := (name, defs) :: ctx.defaults }
                   let rec encStructFns (c : EncCtx) (fs : List Func)
                       (xs : List Zigolean.JsonSurface.Syntax.StructItem) :
                       Except String (EncCtx × List Func) :=

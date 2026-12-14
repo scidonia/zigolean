@@ -419,25 +419,69 @@ def evalIndex (h : Heap) (base idx : Val) : Except SemFault Val :=
   | .singlePtr _ _, some _ => .error (.mem .outOfBounds)
   | _, _ => .error .typeMismatch
 
-/-- Store one scalar field of a struct through a single-item pointer. The
-field offset comes from the program's aggregate layout table; the write goes
-through the pin model's checked little-endian byte store at the resulting byte
-address. -/
+/-- Write the scalar fields of a struct value into the heap at a pointer whose
+byte offset already names the struct's first byte. Each field's offset comes
+from the supplied inner layout table; bytes are written little-endian through
+the pin model. -/
+def writeStructFields? (d : PtrDesc) (v : Val) (h : Heap)
+    (fields : List (String × Ty)) (offsets : List (String × Nat))
+    (size : Nat) : Except SemFault Heap :=
+  match fields with
+  | [] => .ok h
+  | (fname, ft) :: rest =>
+      match ft.toCoreTy?, ft.byteSize?, lookupPair? offsets fname, v.field? fname with
+      | some core, some sz, some off, some fv =>
+          if off + sz ≤ size then
+            let fd : PtrDesc :=
+              { alloc := d.alloc, offset := d.offset + off, elem := core,
+                isConst := d.isConst, many := false }
+            match liftAccessExcept (PtrOps.writeVal? fd ft h 0 fv) with
+            | .ok h' => writeStructFields? d v h' rest offsets size
+            | .error f => .error f
+          else .error .unsupportedLayout
+      | _, _, _, _ => .error .unsupportedLayout
+
+/-- Store one field of a struct through a single-item pointer: a scalar field
+through the pin model's checked little-endian byte store, or a plain struct
+field by writing its scalar fields at the outer and inner layout offsets. The
+field offsets come from the program's aggregate layout table. -/
 def storePtrField? (p : Program) (d : PtrDesc) (elemTy : Ty) (field : String)
     (v : Val) (h : Heap) : Except SemFault Heap :=
   match elemTy with
   | .strct name _ fts =>
       match lookupPair? fts field, p.layout.lookup name with
       | some fty, some entry =>
-          match lookupPair? entry.offsets field, fty.toCoreTy?, fty.byteSize? with
-          | some off, some core, some sz =>
-              if off + sz ≤ entry.size then
-                let fd : PtrDesc :=
-                  { alloc := d.alloc, offset := d.offset + off, elem := core,
-                    isConst := d.isConst, many := false }
-                liftAccessExcept (PtrOps.writeVal? fd fty h 0 v)
-              else .error .unsupportedLayout
-          | _, _, _ => .error .unsupportedLayout
+          match lookupPair? entry.offsets field with
+          | some off =>
+              match fty with
+              | .strct fname _ ffs =>
+                  match p.layout.lookup fname with
+                  | some fentry =>
+                      if off + fentry.size ≤ entry.size then
+                        match v with
+                        | .strct vt _ =>
+                            if vt == fty then
+                              let ds : PtrDesc :=
+                                { alloc := d.alloc, offset := d.offset + off,
+                                  elem := d.elem, isConst := d.isConst,
+                                  many := false }
+                              writeStructFields? ds v h ffs fentry.offsets
+                                fentry.size
+                            else .error .typeMismatch
+                        | _ => .error .typeMismatch
+                      else .error .unsupportedLayout
+                  | none => .error .unsupportedLayout
+              | _ =>
+                  match fty.toCoreTy?, fty.byteSize? with
+                  | some core, some sz =>
+                      if off + sz ≤ entry.size then
+                        let fd : PtrDesc :=
+                          { alloc := d.alloc, offset := d.offset + off, elem := core,
+                            isConst := d.isConst, many := false }
+                        liftAccessExcept (PtrOps.writeVal? fd fty h 0 v)
+                      else .error .unsupportedLayout
+                  | _, _ => .error .unsupportedLayout
+          | none => .error .unsupportedLayout
       | _, _ => .error .unsupportedLayout
   | _ => .error .typeMismatch
 

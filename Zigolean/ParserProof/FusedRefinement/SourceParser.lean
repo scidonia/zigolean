@@ -8,10 +8,13 @@ fused parser model, and the newly encoded `Hex4`/`hex4At` slice denotes the
 source hex escape decoder table over four initialized bytes.
 
 The shipped parser entry and the main parser methods remain outside the source
-encoder and the Z0 subset; `parserSourceWalls` names 43 unencoded parser-path
+encoder and the Z0 subset; `parserSourceWalls` names 41 unencoded parser-path
 slices (the fused entry/parser methods and the remaining sink lexical/walk
 functions) with their working-file anchors and blocking source forms.  The
-shipped `sink.walkInvalid`/`sink.walkLimit` slices are source-encoded and
+shipped `Parser.fail`/`Parser.failDepth` slices are source-encoded and marked
+by the pinned `Refusal` and `Parser` plain-struct field layouts, which are
+externally supplied model facts rather than source-derived ABI.  The shipped
+`sink.walkInvalid`/`sink.walkLimit` slices are source-encoded and
 denoted over the `LoadsError` record layout, which is an externally supplied
 x86-64 C ABI `LayoutTable` fact rather than derived from the struct
 declaration.  No `RefinesSource` claim is made for the shipped parser entry.
@@ -20,6 +23,7 @@ import Zigolean.ParserProof.FusedRefinement.Assumptions
 import Zigolean.Theory.ZigSubset.SourceClosure.Encoded
 import Zigolean.Theory.ZigSubset.SourceClosure.Hex4
 import Zigolean.Theory.ZigSubset.SourceClosure.PointerFields
+import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
 import Zigolean.ParserProof.ModelFused.Bytes
 import Zigolean.ParserProof.Core.Phases
 import LeanLLVM.JSON.Bytes
@@ -88,6 +92,28 @@ theorem sinkWalkSourceRefinement :
         st = { initialState with heap := walkErrHeap 2 reason offset }) :=
   ⟨walkInvalid_program_denotation, walkLimit_program_denotation⟩
 
+/-- The two shipped parser error-flow slices denote their source bodies over
+the externally supplied plain-struct field layouts of `Refusal` and `Parser`:
+each writes the verdict record and returns `error.Refused`. -/
+theorem parserErrorFlowSourceRefinement :
+    (∀ (reason offset : Nat), reason < 2 ^ 32 → offset < 2 ^ 64 →
+      ∃ v st, call fusedErrorProgram ExternOracle.never 100 0
+          [.singlePtr parserPtr parserTy,
+           .scalar (.int true 32 reason),
+           .scalar (.int false 64 offset)]
+          parserStartState = .ok v st ∧
+        v = .err scanErrorTy refusedCode ∧
+        st = { initialState with heap := parserFailHeap 0 reason offset }) ∧
+    (∀ (offset : Nat), offset < 2 ^ 64 →
+      ∃ v st, call fusedErrorProgram ExternOracle.never 100 1
+          [.singlePtr parserPtr parserTy,
+           .scalar (.int false 64 offset)]
+          parserStartState = .ok v st ∧
+        v = .err scanErrorTy refusedCode ∧
+        st = { initialState with heap := parserFailHeap 1 18 offset }) :=
+  ⟨fun reason offset hr ho => parserFail_program_denotation reason offset hr ho,
+   fun offset ho => parserFailDepth_program_denotation offset ho⟩
+
 /-- One unencoded parser source slice and its exact blocking source form. -/
 structure ParserSourceWall where
   symbol : String
@@ -109,12 +135,6 @@ def parserSourceWalls : List ParserSourceWall :=
     ⟨"digitValue", "python/src/zigolean_fused_ext.zig",
       "inline fn digitValue(x: u64, len: u6) u64 {", "wrappingArithmetic",
       "wrapping multiplication/addition, shifts and @intCast are not source-encoded for the lexer"⟩,
-    ⟨"Parser.fail", "python/src/zigolean_fused_ext.zig",
-      "fn fail(self: *Parser, reason: c_int, offset: u64) ScanError {", "methodReceiver",
-      "method receiver, whole-aggregate pointer-field write and error-union return are not modeled"⟩,
-    ⟨"Parser.failDepth", "python/src/zigolean_fused_ext.zig",
-      "fn failDepth(self: *Parser, offset: u64) ScanError {", "methodReceiver",
-      "method receiver, whole-aggregate pointer-field write and error-union return are not modeled"⟩,
     ⟨"Parser.skipWs", "python/src/zigolean_fused_ext.zig",
       "fn skipWs(self: *Parser) void {", "methodReceiver",
       "method receiver, pointer-field read, pointer indexing, while and break are not modeled"⟩,
@@ -230,12 +250,12 @@ def parserSourceWalls : List ParserSourceWall :=
       "fn walk(", "externBoundary",
       "extern calls, vector entry loads, pointer/slice state, error unions and sink calls are not modeled"⟩ ]
 
-/-- The parser wall is non-empty and lists the 43 shipped parser-path slices
+/-- The parser wall is non-empty and lists the 41 shipped parser-path slices
 named here. -/
 theorem parserSourceWalls_nonempty : parserSourceWalls.length > 0 := by
   decide
 
-theorem parserSourceWalls_count : parserSourceWalls.length = 43 := by
+theorem parserSourceWalls_count : parserSourceWalls.length = 41 := by
   decide
 
 -- Every parser wall anchor occurs verbatim in its working file.

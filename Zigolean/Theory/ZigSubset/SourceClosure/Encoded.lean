@@ -140,6 +140,40 @@ def hex4AtFusedSourceText : String :=
   "    };\n" ++
   "}\n"
 
+def refusalFusedSourceText : String :=
+  "const Refusal = struct {\n" ++
+  "    reason: c_int = 0,\n" ++
+  "    offset: u64 = 0,\n" ++
+  "    depth: bool = false,\n" ++
+  "};\n"
+
+def parserFieldsFusedSourceText : String :=
+  "const Parser = struct {\n" ++
+  "    doc: [*]const u8,\n" ++
+  "    n: u64,\n" ++
+  "    i: u64 = 0,\n" ++
+  "    snk: *Fused,\n" ++
+  "    /// A string body held a byte with the high bit set; only a string body\n" ++
+  "    /// can, so this is exactly \"the document is not ASCII\".\n" ++
+  "    saw_high: bool = false,\n" ++
+  "    refusal: Refusal = .{},\n" ++
+  "    /// Whether object keys take the caching constructor.  The cache can only\n" ++
+  "    /// become unusable, so the plain path is selected once and never left.\n" ++
+  "    cache_on: bool = false,\n"
+
+def failDepthFusedSourceText : String :=
+  "    fn fail(self: *Parser, reason: c_int, offset: u64) ScanError {\n" ++
+  "        self.refusal = .{ .reason = reason, .offset = offset };\n" ++
+  "        return error.Refused;\n" ++
+  "    }\n" ++
+  "\n" ++
+  "    fn failDepth(self: *Parser, offset: u64) ScanError {\n" ++
+  "        self.refusal = .{ .reason = sink.reason_depth_exceeded, .offset = offset, .depth = true };\n" ++
+  "        return error.Refused;\n" ++
+  "    }\n"
+
+def sinkReasonDepthSourceText : String :=
+  "pub const reason_depth_exceeded: c_int = 18;\n"
 def loadsErrorSourceText : String :=
   "const LoadsError = extern struct {\n" ++
   "    result: c_int,\n" ++
@@ -198,6 +232,15 @@ def sinkWalkConstantsSha256 : String :=
   "d560fd7a81b6fa96154221f021b4935befd81d7eab46b3264e201aa31e4c6a3f"
 def walkInvalidLimitSha256 : String :=
   "c501e3d10c2d014a851ab1ecd61643cb37f21ef7963f9a54aaa14be794101432"
+
+def refusalFusedSha256 : String :=
+  "339d1bc69e76592a520979daa692751f4c74ac93cb86e49f06d3e34feee71710"
+def parserFieldsFusedSha256 : String :=
+  "06b81f24eee5054b373b416b07be24bdcb330289623a7863be31c48b84bcb6f0"
+def failDepthFusedSha256 : String :=
+  "ee5dd6bcb8044de8ad7cc952f0d951d691432e57fa2e3d6d466531eed0e97bf5"
+def sinkReasonDepthSha256 : String :=
+  "0f171ffaa87ab86a237d573a19609f3b1c333a73362c8238dc198c61cd787852"
 
 /-! ## Source-pinned table data -/
 
@@ -302,7 +345,15 @@ def sourcePins : List SourcePin :=
     ⟨"sink walk constants", "python/src/zigolean_sink.zig", 107, 111,
       sinkWalkConstantsSourceText, sinkWalkConstantsSha256⟩,
     ⟨"sink.walkInvalid/walkLimit", "python/src/zigolean_sink.zig", 283, 295,
-      walkInvalidLimitSourceText, walkInvalidLimitSha256⟩ ]
+      walkInvalidLimitSourceText, walkInvalidLimitSha256⟩,
+    ⟨"Refusal", "python/src/zigolean_fused_ext.zig", 74, 78,
+      refusalFusedSourceText, refusalFusedSha256⟩,
+    ⟨"Parser fields", "python/src/zigolean_fused_ext.zig", 199, 210,
+      parserFieldsFusedSourceText, parserFieldsFusedSha256⟩,
+    ⟨"Parser.fail/Parser.failDepth", "python/src/zigolean_fused_ext.zig", 212, 220,
+      failDepthFusedSourceText, failDepthFusedSha256⟩,
+    ⟨"sink.reason_depth_exceeded", "python/src/zigolean_sink.zig", 103, 103,
+      sinkReasonDepthSourceText, sinkReasonDepthSha256⟩ ]
 
 private def isLowerHexDigest (s : String) : Bool :=
   s.length == 64 &&
@@ -310,7 +361,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 14 := by decide
+theorem sourcePins_count : sourcePins.length = 18 := by decide
 
 theorem sourcePins_digests :
     sourcePins.all (fun p => isLowerHexDigest p.sha256) = true := by
@@ -512,6 +563,91 @@ def sinkWalkProgram : Program :=
     globals := sinkWalkGlobals,
     tables := [] }
 
+/-- The plain `Refusal` verdict record declaration pinned at `fused_ext:74-78`. -/
+def refusalTy : Ty :=
+  .strct "Refusal" false
+    [("reason", Ty.cInt), ("offset", Ty.u64), ("depth", .bool)]
+
+/-- The `Parser` record type whose field block is pinned verbatim at
+`fused_ext:199-210`. The full declaration also contains method bodies outside
+the source subset, so the type is constructed here and its layout is supplied
+by `parserErrorLayout`. `Fused` is an external imported type, represented as
+an opaque pointer target because the error-flow slices do not dereference
+`snk`. -/
+def parserTy : Ty :=
+  .strct "Parser" false
+    [("doc", .manyPtr true Ty.u8), ("n", Ty.u64), ("i", Ty.u64),
+     ("snk", .ptr false .opaque), ("saw_high", .bool),
+     ("refusal", refusalTy), ("cache_on", .bool)]
+
+/-- The externally supplied plain-struct field layouts for `Refusal` and
+`Parser`. Zig plain-struct layout is target-defined rather than derived from
+the declaration; these offsets follow declaration order with natural scalar
+alignment (reason 0, offset 8, depth 16, size 24; Parser fields at
+0/8/16/24/32/40/64, size 72). They are model facts, not source-derived ABI. -/
+def refusalLayoutEntry : LayoutEntry :=
+  ⟨24, [("reason", 0), ("offset", 8), ("depth", 16)]⟩
+
+def parserLayoutEntry : LayoutEntry :=
+  ⟨72, [("doc", 0), ("n", 8), ("i", 16), ("snk", 24),
+        ("saw_high", 32), ("refusal", 40), ("cache_on", 64)]⟩
+
+def parserErrorLayout : LayoutTable :=
+  [("Refusal", refusalLayoutEntry), ("Parser", parserLayoutEntry)]
+
+/-- `ScanError = Fail || error{Refused}` with `dom.Fail = error{PyError,
+NoMemory, BadTape}`. Z0 carries a finite error set inside an error-union type;
+the unit payload stands for the function's error-only result. -/
+def errorNameTable : List (String × Nat) :=
+  [("PyError", 0), ("NoMemory", 1), ("BadTape", 2), ("Refused", 3)]
+
+def scanErrorCodes : ErrorSet := [0, 1, 2, 3]
+def scanErrorTy : Ty := .errorUnion scanErrorCodes .unit
+def refusedCode : Nat := 3
+
+def reasonDepthGlobal : GlobalDecl :=
+  ⟨"reason_depth_exceeded", Ty.cInt, 18⟩
+
+def fusedErrorGlobals : List GlobalDecl := [reasonDepthGlobal]
+
+def parserPtrTy : Ty := .ptr false parserTy
+
+def failFunc : Func :=
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, parserPtrTy⟩,
+      ⟨s100, 1, Ty.cInt⟩, ⟨s100, 2, Ty.u64⟩]
+    ret := scanErrorTy
+    body :=
+      .seq s100
+        (.storeField s100 (.local s100 0 parserPtrTy) "refusal"
+          (.structLit s100 refusalTy
+            [("reason", .local s100 1 Ty.cInt),
+             ("offset", .local s100 2 Ty.u64),
+             ("depth", .boolLit s100 false)]))
+        (.ret s100 (.errLit s100 scanErrorTy refusedCode)) }
+
+def failDepthFunc : Func :=
+  { span := s100
+    id := 1
+    params := [⟨s100, 0, parserPtrTy⟩, ⟨s100, 1, Ty.u64⟩]
+    ret := scanErrorTy
+    body :=
+      .seq s100
+        (.storeField s100 (.local s100 0 parserPtrTy) "refusal"
+          (.structLit s100 refusalTy
+            [("reason", .comptimeConst s100 Ty.cInt "reason_depth_exceeded"),
+             ("offset", .local s100 1 Ty.u64),
+             ("depth", .boolLit s100 true)]))
+        (.ret s100 (.errLit s100 scanErrorTy refusedCode)) }
+
+def fusedErrorProgram : Program :=
+  { funcs := [failFunc, failDepthFunc],
+    externs := [], asserts := [], entry := 0,
+    layout := parserErrorLayout,
+    globals := fusedErrorGlobals,
+    tables := [] }
+
 /-! ## Build-time parse + encode checks -/
 
 private def matchesProgram (p : Program) (fs : List Func)
@@ -569,6 +705,33 @@ private def sinkWalkCtx : EncCtx :=
   | some p => p.funcs == [walkInvalidFunc, walkLimitFunc] &&
       p.globals == sinkWalkGlobals &&
       p.layout == loadsErrorLayout &&
+      p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 0
+  | none => false)
+
+private def errorFlowCtx : EncCtx :=
+  { tables := [],
+    types := [("Parser", parserTy), ("Refusal", refusalTy),
+      ("ScanError", scanErrorTy)],
+    globals := fusedErrorGlobals,
+    defaults := [("Refusal", [("reason", 0), ("offset", 0), ("depth", 0)])],
+    errorNames := errorNameTable,
+    layout := parserErrorLayout,
+    spans := uniformSpans }
+
+#guard (match encodeSourceCtx? (plainCtx uniformSpans) refusalFusedSourceText with
+  | some c =>
+      c.types.find? (fun p => p.1 == "Refusal") == some ("Refusal", refusalTy) &&
+        c.defaults == [("Refusal", [("reason", 0), ("offset", 0), ("depth", 0)])]
+  | none => false)
+
+#guard (match encodeSourceCtx? (plainCtx uniformSpans) sinkReasonDepthSourceText with
+  | some c => c.globals == fusedErrorGlobals
+  | none => false)
+
+#guard (match encodeSource? errorFlowCtx failDepthFusedSourceText with
+  | some p => p.funcs == [failFunc, failDepthFunc] &&
+      p.globals == fusedErrorGlobals &&
+      p.layout == parserErrorLayout &&
       p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 0
   | none => false)
 
