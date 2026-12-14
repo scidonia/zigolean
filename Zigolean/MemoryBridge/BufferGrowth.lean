@@ -521,6 +521,443 @@ theorem sinkGrow_fail_spec {A : AllocOp} (hA : A.Admissible)
       refine ⟨hwfR, hcells, ?_⟩
       exact SinkState.WF_cells_congr hcells.symm hs
 
+private theorem rawFree_cells_other {m : Mem} {p : Ptr} {c : Cell}
+    (hc : m.cells p.prov.id = some c) (hgen : c.gen = p.prov.gen)
+    (hown : c.owner = .zig) (hrefs : c.refs = 0) (hbor : c.borrows = 0)
+    (hoff : p.offset = 0) (hborp : p.borrowed = false)
+    {id : AllocId} (hid : id ≠ p.prov.id) :
+    (rawFree m p).cells id = m.cells id := by
+  have hraw := (rawFree_of_cell (p := p) hc hgen hown hrefs hbor hoff hborp).2
+  rw [hraw]
+  change (if id = p.prov.id then none else m.cells id) = m.cells id
+  exact if_neg hid
+
+private theorem sinkGrow_inBounds_of_cell {m : Mem} {p : Ptr} {c : Cell} {ext : Nat}
+    (hc : m.cells p.prov.id = some c) (hgen : c.gen = p.prov.gen)
+    (hoff : p.offset = 0) (hw : p.width = 1) (hext : c.extent = ext) :
+    ∀ j, j < ext → p.InBounds m j := by
+  intro j hj
+  refine ⟨c, hc, hgen, ?_⟩
+  rw [hoff, hw, hext]
+  omega
+
+theorem sinkGrow_ok_spec {A : AllocOp} (hA : A.Admissible)
+    {nodeElemSize : Nat} {m : Mem} {s s' : SinkState} {m' : Mem}
+    (hwf : m.WF) (hs : SinkState.WF nodeElemSize s m)
+    (h : SinkGrow A nodeElemSize m s (.ok s' m')) :
+    m'.WF ∧
+    SinkState.WF nodeElemSize s' m' ∧
+    s'.nodeCount = s.nodeCount ∧
+    s'.cap = (if s.cap = 0 then 64 else s.cap * 2) := by
+  cases h with
+  | ok m1 m2 m3 m4 m5 m6 m7 m8 s pn pl hcap h1 h2 hzero hcopyN hcopyP hcopyC hm7 hm8 =>
+    let capNew : Nat := if s.cap = 0 then 64 else s.cap * 2
+    have hcapNew_def : capNew = (if s.cap = 0 then 64 else s.cap * 2) := rfl
+    have h1' : sliceAlloc A m nodeElemSize capNew = .ok (some pn) capNew m1 := h1
+    have h2' : sliceAlloc A m1 4 (capNew * 2) = .ok (some pl) (capNew * 2) m2 := h2
+    have hzero' : writeRange pl (fun _ => 0) (capNew * 4) (capNew * 4) m2 = .ok m3 := hzero
+    have hcopyC' : copyRange pl (s.layoutPtr.getD pl) (capNew * 4) (s.cap * 4)
+        (s.nodeCount * 4) m5 = .ok m6 := hcopyC
+    obtain ⟨hwf1, hp1⟩ := sliceAlloc_ok_fields hA hwf h1'
+    obtain ⟨hoffn, hwidn, hconn, hborn, hcelln, hother1⟩ := hp1 pn rfl
+    obtain ⟨cn1, hcn1, hgn1, hon1, hxn1, hrn1, hbn1⟩ := hcelln
+    have hfresh_pn_m : m.cells pn.prov.id = none :=
+      sliceAlloc_ok_fresh hA hwf h1' pn rfl
+    obtain ⟨hwf2, hp2⟩ := sliceAlloc_ok_fields hA hwf1 h2'
+    obtain ⟨hoffl, hwidl, hconl, hborl, hcelll, hother2⟩ := hp2 pl rfl
+    obtain ⟨cl2, hcl2, hgl2, hol2, hxl2, hrl2, hbl2⟩ := hcelll
+    have hfresh_pl_m1 : m1.cells pl.prov.id = none :=
+      sliceAlloc_ok_fresh hA hwf1 h2' pl rfl
+    have hpn_pl : pn.prov.id ≠ pl.prov.id := by
+      intro heq
+      have hsome : m1.cells pl.prov.id = some cn1 := by
+        rw [← heq]
+        exact hcn1
+      rw [hfresh_pl_m1] at hsome
+      cases hsome
+    have hxl2' : cl2.extent = capNew * 8 := by
+      rw [hxl2]
+      omega
+    have hcn2 : m2.cells pn.prov.id = some cn1 := by
+      rw [hother2 pn.prov.id hpn_pl]
+      exact hcn1
+    have hdst_zero : ∀ j, j < capNew * 4 →
+        pl.InBounds m2 (capNew * 4 + j) := by
+      intro j hj
+      exact sinkGrow_inBounds_of_cell hcl2 hgl2 hoffl hwidl hxl2' (capNew * 4 + j) (by omega)
+    obtain ⟨m3s, hwrite3, hwf3s, hframe3s, hbnds3, hread3s, hmeta3⟩ :=
+      writeRange_spec (db := capNew * 4) (n := capNew * 4)
+        hwidl hconl hwf2 hdst_zero
+    have hm3eq : m3s = m3 := by
+      injection hwrite3.symm.trans hzero'
+    subst m3s
+    obtain ⟨cl3, hcl3, hgl3r, hxl3r, hol3r, hrl3r, hbl3r⟩ := hmeta3 cl2 hcl2
+    have hgl3 : cl3.gen = pl.prov.gen := hgl3r.trans hgl2
+    have hxl3 : cl3.extent = capNew * 8 := hxl3r.trans hxl2'
+    have hol3 : cl3.owner = .zig := hol3r.trans hol2
+    have hrl3 : cl3.refs = 0 := hrl3r.trans hrl2
+    have hbl3 : cl3.borrows = 0 := hbl3r.trans hbl2
+    have hcn3 : m3.cells pn.prov.id = some cn1 := by
+      rw [hframe3s pn.prov.id hpn_pl]
+      exact hcn2
+    by_cases hcap0 : s.cap = 0
+    · unfold SinkState.WF at hs
+      rw [hcap0] at hs
+      dsimp only at hs
+      obtain ⟨hNle0, hnp_none, hlp_none⟩ := hs
+      have hN0 : s.nodeCount = 0 := by omega
+      have hcopyN0 : copyRange pn (s.nodePtr.getD pn) 0 0 0 m3 = .ok m4 := by
+        simpa [hN0] using hcopyN
+      have hm4z : m4 = m3 := by
+        injection hcopyN0.symm.trans (copyRange_zero pn (s.nodePtr.getD pn) 0 0 m3)
+      have hcopyP0 : copyRange pl (s.layoutPtr.getD pl) 0 0 0 m4 = .ok m5 := by
+        simpa [hN0] using hcopyP
+      have hm5z : m5 = m4 := by
+        injection hcopyP0.symm.trans (copyRange_zero pl (s.layoutPtr.getD pl) 0 0 m4)
+      have hcopyC0 : copyRange pl (s.layoutPtr.getD pl) (capNew * 4) (s.cap * 4) 0 m5 = .ok m6 := by
+        simpa [hN0] using hcopyC'
+      have hm6z : m6 = m5 := by
+        injection hcopyC0.symm.trans
+          (copyRange_zero pl (s.layoutPtr.getD pl) (capNew * 4) (s.cap * 4) m5)
+      have hm7z : m7 = m6 := by
+        have h' := hm7
+        simp [hnp_none] at h'
+        exact h'.symm
+      have hm8z : m' = m7 := by
+        have h' := hm8
+        simp [hlp_none] at h'
+        exact h'.symm
+      have hm8m3 : m' = m3 :=
+        hm8z.trans (hm7z.trans (hm6z.trans (hm5z.trans hm4z)))
+      rw [hm8m3]
+      refine ⟨hwf3s, ?_, rfl, rfl⟩
+      have hcapNew64 : capNew = 64 := by
+        rw [hcapNew_def]
+        exact if_pos hcap0
+      have hstate : SinkState.WF nodeElemSize ⟨some pn, some pl, capNew, s.nodeCount⟩ m3 := by
+        rw [hcapNew64, hN0]
+        obtain ⟨c, hc⟩ : ∃ c, (64 : Nat) = c + 1 := ⟨63, rfl⟩
+        rw [hc]
+        unfold SinkState.WF
+        dsimp only
+        refine ⟨by omega, ?_⟩
+        refine ⟨pn, pl, rfl, rfl, hpn_pl, hoffn, hwidn, hconn, hborn,
+          hoffl, hwidl, hconl, hborl, ?_, ?_, ?_, ?_, ?_⟩
+        · refine ⟨cn1, hcn3, hgn1, hon1, ?_, hrn1, hbn1⟩
+          rw [← hc, ← hcapNew64]
+          exact hxn1
+        · refine ⟨cl3, hcl3, hgl3, hol3, ?_, hrl3, hbl3⟩
+          rw [← hc, ← hcapNew64]
+          exact hxl3
+        · intro j hj
+          simp only [Nat.zero_mul] at hj
+          omega
+        · intro j hj
+          simp only [Nat.zero_mul] at hj
+          omega
+        · intro j hj
+          simp only [Nat.zero_mul] at hj
+          omega
+      exact hcapNew_def ▸ hstate
+    · have hcapNew_eq : capNew = s.cap * 2 := by
+        rw [hcapNew_def]
+        exact if_neg hcap0
+      obtain ⟨cOld, hcOld⟩ : ∃ c, s.cap = c + 1 :=
+        Nat.exists_eq_succ_of_ne_zero hcap0
+      have hs_unf := hs
+      unfold SinkState.WF at hs_unf
+      obtain ⟨hNle, hs_match⟩ := hs_unf
+      rw [hcOld] at hs_match
+      dsimp only at hs_match
+      obtain ⟨pn0, pl0, hnp, hlp, hndistOld, hoffn0, hwidn0, hconn0, hborn0,
+        hoffl0, hwidl0, hconl0, hborl0, hcnOldSpec, hclOldSpec,
+        hreadNold, hreadPold, hreadCold⟩ := hs_match
+      rw [← hcOld] at hreadCold
+      obtain ⟨cnOld, hcnOld_m, hgenCNold, hownCNold, hextCNold, hrefsCNold,
+        hborNCellOld⟩ := hcnOldSpec
+      obtain ⟨clOld, hclOld_m, hgenCLold, hownCLold, hextCLold, hrefsCLold,
+        hborLCellOld⟩ := hclOldSpec
+      have hpn_ne_pn0 : pn.prov.id ≠ pn0.prov.id := by
+        intro heq
+        have hsome : m.cells pn.prov.id = some cnOld := by
+          rw [heq]
+          exact hcnOld_m
+        rw [hfresh_pn_m] at hsome
+        cases hsome
+      have hpn_ne_pl0 : pn.prov.id ≠ pl0.prov.id := by
+        intro heq
+        have hsome : m.cells pn.prov.id = some clOld := by
+          rw [heq]
+          exact hclOld_m
+        rw [hfresh_pn_m] at hsome
+        cases hsome
+      have hcnOld_m1 : m1.cells pn0.prov.id = some cnOld := by
+        rw [hother1 pn0.prov.id (Ne.symm hpn_ne_pn0)]
+        exact hcnOld_m
+      have hclOld_m1 : m1.cells pl0.prov.id = some clOld := by
+        rw [hother1 pl0.prov.id (Ne.symm hpn_ne_pl0)]
+        exact hclOld_m
+      have hpl_ne_pn0 : pl.prov.id ≠ pn0.prov.id := by
+        intro heq
+        have hsome : m1.cells pl.prov.id = some cnOld := by
+          rw [heq]
+          exact hcnOld_m1
+        rw [hfresh_pl_m1] at hsome
+        cases hsome
+      have hpl_ne_pl0 : pl.prov.id ≠ pl0.prov.id := by
+        intro heq
+        have hsome : m1.cells pl.prov.id = some clOld := by
+          rw [heq]
+          exact hclOld_m1
+        rw [hfresh_pl_m1] at hsome
+        cases hsome
+      have hcnOld_m2 : m2.cells pn0.prov.id = some cnOld := by
+        rw [hother2 pn0.prov.id (Ne.symm hpl_ne_pn0)]
+        exact hcnOld_m1
+      have hclOld_m2 : m2.cells pl0.prov.id = some clOld := by
+        rw [hother2 pl0.prov.id (Ne.symm hpl_ne_pl0)]
+        exact hclOld_m1
+      have hcnOld_m3 : m3.cells pn0.prov.id = some cnOld := by
+        rw [hframe3s pn0.prov.id (Ne.symm hpl_ne_pn0)]
+        exact hcnOld_m2
+      have hclOld_m3 : m3.cells pl0.prov.id = some clOld := by
+        rw [hframe3s pl0.prov.id (Ne.symm hpl_ne_pl0)]
+        exact hclOld_m2
+      have hreadN3 : ∀ j, j < s.nodeCount * nodeElemSize → pn0.Readable m3 j := by
+        intro j hj
+        exact Ptr.Readable.same_cells (hcnOld_m3.trans hcnOld_m.symm) (hreadNold j hj)
+      have hreadP3 : ∀ j, j < s.nodeCount * 4 → pl0.Readable m3 j := by
+        intro j hj
+        exact Ptr.Readable.same_cells (hclOld_m3.trans hclOld_m.symm) (hreadPold j hj)
+      have hNleCapNew : s.nodeCount ≤ capNew := by
+        rw [hcapNew_eq]
+        omega
+      have hN_lt_capNew : s.nodeCount < capNew := by
+        rw [hcapNew_eq]
+        omega
+      have hN4leCapNew4 : s.nodeCount * 4 ≤ capNew * 4 := by
+        omega
+      have hN4leCapNew8 : s.nodeCount * 4 ≤ capNew * 8 := by
+        omega
+      have hgetN : s.nodePtr.getD pn = pn0 := by
+        rw [hnp]
+        rfl
+      have hgetL : s.layoutPtr.getD pl = pl0 := by
+        rw [hlp]
+        rfl
+      have hcopyNpos : copyRange pn pn0 0 0 (s.nodeCount * nodeElemSize) m3 = .ok m4 := by
+        simpa [hgetN] using hcopyN
+      have hreadN3' : ∀ j, j < s.nodeCount * nodeElemSize →
+          pn0.Readable m3 (0 + j) := by
+        intro j hj
+        simpa using hreadN3 j hj
+      have hdstN : ∀ j, j < s.nodeCount * nodeElemSize → pn.InBounds m3 (0 + j) := by
+        intro j hj
+        have hjlt : j < capNew * nodeElemSize :=
+          Nat.lt_of_lt_of_le hj (Nat.mul_le_mul_right nodeElemSize hNleCapNew)
+        have hb := sinkGrow_inBounds_of_cell hcn3 hgn1 hoffn hwidn hxn1 j hjlt
+        simpa using hb
+      obtain ⟨m4s, hcopyN_s, hwf4s, hframe4, hbnds4, hread4s, hmeta4⟩ :=
+        copyRange_spec (db := 0) (sb := 0) (n := s.nodeCount * nodeElemSize)
+          hpn_ne_pn0 hwidn hconn hwidn0 hwf3s hreadN3' hdstN
+      have hm4eq : m4s = m4 := by
+        injection hcopyN_s.symm.trans hcopyNpos
+      subst m4s
+      obtain ⟨cn4, hcn4, hgn4r, hxn4r, hon4r, hrn4r, hbn4r⟩ := hmeta4 cn1 hcn3
+      have hgn4 : cn4.gen = pn.prov.gen := hgn4r.trans hgn1
+      have hxn4 : cn4.extent = capNew * nodeElemSize := hxn4r.trans hxn1
+      have hon4 : cn4.owner = .zig := hon4r.trans hon1
+      have hrn4 : cn4.refs = 0 := hrn4r.trans hrn1
+      have hbn4 : cn4.borrows = 0 := hbn4r.trans hbn1
+      have hcl4 : m4.cells pl.prov.id = some cl3 := by
+        rw [hframe4 pl.prov.id (Ne.symm hpn_pl)]
+        exact hcl3
+      have hclOld_m4 : m4.cells pl0.prov.id = some clOld := by
+        rw [hframe4 pl0.prov.id (Ne.symm hpn_ne_pl0)]
+        exact hclOld_m3
+      have hcnOld_m4 : m4.cells pn0.prov.id = some cnOld := by
+        rw [hframe4 pn0.prov.id (Ne.symm hpn_ne_pn0)]
+        exact hcnOld_m3
+      have hreadP4 : ∀ j, j < s.nodeCount * 4 → pl0.Readable m4 j := by
+        intro j hj
+        exact Ptr.Readable.same_cells (hclOld_m4.trans hclOld_m.symm) (hreadPold j hj)
+      have hcopyPpos : copyRange pl pl0 0 0 (s.nodeCount * 4) m4 = .ok m5 := by
+        simpa [hgetL] using hcopyP
+      have hreadP4' : ∀ j, j < s.nodeCount * 4 → pl0.Readable m4 (0 + j) := by
+        intro j hj
+        simpa using hreadP4 j hj
+      have hdstP : ∀ j, j < s.nodeCount * 4 → pl.InBounds m4 (0 + j) := by
+        intro j hj
+        have hjlt : j < capNew * 8 := Nat.lt_of_lt_of_le hj hN4leCapNew8
+        have hb := sinkGrow_inBounds_of_cell hcl4 hgl3 hoffl hwidl hxl3 j hjlt
+        simpa using hb
+      obtain ⟨m5s, hcopyP_s, hwf5s, hframe5, hbnds5, hread5s, hmeta5⟩ :=
+        copyRange_spec (db := 0) (sb := 0) (n := s.nodeCount * 4)
+          hpl_ne_pl0 hwidl hconl hwidl0 hwf4s hreadP4' hdstP
+      have hm5eq : m5s = m5 := by
+        injection hcopyP_s.symm.trans hcopyPpos
+      subst m5s
+      obtain ⟨cl5, hcl5, hgl5r, hxl5r, hol5r, hrl5r, hbl5r⟩ := hmeta5 cl3 hcl4
+      have hgl5 : cl5.gen = pl.prov.gen := hgl5r.trans hgl3
+      have hxl5 : cl5.extent = capNew * 8 := hxl5r.trans hxl3
+      have hol5 : cl5.owner = .zig := hol5r.trans hol3
+      have hrl5 : cl5.refs = 0 := hrl5r.trans hrl3
+      have hbl5 : cl5.borrows = 0 := hbl5r.trans hbl3
+      have hcn5 : m5.cells pn.prov.id = some cn4 := by
+        rw [hframe5 pn.prov.id hpn_pl]
+        exact hcn4
+      have hclOld_m5 : m5.cells pl0.prov.id = some clOld := by
+        rw [hframe5 pl0.prov.id (Ne.symm hpl_ne_pl0)]
+        exact hclOld_m4
+      have hcnOld_m5 : m5.cells pn0.prov.id = some cnOld := by
+        rw [hframe5 pn0.prov.id (Ne.symm hpl_ne_pn0)]
+        exact hcnOld_m4
+      have hcopyCpos : copyRange pl pl0 (capNew * 4) (s.cap * 4)
+          (s.nodeCount * 4) m5 = .ok m6 := by
+        simpa [hgetL] using hcopyC'
+      have hreadC5 : ∀ j, j < s.nodeCount * 4 →
+          pl0.Readable m5 (s.cap * 4 + j) := by
+        intro j hj
+        exact Ptr.Readable.same_cells (hclOld_m5.trans hclOld_m.symm) (hreadCold j hj)
+      have hdstC : ∀ j, j < s.nodeCount * 4 →
+          pl.InBounds m5 (capNew * 4 + j) := by
+        intro j hj
+        have hjlt : capNew * 4 + j < capNew * 8 := by omega
+        have hb := sinkGrow_inBounds_of_cell hcl5 hgl5 hoffl hwidl hxl5
+          (capNew * 4 + j) hjlt
+        exact hb
+      obtain ⟨m6s, hcopyC_s, hwf6s, hframe6, hbnds6, hread6s, hmeta6⟩ :=
+        copyRange_spec (db := capNew * 4) (sb := s.cap * 4)
+          (n := s.nodeCount * 4) hpl_ne_pl0 hwidl hconl hwidl0 hwf5s hreadC5 hdstC
+      have hm6eq : m6s = m6 := by
+        injection hcopyC_s.symm.trans hcopyCpos
+      subst m6s
+      obtain ⟨cl6, hcl6, hgl6r, hxl6r, hol6r, hrl6r, hbl6r⟩ := hmeta6 cl5 hcl5
+      have hgl6 : cl6.gen = pl.prov.gen := hgl6r.trans hgl5
+      have hxl6 : cl6.extent = capNew * 8 := hxl6r.trans hxl5
+      have hol6 : cl6.owner = .zig := hol6r.trans hol5
+      have hrl6 : cl6.refs = 0 := hrl6r.trans hrl5
+      have hbl6 : cl6.borrows = 0 := hbl6r.trans hbl5
+      have hcn6 : m6.cells pn.prov.id = some cn4 := by
+        rw [hframe6 pn.prov.id hpn_pl]
+        exact hcn5
+      have hclOld_m6 : m6.cells pl0.prov.id = some clOld := by
+        rw [hframe6 pl0.prov.id (Ne.symm hpl_ne_pl0)]
+        exact hclOld_m5
+      have hcnOld_m6 : m6.cells pn0.prov.id = some cnOld := by
+        rw [hframe6 pn0.prov.id (Ne.symm hpl_ne_pn0)]
+        exact hcnOld_m5
+      have hm7' : rawFree m6 pn0 = m7 := by
+        have h' := hm7
+        simp [hnp] at h'
+        exact h'
+      have hm8' : rawFree m7 pl0 = m' := by
+        have h' := hm8
+        simp [hlp] at h'
+        exact h'
+      have hfreeN := rawFree_of_cell (m := m6) (p := pn0) (c := cnOld)
+        hcnOld_m6 hgenCNold hownCNold hrefsCNold hborNCellOld hoffn0 hborn0
+      have hwf7 : m7.WF := by
+        rw [← hm7']
+        rw [hfreeN.2]
+        exact Mem.free_wf hwf6s hfreeN.1
+      have hpn_m7cells : m7.cells pn.prov.id = m6.cells pn.prov.id := by
+        rw [← hm7']
+        exact rawFree_cells_other hcnOld_m6 hgenCNold hownCNold hrefsCNold
+          hborNCellOld hoffn0 hborn0 hpn_ne_pn0
+      have hcn7 : m7.cells pn.prov.id = some cn4 := by
+        rw [hpn_m7cells]
+        exact hcn6
+      have hpl_m7cells : m7.cells pl.prov.id = m6.cells pl.prov.id := by
+        rw [← hm7']
+        exact rawFree_cells_other hcnOld_m6 hgenCNold hownCNold hrefsCNold
+          hborNCellOld hoffn0 hborn0 hpl_ne_pn0
+      have hcl7 : m7.cells pl.prov.id = some cl6 := by
+        rw [hpl_m7cells]
+        exact hcl6
+      have hclOld_m7 : m7.cells pl0.prov.id = some clOld := by
+        rw [← hm7']
+        rw [rawFree_cells_other hcnOld_m6 hgenCNold hownCNold hrefsCNold
+          hborNCellOld hoffn0 hborn0 (Ne.symm hndistOld)]
+        exact hclOld_m6
+      have hfreeL := rawFree_of_cell (m := m7) (p := pl0) (c := clOld)
+        hclOld_m7 hgenCLold hownCLold hrefsCLold hborLCellOld hoffl0 hborl0
+      have hwf8 : m'.WF := by
+        rw [← hm8']
+        rw [hfreeL.2]
+        exact Mem.free_wf hwf7 hfreeL.1
+      have hpn_m8cells : m'.cells pn.prov.id = m7.cells pn.prov.id := by
+        rw [← hm8']
+        exact rawFree_cells_other hclOld_m7 hgenCLold hownCLold hrefsCLold
+          hborLCellOld hoffl0 hborl0 hpn_ne_pl0
+      have hcn8 : m'.cells pn.prov.id = some cn4 := by
+        rw [hpn_m8cells]
+        exact hcn7
+      have hpl_m8cells : m'.cells pl.prov.id = m7.cells pl.prov.id := by
+        rw [← hm8']
+        exact rawFree_cells_other hclOld_m7 hgenCLold hownCLold hrefsCLold
+          hborLCellOld hoffl0 hborl0 hpl_ne_pl0
+      have hcl8 : m'.cells pl.prov.id = some cl6 := by
+        rw [hpl_m8cells]
+        exact hcl7
+      have hpn_cells_m4_m8 : m'.cells pn.prov.id = m4.cells pn.prov.id := by
+        rw [hpn_m8cells, hpn_m7cells,
+          hframe6 pn.prov.id hpn_pl, hframe5 pn.prov.id hpn_pl]
+      have hread_pn_m8 : ∀ j, j < s.nodeCount * nodeElemSize → pn.Readable m' j := by
+        intro j hj
+        have hr := hread4s j hj
+        have hr' : pn.Readable m4 j := by simpa using hr
+        exact Ptr.Readable.same_cells hpn_cells_m4_m8 hr'
+      have hread_pl_pre_m5 : ∀ j, j < s.nodeCount * 4 → pl.Readable m5 j := by
+        intro j hj
+        have h := hread5s j hj
+        simpa using h
+      have hread_pl_pre_m6 : ∀ j, j < s.nodeCount * 4 → pl.Readable m6 j := by
+        intro j hj
+        have hjlt : j < capNew * 4 := Nat.lt_of_lt_of_le hj hN4leCapNew4
+        exact copyRange_preserves_readable_before hwidl hjlt hcopyCpos
+          (hread_pl_pre_m5 j hj)
+      have hpl_cells_m6_m8 : m'.cells pl.prov.id = m6.cells pl.prov.id := by
+        rw [hpl_m8cells, hpl_m7cells]
+      have hread_pl_pre_m8 : ∀ j, j < s.nodeCount * 4 → pl.Readable m' j := by
+        intro j hj
+        exact Ptr.Readable.same_cells hpl_cells_m6_m8 (hread_pl_pre_m6 j hj)
+      have hread_pl_suf_m8 : ∀ j, j < s.nodeCount * 4 →
+          pl.Readable m' (capNew * 4 + j) := by
+        intro j hj
+        exact Ptr.Readable.same_cells hpl_cells_m6_m8 (hread6s j hj)
+      have hcapNew_ne : capNew ≠ 0 := by
+        intro h0
+        rw [hcapNew_eq] at h0
+        omega
+      obtain ⟨cNew, hcNew⟩ : ∃ c, capNew = c + 1 :=
+        Nat.exists_eq_succ_of_ne_zero hcapNew_ne
+      have hNleNew : s.nodeCount ≤ cNew + 1 := by
+        rw [← hcNew]
+        exact hNleCapNew
+      refine ⟨hwf8, ?_, rfl, rfl⟩
+      have hstate : SinkState.WF nodeElemSize ⟨some pn, some pl, capNew, s.nodeCount⟩ m' := by
+        rw [hcNew]
+        unfold SinkState.WF
+        dsimp only
+        refine ⟨hNleNew, ?_⟩
+        refine ⟨pn, pl, rfl, rfl, hpn_pl, hoffn, hwidn, hconn, hborn,
+          hoffl, hwidl, hconl, hborl, ?_, ?_, ?_, ?_, ?_⟩
+        · refine ⟨cn4, hcn8, hgn4, hon4, ?_, hrn4, hbn4⟩
+          rw [← hcNew]
+          exact hxn4
+        · refine ⟨cl6, hcl8, hgl6, hol6, ?_, hrl6, hbl6⟩
+          rw [← hcNew]
+          exact hxl6
+        · intro j hj
+          exact hread_pn_m8 j hj
+        · intro j hj
+          exact hread_pl_pre_m8 j hj
+        · intro j hj
+          have h := hread_pl_suf_m8 j hj
+          simpa [hcNew] using h
+      exact hcapNew_def ▸ hstate
+
 theorem Ptr.inBounds_of_cell {m : Mem} {p : Ptr} {c : Cell} {ext : Nat}
     (hc : m.cells p.prov.id = some c) (hgen : c.gen = p.prov.gen)
     (hoff : p.offset = 0) (hw : p.width = 1) (hext : c.extent = ext) :

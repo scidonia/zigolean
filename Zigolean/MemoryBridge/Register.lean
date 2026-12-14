@@ -14,6 +14,7 @@ token identity, so their source-level strengthening is explicit in
 `InputBuffer`/`BytesSink` rather than silently assumed.
 -/
 import Zigolean.CPython.Private
+import Zigolean.CPython.Multiplicity
 import Zigolean.MemoryBridge.InputBuffer
 import Zigolean.MemoryBridge.LocalAlloc
 import Zigolean.MemoryBridge.BytesSink
@@ -21,6 +22,9 @@ import Zigolean.MemoryBridge.UnicodeStorage
 import Zigolean.MemoryBridge.DictRefs
 import Zigolean.MemoryBridge.BufferGrowth
 import Zigolean.MemoryBridge.BoundaryWalls
+import Zigolean.MemoryBridge.ParserFrameWall
+import Zigolean.MemoryBridge.C3Walls
+import Zigolean.MemoryBridge.C3Interface
 import Zigolean.MemoryBridge.SourceSlices
 
 set_option autoImplicit false
@@ -89,11 +93,11 @@ def obligations : List Obligation :=
   , ⟨"N4-IB2", .inputBuffer, .conditional,
       "InputBuffer.docView_fail_preserves_input (InputOps.Admissible premise)"⟩
   , ⟨"N4-IB3", .inputBuffer, .wall,
-      "statement wall (not proved): no M1 source-semantics instantiation for shipped zigolean_fused_ext.materialize; BoundaryWalls.parserAdmissible_not_automatic shows the frame is not implied by the input boundary; Register.acquire_duplicate_not_safe shows C2 cannot hold the builder's duplicate cached references"⟩
+      "statement wall (not proved): no M1 source-semantics instantiation for shipped zigolean_fused_ext.materialize; ParserFrameWall.memorySafety_allows_nonInputCell_loss shows MemorySafety does not guarantee preservation of non-input cells, MaterializeTransitionAdmissible names the required M1 frame interface, and InputBuffer/BoundaryWalls.parserAdmissible_not_automatic plus ParserFrameWall.inputOps_admissible_not_entail_parserAdmissible show the boundary does not entail the frame"⟩
   , ⟨"N4-LA6", .localAlloc, .proved,
-      "BufferGrowth.sinkGrow_fail_spec (second-allocation rollback) and noOwnerEnsure_ok_spec/fail_spec, ownerEnsure_ok_spec/fail_spec (Buffer.ensure under AllocOp/OwnerGrow contracts); SinkGrow.ok success branch is modeled only (N4-LA7)"⟩
-  , ⟨"N4-LA7", .localAlloc, .wall,
-      "BufferGrowth.SinkGrow.ok constructor models the success copy/free branch but has no preservation theorem; success-branch state/memory proof is not claimed"⟩
+      "BufferGrowth.sinkGrow_fail_spec (second-allocation rollback) and BufferGrowth.sinkGrow_ok_spec (success copy/free preservation) plus noOwnerEnsure_ok_spec/fail_spec, ownerEnsure_ok_spec/fail_spec (Buffer.ensure under AllocOp/OwnerGrow contracts)"⟩
+  , ⟨"N4-LA7", .localAlloc, .proved,
+      "BufferGrowth.sinkGrow_ok_spec (success-branch WF, state WF, nodeCount and cap preservation)"⟩
   , ⟨"N4-LA1", .localAlloc, .proved, "LocalAlloc.m1Alloc_admissible"⟩
   , ⟨"N4-LA2", .localAlloc, .proved, "LocalAlloc.sliceAlloc_ok_spec"⟩
   , ⟨"N4-LA3", .localAlloc, .proved, "LocalAlloc.copyLoop_spec"⟩
@@ -124,7 +128,9 @@ def obligations : List Obligation :=
   , ⟨"N4-DO5", .dictOwnership, .conditional,
       "DictRefs.dictSourceLoop_ok / dictSourceLoop_fail (pair-loop composition; distinct owned pair ids and pair-step premises)"⟩
   , ⟨"N4-RC1", .refcounts, .wall,
-      "Register.acquire_duplicate_not_safe (C2 set has no multiplicity)"⟩
+      "Register.acquire_duplicate_not_safe (old Invocation.Safe owns a single Nodup set; retained unchanged)"⟩
+  , ⟨"N4-RC1M", .refcounts, .proved,
+      "Multiplicity.acquire_multiSafe / acquire_duplicate_multiSafe / releaseOne_multiSafe / Safe.toMultiSafe and MultiplicityChecks.witness_duplicate_singleton_multiSafe (multiplicity-owned C2 extension accepts duplicate cached references while retaining borrow and exception invariants)"⟩
   , ⟨"N4-RC2", .refcounts, .proved,
       "BytesSink.sinkRelease_safe / sinkTake_safe"⟩
   , ⟨"N4-EX1", .exceptions, .proved,
@@ -132,11 +138,11 @@ def obligations : List Obligation :=
   , ⟨"N4-EX2", .exceptions, .conditional,
       "DictRefs.dictSource_pair_failure (error-slot hypothesis)"⟩
   , ⟨"N4-FF1", .ffiBoundary, .wall,
-      "BoundaryWalls.inputOps_admissible_wall / bytesAsStringAndSize_raw_arbitrary / unicodeAsUTF8AndSize_raw_arbitrary: C3/C7 span and release posts do not entail InputOps.Admissible; sampleOps_admissible only witnesses the interface"⟩
+      "statement wall (not proved): BoundaryWalls.inputOps_admissible_wall / bytesAsStringAndSize_raw_arbitrary / unicodeAsUTF8AndSize_raw_arbitrary and C3Walls.byteArrayAsString_raw_arbitrary / objectGetBuffer_raw_len_arbitrary / objectGetBuffer_release_can_target_other exhibit the missing span and token clauses; C3Interface.C3StrengthenedPostClauses only names the seven clauses of InputOps.Admissible (definitionally equivalent; sampleOps_c3_clauses witnesses satisfiability, not a C3 contract instance). A non-vacuous C3 postOk bridge is a separate model-construction item: the existing Mem.ofInvocation image gives every cell extent 1 and sets M1 borrows from Invocation.borrowed (objectGetBuffer acquires into owned, not borrowed), so it does not satisfy the buffer span/borrow clauses, and C2 owned is an untagged list"⟩
   , ⟨"N4-FF2", .ffiBoundary, .wall,
-      "Register.bytesAsString_raw_not_tied"⟩
+      "Register.bytesAsString_raw_not_tied and C3Walls.byteArrayAsString_raw_arbitrary / objectGetBuffer_raw_len_arbitrary"⟩
   , ⟨"N4-FF3", .ffiBoundary, .wall,
-      "Register.bufferRelease_token_not_functional"⟩
+      "Register.bufferRelease_token_not_functional and C3Walls.objectGetBuffer_release_can_target_other"⟩
   , ⟨"N4-CB1", .compilerBoundary, .external,
       "X3 stock Zig compiler / LLVM not formalized"⟩ ]
 
