@@ -1,11 +1,11 @@
 /-
-Textual source-anchor checks for the first N3 slice, in the pattern of
-`Zigolean.Python.ProofChecks`: `#eval` verifies that every pinned source
-expression occurs verbatim in the working Zig files.  This is a preflight for
-the by-inspection source relation and is not a Zig parser or semantics; the
-whole-file sha256 and blob are verified out of band (`sha256sum`,
-`git hash-object`) and recorded in this module's doc comments and the final
-report.
+Textual source-anchor checks for the encoder source-refinement slices, in the
+pattern of `Zigolean.Python.ProofChecks`: `#eval` verifies that every pinned
+source expression and every transcribed source slice occurs verbatim in the
+working Zig files.  This is a preflight for the by-inspection source relation
+and is not a Zig parser or semantics; the whole-file sha256 and slice digests
+are verified out of band (`sha256sum`, `git hash-object`) and recorded in the
+modules' doc comments.
 
 `python/src/zigolean_dumps.zig` blob `9087ad1e…`, sha256
 `113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4`;
@@ -15,6 +15,12 @@ report.
 import Zigolean.Theory.ZigSubset.Encoder.Relation
 import Zigolean.Theory.ZigSubset.Encoder.EscapeSource
 import Zigolean.Theory.ZigSubset.Encoder.OptionsSource
+import Zigolean.Theory.ZigSubset.Encoder.Externs
+import Zigolean.Theory.ZigSubset.Encoder.BufferSource
+import Zigolean.Theory.ZigSubset.Encoder.CursorSource
+import Zigolean.Theory.ZigSubset.Encoder.IntSource
+import Zigolean.Theory.ZigSubset.Encoder.GuardSource
+import Zigolean.Theory.ZigSubset.Encoder.StringSource
 
 open Zigolean.Theory.ZigSubset.Encoder
 open Zigolean.Python.Dumps
@@ -55,8 +61,103 @@ def encoderDumpsAnchors : List String :=
     "return row[7];",
     "inline fn needsEscape(b: u8) bool {",
     "return escape_table[b][7] != 0;",
+    -- Buffer, growth, and the single-byte/append writers.
+    "pub const Buffer = struct {",
+    "const inline_cap = 512;",
+    "inline fn ensure(self: *Buffer, extra: usize) EncodeError!void {",
+    "const need = std.math.add(usize, self.len, extra) catch return error.NoMemory;",
+    "if (need <= self.cap) return;",
+    "var new_cap: usize = @max(self.cap, 8192);",
+    "while (new_cap < need) new_cap = std.math.mul(usize, new_cap, 4) catch return error.NoMemory;",
+    "const raw = owner.grow(owner.ctx, self.heap, self.len, new_cap) orelse",
+    "if (self.heap == null) copyBytes(new, self.baseConst()[0..self.len]);",
+    "const raw = malloc(new_cap) orelse return error.NoMemory;",
+    "if (self.heap) |old| free(old);",
+    "pub inline fn appendByte(self: *Buffer, b: u8) EncodeError!void {",
+    "if (self.len >= self.cap) try self.ensure(1);",
+    "self.base()[self.len] = b;",
+    "pub inline fn appendSlice(self: *Buffer, s: []const u8) EncodeError!void {",
+    "if (s.len > self.cap - self.len) try self.ensure(s.len);",
+    "pub fn reset(self: *Buffer) void {",
+    "pub fn deinit(self: *Buffer) void {",
+    -- Integer text writers and their digit tables.
+    "inline fn writeDigits32(p_in: [*]u8, negative: bool, magnitude: u32) usize {",
+    "inline fn writeDigits(p_in: [*]u8, negative: bool, magnitude: u64) usize {",
+    "const n = decimalDigitCount(magnitude);",
+    "const dec_digits_lut: [200]u8 = blk: {",
+    "inline fn writePair(p: [*]u8, index: u32) void {",
+    "inline fn write4(p: [*]u8, n: u32) usize {",
+    "inline fn write4Pad(p: [*]u8, n: u32) void {",
+    "inline fn decimalDigitCount(v: u64) usize {",
+    "const log2v: u32 = 63 - @clz(v | 1);",
+    "var d: usize = @intCast((log2v * 1233) >> 12);",
+    "pub fn writeIntText(out: *[key_text_cap]u8, negative: bool, magnitude: u64) []const u8 {",
+    -- Cursor writers.
+    "pub const Cursor = struct {",
+    "pub fn refill(self: *Cursor, want: usize) EncodeError!void {",
+    "if (self.buf.cap - self.buf.len < want) try self.buf.ensure(want);",
+    "pub inline fn putByte(self: *Cursor, b: u8) EncodeError!void {",
+    "if (self.p == self.end) try self.refill(16);",
+    "pub fn appendBytes(self: *Cursor, s: []const u8) EncodeError!void {",
+    "if (s.len > self.room()) try self.refill(s.len);",
+    "pub inline fn putUnchecked(self: *Cursor, s: []const u8) void {",
+    "pub inline fn putBoolUnchecked(self: *Cursor, value: bool) void {",
+    "pub inline fn putNullUnchecked(self: *Cursor) void {",
+    -- Cycle and depth guard.
+    "pub const Guard = struct {",
+    "const bucket_count = 128;",
+    "const no_index = std.math.maxInt(u16);",
+    "const mixed = (key >> 4) *% @as(usize, 0x9E37_79B9_7F4A_7C15);",
+    "return @intCast(mixed >> 57);",
+    "if (self.depth >= max_depth) return error.DepthExceeded;",
+    "if (self.depth == 0) self.prepareBuckets();",
+    "while (@as(usize, j) < self.depth) : (j = @truncate(self.links[j])) {",
+    "if (self.ids[j] == key) return error.CircularReference;",
+    "self.links[index] = (@as(u32, @intCast(bucket)) << 16) | @as(u32, self.heads[bucket]);",
+    "@memset(self.heads[0..], no_index);",
+    "pub inline fn pop(self: *Guard) void {",
+    -- String and key writers.
+    "const string_reserve_limit = 512;",
+    "pub inline fn putString(self: *Cursor, value: []const u8) EncodeError!void {",
+    "if (value.len <= string_reserve_limit) return self.putReservedQuoted(value, false, true);",
+    "inline fn putReservedQuoted(",
+    "const extra = 6 * remaining + 16;",
+    "inline fn putCheckedQuoted(self: *Cursor, value: []const u8, key: bool) EncodeError!void {",
+    "inline fn escapeBodyReserved(self: *Cursor, value: []const u8, from: usize) EncodeError!void {",
+    "fn escapeBodyFrom(self: *Cursor, value: []const u8, from: usize) EncodeError!void {",
+    "inline fn copyCleanPrefix(out: [*]u8, value: []const u8) usize {",
+    "inline fn needsEscape(b: u8) bool {",
     writeEscapeSourceText,
-    optionsFromBitsSourceText ]
+    optionsFromBitsSourceText,
+    ensureSourceText,
+    appendByteSourceText,
+    appendSliceSourceText,
+    deinitSourceText,
+    refillSourceText,
+    putByteSourceText,
+    appendBytesSourceText,
+    resetSourceText,
+    bucketOfSourceText,
+    prepareBucketsSourceText,
+    guardPushSourceText,
+    guardPopSourceText,
+    digitCountSourceText,
+    writeIntTextSourceText,
+    writeDigits32SourceText,
+    writeDigitsSourceText,
+    decDigitsLutSourceText,
+    writePairSourceText,
+    write4SourceText,
+    write4PadSourceText,
+    pow10SourceText,
+    decimalDigitCountSourceText,
+    putStringSourceText,
+    putReservedQuotedSourceText,
+    putStringReservedSourceText,
+    putCheckedQuotedSourceText,
+    escapeBodyReservedSourceText,
+    escapeBodyFromSourceText,
+    copyBytesSourceText ]
 
 /-- Anchors in `python/src/zigolean_json_ext.zig` for the dumps option adapter
 and snapshot/refcount obligations that remain outside this slice. -/
@@ -75,6 +176,27 @@ def adapterAnchors : List String :=
 def anchorsPresent (source : String) (anchors : List String) : Bool :=
   anchors.all (fun (a : String) => a.length > 0 && (source.splitOn a).length > 1)
 
+/-- The pinned slice digests declared by the encoder modules.  Their values are
+verified against the working Zig slices out of band with `sha256sum`; this
+check consumes every one of them and confirms the shape of a hex digest, so a
+pin cannot be dropped or silently malformed. -/
+def encoderSliceDigests : List String :=
+  [ ensureSha256, appendByteSha256, appendSliceSha256, deinitSha256,
+    copyBytesSha256,
+    refillSha256, putByteSha256, appendBytesSha256,
+    resetSha256, bucketOfSha256, prepareBucketsSha256,
+    guardPushSha256, guardPopSha256,
+    digitCountSha256, writeIntTextSha256, writeDigits32Sha256,
+    writeDigitsSha256, decDigitsLutSha256, writePairSha256,
+    write4Sha256, write4PadSha256,
+    pow10Sha256, decimalDigitCountSha256,
+    putStringSha256, putReservedQuotedSha256,
+    putStringReservedSha256, putCheckedQuotedSha256,
+    escapeBodyReservedSha256, escapeBodyFromSha256 ]
+
+def digestShapeOk (s : String) : Bool :=
+  s.length == 64 && s.all (fun c => ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f'))
+
 #eval do
   let dumps ← IO.FS.readFile "python/src/zigolean_dumps.zig"
   if anchorsPresent dumps encoderDumpsAnchors then
@@ -83,6 +205,10 @@ def anchorsPresent (source : String) (anchors : List String) : Bool :=
     let missing := encoderDumpsAnchors.filter
       (fun (a : String) => a.length == 0 || (dumps.splitOn a).length == 1)
     throw (IO.userError s!"N3 dumps source anchors missing: {missing}")
+  if encoderSliceDigests.all digestShapeOk then
+    IO.println s!"N3 slice digests: all {encoderSliceDigests.length} are 64 lowercase hex characters"
+  else
+    throw (IO.userError s!"N3 slice digests malformed: {encoderSliceDigests.filter (fun s => !digestShapeOk s)}")
   let ext ← IO.FS.readFile "python/src/zigolean_json_ext.zig"
   if anchorsPresent ext adapterAnchors then
     IO.println s!"N3 adapter anchors: all {adapterAnchors.length} occur in python/src/zigolean_json_ext.zig"
