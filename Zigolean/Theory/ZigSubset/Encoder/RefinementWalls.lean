@@ -13,28 +13,32 @@ capture/release source loop denotations and refinement, in
 `longTag` / `longDigits` byte-memory and alignment denotations in
 `Zigolean.CPython.LayoutSource`, the `pow10_f64` table and `Encoder` declaration
 denotations plus `appendShortFloat`/`floatValue`/`putFloat` control and
-renderer-policy refinements in `EncoderFloatSource`, do not cover the forms
-below.  Each row pins a source form that is still outside the Z0 source
-denotation or outside the repository's CPython model, with its working-file
-anchor and the reason.  `#eval` checks every anchor against the working files.
-No row is a theorem assumption.
+renderer-policy refinements in `EncoderFloatSource`, the source-level
+`copyBytes` block loop denotation in `Encoder.CopySource`, and the
+source-level `encodeInt`/`encodeScalar` layout dispatch, `encodeIntSlow` and
+`unicodeSpanUncached` wrapper, `raiseEncodeError` table and `encodeDocument`
+retry-control denotation in `Zigolean.CPython.AdapterSource`, do not cover the
+forms below.  Each row pins a source form that is still outside the Z0
+source denotation or outside the repository's CPython model, with its
+working-file anchor and the reason.  `#eval` checks every anchor against the
+working files.  No row is a theorem assumption.
 
 The rows split into two groups:
 
 * `python/src/zigolean_dumps.zig`: the remaining f64 arithmetic/short-form
-  search (`keyFloatText`, `writeShortFloat`, `roundToInteger`), the concrete
+  search (`keyFloatText`, `writeShortFloat`, `roundToInteger`) and the concrete
   `std.fmt` scientific renderer boundary behind the supplied `FloatRenderers`
-  policy, and the SIMD `copyBytes` form already tracked in
-  `SourceClosure.Walls`, here recorded at the R8 function boundary when they
-  are part of the still-unrefined call graph.
-* `python/src/zigolean_json_ext.zig`: CPython object/type-object dispatch,
+  policy.
+* `python/src/zigolean_json_ext.zig`: CPython object/type-object reads,
   interpreter calls, private bytes resizing, keyword argument parsing, and the
   adapter traversal that uses them.  The pure models for these paths are
   proved in `Zigolean.CPython.Options` / `PyJson`, the pinned option branch
-  trace and pure branch refinements in `AdapterRefinement`, and the in-place
-  `unicodeSpan`/`longTag`/`longDigits` byte reads, alignment casts and
-  `CpythonLayout` offsets in `LayoutSource`; the CPython 3.12 x86-64 ABI, the
-  interpreter call semantics and the Zig compiler's lowering remain external.
+  trace and pure branch refinements in `AdapterRefinement`, the in-place
+  `unicodeSpan`/`longTag`/`longDigits` byte reads and `CpythonLayout` offsets
+  in `LayoutSource`, and the scalar/long-layout, call-wrapper, exception-table
+  and retry-control denotations in `AdapterSource`; the CPython 3.12 x86-64
+  ABI, the interpreter call semantics and the Zig compiler's lowering remain
+  external.
 -/
 import Zigolean.Theory.ZigSubset.SourceClosure.Walls
 
@@ -64,12 +68,12 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn encodeIntSlow(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {"
       status := "wall"
-      reason := "fallback integer spelling calls PyObject_Str/PyUnicode_AsUTF8AndSize and decodes interpreter text" },
+      reason := "AdapterSource pins the wrapper and proves its release/length/error path to intDecimal or PyFailure; PyObject_Str/PyUnicode_AsUTF8AndSize call semantics and interpreter decimal conversion remain CPython boundary" },
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn raiseEncodeError(ctx: *EncodeCtx, err: json_encode.EncodeError) void {"
       status := "wall"
-      reason := "maps encoder errors to CPython exception objects and formats type names through CPython API" },
+      reason := "AdapterSource pins the switch table and matches DumpsError classes/messages; PyErr_NoMemory/PyErr_Format/PyErr_SetString and typeName remain CPython API boundary" },
     -- `optionFromObject` branches are pinned and source-denoted in
     -- AdapterRefinement; the function-level CPython read/call boundary is the
     -- remaining row below.
@@ -92,14 +96,9 @@ def r8Walls : List WallRow :=
     -- CPython object reads and layout dispatch.
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "inline fn encodeScalar(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!bool {"
-      status := "wall"
-      reason := "adapter scalar dispatch reads CPython ob_type/type symbols and object payloads through the CPython 3.12 ABI" },
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "noinline fn unicodeSpanUncached(obj: *PyObject) ?[]const u8 {"
       status := "wall"
-      reason := "falls back to the CPython interpreter API PyUnicode_AsUTF8AndSize, whose call semantics are external" },
+      reason := "AdapterSource pins the wrapper and proves its pointer/length result from the call outcome; PyUnicode_AsUTF8AndSize call semantics remain external" },
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn detectUnicodeLayout() void {"
@@ -155,18 +154,15 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn encodeDocument("
       status := "wall"
-      reason := "the two-pass NeedsSnapshot retry and container-copy capability branch are not source-encoded as a Z0 program" },
+      reason := "AdapterSource pins the two-pass NeedsSnapshot retry and capability reset; the container-copy capability branch (capable snapshot/PyDict_Copy selection, encodeArrayNested/encodeDictNested, and the capability-gated NeedsSnapshot sites) remains outside the source model" },
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*PyObject) callconv(.c) ?*PyObject {"
       status := "wall"
-      reason := "METH_FASTCALL CPython entry signature, keyword tuple parsing and exception mapping are C ABI boundary" },
-    -- The remaining SIMD helper source form used by the string paths.
-    { kind := .simdVector
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "inline fn copyBytes(dst: [*]u8, src: []const u8) void {"
-      status := "wall"
-      reason := "SIMD block copies are modeled only by the named CopyWall contract with a byte-wise M1 realization" } ]
+      reason := "METH_FASTCALL CPython entry signature, keyword tuple parsing and exception mapping are C ABI boundary" }
+    -- The copyBytes SIMD block loop is source-denoted in Encoder.CopySource
+    -- and its M1 realization is CopyWall.
+  ]
 
 /-- Every row has a nonempty source, anchor, status and reason. -/
 theorem r8Walls_fields :
@@ -174,7 +170,7 @@ theorem r8Walls_fields :
       !r.status.isEmpty && !r.reason.isEmpty) = true := by decide +kernel
 
 /-- The manifest carries both encoder-source and CPython-adapter walls. -/
-theorem r8Walls_length : r8Walls.length = 22 := by decide
+theorem r8Walls_length : r8Walls.length = 20 := by decide
 
 def r8WallSources : List String :=
   ["python/src/zigolean_dumps.zig", "python/src/zigolean_json_ext.zig"]

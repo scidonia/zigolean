@@ -25,8 +25,10 @@ import Zigolean.Theory.ZigSubset.Encoder.DecimalTextSource
 import Zigolean.Theory.ZigSubset.Encoder.EncoderMethodsSource
 import Zigolean.Theory.ZigSubset.Encoder.EncoderTailSource
 import Zigolean.Theory.ZigSubset.Encoder.EncoderFloatSource
+import Zigolean.Theory.ZigSubset.Encoder.CopySource
 import Zigolean.CPython.AdapterRefinement
 import Zigolean.CPython.LayoutSource
+import Zigolean.CPython.AdapterSource
 
 open Zigolean.Theory.ZigSubset.Encoder
 open Zigolean.CPython
@@ -222,7 +224,13 @@ def adapterAnchors : List String :=
     "Py_DecRef(items[i]);",
     "free(@ptrCast(items));",
     "fn encodeDocument(",
-    "error.NeedsSnapshot => {" ]
+    "error.NeedsSnapshot => {",
+    encodeIntSourceText,
+    encodeIntSlowSourceText,
+    encodeScalarSourceText,
+    unicodeSpanUncachedSourceText,
+    raiseEncodeErrorSourceText,
+    encodeDocumentSourceText ]
 
 def anchorsPresent (source : String) (anchors : List String) : Bool :=
   anchors.all (fun (a : String) => a.length > 0 && (source.splitOn a).length > 1)
@@ -260,7 +268,10 @@ def encoderSliceDigests : List String :=
     bufferDefaultsSha256, guardDefaultsSha256,
     appendShortFloatSha256, floatValueSha256,
     optionFromObjectSha256, snapshotRefsSha256, releaseRefsSha256,
-    unicodeSpanSha256, longTagSha256, longDigitsSha256 ]
+    unicodeSpanSha256, longTagSha256, longDigitsSha256,
+    encodeIntSha256, encodeIntSlowSha256, encodeScalarSha256,
+    unicodeSpanUncachedSha256, raiseEncodeErrorSha256,
+    encodeDocumentSha256 ]
 
 def digestShapeOk (s : String) : Bool :=
   s.length == 64 && s.all (fun c => ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f'))
