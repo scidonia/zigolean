@@ -22,13 +22,13 @@ Three pieces are proved here:
 
 This is a refinement of the pure models over stated read outcomes and memory
 operations, not a semantics of the CPython interpreter (X4) or the Zig compiler
-(X3).  The branch transcription is by inspection; `Encoder.Checks` and
-`Encoder.RefinementWalls` anchor the function boundary, and the refusal/overflow
-branch lines explicitly listed in `Encoder.RefinementWalls` are anchored there;
-the remaining `optionFromObject` branch/read lines are a by-inspection
-transcription that is not individually source-verified.  The source's
-`PyErr_Occurred` interpreter-error return is deliberately outside the
-`OptionArg` model and is recorded as its own wall there.
+(X3).  The `optionFromObject` source slice is pinned by its exact text and
+SHA-256 digest, and the branch trace over the observed CPython reads
+(`OptionRead.arg?`/`optionFromObjectTrace`) proves the source branch order and
+its refinement to the D1 option model.  The CPython object reads, exception
+setting, interpreter overflow call and pending-exception return remain the
+function-level ABI wall in `Encoder.RefinementWalls`; `Encoder.Checks` verifies
+the source pin anchors.
 -/
 import Zigolean.CPython.Options
 import Zigolean.CPython.Refcount
@@ -45,6 +45,64 @@ namespace Zigolean.CPython
 open Zigolean.Theory.ZigSubset.Encoder
 
 /-! ## Adapter option decoding -/
+
+/-- Exact text of `optionFromObject` (`python/src/zigolean_json_ext.zig:1218-1249`),
+sha256 `06afe391d06461829ae25784719787db39aa1a253e463ea7ebe40fd63ee1da42`. -/
+def optionFromObjectSourceText : String :=
+  "fn optionFromObject(obj: ?*PyObject) ?json_encode.Options {\n" ++
+  "    const o = obj orelse return .{};\n" ++
+  "    if (o == &_Py_NoneStruct) return .{};\n" ++
+  "    if (!isType(o, @ptrCast(&PyLong_Type))) {\n" ++
+  "        PyErr_SetString(PyExc_TypeError, \"Invalid opts\");\n" ++
+  "        return null;\n" ++
+  "    }\n" ++
+  "    var bits: u64 = 0;\n" ++
+  "    if (long_fast_path) {\n" ++
+  "        const tag = longTag(o);\n" ++
+  "        const sign = tag & 3;\n" ++
+  "        if (sign == 2) {\n" ++
+  "            PyErr_SetString(PyExc_TypeError, \"Invalid opts\");\n" ++
+  "            return null;\n" ++
+  "        }\n" ++
+  "        if (sign == 0) {\n" ++
+  "            // The implemented flags are all below 2^30, so the first digit\n" ++
+  "            // holds every bit this decoder consults.\n" ++
+  "            bits = longDigits(o)[0];\n" ++
+  "        }\n" ++
+  "    } else {\n" ++
+  "        var overflow: c_int = 0;\n" ++
+  "        const value = PyLong_AsLongLongAndOverflow(o, &overflow);\n" ++
+  "        if (PyErr_Occurred() != null) return null;\n" ++
+  "        if (overflow < 0 or (overflow == 0 and value < 0)) {\n" ++
+  "            PyErr_SetString(PyExc_TypeError, \"Invalid opts\");\n" ++
+  "            return null;\n" ++
+  "        }\n" ++
+  "        if (overflow == 0) bits = @bitCast(@as(i64, value));\n" ++
+  "    }\n" ++
+  "    return json_encode.Options.fromBits(bits);\n" ++
+  "}\n"
+
+def optionFromObjectSha256 : String :=
+  "06afe391d06461829ae25784719787db39aa1a253e463ea7ebe40fd63ee1da42"
+
+theorem optionFromObject_pin_shape : optionFromObjectSha256.length = 64 := by decide
+
+/-- The CPython reads and interpreter-call outcomes the source
+`optionFromObject` branches on, as an abstract observation.  The fields are
+read only on the branch that consults them; in the accepted slow branch
+(`overflow == 0`, nonnegative `value`) the source `@bitCast(@as(i64, value))`
+is the nonnegative value's `Int.toNat` low word. -/
+structure OptionRead where
+  present : Bool
+  isNone : Bool
+  exactLong : Bool
+  fastPath : Bool
+  tag : Nat
+  firstDigit : Nat
+  errorOccurred : Bool
+  overflow : Int
+  value : Int
+deriving DecidableEq, Repr
 
 /-- The source read outcome of `optionFromObject`'s CPython argument inspection:
 absent/None, an exact integer classified by its tagged layout or interpreter
@@ -107,6 +165,98 @@ theorem optionFromObject_source_refines (a : OptionArg) :
   | positiveOverflow =>
       simp only [optionFromObjectSource, optionFromObjectModel]
       exact congrArg Except.ok (sourceOptions_fromBits_refines 0).symm
+
+/-- The source `optionFromObject` branch tree over an observed CPython read
+set, in source order: absent/None return zero bits, a non-`long` object and a
+negative or negative-overflow value refuse `Invalid opts`, a tagged positive
+value contributes its first digit, a tagged zero or other tag contributes zero
+bits, an interpreter error exits with the generic `PyFailure`, and a
+nonnegative in-range slow value contributes its low word; positive overflow
+leaves the accumulator at zero. -/
+def OptionRead.arg? (r : OptionRead) : Option OptionArg :=
+  if !r.present then some .none
+  else if r.isNone then some .none
+  else if !r.exactLong then some .nonInt
+  else if r.fastPath then
+    let sign := r.tag &&& 3
+    if sign = 2 then some .negativeInt
+    else if sign = 0 then some (.positiveLow r.firstDigit)
+    else some .zeroInt
+  else
+    if r.errorOccurred then none
+    else if r.overflow < 0 ∨ (r.overflow = 0 ∧ r.value < 0) then some .negativeInt
+    else if r.overflow = 0 then some (.positiveLow r.value.toNat)
+    else some .positiveOverflow
+
+/-- The source branch tree's direct outcome: accepted bits reach
+`SourceOptions.fromBits`, a refusal raises the `unsupportedType "Invalid opts"`
+error, and the interpreter-error return is `.pyFailure`. -/
+def optionFromObjectTrace (r : OptionRead) : Except SourceError SourceOptions :=
+  match r.arg? with
+  | none => .error .pyFailure
+  | some .none => .ok (SourceOptions.fromBits 0)
+  | some .zeroInt => .ok (SourceOptions.fromBits 0)
+  | some (.positiveLow bits) => .ok (SourceOptions.fromBits bits)
+  | some .negativeInt => .error (.unsupportedType "Invalid opts")
+  | some .nonInt => .error (.unsupportedType "Invalid opts")
+  | some .positiveOverflow => .ok (SourceOptions.fromBits 0)
+
+/-- Every non-`OptionArg` slow-path outcome of the source branch tree is the
+`PyFailure` pending-interpreter-exception return. -/
+theorem optionFromObjectTrace_arg? (r : OptionRead) :
+    match r.arg? with
+    | none => optionFromObjectTrace r = .error .pyFailure
+    | some a =>
+        match optionFromObjectSource a with
+        | .ok o => optionFromObjectTrace r = .ok o
+        | .error _ => optionFromObjectTrace r = .error (.unsupportedType "Invalid opts") := by
+  cases h : r.arg? with
+  | none => simp [optionFromObjectTrace, h]
+  | some a =>
+      cases a <;> simp [optionFromObjectTrace, h, optionFromObjectSource]
+
+/-- The pinned source branch tree refines the D1 option model: accepted bits
+match `Options.ofBits`, refusals match `.unsupportedType "Invalid opts"`, and
+the only other outcome is the pending-exception `.pyFailure` recorded as a
+wall. -/
+theorem optionFromObjectTrace_source_refines (r : OptionRead) :
+    match r.arg? with
+    | none => optionFromObjectTrace r = .error .pyFailure
+    | some a =>
+        match optionFromObjectTrace r with
+        | .ok o => optionFromObjectModel a = .ok o.toModel
+        | .error e =>
+            e = .unsupportedType "Invalid opts" ∧
+              optionFromObjectModel a = .error (.unsupportedType "Invalid opts") := by
+  have htrace := optionFromObjectTrace_arg? r
+  cases harg : r.arg? with
+  | none =>
+      simpa [harg] using htrace
+  | some a =>
+      rw [harg] at htrace
+      have hsrc := optionFromObject_source_refines a
+      cases hso : optionFromObjectSource a with
+      | ok o =>
+          have htr : optionFromObjectTrace r = .ok o := by
+            simpa [hso] using htrace
+          have hm : optionFromObjectModel a = .ok o.toModel := by
+            simpa [hso] using hsrc
+          simp [htr, hm]
+      | error msg =>
+          have htr : optionFromObjectTrace r = .error (.unsupportedType "Invalid opts") := by
+            simpa [hso] using htrace
+          have hmsg : msg = "Invalid opts" := by
+            cases a with
+            | negativeInt => simpa [optionFromObjectSource] using hso.symm
+            | nonInt => simpa [optionFromObjectSource] using hso.symm
+            | none => simp [optionFromObjectSource] at hso
+            | zeroInt => simp [optionFromObjectSource] at hso
+            | positiveLow bits => simp [optionFromObjectSource] at hso
+            | positiveOverflow => simp [optionFromObjectSource] at hso
+          have hm : optionFromObjectModel a =
+              .error (.unsupportedType "Invalid opts") := by
+            simpa [hso, hmsg] using hsrc
+          simp [htr, hm]
 
 /-- The option decoder instantiated in the committed obligation vocabulary for
 the accepted-bit fragment only: the committed input type is `Option Nat`, so
@@ -532,6 +682,9 @@ theorem snapshotTarget_holds : SnapshotTarget snapshotOp := by
             obtain ⟨c2, hc2, hrefs2, hgen2, hext2, hown2⟩ := hrelcells hcount
             exact ⟨c1, c2, hc1, hc2, hown2, hcount, hrefs2, hext2, hgen2⟩
 
+#print axioms Zigolean.CPython.optionFromObject_pin_shape
+#print axioms Zigolean.CPython.optionFromObjectTrace_arg?
+#print axioms Zigolean.CPython.optionFromObjectTrace_source_refines
 #print axioms Zigolean.CPython.optionFromObject_source_refines
 #print axioms Zigolean.CPython.adapterOptionObligation_holds
 #print axioms Zigolean.CPython.witness_optionFromObject_bits

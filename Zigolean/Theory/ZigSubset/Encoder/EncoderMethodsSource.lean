@@ -10,10 +10,11 @@ transcriptions keep the shipped receiver fields (`buf`, `guard`, `kinds`,
 relation and its two field writes, `intMagnitude` and `intDecimal` compose the
 buffer appender refinements and the proved decimal-bound check, and
 `stringValue` composes the cursor `putString` writer and `sync`.  The remaining
-`Encoder` method bodies (`deinit`, `top`, `close`, the bracket writers,
-`nullValue`, `boolValue`, `floatValue`) are recorded by the struct-level
-`Encoder` wall row in `Encoder.RefinementWalls`, with `close` and `floatValue`
-also carrying individual wall rows.
+non-float `Encoder` method bodies (`deinit`, `top`, `close`, the bracket
+writers, `nullValue`, `boolValue`) and the cursor newline/bracket writers are
+source-refined in `EncoderTailSource`; `floatValue` remains the only method
+wall, and the `Encoder` struct declaration keeps its own struct-level wall row
+in `Encoder.RefinementWalls`.
 -/
 import Zigolean.Theory.ZigSubset.Encoder.DecimalTextSource
 import Zigolean.Theory.ZigSubset.Encoder.BufferSource

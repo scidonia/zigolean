@@ -23,8 +23,12 @@ import Zigolean.Theory.ZigSubset.Encoder.GuardSource
 import Zigolean.Theory.ZigSubset.Encoder.StringSource
 import Zigolean.Theory.ZigSubset.Encoder.DecimalTextSource
 import Zigolean.Theory.ZigSubset.Encoder.EncoderMethodsSource
+import Zigolean.Theory.ZigSubset.Encoder.EncoderTailSource
+import Zigolean.CPython.AdapterRefinement
+import Zigolean.CPython.LayoutSource
 
 open Zigolean.Theory.ZigSubset.Encoder
+open Zigolean.CPython
 open Zigolean.Python.Dumps
 open LeanLLVM.JSON
 open ByteString
@@ -167,6 +171,15 @@ def encoderDumpsAnchors : List String :=
     intMagnitudeSourceText,
     intDecimalSourceText,
     stringValueSourceText,
+    encoderDeinitSourceText,
+    encoderTopSourceText,
+    encoderCloseSourceText,
+    encoderBeginArraySourceText,
+    encoderEndArraySourceText,
+    encoderBeginObjectSourceText,
+    encoderEndObjectSourceText,
+    encoderNullSourceText,
+    encoderBoolSourceText,
     putStringSourceText,
     putReservedQuotedSourceText,
     putStringReservedSourceText,
@@ -193,6 +206,10 @@ def adapterAnchors : List String :=
     "fn snapshotRefs(items: [*]*PyObject, count: usize) EncodeFailure!RefSnapshot {",
     "Py_IncRef(items[i]);",
     "fn releaseRefs(snap: RefSnapshot) void {",
+    optionFromObjectSourceText,
+    unicodeSpanSourceText,
+    longTagSourceText,
+    longDigitsSourceText,
     "Py_DecRef(items[i]);",
     "free(@ptrCast(items));",
     "fn encodeDocument(",
@@ -226,7 +243,12 @@ def encoderSliceDigests : List String :=
     specialMask32Sha256, specialMask8Sha256, specialMask4Sha256,
     cleanWordSha256, copyCleanPrefixSha256, specialMaskSha256,
     decimalWithin53Sha256, decimalWithin64Sha256,
-    openSha256, intMagnitudeSha256, intDecimalSha256, stringValueSha256 ]
+    openSha256, intMagnitudeSha256, intDecimalSha256, stringValueSha256,
+    encoderDeinitSha256, encoderTopSha256, encoderCloseSha256,
+    encoderBeginArraySha256, encoderEndArraySha256,
+    encoderBeginObjectSha256, encoderEndObjectSha256,
+    encoderNullSha256, encoderBoolSha256, optionFromObjectSha256,
+    unicodeSpanSha256, longTagSha256, longDigitsSha256 ]
 
 def digestShapeOk (s : String) : Bool :=
   s.length == 64 && s.all (fun c => ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f'))
