@@ -1,0 +1,45 @@
+# North-star remaining DAG
+
+**Status:** active. Base `b43f6b9`.
+
+Terminal claim remains the one in `end-to-end-proof-dag.md`. This page records
+only what is still open after E1-E4, Z0, C1-C7, D1, D2, M1, L1, L2, L29b, N1,
+N3, N3b, N4, N4b and N5.
+
+## Remaining items
+
+| ID | Work | Depends on | Completion gate |
+| --- | --- | --- | --- |
+| R1 | C5 concrete completion / non-vacuity for the N2 source relation | signed N2 ledger | concrete completion or explicit statement wall |
+| R2 | N2 parser refinement from actual Zig source, not only pinned transcription | R1, R5 | source-denotation refinement theorem or wall |
+| R3 | N3 encoder gaps: cursor `putIntUnchecked`, exact pin/anchor coverage, snapshots/options/adapters | N3b, N4b | all gaps proved or explicit walls |
+| R4 | Memory closure: `ParserAdmissible`, `InputOps.Admissible`, `SinkGrow.ok`, C2 duplicate ownership, C3 raw-pointer/buffer release | N4b | all M2/M3 obligations discharged or explicit walls |
+| R5 | Z0 feature closure and real Zig source encoding for the shipped parser/encoder (replace hand transcriptions where possible) | Z0, N5 | source encoding + denotation coverage for the actual functions used |
+| R6 | Z1-Z2 parser algorithm/model refinement | R2, R5, L1, L2 | parser refinement theorem |
+| R7 | Z3-Z4 CPython builder refinement | R4, R6, C1-C7 | loads construction refinement |
+| R8 | Z5-Z8 encoder source refinement, CPython read/snapshot/option/adapter refinement | R3, R4, R5, D1, D2 | dumps refinement theorem |
+| R9 | M2-M3 memory-safety proofs for shipped parser/encoder and CPython boundary | R4, R6, R8 | fault-freedom/UAF/double-free/OOB/invalid-free theorem |
+| R10 | X1/X2/X6 integration: `loads_dumps`, `dumps_loads`, final report | R6-R9 | end-to-end theorem under X3-X5 |
+| R11 | M5 performance preservation and like-for-like benchmark gate | R6-R9 | public loads/dumps at or above orjson parity on the required corpus |
+
+## External items
+
+X3 (Zig compiler), X4/C8 (CPython interpreter), and X5 (libc/allocator/machine)
+remain external. The repository can produce a theorem conditional on their
+semantics or models; it cannot prove those implementations here.
+
+## Current known blockers carried forward
+
+- N2: no actual Zig-to-Z0 translation; C5 witness is conditional; P2 anchors/scope.
+- N3b: cursor `putIntUnchecked` dispatch, pin/anchor coverage, buffer-span duplication.
+- N4b: `ParserAdmissible`, `InputOps.Admissible`, `SinkGrow.ok`, C2 duplicate ownership, C3 raw-pointer/buffer release.
+- N5: 62 wall rows for G1-G12; f64 scalar globals; only two shipped functions hand-encoded.
+- D2: S8 is now unconditional via N1; C5-style float semantics remain as proved.
+- L2: L29b landed; no open semantic item from L2 is carried here.
+
+## Execution waves
+
+1. R1, R3, R4, R5 in parallel.
+2. R2 and R6 after R1/R5.
+3. R7 and R8 after R4/R6/R3.
+4. R9, R10, R11.
