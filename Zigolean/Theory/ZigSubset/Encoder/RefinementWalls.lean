@@ -2,7 +2,9 @@
 R8 remaining-wall manifest, supplementing `SourceClosure.wallRows`.
 
 The source-refinement theorems landed for the shipped integer, string, escape,
-cursor, buffer, guard and option-bit slices, together with the adapter option
+cursor, buffer, guard and option-bit slices, the decimal text range checks and
+receiver methods `open`/`intMagnitude`/`intDecimal`/`stringValue` in
+`DecimalTextSource` and `EncoderMethodsSource`, together with the adapter option
 refinement and the snapshot capture/release refinement in
 `Zigolean.CPython.AdapterRefinement`, do not cover the forms below.  Each row
 pins a source form that is still outside the Z0 source denotation or outside
@@ -14,10 +16,12 @@ The rows split into two groups:
 
 * `python/src/zigolean_dumps.zig`: f64 arithmetic/formatting and `std.fmt`
   (the writer's decimal spelling policy is D1's supplied renderer, not a
-  source-encoded algorithm); the `Encoder` method receiver and struct fields;
-  and the repeated SIMD/`std`/method forms already tracked in
-  `SourceClosure.Walls`, here recorded at the R8 function boundary when they
-  are part of the still-unrefined call graph.
+  source-encoded algorithm); the `Encoder` struct declaration and remaining
+  methods (`deinit`, `top`, `close`, the bracket writers, `nullValue`,
+  `boolValue`, `floatValue`); and the
+  repeated SIMD/`std`/method forms already tracked in `SourceClosure.Walls`,
+  here recorded at the R8 function boundary when they are part of the
+  still-unrefined call graph.
 * `python/src/zigolean_json_ext.zig`: CPython object/layout reads, type-object
   dispatch, interpreter calls, private bytes resizing, keyword argument
   parsing, and the adapter traversal that uses them.  The pure models for
@@ -43,16 +47,6 @@ def r8Walls : List WallRow :=
       lineAnchor := "pub fn appendShortFloat(self: *Buffer, value: f64) EncodeError!bool {"
       status := "wall"
       reason := "method receiver and writeShortFloat f64 short-form selection are not source-denoted" },
-    { kind := .stdLibrary
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "pub fn decimalWithin53(text: []const u8) bool {"
-      status := "wall"
-      reason := "decimal-bound check compares interpreter-supplied text with std.mem.order; not source-denoted" },
-    { kind := .stdLibrary
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "pub fn decimalWithin64(text: []const u8, negative: bool) bool {"
-      status := "wall"
-      reason := "asymmetric 64-bit key-range check over interpreter text uses std.mem.order; not source-denoted" },
     { kind := .floatFormat
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "pub fn keyFloatText(out: *[key_text_cap]u8, value: f64) EncodeError![]const u8 {"
@@ -121,32 +115,12 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "pub const Encoder = struct {"
       status := "wall"
-      reason := "the Encoder struct and methods are not source-encoded by Z0; their scalar sub-calls are proved at the Buffer/Cursor/Scalar layer" },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "pub fn intDecimal(self: *Encoder, value: []const u8) EncodeError!void {"
-      status := "wall"
-      reason := "interpreter-supplied decimal text and decimalWithin53's std.mem.order are not source-denoted" },
+      reason := "the Encoder struct declaration and remaining methods (deinit, top, close, bracket writers, nullValue, boolValue, floatValue) are not source-denoted; open, intMagnitude, intDecimal and stringValue are proved at the receiver layer" },
     { kind := .methodReceiver
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "pub fn floatValue(self: *Encoder, value: f64) EncodeError!void {"
       status := "wall"
       reason := "method receiver plus f64/std.fmt formatting are not source-denoted" },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "pub inline fn intMagnitude(self: *Encoder, negative: bool, magnitude: u64) EncodeError!void {"
-      status := "wall"
-      reason := "the strict-integer guard and buffer append are proved as pure/slice lemmas; the Encoder method receiver itself is not Z0-encoded" },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "pub fn stringValue(self: *Encoder, value: []const u8) EncodeError!void {"
-      status := "wall"
-      reason := "stringValue constructs a local Cursor over self.buf; the receiver and buffer-field address form are not Z0-encoded" },
-    { kind := .methodReceiver
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "inline fn open("
-      status := "wall"
-      reason := "the container open/close methods combine Guard.push with self field writes and pointer arithmetic not modeled in one Z0 program" },
     { kind := .methodReceiver
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "inline fn close("
@@ -252,7 +226,7 @@ theorem r8Walls_fields :
       !r.status.isEmpty && !r.reason.isEmpty) = true := by decide +kernel
 
 /-- The manifest carries both encoder-source and CPython-adapter walls. -/
-theorem r8Walls_length : r8Walls.length = 40 := by decide
+theorem r8Walls_length : r8Walls.length = 34 := by decide
 
 def r8WallSources : List String :=
   ["python/src/zigolean_dumps.zig", "python/src/zigolean_json_ext.zig"]
