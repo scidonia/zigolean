@@ -22,7 +22,7 @@ theorem refines_run_completes
     (href : RefinesSource p o model)
     {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
     {r : RunRes} {obs : SourceObservation}
-    (hadm : model.admits d m bs)
+    (hadm : model.admits d m bs args)
     (hdone : Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs) :
     RunCompletes r :=
   (href.1 d m bs fuel args r obs hadm hdone).2.1
@@ -32,7 +32,7 @@ theorem refines_entry_agreement
     (href : RefinesSource p o model)
     {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
     {r : RunRes} {obs : SourceObservation}
-    (hadm : model.admits d m bs)
+    (hadm : model.admits d m bs args)
     (hdone : Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs)
     {out : ModelFused.Outcome}
     (hout : obs.verdict.toDocument? = some out) :
@@ -47,7 +47,7 @@ theorem refines_heap_image
     (href : RefinesSource p o model)
     {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
     {r : RunRes} {obs : SourceObservation}
-    (hadm : model.admits d m bs)
+    (hadm : model.admits d m bs args)
     (hdone : Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs) :
     HeapImage r obs.finalMem :=
   (href.1 d m bs fuel args r obs hadm hdone).2.2.2.2.1
@@ -57,7 +57,7 @@ theorem refines_memory_safety
     (href : RefinesSource p o model)
     {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
     {r : RunRes} {obs : SourceObservation}
-    (hadm : model.admits d m bs)
+    (hadm : model.admits d m bs args)
     (hdone : Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs) :
     MemorySafety model.boundary d m obs.finalMem bs obs.events
       obs.verdict.kind obs.initialError obs.finalError :=
@@ -68,7 +68,7 @@ theorem refines_accept_sound
     (href : RefinesSource p o model)
     {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
     {r : RunRes} {obs : SourceObservation} {v : Value}
-    (hadm : model.admits d m bs)
+    (hadm : model.admits d m bs args)
     (hdone : Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs)
     (hv : obs.verdict = .accepted v) :
     ValidDocument bs v ∧ Value.depth v ≤ ModelFused.maxDepth := by
@@ -85,7 +85,7 @@ theorem refines_accept_complete_modulo_internal
     (href : RefinesSource p o model)
     {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
     {r : RunRes} {obs : SourceObservation} {v : Value}
-    (hadm : model.admits d m bs)
+    (hadm : model.admits d m bs args)
     (hdone : Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs)
     (hvalid : ValidDocument bs v)
     (hdepth : Value.depth v ≤ ModelFused.maxDepth) :
@@ -123,7 +123,7 @@ theorem refines_refusal_no_valid
     (href : RefinesSource p o model)
     {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
     {r : RunRes} {obs : SourceObservation} {ref : ModelFused.Refusal}
-    (hadm : model.admits d m bs)
+    (hadm : model.admits d m bs args)
     (hdone : Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs)
     (hv : obs.verdict = .refused ref) :
     ∀ v : Value, ¬ (ValidDocument bs v ∧ Value.depth v ≤ ModelFused.maxDepth) := by
@@ -143,7 +143,7 @@ theorem refines_refusal_no_strictText
     (href : RefinesSource p o model)
     {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
     {r : RunRes} {obs : SourceObservation} {ref : ModelFused.Refusal}
-    (hadm : model.admits d m bs)
+    (hadm : model.admits d m bs args)
     (hdone : Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs)
     (hv : obs.verdict = .refused ref)
     (hreason : ref.reason ≠ .byteOrderMark) :
@@ -174,7 +174,7 @@ theorem refines_depth_sound
     (href : RefinesSource p o model)
     {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
     {r : RunRes} {obs : SourceObservation} {off : Nat}
-    (hadm : model.admits d m bs)
+    (hadm : model.admits d m bs args)
     (hdone : Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs)
     (hv : obs.verdict = .depthExceeded off) :
     ∀ v : Value, ValidDocument bs v → ModelFused.maxDepth < Value.depth v := by
@@ -202,7 +202,7 @@ theorem refines_refusal_offset_bound
     (href : RefinesSource p o model)
     {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
     {r : RunRes} {obs : SourceObservation} {ref : ModelFused.Refusal}
-    (hadm : model.admits d m bs)
+    (hadm : model.admits d m bs args)
     (hdone : Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs)
     (hv : obs.verdict = .refused ref) :
     ref.offset ≤ bs.length := by
@@ -231,7 +231,7 @@ theorem refines_depth_offset_site
     (href : RefinesSource p o model)
     {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
     {r : RunRes} {obs : SourceObservation} {off : Nat}
-    (hadm : model.admits d m bs)
+    (hadm : model.admits d m bs args)
     (hdone : Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs)
     (hv : obs.verdict = .depthExceeded off) :
     off < bs.length ∧ (bs[off]? = some 0x5B ∨ bs[off]? = some 0x7B) := by
@@ -259,7 +259,7 @@ theorem refines_document_range
     (href : RefinesSource p o model)
     {d : DocPtr} {m : Mem} {bs : Bytes} {fuel : Nat} {args : List Val}
     {r : RunRes} {obs : SourceObservation} {out : ModelFused.Outcome}
-    (hadm : model.admits d m bs)
+    (hadm : model.admits d m bs args)
     (hdone : Z0RunFrom p o m fuel args model d bs (obs := obs) = .done r obs)
     (hout : obs.verdict.toDocument? = some out) :
     (∀ v : Value, out ≠ .buildFailed v) ∧
