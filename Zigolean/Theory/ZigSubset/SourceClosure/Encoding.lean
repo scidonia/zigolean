@@ -46,6 +46,7 @@ structure EncCtx where
   globals : List GlobalDecl := []
   tables : List TableDecl := []
   types : List (String × Ty) := []
+  layout : LayoutTable := []
   next : Nat := 0
   retTy : Ty := .unit
   spans : EncSpans
@@ -80,6 +81,8 @@ partial def resolveEncTy (types : List (String × Ty))
       | "i16" => .ok Ty.i16
       | "i32" => .ok Ty.i32
       | "i64" => .ok Ty.i64
+      | "c_int" => .ok Ty.cInt
+      | "c_uint" => .ok Ty.cUint
       | "void" => .ok .unit
       | _ =>
           match types.find? (fun p => p.1 == n) with
@@ -92,11 +95,15 @@ partial def resolveEncTy (types : List (String × Ty))
       | .error msg => .error msg
   | .ptr _ isConst align elem =>
       match align with
+      | none =>
+          match resolveEncTy types elem with
+          | .ok e => .ok (.ptr isConst e)
+          | .error msg => .error msg
       | some (.intLit _ 1) =>
           match resolveEncTy types elem with
           | .ok e => .ok (.ptr isConst e)
           | .error msg => .error msg
-      | _ => .error "only explicit align(1) pointer types are encoded"
+      | _ => .error "only natural or explicit align(1) pointer types are encoded"
   | .slice _ isConst elem =>
       match resolveEncTy types elem with
       | .ok e => .ok (.slice isConst e)
@@ -460,6 +467,29 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                         | .ok body =>
                             .ok (.seq ctx.spans.stmtSpan
                               (.assign ctx.spans.stmtSpan id ve) body)
+          | .field _ base name =>
+              match base with
+              | .ident _ bname =>
+                  match ctx.locals.find?
+                      (fun p : String × LocalId × Ty × Mutability => p.1 == bname) with
+                  | none => .error s!"unbound field assignment base {bname}"
+                  | some (_, id, bty, _) =>
+                      match bty with
+                      | .ptr false elem =>
+                          match elem.fieldType? name with
+                          | none => .error s!"unknown field {name}"
+                          | some fty =>
+                              match encodeEncExpr ctx false (some fty) value with
+                              | .error msg => .error msg
+                              | .ok (ve, _) =>
+                                  let baseE := Expr.local ctx.spans.exprSpan id bty
+                                  match encodeEncBlockStmts ctx rest with
+                                  | .error msg => .error msg
+                                  | .ok body =>
+                                      .ok (.seq ctx.spans.stmtSpan
+                                        (.storeField ctx.spans.stmtSpan baseE name ve) body)
+                      | _ => .error "field assignment base is not a mutable pointer"
+              | _ => .error "unsupported field assignment base"
           | _ => .error "unsupported assignment target in Z0 source encoder"
       | .assign _ lhs .addEq value =>
           match lhs with
@@ -620,9 +650,21 @@ partial def encodeJsonModule (ctx : EncCtx)
           externs := []
           asserts := []
           entry := 0
-          layout := []
+          layout := ctx'.layout
           globals := ctx'.globals
           tables := ctx'.tables }
+
+/-- Parse `src` and encode its declaration items into an encoder context,
+returning the new context (visible types, globals, and tables) or `none` on a
+parse/encoding error. Used to derive context facts from pinned source
+declarations without requiring a function body in the same slice. -/
+partial def encodeSourceCtx? (ctx : EncCtx) (src : String) : Option EncCtx :=
+  match Zigolean.JsonSurface.Syntax.parse src with
+  | .error _ => none
+  | .ok m =>
+      match encodeEncItems ctx m.items.toList [] with
+      | .error _ => none
+      | .ok (ctx', _) => some ctx'
 
 /-- Parse `src` with the repository's measured Zig parser and encode the
 resulting module into a Z0 program, returning `none` on parse/encoding error. -/

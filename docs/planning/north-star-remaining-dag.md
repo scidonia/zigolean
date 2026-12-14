@@ -30,10 +30,10 @@ semantics or models; it cannot prove those implementations here.
 
 ## Current known blockers carried forward
 
-- N2/R2: parser leaf slices (`isWs`, `isDigit`, `isRunEnd`, `isNoncharacter`) and `Hex4`/`hex4At` are source-encoded from exact pinned slices with Z0 denotations; the shipped parser entry and methods remain outside the source subset, with 45 exact method/slice blockers recorded in `ParserProof.FusedRefinement.parserSourceWalls`; the full parser `RefinesSource` instance is not claimed.
+- N2/R2: parser leaf slices (`isWs`, `isDigit`, `isRunEnd`, `isNoncharacter`), `Hex4`/`hex4At`, and the sink error-writer slices `sink.walkInvalid`/`sink.walkLimit` are source-encoded from exact pinned slices with Z0 denotations; the shipped parser entry and methods remain outside the source subset, with 43 exact method/slice blockers recorded in `ParserProof.FusedRefinement.parserSourceWalls`; the full parser `RefinesSource` instance is not claimed.
 - N3b: cursor `putIntUnchecked` dispatch, pin/anchor coverage, buffer-span duplication.
 - N4b: `ParserAdmissible`, `InputOps.Admissible`, `SinkGrow.ok`, C2 duplicate ownership, C3 raw-pointer/buffer release.
-- N5/R5: source closure now covers the shipped `Options.fromBits`, `isNoncharacter`, `isWs` (fused and sink), `isDigit`, `isRunEnd`, `needsEscape`, and `Hex4`/`hex4At` slices with parser+encoder guards, anchors/hashes, and denotations; wall manifest reduced from 62 to 59 rows (G1 bitwise and G2 scalar-global rows removed; G3 `token_end`/`hex_nibble`/`escape_table` data modeled while all comptime initializers remain walls; the `hex4At` aligned load is encoded with the little-endian pointer model); f64 scalar globals admitted as bit patterns while f64 arithmetic/formatting/literals remain unsupported.
+- N5/R5: source closure now covers the shipped `Options.fromBits`, `isNoncharacter`, `isWs` (fused and sink), `isDigit`, `isRunEnd`, `needsEscape`, `Hex4`/`hex4At`, and `sink.walkInvalid`/`sink.walkLimit` slices with parser+encoder guards, anchors/hashes, and denotations; source pins cover 14 slices; the 59-row feature wall manifest is unchanged (the remaining `pointerFieldWrite` row anchors `materializeInner`'s `out.status` write, whose slice is blocked by its other constructs rather than the scalar write form); f64 scalar globals admitted as bit patterns while f64 arithmetic/formatting/literals remain unsupported.
 - D2: S8 is now unconditional via N1; C5-style float semantics remain as proved.
 - L2: L29b landed; no open semantic item from L2 is carried here.
 

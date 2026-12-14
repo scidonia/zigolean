@@ -64,7 +64,9 @@ def wallRows : List WallRow :=
       lineAnchor := "const escape_table: [256][8]u8 = blk: {"
       status := "wall"
       reason := "table global data is modeled and source-pinned; the comptime block initializer is not source-encoded or executed" },
-    -- G4: method receivers and pointer-field writes.
+    -- G4: method receivers; scalar pointer-field writes are modeled, so the
+    -- remaining pointer-field row is blocked by the other forms in
+    -- materializeInner, not by the field write itself.
     { kind := .methodReceiver
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "self.ensure(max_short_float);"
@@ -79,7 +81,7 @@ def wallRows : List WallRow :=
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "out.status = sink.status_ok;"
       status := "wall"
-      reason := "pointer-deref field write is not modeled" },
+      reason := "the scalar pointer-field write form is encoded, but materializeInner also uses optionals, error unions, catch, switch, defer, and extern calls that are not modeled" },
     -- G5: SIMD vectors, @splat, @ctz.
     { kind := .simdVector
       source := "python/src/zigolean_fused_ext.zig"
@@ -368,7 +370,7 @@ def remainingUnsupported : List String :=
     "signed bitwise operators, multiplication/division/remainder, and widening arithmetic",
     "SIMD vectors, @splat/@reduce/@bitCast, @ctz/@clz, @intFromBool, @memcpy/@memset",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
-    "method receivers, pointer-deref field writes, labelled blocks, slice for-loops and runtime aggregate layout",
+    "method receivers, aggregate-typed pointer-field writes or non-core field layouts, labelled blocks, slice for-loops and runtime aggregate layout",
     "atomics/volatile access, anytype/comptime type generics, and computed table initializers" ]
 
 /-- The wall manifest is non-empty. -/

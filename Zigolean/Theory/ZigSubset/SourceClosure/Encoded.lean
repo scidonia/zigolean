@@ -140,6 +140,35 @@ def hex4AtFusedSourceText : String :=
   "    };\n" ++
   "}\n"
 
+def loadsErrorSourceText : String :=
+  "const LoadsError = extern struct {\n" ++
+  "    result: c_int,\n" ++
+  "    reason: c_int,\n" ++
+  "    offset: u64,\n" ++
+  "};\n"
+
+def sinkWalkConstantsSourceText : String :=
+  "const walk_ok: c_int = 0;\n" ++
+  "const walk_invalid: c_int = 1;\n" ++
+  "const walk_limit: c_int = 2;\n" ++
+  "const walk_aborted: c_int = 3;\n" ++
+  "const walk_failed: c_int = 4;\n"
+
+def walkInvalidLimitSourceText : String :=
+  "fn walkInvalid(err: *LoadsError, reason: c_int, offset: u64) c_int {\n" ++
+  "    err.result = walk_invalid;\n" ++
+  "    err.reason = reason;\n" ++
+  "    err.offset = offset;\n" ++
+  "    return walk_invalid;\n" ++
+  "}\n" ++
+  "\n" ++
+  "fn walkLimit(err: *LoadsError, reason: c_int, offset: u64) c_int {\n" ++
+  "    err.result = walk_limit;\n" ++
+  "    err.reason = reason;\n" ++
+  "    err.offset = offset;\n" ++
+  "    return walk_limit;\n" ++
+  "}\n"
+
 /-- SHA-256 digests of the exact slices above (inclusive line ranges, newline
 terminated), verified out of band with `sed -n 'start,endp' file | sha256sum`. -/
 def isWsFusedSha256 : String :=
@@ -162,6 +191,13 @@ def hexNibbleFusedSha256 : String :=
   "b2f144f6352c451c9b54f2af3cc097c2882abea8fad86e21871294754570a72f"
 def hex4AtFusedSha256 : String :=
   "52611643bdbc8bad930029a2e8d124ef08bc9416f291fd6008e6ad3e7209bd58"
+
+def loadsErrorSha256 : String :=
+  "ea785eb732dac7c9ec0accea1fe8860cc1b18a9f7e97ab31c654a9f3e3c7f68c"
+def sinkWalkConstantsSha256 : String :=
+  "d560fd7a81b6fa96154221f021b4935befd81d7eab46b3264e201aa31e4c6a3f"
+def walkInvalidLimitSha256 : String :=
+  "c501e3d10c2d014a851ab1ecd61643cb37f21ef7963f9a54aaa14be794101432"
 
 /-! ## Source-pinned table data -/
 
@@ -260,7 +296,13 @@ def sourcePins : List SourcePin :=
     ⟨"hex_nibble", "python/src/zigolean_fused_ext.zig", 116, 129,
       hexNibbleFusedSourceText, hexNibbleFusedSha256⟩,
     ⟨"Hex4/hex4At", "python/src/zigolean_fused_ext.zig", 133, 149,
-      hex4AtFusedSourceText, hex4AtFusedSha256⟩ ]
+      hex4AtFusedSourceText, hex4AtFusedSha256⟩,
+    ⟨"LoadsError", "python/src/zigolean_sink.zig", 52, 56,
+      loadsErrorSourceText, loadsErrorSha256⟩,
+    ⟨"sink walk constants", "python/src/zigolean_sink.zig", 107, 111,
+      sinkWalkConstantsSourceText, sinkWalkConstantsSha256⟩,
+    ⟨"sink.walkInvalid/walkLimit", "python/src/zigolean_sink.zig", 283, 295,
+      walkInvalidLimitSourceText, walkInvalidLimitSha256⟩ ]
 
 private def isLowerHexDigest (s : String) : Bool :=
   s.length == 64 &&
@@ -268,7 +310,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 11 := by decide
+theorem sourcePins_count : sourcePins.length = 14 := by decide
 
 theorem sourcePins_digests :
     sourcePins.all (fun p => isLowerHexDigest p.sha256) = true := by
@@ -405,6 +447,71 @@ def hex4AtProgram : Program :=
   { funcs := [hex4AtFunc], externs := [], asserts := [], entry := 0,
     layout := [], globals := [], tables := [hexNibbleTable] }
 
+/-- The typed `LoadsError` record declaration pinned at `sink:52-56`. -/
+def loadsErrorTy : Ty :=
+  .strct "LoadsError" true
+    [("result", Ty.cInt), ("reason", Ty.cInt), ("offset", Ty.u64)]
+
+def loadsErrorPtrTy : Ty := .ptr false loadsErrorTy
+
+def walkInvalidGlobal : GlobalDecl := ⟨"walk_invalid", Ty.cInt, 1⟩
+def walkLimitGlobal : GlobalDecl := ⟨"walk_limit", Ty.cInt, 2⟩
+
+def sinkWalkGlobals : List GlobalDecl :=
+  [⟨"walk_ok", Ty.cInt, 0⟩, walkInvalidGlobal,
+   walkLimitGlobal, ⟨"walk_aborted", Ty.cInt, 3⟩,
+   ⟨"walk_failed", Ty.cInt, 4⟩]
+
+/-- The pinned x86-64 C layout for `LoadsError`: two 32-bit `c_int` fields
+at byte offsets 0 and 4, then a 64-bit `u64` at byte offset 8. This is an
+externally supplied `LayoutTable` ABI fact, not derived from the source
+declaration; the declaration itself is encoded by `encodeSourceCtx?` below. -/
+def loadsErrorLayout : LayoutTable :=
+  [("LoadsError", ⟨16, [("result", 0), ("reason", 4), ("offset", 8)]⟩)]
+
+def walkInvalidFunc : Func :=
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, loadsErrorPtrTy⟩,
+      ⟨s100, 1, Ty.cInt⟩, ⟨s100, 2, Ty.u64⟩]
+    ret := Ty.cInt
+    body :=
+      .seq s100
+        (.storeField s100 (.local s100 0 loadsErrorPtrTy) "result"
+          (.comptimeConst s100 Ty.cInt "walk_invalid"))
+        (.seq s100
+          (.storeField s100 (.local s100 0 loadsErrorPtrTy) "reason"
+            (.local s100 1 Ty.cInt))
+          (.seq s100
+            (.storeField s100 (.local s100 0 loadsErrorPtrTy) "offset"
+              (.local s100 2 Ty.u64))
+            (.ret s100 (.comptimeConst s100 Ty.cInt "walk_invalid")))) }
+
+def walkLimitFunc : Func :=
+  { span := s100
+    id := 1
+    params := [⟨s100, 0, loadsErrorPtrTy⟩,
+      ⟨s100, 1, Ty.cInt⟩, ⟨s100, 2, Ty.u64⟩]
+    ret := Ty.cInt
+    body :=
+      .seq s100
+        (.storeField s100 (.local s100 0 loadsErrorPtrTy) "result"
+          (.comptimeConst s100 Ty.cInt "walk_limit"))
+        (.seq s100
+          (.storeField s100 (.local s100 0 loadsErrorPtrTy) "reason"
+            (.local s100 1 Ty.cInt))
+          (.seq s100
+            (.storeField s100 (.local s100 0 loadsErrorPtrTy) "offset"
+              (.local s100 2 Ty.u64))
+            (.ret s100 (.comptimeConst s100 Ty.cInt "walk_limit")))) }
+
+def sinkWalkProgram : Program :=
+  { funcs := [walkInvalidFunc, walkLimitFunc],
+    externs := [], asserts := [], entry := 0,
+    layout := loadsErrorLayout,
+    globals := sinkWalkGlobals,
+    tables := [] }
+
 /-! ## Build-time parse + encode checks -/
 
 private def matchesProgram (p : Program) (fs : List Func)
@@ -442,6 +549,27 @@ private def matchesProgram (p : Program) (fs : List Func)
 
 #guard (match encodeSource? (plainCtx uniformSpans [hexNibbleTable]) hex4AtFusedSourceText with
   | some p => matchesProgram p [hex4AtFunc] [] [hexNibbleTable]
+  | none => false)
+
+private def sinkWalkCtx : EncCtx :=
+  { tables := [], types := [("LoadsError", loadsErrorTy)],
+    globals := sinkWalkGlobals,
+    layout := loadsErrorLayout, spans := uniformSpans }
+
+#guard (match encodeSourceCtx? (plainCtx uniformSpans) loadsErrorSourceText with
+  | some c => c.types.find? (fun p => p.1 == "LoadsError") ==
+      some ("LoadsError", loadsErrorTy)
+  | none => false)
+
+#guard (match encodeSourceCtx? (plainCtx uniformSpans) sinkWalkConstantsSourceText with
+  | some c => c.globals == sinkWalkGlobals
+  | none => false)
+
+#guard (match encodeSource? sinkWalkCtx walkInvalidLimitSourceText with
+  | some p => p.funcs == [walkInvalidFunc, walkLimitFunc] &&
+      p.globals == sinkWalkGlobals &&
+      p.layout == loadsErrorLayout &&
+      p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 0
   | none => false)
 
 /-! ## Pure-expression evaluation and the encoded predicate denotations -/
