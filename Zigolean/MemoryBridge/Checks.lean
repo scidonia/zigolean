@@ -8,6 +8,8 @@ creation, the sink release/take, and the compact-Unicode extent contract.  The
 report only `propext`, `Classical.choice` and `Quot.sound` (or no axioms).
 -/
 import Zigolean.MemoryBridge.Register
+import Zigolean.MemoryBridge.GrowthWitness
+import Zigolean.CPython.MultiplicityChecks
 import Zigolean.CPython.PrivateChecks
 
 set_option autoImplicit false
@@ -18,7 +20,9 @@ namespace Zigolean.MemoryBridge
 
 open LeanLLVM.JSON
 open Zigolean.CPython
+open Zigolean.Core (AllocId)
 open Zigolean.Theory.ZigSubset.MemoryModel
+open Zigolean.ParserProof.FusedRefinement
 
 /-! ## Input-buffer witness -/
 
@@ -186,6 +190,25 @@ theorem witness_dictLoop_nil :
     DictLoopOk sampleSingletons 0 apiInvocation [] apiInvocation :=
   DictLoopOk.nil apiInvocation
 
+/-! ## R4 closure witnesses -/
+
+theorem witness_inputOps_not_entail_parserAdmissible :
+    ∃ (ops : InputOps) (run : Mem → Span → ParseResult × Mem),
+      ops.Admissible ∧ ¬ ParserAdmissible run :=
+  inputOps_admissible_not_entail_parserAdmissible
+
+theorem witness_memorySafety_nonInputCell_loss :
+    ∃ (B : BoundaryAssumptions) (d : DocPtr) (m0 m1 : Mem) (bs : Bytes)
+      (events : List BoundaryEvent) (kind : RunOutcomeKind)
+      (initialError finalError : Bool) (id : AllocId) (c : Cell),
+      MemorySafety B d m0 m1 bs events kind initialError finalError ∧
+      m0.cells id = some c ∧ m1.cells id = none ∧ id ≠ d.ptr.prov.id :=
+  memorySafety_allows_nonInputCell_loss
+
+theorem witness_c3_strengthened_memoryView :
+    C3StrengthenedPostClauses (sampleOps .memoryView) :=
+  sampleOps_c3_clauses .memoryView
+
 /-! ## Axiom census -/
 
 #print axioms Zigolean.MemoryBridge.fusedBoundary_preserves
@@ -246,6 +269,27 @@ theorem witness_dictLoop_nil :
 #print axioms Zigolean.MemoryBridge.bytesAsStringAndSize_raw_arbitrary
 #print axioms Zigolean.MemoryBridge.unicodeAsUTF8AndSize_raw_arbitrary
 #print axioms Zigolean.MemoryBridge.inputOps_admissible_wall
+#print axioms Zigolean.MemoryBridge.inputOps_admissible_not_entail_parserAdmissible
+#print axioms Zigolean.MemoryBridge.MaterializeTransitionAdmissible
+#print axioms Zigolean.MemoryBridge.parserAdmissible_of_materializeTransition
+#print axioms Zigolean.MemoryBridge.memorySafety_allows_nonInputCell_loss
+#print axioms Zigolean.MemoryBridge.byteArrayAsString_raw_arbitrary
+#print axioms Zigolean.MemoryBridge.objectGetBuffer_raw_len_arbitrary
+#print axioms Zigolean.MemoryBridge.objectGetBuffer_release_can_target_other
+#print axioms Zigolean.MemoryBridge.C3StrengthenedPostClauses
+#print axioms Zigolean.MemoryBridge.inputOps_admissible_of_c3_clauses
+#print axioms Zigolean.MemoryBridge.c3_clauses_of_inputOps_admissible
+#print axioms Zigolean.MemoryBridge.sampleOps_c3_clauses
+#print axioms Zigolean.MemoryBridge.sinkGrow_ok_spec
+#print axioms Zigolean.MemoryBridge.witness_sinkGrow_ok_empty
+#print axioms Zigolean.MemoryBridge.witness_inputOps_not_entail_parserAdmissible
+#print axioms Zigolean.MemoryBridge.witness_memorySafety_nonInputCell_loss
+#print axioms Zigolean.MemoryBridge.witness_c3_strengthened_memoryView
+#print axioms Zigolean.CPython.Invocation.acquire_multiSafe
+#print axioms Zigolean.CPython.Invocation.acquire_duplicate_multiSafe
+#print axioms Zigolean.CPython.Invocation.releaseOne_multiSafe
+#print axioms Zigolean.CPython.Invocation.Safe.toMultiSafe
+#print axioms Zigolean.CPython.witness_duplicate_singleton_multiSafe
 #print axioms Zigolean.MemoryBridge.sourceSlices_anchored
 #print axioms Zigolean.MemoryBridge.sourceSlices_nonempty
 #print axioms Zigolean.MemoryBridge.sourceSlices_anchor_check
@@ -286,5 +330,6 @@ theorem witness_dictLoop_nil :
 #check Zigolean.MemoryBridge.bytesSink_resize_fail_forgets
 #check Zigolean.MemoryBridge.dictSource_pair_success
 #check Zigolean.MemoryBridge.acquire_duplicate_not_safe
+#check Zigolean.MemoryBridge.MaterializeTransitionAdmissible
 
 end Zigolean.MemoryBridge
