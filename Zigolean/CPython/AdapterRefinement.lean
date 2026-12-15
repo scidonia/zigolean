@@ -4,7 +4,7 @@ boundary.
 
 Three pieces are proved here:
 
-* The option argument decoder (`optionFromObject`, `zigolean_json_ext.zig:1218-1249`)
+* The option argument decoder (`optionFromObject`, `zigolean_json_ext.zig:1329-1360`)
   as a pure branch model over the source read outcomes: `None` and the zero and
   positive-overflow cases yield zero bits, a positive exact `int` yields its low
   digit bits, and a negative or non-`int` argument raises the `Invalid opts`
@@ -13,7 +13,7 @@ Three pieces are proved here:
   CPython object/type/error inspection is recorded as a wall in
   `Encoder.RefinementWalls`.
 * The adapter container snapshot capture/release (`snapshotRefs` /
-  `releaseRefs`, `zigolean_json_ext.zig:1993-2012`) as concrete retain/release
+  `releaseRefs`, `zigolean_json_ext.zig:2569-2588`) as concrete retain/release
   operations over M1 `Mem` satisfying `Relation.SnapshotSpec`,
   `Obligations.SnapshotReleaseSpec`, and `Obligations.SnapshotTarget`.  Both
   source slices are pinned by exact text/digest, with source-level loop
@@ -52,7 +52,7 @@ open Zigolean.Theory.ZigSubset.Encoder
 
 /-! ## Adapter option decoding -/
 
-/-- Exact text of `optionFromObject` (`python/src/zigolean_json_ext.zig:1218-1249`),
+/-- Exact text of `optionFromObject` (`python/src/zigolean_json_ext.zig:1329-1360`),
 sha256 `06afe391d06461829ae25784719787db39aa1a253e463ea7ebe40fd63ee1da42`. -/
 def optionFromObjectSourceText : String :=
   "fn optionFromObject(obj: ?*PyObject) ?json_encode.Options {\n" ++
@@ -310,7 +310,7 @@ def Heap.releaseAll (h : Heap) : List ObjId → Heap
 
 /-! ## Snapshot source pins and array-loop denotation -/
 
-/-- Exact text of `snapshotRefs` (`python/src/zigolean_json_ext.zig:1993-2004`),
+/-- Exact text of `snapshotRefs` (`python/src/zigolean_json_ext.zig:2569-2580`),
 sha256 `a40522925d2ead8138faa669d52ccd0a9b25288c9c0e1f56731ac33a99561836`. -/
 def snapshotRefsSourceText : String :=
   "fn snapshotRefs(items: [*]*PyObject, count: usize) EncodeFailure!RefSnapshot {\n" ++
@@ -329,7 +329,7 @@ def snapshotRefsSourceText : String :=
 def snapshotRefsSha256 : String :=
   "a40522925d2ead8138faa669d52ccd0a9b25288c9c0e1f56731ac33a99561836"
 
-/-- Exact text of `releaseRefs` (`python/src/zigolean_json_ext.zig:2006-2012`),
+/-- Exact text of `releaseRefs` (`python/src/zigolean_json_ext.zig:2582-2588`),
 sha256 `43a8c9091f5f72fa5857f2e8c39be9be05b8ae758c3c86bf2a549d06f50caca5`. -/
 def releaseRefsSourceText : String :=
   "fn releaseRefs(snap: RefSnapshot) void {\n" ++

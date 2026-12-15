@@ -9,8 +9,8 @@ modules' doc comments.
 
 `python/src/zigolean_dumps.zig` blob `9087ad1e…`, sha256
 `113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4`;
-`python/src/zigolean_json_ext.zig` blob `103fefc8…`, sha256
-`c8bf059934f203500cacde914dfc981a98b91210015a569611a6dd923254bdab`.
+`python/src/zigolean_json_ext.zig` blob `cf2e73e9…`, sha256
+`3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843`.
 -/
 import Zigolean.Theory.ZigSubset.Encoder.Relation
 import Zigolean.Theory.ZigSubset.Encoder.EscapeSource

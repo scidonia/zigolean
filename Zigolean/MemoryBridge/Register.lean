@@ -50,7 +50,7 @@ def sourceAnchors : List SourceAnchor :=
   [ ⟨"python/src/zigolean_dom.zig", "allocSlice/Scratch/Fused",
       "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345"⟩
   , ⟨"python/src/zigolean_json_ext.zig", "docView/BytesSink/pyDumps",
-      "c8bf059934f203500cacde914dfc981a98b91210015a569611a6dd923254bdab"⟩
+      "3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843"⟩
   , ⟨"python/src/zigolean_fused_ext.zig", "materialize/validUtf8",
       "ff1be71d42af04018fdac3669c117f67583fee0ebbbb60d93472477c5f719ac1"⟩
   , ⟨"python/src/zigolean_dumps.zig", "Buffer.ensure/Buffer.deinit",

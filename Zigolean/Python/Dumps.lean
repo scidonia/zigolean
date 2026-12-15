@@ -910,7 +910,7 @@ inductive PyExceptionClass where
 deriving DecidableEq, Repr
 
 /-- The class table of `raiseEncodeError` over the shipped constructors
-(`python/src/zigolean_json_ext.zig:2770-2800`): `noMemory` is CPython's `MemoryError`.
+(`python/src/zigolean_json_ext.zig:3627-3657`): `noMemory` is CPython's `MemoryError`.
 `danglingRef` is the model's internal case and has no shipped class, so it takes
 `valueError` only to keep the function total. -/
 def DumpsError.exceptionClass : DumpsError → PyExceptionClass

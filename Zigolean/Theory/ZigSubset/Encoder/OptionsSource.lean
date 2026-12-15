@@ -4,8 +4,8 @@ Source refinement of the shipped option-bit reader
 sha256 of lines 55-63 `1a826ee8…f5e99c`) against D1's
 `Zigolean.Python.Dumps.Options.ofBits`.
 
-The adapter's `optionFromObject` (`python/src/zigolean_json_ext.zig:1218-1249`,
-sha256 of lines 1218-1249 `06afe391…ee1da42`) converts the Python `option`
+The adapter's `optionFromObject` (`python/src/zigolean_json_ext.zig:1329-1360`,
+sha256 of lines 1329-1360 `06afe391…ee1da42`) converts the Python `option`
 argument to a `u64` before calling this function; its `None` / exact-`int` /
 negative / non-int rules are a CPython-ABI obligation and are not proved here.
 This module proves only the pure source bit reader and its exact option record
