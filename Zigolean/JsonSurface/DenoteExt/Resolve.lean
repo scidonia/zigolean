@@ -787,6 +787,8 @@ mutual
             let head ← resolveBlock retTy b
             let body ← resolveStmts retTy rest blockSpan
             pure (.seq (Span.join (Syntax.Block.span b) (SStmt.span body)) head body)
+        | .continueStmt sp => throw ⟨sp, .unsupportedStmt "continue"⟩
+        | .switchStmt sp _ _ _ => throw ⟨sp, .unsupportedStmt "switch"⟩
   termination_by sizeOf ss
   decreasing_by all_goals (simp_wf; (try rw [sizeOf_toList]); try omega)
 

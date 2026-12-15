@@ -162,3 +162,4 @@ set_option autoImplicit false
 #print axioms Zigolean.ParserProof.FusedRefinement.rejectOfSourceRefinement
 #print axioms Zigolean.ParserProof.FusedRefinement.utf8TailCompleteSourceRefinement
 #print axioms Zigolean.ParserProof.FusedRefinement.isAsciiSourceRefinement
+#print axioms Zigolean.ParserProof.FusedRefinement.shortUtf8SourceRefinement

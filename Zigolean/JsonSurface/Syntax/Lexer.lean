@@ -353,7 +353,7 @@ def lex (src : String) : Except SyntaxError (Array Tok) :=
   lexFrom src.toList.toArray #[] 0 0
 
 /-- Combine adjacent strict-lexer token pairs into the extension tokens
-`=>`, `-=`, and `|=` without changing strict `lex` output. -/
+`=>`, `-=`, `|=`, and `...` without changing strict `lex` output. -/
 private partial def mergeExtTokensAux (toks : Array Tok) (i : Nat)
     (acc : Array Tok) : Array Tok :=
   match toks[i]? with
@@ -373,11 +373,14 @@ private partial def mergeExtTokensAux (toks : Array Tok) (i : Nat)
             | .pipe, .eq =>
                 mergeExtTokensAux toks (i + 2)
                   (acc.push ⟨.pipeEq, Span.of t1.span.start t2.span.stop⟩)
+            | .dotDot, .dot =>
+                mergeExtTokensAux toks (i + 2)
+                  (acc.push ⟨.dotDotDot, Span.of t1.span.start t2.span.stop⟩)
             | _, _ => mergeExtTokensAux toks (i + 1) (acc.push t1)
           else mergeExtTokensAux toks (i + 1) (acc.push t1)
 
 /-- Lex a source under the opt-in extension grammar: strict tokenization plus
-the extension tokens `=>`, `-=`, and `|=`. -/
+the extension tokens `=>`, `-=`, `|=`, and `...`. -/
 def lexExt (src : String) : Except SyntaxError (Array Tok) :=
   match lex src with
   | .error e => .error e

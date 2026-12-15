@@ -572,6 +572,8 @@ def signedStmts (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Na
               bindE (signedBlock env ctx n retAty b) fun b' =>
               bindE (signedStmts env ctx n retAty rest) fun rest' =>
                 .ok (.nestedBlock b' :: rest')
+          | .continueStmt sp => .error ⟨sp, .unsupportedStmt "continue"⟩
+          | .switchStmt sp _ _ _ => .error ⟨sp, .unsupportedStmt "switch"⟩
 
 def signedBranch (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Nat) (retAty : Option Aty)
     (br : Syntax.Branch) : Except Zigolean.JsonSurface.Denote.DenoteError Syntax.Branch :=
