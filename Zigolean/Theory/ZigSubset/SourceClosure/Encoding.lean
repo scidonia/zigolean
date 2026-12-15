@@ -303,14 +303,25 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
             match ty? with
             | none => .error "cannot infer binary operand type"
             | some ot =>
+                let isPtrAdd : Bool := op == .add && ot.ptrAddOK
                 let allowed : Bool :=
-                  ot.isUnsigned ||
+                  isPtrAdd || ot.isUnsigned ||
                     (match op, ot with
                      | .bitAnd, .vector _ e => e == .bool || e.isUnsigned
                      | .bitOr, .vector _ e => e == .bool || e.isUnsigned
                      | _, _ => false)
                 if !allowed then
                   .error s!"binary operator at non-unsigned type {reprStr ot}"
+                else if isPtrAdd then
+                  match encodeEncExpr ctx false (some ot) lhs,
+                        encodeEncExpr ctx false none rhs with
+                  | .ok (a, _), .ok (b, bty) =>
+                      if bty.isUnsigned then
+                        .ok (.binop sp ot .add a b, ot)
+                      else
+                        .error s!"pointer offset at non-unsigned type {reprStr bty}"
+                  | .error msg, _ => .error msg
+                  | _, .error msg => .error msg
                 else
                   match encodeEncExpr ctx false (some ot) lhs,
                         encodeEncExpr ctx false (some ot) rhs with

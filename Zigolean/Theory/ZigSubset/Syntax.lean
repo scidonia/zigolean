@@ -21,9 +21,10 @@ the Python fast path uses, counted in
   statements, and comptime checks.
 
 Unsupported and named here rather than approximated: Zig `union(enum)`,
-SIMD forms outside the admitted lane-wise vector subset (vector memory
-loads/stores, `@reduce`, vector arithmetic, array `@splat`, `@ctz`/`@clz`,
-and `@bitCast` other than a boolean vector to a same-width unsigned integer),
+SIMD forms outside the admitted lane-wise vector subset (indexed
+vector-pointer loads, vector memory stores, `@reduce`, vector arithmetic,
+array `@splat`, `@ctz`/`@clz`, and `@bitCast` other than a boolean vector to
+a same-width unsigned integer),
 floating-point arithmetic and formatting
 (only the bit pattern is carried), arbitrary-precision integers, `std.*`
 semantics, `@import`, `@export`, `@extern`, raw address conversions,
@@ -212,6 +213,18 @@ def isSlice : Ty → Bool
 
 def isPointer : Ty → Bool
   | .manyPtr _ _ | .sentinelPtr _ _ | .ptr _ _ | .fnPtr _ _ _ => true
+  | _ => false
+
+/-- The pointee element type of pointer addition must be an unsigned integer
+whose byte width the descriptor model can carry (`u8`, `u32`, or `u64`). -/
+def elemAddOK : Ty → Bool
+  | .int false 8 | .int false 32 | .int false 64 => true
+  | _ => false
+
+/-- Pointer addition is admitted only for many-item pointers to scalar
+unsigned pointees. -/
+def ptrAddOK : Ty → Bool
+  | .manyPtr _ e | .sentinelPtr _ e => elemAddOK e
   | _ => false
 
 def isManyPtr : Ty → Bool
@@ -664,7 +677,6 @@ inductive Expr where
   by the source program metadata, not evaluated at runtime. -/
   | tableConst (s : Span) (ty : Ty) (name : String)
 deriving BEq
-
 inductive Stmt where
   | skip (s : Span)
   | seq (s : Span) (a b : Stmt)
@@ -693,7 +705,6 @@ inductive Stmt where
   | exprStmt (s : Span) (e : Expr)
   | comptimeCheck (s : Span) (cond : Bool) (msg : String)
 deriving BEq
-
 namespace Expr
 
 /-- The carried result type. -/
@@ -989,7 +1000,10 @@ def binOpTy (op : BinOp) (a b : Ty) : Option Ty :=
         | _ => if a.isInt then some .bool else none
       else none
   | .and | .or => if a == .bool && b == .bool then some .bool else none
-  | .add | .sub | .addWrap | .mul | .mulWrap =>
+  | .add =>
+      if a.ptrAddOK && b.isUnsigned then some a
+      else if a == b && a.isInt then some a else none
+  | .sub | .addWrap | .mul | .mulWrap =>
       if a == b && a.isInt then some a else none
   | .bitAnd | .bitOr | .bitXor =>
       if a == b then

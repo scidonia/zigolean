@@ -13,6 +13,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.PointerFields
 import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
 import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
 import Zigolean.Theory.ZigSubset.SourceClosure.SpecialMask
+import Zigolean.Theory.ZigSubset.SourceClosure.HasNonchar
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -414,5 +415,10 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_ty_vector_zero_lanes_wf_false
 #print axioms witness_castOK_bitCast_vector32bool_u32
 #print axioms witness_castOK_bitCast_vector32u8_u32_false
+#print axioms hasNoncharByte_program_wf
+#print axioms hasNoncharByte_program_denotation
+#print axioms witness_hasNoncharByte_clean
+#print axioms witness_hasNoncharByte_tail
+#print axioms witness_hasNoncharByte_block
 
 end Zigolean.Theory.ZigSubset.SourceClosure
