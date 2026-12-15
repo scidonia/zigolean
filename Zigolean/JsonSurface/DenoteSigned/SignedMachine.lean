@@ -378,6 +378,8 @@ private theorem signedExpr_anonStruct (env : SEnv) (ctx : List (String × List A
       | comptimeExpr sp x =>
           obtain ⟨_, _, h1⟩ := bindE_ok h
           cases h1; rfl
+      | switchExpr sp scrut arms dflt => cases h
+      | retExpr sp v => cases h
 
 
 open Zigolean.JsonSurface.DenoteKernel

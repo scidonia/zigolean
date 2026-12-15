@@ -930,6 +930,7 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
                                       · simp [hty] at he
                                   | _ => simp at he
                       | cons _ _ => simp [evalNGExpr] at he
+              | reduceOr => simp [evalNGExpr] at he
               | ctz =>
                   cases args with
                   | nil => simp [evalNGExpr] at he

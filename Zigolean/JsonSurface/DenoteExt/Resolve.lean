@@ -263,6 +263,7 @@ mutual
         | .ptrCast, _ => throw (⟨sp, .unsupportedBuiltin "@ptrCast"⟩ : DenoteError)
         | .splat, _ => throw (⟨sp, .unsupportedBuiltin "@splat"⟩ : DenoteError)
         | .ctz, _ => throw (⟨sp, .unsupportedBuiltin "@ctz"⟩ : DenoteError)
+        | .reduceOr, _ => throw (⟨sp, .unsupportedBuiltin "@reduce"⟩ : DenoteError)
         | .compileError, _ =>
             throw (⟨sp, .unsupportedBuiltin "@compileError"⟩ : DenoteError)
         | .importModule, _ => throw (⟨sp, .unsupportedBuiltin "@import"⟩ : DenoteError)
@@ -345,6 +346,8 @@ mutual
         | .eq | .ne | .lt | .le | .gt | .ge => numericBin sp op expected site a b
     | .ifExpr sp _ _ _ => throw ⟨sp, .unsupportedExpr "if expression"⟩
     | .comptimeExpr sp _ => throw ⟨sp, .comptimeOutsideCore⟩
+    | .switchExpr sp _ _ _ => throw ⟨sp, .unsupportedExpr "switch expression"⟩
+    | .retExpr sp _ => throw ⟨sp, .unsupportedExpr "return expression"⟩
   termination_by sizeOf e
   decreasing_by all_goals (simp_wf; (try rw [sizeOf_toList]); try omega)
 
@@ -665,6 +668,8 @@ mutual
           pointer. It desugars to a checked add of the dereference and the right
           operand, stored back through the same pointer; every other target and
           operator stays outside the fragment. -/
+          | .subEq => throw (⟨sp, .unsupportedOperator "-="⟩ : DenoteError)
+          | .orEq => throw (⟨sp, .unsupportedOperator "|="⟩ : DenoteError)
           | .addEq => do
             match ← resolveLValue lhs with
             | .derefStore base => do

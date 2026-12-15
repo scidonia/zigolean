@@ -28,6 +28,7 @@ structure PState where
   toks : Array Tok
   pos : Nat
   srcStop : Nat
+  extended : Bool := false
 
 /-- A parser action: state-threading over `Except SyntaxError`. -/
 abbrev P (α : Type) := StateT PState (Except SyntaxError) α
@@ -80,6 +81,11 @@ def peekAt? (n : Nat) : P (Option Tok) := do
   pure s.toks[s.pos + n]?
 
 def advance : P Unit := modify fun s => { s with pos := s.pos + 1 }
+
+/-- Whether this parse admits the extension forms. -/
+def isExtended : P Bool := do
+  let s ← get
+  pure s.extended
 
 def endSpan : P Span := do
   let s ← get
@@ -316,7 +322,8 @@ mutual
     checkForbiddenInfix
     pure e
 
-  /-- The loosest expression forms: `if`, `comptime`, then the operator ladder. -/
+  /-- The loosest expression forms: `if`, `comptime`, extension switch/return,
+  then the operator ladder. -/
   partial def parseExprCore : P Expr := do
     match ← peek? with
     | none => failEnd "expression"
@@ -327,7 +334,92 @@ mutual
           let kw ← expectTok .kwComptime "comptime"
           let e ← parseExpr
           pure (.comptimeExpr (Span.of kw.start e.span.stop) e)
+      | .ident "switch" => do
+          if ← isExtended then parseSwitchExpr else parseOr
+      | .kwReturn => do
+          if ← isExtended then parseRetExpr else parseOr
       | _ => parseOr
+
+  /-- Parse `return expr` in expression position, without consuming `;`. -/
+  partial def parseRetExpr : P Expr := do
+    match ← peek? with
+    | none => failEnd "return expression"
+    | some kw =>
+        advance
+        let v ← parseExpr
+        pure (.retExpr (Span.of kw.span.start v.span.stop) v)
+
+  /-- Parse one extended switch pattern: integer literal, character literal,
+  or global-constant identifier. -/
+  partial def parseSwitchPat : P SwitchPat := do
+    match ← peek? with
+    | none => failEnd "switch pattern"
+    | some t =>
+        match t.kind with
+        | .intLit v => do
+            advance
+            pure (.intLit t.span v)
+        | .charLit txt => do
+            advance
+            pure (.charLit t.span txt)
+        | .ident n =>
+            match forbiddenOf n with
+            | some f => failWith t.span (.forbidden f)
+            | none => do
+                advance
+                pure (.ident t.span n)
+        | k => failWith t.span (.unexpectedToken "switch pattern" k.text)
+
+  /-- Parse the arm list of an extended switch expression; `else` supplies the
+  default. Trailing commas are accepted. -/
+  partial def parseSwitchArms (acc : Array SwitchArm) :
+      P (Array SwitchArm × Option Expr) := do
+    match ← peek? with
+    | none => failEnd "'}'"
+    | some t =>
+        if t.kind == .rbrace then pure (acc, none)
+        else if t.kind == .kwElse then do
+          advance
+          let _ ← expectTok .arrow "'=>'"
+          let body ← parseExpr
+          match ← peek? with
+          | some t2 => if t2.kind == .comma then advance else pure ()
+          | none => pure ()
+          pure (acc, some body)
+        else do
+          let pat ← parseSwitchPat
+          let _ ← expectTok .arrow "'=>'"
+          let body ← parseExpr
+          let arm := SwitchArm.mk pat body
+            (Span.of (SwitchPat.span pat).start body.span.stop)
+          let acc := acc.push arm
+          match ← peek? with
+          | none => failEnd "'}'"
+          | some t2 =>
+              if t2.kind == .comma then do
+                advance
+                parseSwitchArms acc
+              else pure (acc, none)
+
+  /-- Parse `switch (scrut) { pat => expr, …, else => expr, }`. -/
+  partial def parseSwitchExpr : P Expr := do
+    match ← peek? with
+    | none => failEnd "switch expression"
+    | some sw =>
+        advance
+        let _ ← expectTok .lparen "'('"
+        let scrut ← parseExpr
+        let _ ← expectTok .rparen "')'"
+        let _ ← expectTok .lbrace "'{'"
+        let (arms, dflt?) ← parseSwitchArms #[]
+        match dflt? with
+        | some dflt =>
+            let rb ← expectTok .rbrace "'}'"
+            pure (.switchExpr (Span.of sw.span.start rb.stop) scrut arms dflt)
+        | none =>
+            match ← peek? with
+            | some t => failWith t.span (.unexpectedToken "else arm" t.kind.text)
+            | none => failEnd "else arm"
 
   /-- Parse `if (c) e else e` in expression position. -/
   partial def parseIfExpr : P Expr := do
@@ -688,6 +780,25 @@ mutual
     | "ptrCast" => parseBuiltinOneArg t .ptrCast
     | "splat" => parseBuiltinOneArg t .splat
     | "ctz" => parseBuiltinOneArg t .ctz
+    | "reduce" => do
+        if ← isExtended then do
+          let _ ← expectTok .lparen "'('"
+          let _ ← expectTok .dot "'.'"
+          match ← peek? with
+          | none => failEnd "'.Or'"
+          | some pt =>
+              match pt.kind with
+              | .ident n =>
+                  if n = "Or" then do
+                    advance
+                    let _ ← expectTok .comma "','"
+                    let e ← parseExpr
+                    let rp ← expectTok .rparen "')'"
+                    pure (.builtin (Span.of t.span.start rp.stop) .reduceOr
+                      (.exprs #[e]))
+                  else failWith t.span (.unsupportedBuiltin "@reduce")
+              | k => failWith pt.span (.unexpectedToken "'.Or'" k.text)
+        else failWith t.span (.unsupportedBuiltin "@reduce")
     | "compileError" => parseBuiltinOneArg t .compileError
     | "Vector" => failWith t.span (.unsupportedBuiltin "@Vector")
     | _ => failWith t.span (.unsupportedBuiltin ("@" ++ name))
@@ -849,6 +960,22 @@ mutual
                 let v ← parseExpr
                 let semi ← expectTok .semi "';'"
                 pure (.assign (Span.of e.span.start semi.stop) lhs .addEq v)
+            | .minusEq => do
+                if ← isExtended then do
+                  advance
+                  let lhs ← exprToLValue e
+                  let v ← parseExpr
+                  let semi ← expectTok .semi "';'"
+                  pure (.assign (Span.of e.span.start semi.stop) lhs .subEq v)
+                else failWith t2.span (.unexpectedToken "';'" t2.kind.text)
+            | .pipeEq => do
+                if ← isExtended then do
+                  advance
+                  let lhs ← exprToLValue e
+                  let v ← parseExpr
+                  let semi ← expectTok .semi "';'"
+                  pure (.assign (Span.of e.span.start semi.stop) lhs .orEq v)
+                else failWith t2.span (.unexpectedToken "';'" t2.kind.text)
             | _ => do
                 let semi ← expectTok .semi "';'"
                 pure (.exprStmt (Span.of e.span.start semi.stop) e)
@@ -1076,14 +1203,28 @@ end
 
 end Parser
 
-/-- Parse a Zig source text into a span-carrying surface AST. -/
-def parse (src : String) : Except SyntaxError Module :=
-  match Lexer.lex src with
+/-- Parse with the measured fragment (§`extended := false`) or the extension
+grammar (§`extended := true`). -/
+private def parseWith (extended : Bool) (src : String) :
+    Except SyntaxError Module :=
+  let lexed := if extended then Lexer.lexExt src else Lexer.lex src
+  match lexed with
   | .error e => .error e
   | .ok toks =>
-    let st : PState := { toks := toks, pos := 0, srcStop := Lexer.byteLength src }
+    let st : PState :=
+      { toks := toks, pos := 0, srcStop := Lexer.byteLength src, extended := extended }
     match Parser.parseModule.run st with
     | .error e => .error e
     | .ok (m, _) => .ok m
+
+/-- Parse a Zig source text into a span-carrying surface AST. -/
+def parse (src : String) : Except SyntaxError Module :=
+  parseWith false src
+
+/-- Parse a Zig source text with the opt-in extension grammar (switch
+expressions, `return` in expression position, local `-=`/`|=`, and
+`@reduce(.Or, …)`). Strict `parse` is unchanged. -/
+def parseExt (src : String) : Except SyntaxError Module :=
+  parseWith true src
 
 end Zigolean.JsonSurface.Syntax

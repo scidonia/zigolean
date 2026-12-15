@@ -11,7 +11,7 @@ the explicitly recorded external compiler/CPython/libc boundary.
 
 | ID | Item | Depends on | Current state |
 |---|---|---|---|
-| C1 | Parser source closure: encode and prove the remaining 35 parser wall rows and 56 Z0 feature wall rows; derive shipped-parser source refinement | R2h, R5 | open |
+| C1 | Parser source closure: encode and prove the remaining 32 parser wall rows and 55 Z0 feature wall rows; derive shipped-parser source refinement | R2h, R5 | open |
 | C2 | Encoder source closure: close remaining 3 encoder/CPython walls and derive shipped-encoder source/CPython-read refinement | R8g, R3, D1, D2 | open |
 | C3 | Memory closure: finish R4c and prove parser/encoder/CPython boundary safety, admissibility, ownership and no-fault results | R4b, R4c, M1, N4 | active/open |
 | C4 | Parser and builder refinement: instantiate `RefinesSource` for the actual parser and `loads` builder; prove `PyJson` construction matches `L`/C5 relations | C1, C2, L1/L2, C1-C7 | blocked |

@@ -3,7 +3,8 @@ Source-text-pinned Z0 encodings of shipped parser and encoder functions.
 
 Each function below has an exact source slice (with file path, inclusive line
 range, source text, and SHA-256) and a Z0 `Func` produced at build time by
-`Encoding.encodeSource?` from the repository's JSON-fragment Zig parser. The
+`Encoding.encodeSource?` from the repository's JSON-fragment Zig parser
+(`Encoding.encodeSourceExt?` for the opt-in extension slices). The
 `#guard`s check that parsing the exact source slice and encoding its AST yields
 the recorded Z0 program; `Checks.lean` checks each slice text at its recorded
 line range, and the recorded SHA-256 digests are verified out of band
@@ -340,6 +341,94 @@ def digitValueFusedSourceText : String :=
   "    return t >> 32;\n" ++
   "}\n"
 
+def sinkRejectConstantsSourceText : String :=
+  "const reject_none: u64 = 0;\n" ++
+  "const reject_unexpected_byte: u64 = 2;\n" ++
+  "const reject_bad_literal: u64 = 3;\n" ++
+  "const reject_noncharacter: u64 = 9;\n" ++
+  "pub const reject_byte_order_mark: u64 = 16;\n"
+
+def sinkReasonConstantsSourceText : String :=
+  "const reason_none: c_int = 0;\n" ++
+  "pub const reason_unexpected_end: c_int = 1;\n" ++
+  "pub const reason_unexpected_byte: c_int = 2;\n" ++
+  "pub const reason_bad_literal: c_int = 3;\n" ++
+  "pub const reason_bad_number: c_int = 4;\n" ++
+  "const reason_unterminated_string: c_int = 5;\n" ++
+  "pub const reason_bad_escape: c_int = 6;\n" ++
+  "pub const reason_bad_utf8: c_int = 7;\n" ++
+  "pub const reason_unpaired_surrogate: c_int = 8;\n" ++
+  "pub const reason_control_character: c_int = 9;\n" ++
+  "pub const reason_expected_colon: c_int = 10;\n" ++
+  "pub const reason_expected_comma: c_int = 11;\n" ++
+  "const reason_expected_close_bracket: c_int = 12;\n" ++
+  "const reason_expected_close_brace: c_int = 13;\n" ++
+  "pub const reason_trailing_data: c_int = 14;\n" ++
+  "pub const reason_byte_order_mark: c_int = 15;\n" ++
+  "pub const reason_noncharacter: c_int = 16;\n"
+
+def utf8TailCompleteSinkSourceText : String :=
+  "pub fn utf8TailComplete(b: [*]const u8, n: u64) bool {\n" ++
+  "    if (n == 0) return true;\n" ++
+  "    var i = n - 1;\n" ++
+  "    var cont: u64 = 0;\n" ++
+  "    while (i > 0 and (b[@intCast(i)] & 0xC0) == 0x80 and cont < 3) {\n" ++
+  "        i -= 1;\n" ++
+  "        cont += 1;\n" ++
+  "    }\n" ++
+  "    const c = b[@intCast(i)];\n" ++
+  "    const need: u64 = if (c < 0x80)\n" ++
+  "        1\n" ++
+  "    else if (c >= 0xC2 and c <= 0xDF)\n" ++
+  "        2\n" ++
+  "    else if (c >= 0xE0 and c <= 0xEF)\n" ++
+  "        3\n" ++
+  "    else if (c >= 0xF0 and c <= 0xF4)\n" ++
+  "        4\n" ++
+  "    else\n" ++
+  "        return false;\n" ++
+  "    return (n - i) == need;\n" ++
+  "}\n"
+
+def rejectOfSinkSourceText : String :=
+  "pub fn rejectOf(r: c_int) u64 {\n" ++
+  "    return switch (r) {\n" ++
+  "        reason_unexpected_end => 1,\n" ++
+  "        reason_unexpected_byte => reject_unexpected_byte,\n" ++
+  "        reason_bad_literal => reject_bad_literal,\n" ++
+  "        reason_bad_number => 4,\n" ++
+  "        reason_unterminated_string => 5,\n" ++
+  "        reason_bad_escape => 6,\n" ++
+  "        reason_bad_utf8 => 7,\n" ++
+  "        reason_unpaired_surrogate => 8,\n" ++
+  "        reason_noncharacter => reject_noncharacter,\n" ++
+  "        reason_control_character => 10,\n" ++
+  "        reason_expected_colon => 11,\n" ++
+  "        reason_expected_comma => 12,\n" ++
+  "        reason_expected_close_bracket => 13,\n" ++
+  "        reason_expected_close_brace => 14,\n" ++
+  "        reason_trailing_data => 15,\n" ++
+  "        reason_byte_order_mark => reject_byte_order_mark,\n" ++
+  "        else => reject_none,\n" ++
+  "    };\n" ++
+  "}\n"
+
+def isAsciiFusedSourceText : String :=
+  "fn isAscii(doc: [*]const u8, n: u64) bool {\n" ++
+  "    var i: u64 = 0;\n" ++
+  "    var acc: @Vector(32, u8) = @splat(0);\n" ++
+  "    while (i + 32 <= n) : (i += 32) {\n" ++
+  "        const p = doc + @as(usize, @intCast(i));\n" ++
+  "        const v = @as(*align(1) const @Vector(32, u8), @ptrCast(p)).*;\n" ++
+  "        acc |= v;\n" ++
+  "    }\n" ++
+  "    if ((@reduce(.Or, acc) & 0x80) != 0) return false;\n" ++
+  "    while (i < n) : (i += 1) {\n" ++
+  "        if ((doc[@intCast(i)] & 0x80) != 0) return false;\n" ++
+  "    }\n" ++
+  "    return true;\n" ++
+  "}\n"
+
 /-- SHA-256 digests of the exact slices above (inclusive line ranges, newline
 terminated), verified out of band with `sed -n 'start,endp' file | sha256sum`. -/
 def isWsFusedSha256 : String :=
@@ -394,6 +483,17 @@ def digitRunFusedSha256 : String :=
   "c04a48384f3498c141add387edea3723e464a19c0cacadf9c8fc56e957e72453"
 def digitValueFusedSha256 : String :=
   "4503315b50c2d543c71e9ea6e5e601b3e0260c0deb9c754518c73655067ab9c8"
+
+def sinkRejectConstantsSha256 : String :=
+  "30fccf2a42fe706cc5c491fa9af9a9002443d95ec650aaaa353fcbfa5ac6f491"
+def sinkReasonConstantsSha256 : String :=
+  "f9bb347261378a751b43b7c344876cb098a648c36183199a49dff53f31b0e0ec"
+def utf8TailCompleteSinkSha256 : String :=
+  "0d33ba0d16892d22714a28a01581e545b1e22da2f42bad672a2d0a1d566e0521"
+def rejectOfSinkSha256 : String :=
+  "5ade61e8e6f719740a46067e1100649a7cab87d709fba86ca98abd9d40cb9c9a"
+def isAsciiFusedSha256 : String :=
+  "890b1254bfc97c0c997dbcca249b0d14af3f8edfcefe86d061845ab66d1fee9c"
 
 /-! ## Source-pinned table data -/
 
@@ -518,7 +618,17 @@ def sourcePins : List SourcePin :=
     ⟨"digitRun", "python/src/zigolean_fused_ext.zig", 162, 175,
       digitRunFusedSourceText, digitRunFusedSha256⟩,
     ⟨"digitValue", "python/src/zigolean_fused_ext.zig", 180, 197,
-      digitValueFusedSourceText, digitValueFusedSha256⟩ ]
+      digitValueFusedSourceText, digitValueFusedSha256⟩,
+    ⟨"sink reject constants", "python/src/zigolean_sink.zig", 78, 82,
+      sinkRejectConstantsSourceText, sinkRejectConstantsSha256⟩,
+    ⟨"sink reason constants", "python/src/zigolean_sink.zig", 86, 102,
+      sinkReasonConstantsSourceText, sinkReasonConstantsSha256⟩,
+    ⟨"sink.utf8TailComplete", "python/src/zigolean_sink.zig", 186, 206,
+      utf8TailCompleteSinkSourceText, utf8TailCompleteSinkSha256⟩,
+    ⟨"sink.rejectOf", "python/src/zigolean_sink.zig", 226, 246,
+      rejectOfSinkSourceText, rejectOfSinkSha256⟩,
+    ⟨"isAscii", "python/src/zigolean_fused_ext.zig", 991, 1004,
+      isAsciiFusedSourceText, isAsciiFusedSha256⟩ ]
 
 
 private def isLowerHexDigest (s : String) : Bool :=
@@ -527,7 +637,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 24 := by decide
+theorem sourcePins_count : sourcePins.length = 29 := by decide
 
 
 theorem sourcePins_digests :
@@ -1350,6 +1460,253 @@ def fusedErrorProgram : Program :=
     globals := fusedErrorGlobals,
     tables := [] }
 
+/-! ## Extension slice programs -/
+
+/-- The ordered `Reject` and `reason_*` scalar constants pinned at
+`sink:78-82` and `sink:86-102`. -/
+def rejectOfGlobals : List GlobalDecl :=
+  [⟨"reject_none", Ty.u64, 0⟩,
+   ⟨"reject_unexpected_byte", Ty.u64, 2⟩,
+   ⟨"reject_bad_literal", Ty.u64, 3⟩,
+   ⟨"reject_noncharacter", Ty.u64, 9⟩,
+   ⟨"reject_byte_order_mark", Ty.u64, 16⟩,
+   ⟨"reason_none", Ty.cInt, 0⟩,
+   ⟨"reason_unexpected_end", Ty.cInt, 1⟩,
+   ⟨"reason_unexpected_byte", Ty.cInt, 2⟩,
+   ⟨"reason_bad_literal", Ty.cInt, 3⟩,
+   ⟨"reason_bad_number", Ty.cInt, 4⟩,
+   ⟨"reason_unterminated_string", Ty.cInt, 5⟩,
+   ⟨"reason_bad_escape", Ty.cInt, 6⟩,
+   ⟨"reason_bad_utf8", Ty.cInt, 7⟩,
+   ⟨"reason_unpaired_surrogate", Ty.cInt, 8⟩,
+   ⟨"reason_control_character", Ty.cInt, 9⟩,
+   ⟨"reason_expected_colon", Ty.cInt, 10⟩,
+   ⟨"reason_expected_comma", Ty.cInt, 11⟩,
+   ⟨"reason_expected_close_bracket", Ty.cInt, 12⟩,
+   ⟨"reason_expected_close_brace", Ty.cInt, 13⟩,
+   ⟨"reason_trailing_data", Ty.cInt, 14⟩,
+   ⟨"reason_byte_order_mark", Ty.cInt, 15⟩,
+   ⟨"reason_noncharacter", Ty.cInt, 16⟩]
+
+def rejectOfArms : List (Pat × Expr) :=
+  [(Pat.intExact 1, .intLit s100 Ty.u64 1),
+   (Pat.intExact 2, .comptimeConst s100 Ty.u64 "reject_unexpected_byte"),
+   (Pat.intExact 3, .comptimeConst s100 Ty.u64 "reject_bad_literal"),
+   (Pat.intExact 4, .intLit s100 Ty.u64 4),
+   (Pat.intExact 5, .intLit s100 Ty.u64 5),
+   (Pat.intExact 6, .intLit s100 Ty.u64 6),
+   (Pat.intExact 7, .intLit s100 Ty.u64 7),
+   (Pat.intExact 8, .intLit s100 Ty.u64 8),
+   (Pat.intExact 16, .comptimeConst s100 Ty.u64 "reject_noncharacter"),
+   (Pat.intExact 9, .intLit s100 Ty.u64 10),
+   (Pat.intExact 10, .intLit s100 Ty.u64 11),
+   (Pat.intExact 11, .intLit s100 Ty.u64 12),
+   (Pat.intExact 12, .intLit s100 Ty.u64 13),
+   (Pat.intExact 13, .intLit s100 Ty.u64 14),
+   (Pat.intExact 14, .intLit s100 Ty.u64 15),
+   (Pat.intExact 15, .comptimeConst s100 Ty.u64 "reject_byte_order_mark")]
+
+def rejectOfDflt : Expr :=
+  .comptimeConst s100 Ty.u64 "reject_none"
+
+/-- The source-encoded `sink.rejectOf` slice: a switch expression over the
+signed 32-bit argument with 16 constant arms and an else default returning
+`reject_none`. -/
+def rejectOfFunc : Func :=
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, Ty.cInt⟩]
+    ret := Ty.u64
+    body :=
+      .ret s100
+        (.switchE s100 Ty.u64 (.local s100 0 Ty.cInt)
+          rejectOfArms (some rejectOfDflt)) }
+
+def rejectOfProgram : Program :=
+  { funcs := [rejectOfFunc],
+    externs := [], asserts := [], entry := 0,
+    layout := [],
+    globals := rejectOfGlobals,
+    tables := [] }
+
+/-- The source-encoded `sink.utf8TailComplete` slice: the empty fast return,
+the at-most-three continuation-byte scan, the lowered `need` selection with
+its `return false` leaf, and the final length equality. -/
+def utf8TailCompleteFunc : Func :=
+  let pTy : Ty := .manyPtr true Ty.u8
+  let bExpr : Expr := .local s100 0 pTy
+  let nExpr : Expr := .local s100 1 Ty.u64
+  let iExpr : Expr := .local s100 2 Ty.u64
+  let contExpr : Expr := .local s100 3 Ty.u64
+  let cExpr : Expr := .local s100 4 Ty.u8
+  let needExpr : Expr := .local s100 5 Ty.u64
+  let skip : Stmt := .skip s100
+  let retTrue : Stmt := .ret s100 (.boolLit s100 true)
+  let retFalse : Stmt := .ret s100 (.boolLit s100 false)
+  let idxI : Expr :=
+    .index s100 Ty.u8 bExpr (.cast s100 .intCast Ty.usize iExpr)
+  let cond0 : Expr :=
+    .binop s100 .bool .eq nExpr (.intLit s100 Ty.u64 0)
+  let initI : Expr :=
+    .binop s100 Ty.u64 .sub nExpr (.intLit s100 Ty.u64 1)
+  let condWhile : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .and
+        (.binop s100 .bool .gt iExpr (.intLit s100 Ty.u64 0))
+        (.binop s100 .bool .eq
+          (.binop s100 Ty.u8 .bitAnd idxI (.intLit s100 Ty.u8 0xC0))
+          (.intLit s100 Ty.u8 0x80)))
+      (.binop s100 .bool .lt contExpr (.intLit s100 Ty.u64 3))
+  let decI : Expr :=
+    .binop s100 Ty.u64 .sub iExpr (.intLit s100 Ty.u64 1)
+  let incCont : Expr :=
+    .binop s100 Ty.u64 .add contExpr (.intLit s100 Ty.u64 1)
+  let whileBody : Stmt :=
+    .seq s100
+      (.assign s100 2 decI)
+      (.seq s100
+        (.assign s100 3 incCont)
+        skip)
+  let cond1 : Expr :=
+    .binop s100 .bool .lt cExpr (.intLit s100 Ty.u8 0x80)
+  let cond2 : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .ge cExpr (.intLit s100 Ty.u8 0xC2))
+      (.binop s100 .bool .le cExpr (.intLit s100 Ty.u8 0xDF))
+  let cond3 : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .ge cExpr (.intLit s100 Ty.u8 0xE0))
+      (.binop s100 .bool .le cExpr (.intLit s100 Ty.u8 0xEF))
+  let cond4 : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .ge cExpr (.intLit s100 Ty.u8 0xF0))
+      (.binop s100 .bool .le cExpr (.intLit s100 Ty.u8 0xF4))
+  let needTree : Stmt :=
+    .ite s100 cond1
+      (.assign s100 5 (.intLit s100 Ty.u64 1))
+      (.ite s100 cond2
+        (.assign s100 5 (.intLit s100 Ty.u64 2))
+        (.ite s100 cond3
+          (.assign s100 5 (.intLit s100 Ty.u64 3))
+          (.ite s100 cond4
+            (.assign s100 5 (.intLit s100 Ty.u64 4))
+            retFalse)))
+  let retEq : Stmt :=
+    .ret s100
+      (.binop s100 .bool .eq
+        (.binop s100 Ty.u64 .sub nExpr iExpr)
+        needExpr)
+  let restNeed : Stmt :=
+    .decl s100 .var 5 Ty.u64 (.intLit s100 Ty.u64 0)
+      (.seq s100 needTree retEq)
+  let restC : Stmt :=
+    .decl s100 .const 4 Ty.u8 idxI restNeed
+  let whileStmt : Stmt :=
+    .while s100 condWhile none whileBody
+  let restWhile : Stmt :=
+    .seq s100 whileStmt restC
+  let restCont : Stmt :=
+    .decl s100 .var 3 Ty.u64 (.intLit s100 Ty.u64 0) restWhile
+  let restI : Stmt :=
+    .decl s100 .var 2 Ty.u64 initI restCont
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, pTy⟩, ⟨s100, 1, Ty.u64⟩]
+    ret := .bool
+    body :=
+      .seq s100
+        (.ite s100 cond0 retTrue skip)
+        restI }
+
+def utf8TailCompleteProgram : Program :=
+  { funcs := [utf8TailCompleteFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
+
+/-- The source-encoded `isAscii` slice: 32-byte vector block OR scan, the
+`@reduce(.Or, acc) & 0x80` test, the scalar tail scan, and the final true
+return. -/
+def isAsciiFunc : Func :=
+  let pTy : Ty := .manyPtr true Ty.u8
+  let docExpr : Expr := .local s100 0 pTy
+  let nExpr : Expr := .local s100 1 Ty.u64
+  let iExpr : Expr := .local s100 2 Ty.u64
+  let accTy : Ty := .vector 32 Ty.u8
+  let accExpr : Expr := .local s100 3 accTy
+  let skip : Stmt := .skip s100
+  let retTrue : Stmt := .ret s100 (.boolLit s100 true)
+  let retFalse : Stmt := .ret s100 (.boolLit s100 false)
+  let idxUsize : Expr :=
+    .cast s100 .ascribe Ty.usize
+      (.cast s100 .intCast Ty.usize iExpr)
+  let pInit : Expr :=
+    .binop s100 pTy .add docExpr idxUsize
+  let vecPtrTy : Ty := .ptr true (.vector 32 Ty.u8)
+  let vecExpr : Expr :=
+    .deref s100 (.vector 32 Ty.u8)
+      (.cast s100 .ascribe vecPtrTy
+        (.cast s100 .ptrCast vecPtrTy (.local s100 4 pTy)))
+  let orRhs : Expr :=
+    .binop s100 accTy .bitOr accExpr (.local s100 5 accTy)
+  let blockBody : Stmt :=
+    .decl s100 .const 4 pTy pInit
+      (.decl s100 .const 5 accTy vecExpr
+        (.seq s100 (.assign s100 3 orRhs) skip))
+  let add32 : Expr :=
+    .binop s100 Ty.u64 .add iExpr (.intLit s100 Ty.u64 32)
+  let condWhile1 : Expr :=
+    .binop s100 .bool .le add32 nExpr
+  let cont1 : Stmt :=
+    .seq s100
+      (.assign s100 2 add32)
+      skip
+  let fullBody1 : Stmt :=
+    .seq s100 blockBody cont1
+  let while1 : Stmt :=
+    .while s100 condWhile1 none fullBody1
+  let reduceExpr : Expr :=
+    .builtin s100 Ty.u8 .reduceOr [accExpr]
+  let condReduce : Expr :=
+    .binop s100 .bool .ne
+      (.binop s100 Ty.u8 .bitAnd reduceExpr (.intLit s100 Ty.u8 0x80))
+      (.intLit s100 Ty.u8 0)
+  let idxDoc : Expr :=
+    .index s100 Ty.u8 docExpr (.cast s100 .intCast Ty.usize iExpr)
+  let condInner : Expr :=
+    .binop s100 .bool .ne
+      (.binop s100 Ty.u8 .bitAnd idxDoc (.intLit s100 Ty.u8 0x80))
+      (.intLit s100 Ty.u8 0)
+  let innerIf : Stmt :=
+    .seq s100 (.ite s100 condInner retFalse skip) skip
+  let condWhile2 : Expr :=
+    .binop s100 .bool .lt iExpr nExpr
+  let add1 : Expr :=
+    .binop s100 Ty.u64 .add iExpr (.intLit s100 Ty.u64 1)
+  let cont2 : Stmt :=
+    .seq s100 (.assign s100 2 add1) skip
+  let fullBody2 : Stmt :=
+    .seq s100 innerIf cont2
+  let while2 : Stmt :=
+    .while s100 condWhile2 none fullBody2
+  let restAfterReduce : Stmt :=
+    .seq s100
+      (.ite s100 condReduce retFalse skip)
+      (.seq s100 while2 retTrue)
+  let bodyAfterAcc : Stmt :=
+    .seq s100 while1 restAfterReduce
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, pTy⟩, ⟨s100, 1, Ty.u64⟩]
+    ret := .bool
+    body :=
+      .decl s100 .var 2 Ty.u64 (.intLit s100 Ty.u64 0)
+        (.decl s100 .var 3 accTy
+          (.builtin s100 accTy .splat [.intLit s100 Ty.u8 0])
+          bodyAfterAcc) }
+
+def isAsciiProgram : Program :=
+  { funcs := [isAsciiFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
+
 /-! ## Build-time parse + encode checks -/
 
 private def matchesProgram (p : Program) (fs : List Func)
@@ -1460,6 +1817,30 @@ private def errorFlowCtx : EncCtx :=
       p.globals == fusedErrorGlobals &&
       p.layout == parserErrorLayout &&
       p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 0
+  | none => false)
+
+private def rejectConstantsCtx? : Option EncCtx :=
+  match encodeSourceCtx? (plainCtx uniformSpans) sinkRejectConstantsSourceText with
+  | some c => encodeSourceCtx? c sinkReasonConstantsSourceText
+  | none => none
+
+#guard (match rejectConstantsCtx? with
+  | some c => c.globals == rejectOfGlobals
+  | none => false)
+
+private def rejectOfCtx : EncCtx :=
+  { plainCtx uniformSpans with globals := rejectOfGlobals }
+
+#guard (match encodeSourceExt? rejectOfCtx rejectOfSinkSourceText with
+  | some p => matchesProgram p [rejectOfFunc] rejectOfGlobals []
+  | none => false)
+
+#guard (match encodeSourceExt? (plainCtx uniformSpans) utf8TailCompleteSinkSourceText with
+  | some p => matchesProgram p [utf8TailCompleteFunc] [] []
+  | none => false)
+
+#guard (match encodeSourceExt? (plainCtx uniformSpans) isAsciiFusedSourceText with
+  | some p => matchesProgram p [isAsciiFunc] [] []
   | none => false)
 
 /-! ## Pure-expression evaluation and the encoded predicate denotations -/

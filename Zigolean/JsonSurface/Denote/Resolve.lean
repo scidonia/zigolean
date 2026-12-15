@@ -311,6 +311,7 @@ mutual
         | .ptrCast, _ => throw (⟨sp, .unsupportedBuiltin "@ptrCast"⟩ : DenoteError)
         | .splat, _ => throw (⟨sp, .unsupportedBuiltin "@splat"⟩ : DenoteError)
         | .ctz, _ => throw (⟨sp, .unsupportedBuiltin "@ctz"⟩ : DenoteError)
+        | .reduceOr, _ => throw (⟨sp, .unsupportedBuiltin "@reduce"⟩ : DenoteError)
         | .compileError, _ =>
             throw (⟨sp, .unsupportedBuiltin "@compileError"⟩ : DenoteError)
         | .importModule, _ => throw (⟨sp, .unsupportedBuiltin "@import"⟩ : DenoteError)
@@ -436,6 +437,8 @@ mutual
             | some T => liftExceptD (coerceS (siteSpanS sp site) T node)
     | .ifExpr sp _ _ _ => throw ⟨sp, .unsupportedExpr "if expression"⟩
     | .comptimeExpr sp _ => throw ⟨sp, .comptimeOutsideCore⟩
+    | .switchExpr sp _ _ _ => throw ⟨sp, .unsupportedExpr "switch expression"⟩
+    | .retExpr sp _ => throw ⟨sp, .unsupportedExpr "return expression"⟩
   termination_by sizeOf e
   decreasing_by all_goals (simp_wf; (try rw [sizeOf_toList]); try omega)
 
@@ -514,6 +517,8 @@ mutual
         | .assign sp lhs op value =>
           match op with
           | .addEq => throw (⟨sp, .unsupportedOperator "+="⟩ : DenoteError)
+          | .subEq => throw (⟨sp, .unsupportedOperator "-="⟩ : DenoteError)
+          | .orEq => throw (⟨sp, .unsupportedOperator "|="⟩ : DenoteError)
           | .eq => do
             match ← resolveLValue lhs with
             | .local id ty => do
@@ -700,6 +705,7 @@ mutual
         | .ptrCast => .error ⟨sp, .unsupportedBuiltin "@ptrCast"⟩
         | .splat => .error ⟨sp, .unsupportedBuiltin "@splat"⟩
         | .ctz => .error ⟨sp, .unsupportedBuiltin "@ctz"⟩
+        | .reduceOr => .error ⟨sp, .unsupportedBuiltin "@reduce"⟩
         | .asCast =>
             match args with
             | .asArg _ x => scanInitExpr constName false tyOpt x

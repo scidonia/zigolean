@@ -199,6 +199,8 @@ def exprKind : Expr → String
   | .bin .. => "bin"
   | .ifExpr .. => "ifExpr"
   | .comptimeExpr .. => "comptimeExpr"
+  | .switchExpr .. => "switchExpr"
+  | .retExpr .. => "retExpr"
 
 def lvalueKind : LValue → String
   | .ident .. => "ident"

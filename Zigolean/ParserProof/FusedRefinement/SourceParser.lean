@@ -15,11 +15,14 @@ slices are source-encoded and denoted over the packed digit-run word and its
 decoded value.
 
 The shipped parser entry and the main parser methods remain outside the source
-encoder and the Z0 subset; `parserSourceWalls` names 35 unencoded parser-path
+encoder and the Z0 subset; `parserSourceWalls` names 32 unencoded parser-path
 slices (the fused entry/parser methods and the remaining sink lexical/walk
 functions) with their working-file anchors and blocking source forms.  The
 shipped `sink.neLit` slice is source-encoded and denoted over an initialized
-eight-byte buffer and eight-byte `ei` target.  The
+eight-byte buffer and eight-byte `ei` target.  The shipped `sink.utf8TailComplete`,
+`sink.rejectOf`, and `isAscii` slices are source-encoded from their pinned
+slices and denote their models over the `c_int` bit pattern or initialized
+document buffers.  The
 shipped `Parser.fail`/`Parser.failDepth` slices are source-encoded and marked
 by the pinned `Refusal` and `Parser` plain-struct field layouts, which are
 externally supplied model facts rather than source-derived ABI.  The shipped
@@ -37,6 +40,10 @@ import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
 import Zigolean.Theory.ZigSubset.SourceClosure.SpecialMask
 import Zigolean.Theory.ZigSubset.SourceClosure.HasNonchar
 import Zigolean.Theory.ZigSubset.SourceClosure.NumGrammar
+import Zigolean.Theory.ZigSubset.SourceClosure.ReduceOr
+import Zigolean.Theory.ZigSubset.SourceClosure.RejectOf
+import Zigolean.Theory.ZigSubset.SourceClosure.Utf8Tail
+import Zigolean.Theory.ZigSubset.SourceClosure.AsciiScan
 import Zigolean.ParserProof.ModelFused.Bytes
 import Zigolean.ParserProof.Core.Phases
 import LeanLLVM.JSON.Bytes
@@ -180,6 +187,37 @@ theorem numGrammarSourceRefinement (pbytes : Nat → UInt8) (n : Nat)
         | some w => numGrammarErrpHeapWith pbytes n w } :=
   numGrammar_program_denotation pbytes n hbound
 
+/-- The shipped `sink.rejectOf` slice denotes the source switch over the
+signed 32-bit argument bit pattern. -/
+theorem rejectOfSourceRefinement (r : Nat) (hr : r < 2 ^ 32) :
+    ∃ v st, runRaw rejectOfProgram ExternOracle.never 64
+        [Val.scalar (.int true 32 r)] = .ok v st ∧
+      v = .scalar (.int false 64 (rejectOfModel r)) :=
+  rejectOf_program_denotation r hr
+
+/-- The shipped `sink.utf8TailComplete` slice denotes the source trailing
+continuation-byte scan and completeness test over an initialized `n`-byte
+document. -/
+theorem utf8TailCompleteSourceRefinement
+    (pbytes : Nat → UInt8) (n : Nat) (hn : n < 2 ^ 64) :
+    ∃ v st,
+      call utf8TailCompleteProgram ExternOracle.never 512 0
+          [utf8TailPVal, utf8TailNVal n]
+          (utf8TailStartState pbytes n) = .ok v st ∧
+        v = .scalar (.bool (utf8TailCompleteModel pbytes n)) :=
+  utf8TailComplete_program_denotation pbytes n hn
+
+/-- The shipped `isAscii` slice denotes the source block-vector and tail scan
+over an initialized `n`-byte document with `n + 32 < 2^64`. -/
+theorem isAsciiSourceRefinement (pbytes : Nat → UInt8) (n : Nat)
+    (hbound : n + 32 < 2 ^ 64) :
+    ∃ v st,
+      call isAsciiProgram ExternOracle.never (300 + n) 0
+          [isAsciiPVal, isAsciiNVal n]
+          (isAsciiStartState pbytes n) = .ok v st ∧
+        v = .scalar (.bool (isAsciiModel pbytes n)) :=
+  isAscii_program_denotation pbytes n hbound
+
 /-- One unencoded parser source slice and its exact blocking source form. -/
 structure ParserSourceWall where
   symbol : String
@@ -237,9 +275,6 @@ def parserSourceWalls : List ParserSourceWall :=
     ⟨"Parser.parseNumber", "python/src/zigolean_fused_ext.zig",
       "inline fn parseNumber(self: *Parser) ScanError!void {", "floatFormat",
       "method receiver, pointer-field reads, break, try, std.math, @floatFromInt, f64 arithmetic and f64/table literals are not modeled"⟩,
-    ⟨"isAscii", "python/src/zigolean_fused_ext.zig",
-      "fn isAscii(doc: [*]const u8, n: u64) bool {", "simdVector",
-      "@reduce and |= compound assignment are not modeled"⟩,
     ⟨"shortUtf8", "python/src/zigolean_fused_ext.zig",
       "fn shortUtf8(p: [*]const u8, n: u64) bool {", "jsonSurfaceControl",
       "switch, continue and range-pattern arms are rejected by the source parser or outside Z0"⟩,
@@ -270,12 +305,6 @@ def parserSourceWalls : List ParserSourceWall :=
     ⟨"sink.materializeWith", "python/src/zigolean_sink.zig",
       "pub fn materializeWith(comptime S: type, doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {", "comptimeType",
       "comptime type parameters, anytype sink methods, catch/error unions and pointer-field reads are not modeled"⟩,
-    ⟨"sink.utf8TailComplete", "python/src/zigolean_sink.zig",
-      "pub fn utf8TailComplete(b: [*]const u8, n: u64) bool {", "compoundAssignment",
-      "-= compound assignment and return-inside-if-expression are not modeled"⟩,
-    ⟨"sink.rejectOf", "python/src/zigolean_sink.zig",
-      "pub fn rejectOf(r: c_int) u64 {", "jsonSurfaceControl",
-      "switch over signed c_int constants is rejected by the measured fragment parser"⟩,
     ⟨"sink.walkBody", "python/src/zigolean_sink.zig",
       "inline fn walkBody(", "jsonSurfaceErrorFlow",
       "anytype/comptime parameters, extern calls, try/catch error unions and pointer-field operations are not modeled"⟩,
@@ -298,12 +327,12 @@ def parserSourceWalls : List ParserSourceWall :=
       "fn walk(", "externBoundary",
       "extern calls, pointer/slice state, error unions and sink calls are not modeled"⟩ ]
 
-/-- The parser wall is non-empty and lists the 35 shipped parser-path slices
+/-- The parser wall is non-empty and lists the 32 shipped parser-path slices
 named here. -/
 theorem parserSourceWalls_nonempty : parserSourceWalls.length > 0 := by
   decide
 
-theorem parserSourceWalls_count : parserSourceWalls.length = 35 := by
+theorem parserSourceWalls_count : parserSourceWalls.length = 32 := by
   decide
 
 -- Every parser wall anchor occurs verbatim in its working file.
