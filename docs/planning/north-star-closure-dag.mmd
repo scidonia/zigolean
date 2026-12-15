@@ -1,0 +1,45 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b0e13","primaryColor":"#111827","primaryTextColor":"#e6edf5","primaryBorderColor":"#334155","lineColor":"#64748b","secondaryColor":"#0f172a","tertiaryColor":"#111827"}}}%%
+flowchart LR
+  subgraph F["Proved foundation"]
+    E["E1-E4<br/>JSON codec laws"]
+    C["C1-C7<br/>CPython object, ownership, API, private layouts"]
+    L["L1-L2 + L29b<br/>parser model, soundness, refusal classification"]
+    D["D1-D2 + N1<br/>encoder model and float glue"]
+    Z["Z0 + M1<br/>Zig subset semantics and memory model"]
+  end
+  subgraph A["Active closure"]
+    C1["C1 parser source closure<br/>31 parser walls · 52 feature walls<br/>41 source pins"]
+    C2["C2 encoder source closure<br/>1 wall: float renderer realization<br/>C2c boundary proof landed"]
+    C3["C3 memory closure<br/>40 builder/input walls · 5 raw-payload walls<br/>C3c slice landed"]
+    C6["C6 performance preservation<br/>loads: 53/60 rows ≤ 1.0<br/>C6c dumps parity active"]
+  end
+  C4["C4 parser and builder refinement<br/>RefinesSource for shipped parser and loads builder<br/>blocked on C1/C2/C3"]
+  C5["C5 end-to-end integration<br/>loads_dumps · dumps_loads · refusal/limit correspondence<br/>blocked on C3/C4"]
+  C7["C7 external boundary<br/>X3 Zig compiler · X4 CPython interpreter<br/>X5 libc/allocator/machine"]
+
+  E --> D
+  E --> L
+  E --> C
+  C --> C3
+  L --> C1
+  D --> C2
+  Z --> C1
+  Z --> C2
+  Z --> C3
+  C1 --> C4
+  C2 --> C4
+  C3 --> C4
+  C3 --> C5
+  C4 --> C5
+  C4 --> C6
+  C5 --> C6
+  C5 --> C7
+
+  classDef done fill:#052e16,stroke:#22c55e,color:#dcfce7,stroke-width:1.4px;
+  classDef active fill:#451a03,stroke:#f59e0b,color:#fef3c7,stroke-width:1.6px;
+  classDef blocked fill:#111827,stroke:#64748b,color:#cbd5e1,stroke-dasharray:5 3;
+  classDef external fill:#2e1065,stroke:#a78bfa,color:#ede9fe,stroke-width:1.6px;
+  class E,C,L,D,Z done;
+  class C1,C2,C3,C6 active;
+  class C4,C5 blocked;
+  class C7 external;
