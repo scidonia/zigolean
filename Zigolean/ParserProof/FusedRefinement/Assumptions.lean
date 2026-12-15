@@ -50,7 +50,7 @@ def gapSimdVector : GapEvidence :=
 def gapSimdSplat : GapEvidence :=
   ⟨.simdSplat, simdAnchor, "Z0 now has Builtin.splat for vector @splat in SourceClosure; specialMask is source-encoded and denoted; array @splat remains unmodeled"⟩
 def gapSimdReduce : GapEvidence :=
-  ⟨.simdReduce, simdAnchor, "Z0 has no @reduce builtin"⟩
+  ⟨.simdReduce, simdAnchor, "Z0 now has unsigned lane-wise vector @reduce(.Or, …) in SourceClosure; isAscii is source-encoded and denoted; other vector reductions remain unmodeled"⟩
 def gapSimdBitCast : GapEvidence :=
    ⟨.simdBitCast, simdAnchor, "Z0 now has boolean-vector-to-same-width-unsigned-integer @bitCast in SourceClosure; specialMask and sink.numGrammar are source-encoded and denoted; other vector bitCasts remain unmodeled"⟩
 def gapCtzZero : GapEvidence :=

@@ -16,6 +16,10 @@ import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
 import Zigolean.Theory.ZigSubset.SourceClosure.SpecialMask
 import Zigolean.Theory.ZigSubset.SourceClosure.HasNonchar
 import Zigolean.Theory.ZigSubset.SourceClosure.NumGrammar
+import Zigolean.Theory.ZigSubset.SourceClosure.ReduceOr
+import Zigolean.Theory.ZigSubset.SourceClosure.RejectOf
+import Zigolean.Theory.ZigSubset.SourceClosure.Utf8Tail
+import Zigolean.Theory.ZigSubset.SourceClosure.AsciiScan
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -445,5 +449,30 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_digitValue_zero
 #print axioms witness_digitValue_one
 #print axioms witness_digitValue_len8
+#print axioms vectorOrNat_lt
+#print axioms runTask_expr_reduceOr
+#print axioms witness_vectorOrNat_u8
+#print axioms rejectOf_program_wf
+#print axioms rejectOf_program_denotation
+#print axioms witness_rejectOf_16
+#print axioms witness_rejectOf_9
+#print axioms witness_rejectOf_2
+#print axioms witness_rejectOf_negative
+#print axioms witness_rejectOf_program_16
+#print axioms utf8TailComplete_program_wf
+#print axioms utf8TailComplete_program_denotation
+#print axioms witness_utf8TailComplete_empty
+#print axioms witness_utf8TailComplete_ascii
+#print axioms witness_utf8TailComplete_three_byte
+#print axioms witness_utf8TailComplete_stray
+#print axioms witness_utf8TailComplete_overlong_lead
+#print axioms witness_utf8TailComplete_program_ascii
+#print axioms isAscii_program_wf
+#print axioms isAscii_program_denotation
+#print axioms witness_isAscii_empty
+#print axioms witness_isAscii_ascii
+#print axioms witness_isAscii_high_block
+#print axioms witness_isAscii_high_tail
+#print axioms witness_isAscii_program_ascii
 
 end Zigolean.Theory.ZigSubset.SourceClosure

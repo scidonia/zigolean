@@ -159,3 +159,6 @@ set_option autoImplicit false
 #print axioms Zigolean.ParserProof.FusedRefinement.parserSourceWalls_nonempty
 #print axioms Zigolean.ParserProof.FusedRefinement.parserSourceWalls_count
 #print axioms Zigolean.ParserProof.FusedRefinement.numGrammarSourceRefinement
+#print axioms Zigolean.ParserProof.FusedRefinement.rejectOfSourceRefinement
+#print axioms Zigolean.ParserProof.FusedRefinement.utf8TailCompleteSourceRefinement
+#print axioms Zigolean.ParserProof.FusedRefinement.isAsciiSourceRefinement

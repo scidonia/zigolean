@@ -32,13 +32,15 @@ basic properties (`Example`), and non-triviality witnesses plus axiom reports
 model; Z3/Z7 supply the refinement proofs against `Contract.Refines`.
 
 The subset models a partial lane-wise SIMD subset (vector types, comparisons and
-bitwise ops, `@splat`, boolean-vector `@bitCast`, and single-element pointer
-dereference loads of `@Vector(N, u8)`), scalar unsigned nonzero `@ctz` (with
-`@ctz(0)` faulting `.undefinedValue`), source `if` expressions (with lazy
-branch evaluation; return inside an if-expression remains outside the subset),
-and scalar pointer addition over unsigned
-integer pointees, and does **not** model indexed vector
-pointer loads, vector stores or arithmetic, `@reduce`, vector `@ctz`/`@clz`,
+bitwise ops, `@splat`, boolean-vector `@bitCast`, single-element pointer
+dereference loads of `@Vector(N, u8)`, and unsigned-lane `@reduce(.Or, …)` via
+`Builtin.reduceOr`), scalar unsigned nonzero `@ctz` (with `@ctz(0)` faulting
+`.undefinedValue`), source `if` expressions (with lazy branch evaluation; the
+source encoder lowers a `return` leaf in an if-expression initializer to a
+mutable local plus a statement-level `return`), and scalar pointer addition over
+unsigned integer pointees, and does **not** model indexed vector
+pointer loads, vector stores or arithmetic, vector reductions other than
+`@reduce(.Or, …)` on unsigned vectors, vector `@ctz`/`@clz`,
 float arithmetic or formatting, arbitrary `std.*` library semantics, `@import`,
 tagged unions, `@intFromPtr`,
 `anytype`/`comptime` type-generic functions, variadic-call internals, or
@@ -176,9 +178,11 @@ upper bounds (the regex reaches string literals and the `*` operator); the
 - Function-pointer vtable: `zigolean_dumps.zig:76-79` `Owner` with
   `grow: *const fn (…) ?[*]u8` and `release: *const fn (…) void`.
 - SIMD forms beyond the admitted lane-wise subset (unsupported):
-  `zigolean_fused_ext.zig:462-503,993-999` (`@reduce` and vector `@ctz` over
-  blocks), and `zigolean_dumps.zig:754-755,786-793,966-994` (vector slicing,
-  stores and other vector forms).
+  `zigolean_fused_ext.zig:462-503` (vector loads, `@ctz`, and vector
+  compound assignment over blocks), and
+  `zigolean_dumps.zig:754-755,786-793,966-994` (vector slicing, stores and
+  other vector forms). The `isAscii` slice at `991-1004` uses
+  `|=` and `@reduce(.Or, …)` and is now source-encoded and denoted.
 - Float formatting (unsupported): `zigolean_dumps.zig:273`
   `pub fn keyFloatText(out: *[key_text_cap]u8, value: f64)` with
   `std.fmt.float.render`.
@@ -201,7 +205,7 @@ assume it.
 
 | Unsupported feature | Inventory evidence | Consequence for Z0 |
 |---|---|---|
-| SIMD forms beyond the admitted lane-wise subset (indexed vector-pointer loads, vector stores/arithmetic, `@reduce`, vector `@ctz`/`@clz`, vector compare/`@bitCast` outside the admitted forms) | `fused_ext:462-503,993-999`, `dumps:754-755,786-793,966-994`, `walk:222-226` | Vector types, `@splat`, lane-wise comparisons/bitwise ops, boolean-vector to same-width unsigned `@bitCast`, single-element pointer dereference loads of `@Vector(N, u8)`, scalar unsigned nonzero `@ctz` (with `@ctz(0)` faulting `.undefinedValue`), and source `if` expressions are modeled; indexed vector-pointer loads, vector stores/arithmetic, `@reduce`, vector `@ctz`/`@clz` and other vector bitCasts remain outside the subset. |
+| SIMD forms beyond the admitted lane-wise subset (indexed vector-pointer loads, vector stores/arithmetic, vector reductions other than `@reduce(.Or, …)` on unsigned vectors, vector `@ctz`/`@clz`, vector compare/`@bitCast` outside the admitted forms) | `fused_ext:462-503`, `dumps:754-755,786-793,966-994`, `walk:222-226` | Vector types, `@splat`, lane-wise comparisons/bitwise ops, boolean-vector to same-width unsigned `@bitCast`, single-element pointer dereference loads of `@Vector(N, u8)`, unsigned-lane `@reduce(.Or, …)`, scalar unsigned nonzero `@ctz` (with `@ctz(0)` faulting `.undefinedValue`), and source `if` expressions are modeled; indexed vector-pointer loads, vector stores/arithmetic, other vector reductions, vector `@ctz`/`@clz` and other vector bitCasts remain outside the subset. |
 | Float arithmetic, comparison and formatting | `dumps:270-355` (`keyFloatText`, `std.fmt.float.render`), `fused_ext`/`tiny_ext` `pow10` tables | `f64` is a 64-bit payload only. Float literals are elaborated to their bit pattern; no float arithmetic, comparison, or decimal rendering is modelled. |
 | Arbitrary-precision integers / CPython `PyLong` conversion | `json_ext:532-534` (`PyLong_FromLongLong`, `std.math.minInt`) | big-int construction is an extern/oracle effect; no big-integer semantics. |
 | `std.*` library semantics (`std.math.add/mul/maxInt`, `std.fmt.parseInt/bufPrint`, `std.mem.sliceAsBytes`, `std.math.isFinite`) | `dumps:135-153`, `json_ext:319,500,1000` | calls are either an oracle effect or an unmodelled constant. `@max`/`@min`/`@memcpy` are the only library-shaped builtins given semantics. |

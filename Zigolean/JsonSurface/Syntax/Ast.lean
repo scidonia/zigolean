@@ -33,7 +33,7 @@ def isFloatShapeName (n : String) : Bool :=
 /-- A builtin the fragment admits. `@Vector` is a type constructor and is
 reached through the type parser, not this set. -/
 inductive Builtin where
-  | asCast | intCast | truncate | bitCast | ptrCast | splat | ctz
+  | asCast | intCast | truncate | bitCast | ptrCast | splat | ctz | reduceOr
   | sizeOf | offsetOf | compileError | importModule | exportSymbol
   deriving Repr, BEq, DecidableEq
 
@@ -51,8 +51,26 @@ inductive BinOp where
 
 /-- An admitted assignment operator. -/
 inductive AssignOp where
-  | eq | addEq
+  | eq | addEq | subEq | orEq
   deriving Repr, BEq, DecidableEq
+
+/-- One pattern in an extended `switch` expression: an integer literal, a
+character literal, or a global-constant identifier. -/
+inductive SwitchPat where
+  | intLit (span : Span) (value : Nat)
+  | charLit (span : Span) (text : String)
+  | ident (span : Span) (name : String)
+  deriving Repr, BEq, DecidableEq
+
+namespace SwitchPat
+
+/-- The source span of a switch pattern. -/
+def span : SwitchPat → Span
+  | .intLit s _ => s
+  | .charLit s _ => s
+  | .ident s _ => s
+
+end SwitchPat
 
 mutual
 
@@ -96,6 +114,13 @@ mutual
     | bin (span : Span) (op : BinOp) (lhs rhs : Expr)
     | ifExpr (span : Span) (cond thenE elseE : Expr)
     | comptimeExpr (span : Span) (e : Expr)
+    | switchExpr (span : Span) (scrut : Expr) (arms : Array SwitchArm)
+        (dflt : Expr)
+    | retExpr (span : Span) (value : Expr)
+
+  /-- One arm of an extended `switch` expression: pattern, body, span. -/
+  inductive SwitchArm where
+    | mk (pat : SwitchPat) (body : Expr) (span : Span)
 
   /-- One `.{ .name = value }` field initializer. `nameSpan` is the identifier
   after the leading dot; `span` runs from the dot through the value. -/
@@ -160,9 +185,9 @@ mutual
 end
 
 deriving instance Repr for Ty, BuiltinArgs, Expr, FieldInit, LValue, Param, FieldDecl,
-  FnDecl, StructItem, Branch, Stmt, Block, Item
+  FnDecl, StructItem, Branch, Stmt, Block, Item, SwitchArm
 deriving instance BEq for Ty, BuiltinArgs, Expr, FieldInit, LValue, Param, FieldDecl,
-  FnDecl, StructItem, Branch, Stmt, Block, Item
+  FnDecl, StructItem, Branch, Stmt, Block, Item, SwitchArm
 
 /-- A parsed module: the top-level items covering the whole input. -/
 structure Module where
@@ -207,8 +232,18 @@ def span : Expr → Span
   | .bin s _ _ _ => s
   | .ifExpr s _ _ _ => s
   | .comptimeExpr s _ => s
+  | .switchExpr s _ _ _ => s
+  | .retExpr s _ => s
 
 end Expr
+
+namespace SwitchArm
+
+/-- The source span of a switch arm. -/
+def span : SwitchArm → Span
+  | .mk _ _ s => s
+
+end SwitchArm
 
 namespace FieldInit
 

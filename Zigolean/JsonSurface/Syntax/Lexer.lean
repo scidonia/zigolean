@@ -352,6 +352,37 @@ error. -/
 def lex (src : String) : Except SyntaxError (Array Tok) :=
   lexFrom src.toList.toArray #[] 0 0
 
+/-- Combine adjacent strict-lexer token pairs into the extension tokens
+`=>`, `-=`, and `|=` without changing strict `lex` output. -/
+private partial def mergeExtTokensAux (toks : Array Tok) (i : Nat)
+    (acc : Array Tok) : Array Tok :=
+  match toks[i]? with
+  | none => acc
+  | some t1 =>
+      match toks[i + 1]? with
+      | none => acc.push t1
+      | some t2 =>
+          if t1.span.stop == t2.span.start then
+            match t1.kind, t2.kind with
+            | .eq, .gt =>
+                mergeExtTokensAux toks (i + 2)
+                  (acc.push ⟨.arrow, Span.of t1.span.start t2.span.stop⟩)
+            | .minus, .eq =>
+                mergeExtTokensAux toks (i + 2)
+                  (acc.push ⟨.minusEq, Span.of t1.span.start t2.span.stop⟩)
+            | .pipe, .eq =>
+                mergeExtTokensAux toks (i + 2)
+                  (acc.push ⟨.pipeEq, Span.of t1.span.start t2.span.stop⟩)
+            | _, _ => mergeExtTokensAux toks (i + 1) (acc.push t1)
+          else mergeExtTokensAux toks (i + 1) (acc.push t1)
+
+/-- Lex a source under the opt-in extension grammar: strict tokenization plus
+the extension tokens `=>`, `-=`, and `|=`. -/
+def lexExt (src : String) : Except SyntaxError (Array Tok) :=
+  match lex src with
+  | .error e => .error e
+  | .ok toks => .ok (mergeExtTokensAux toks 0 #[])
+
 end Lexer
 
 end Zigolean.JsonSurface.Syntax

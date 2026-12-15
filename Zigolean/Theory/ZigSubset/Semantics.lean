@@ -286,6 +286,19 @@ def vectorBoolNatAux (i : Nat) : List Val → Option Nat
 0 as bit 0. -/
 def vectorBoolNat (xs : List Val) : Option Nat := vectorBoolNatAux 0 xs
 
+/-- Fold the unsigned lanes of a width-`w` vector with bitwise OR, in lane
+order. Every lane must be a scalar unsigned integer of width `w` and below
+`2^w`; the empty vector reduces to `0`. -/
+def vectorOrNat (w : Nat) : List Val → Option Nat
+  | [] => some 0
+  | .scalar (.int false w' n) :: rest =>
+      if w' = w ∧ n < 2 ^ w then
+        match vectorOrNat w rest with
+        | some m => some (n ||| m)
+        | none => none
+      else none
+  | _ :: _ => none
+
 /-- Apply a binary operator to two values. Unsigned arithmetic faults on
 overflow/underflow; `+%`, `-%` and `*%` wrap. Signed arithmetic is outside the
 executable subset and is named `unsupportedSignedArith`. Vector comparisons
@@ -850,6 +863,16 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                   match va.asNat?, vb.asNat? with
                   | some m, some n => .ev (.ok (if m ≤ n then va else vb) st'')
                   | _, _ => .ev (.fault .typeMismatch)))
+          | .reduceOr, [a] =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                match ty, va with
+                | .int false w, .vector e xs =>
+                    if e == ty then
+                      match vectorOrNat w xs with
+                      | some m => .ev (.ok (.scalar (.int false w m)) st')
+                      | none => .ev (.fault .typeMismatch)
+                    else .ev (.fault .typeMismatch)
+                | _, _ => .ev (.fault .typeMismatch))
           | .ctz, [a] =>
               evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
                 match ty, va.ty?, va.asNat? with

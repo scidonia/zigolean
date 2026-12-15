@@ -339,6 +339,10 @@ def signedExpr (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Nat
           bindE (signedExpr env ctx n none f) fun f' => .ok (.ifExpr sp c' t' f')
       | .comptimeExpr sp x =>
           bindE (signedExpr env ctx n none x) fun x' => .ok (.comptimeExpr sp x')
+      | .switchExpr sp _ _ _ =>
+          .error ⟨sp, .unsupportedExpr "switch expression"⟩
+      | .retExpr sp _ =>
+          .error ⟨sp, .unsupportedExpr "return expression"⟩
 
 def signedExprs (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Nat)
     (es : Array Syntax.Expr) : Except Zigolean.JsonSurface.Denote.DenoteError (Array Syntax.Expr) :=

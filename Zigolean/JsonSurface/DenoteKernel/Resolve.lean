@@ -441,6 +441,10 @@ def checkExpr (layouts : List String) (ctx : KCallCtx) (fuel : Nat)
           checkExpr layouts ctx n env thenE
           checkExpr layouts ctx n env elseE
       | .comptimeExpr _ x => checkExpr layouts ctx n env x
+      | .switchExpr sp _ _ _ =>
+          .error ⟨sp, .unsupportedExpr "switch expression"⟩
+      | .retExpr sp _ =>
+          .error ⟨sp, .unsupportedExpr "return expression"⟩
 
 /-- Check every expression of an argument array. -/
 def checkExprs (layouts : List String) (ctx : KCallCtx) (fuel : Nat)
@@ -735,6 +739,10 @@ def rewriteExpr (layouts : List String) (fuel : Nat) (e : Syntax.Expr) :
       | .comptimeExpr sp x => do
           let x' ← rewriteExpr layouts n x
           pure (.comptimeExpr sp x')
+      | .switchExpr sp _ _ _ =>
+          .error ⟨sp, .unsupportedExpr "switch expression"⟩
+      | .retExpr sp _ =>
+          .error ⟨sp, .unsupportedExpr "return expression"⟩
 
 /-- Rewrite every expression of an array. -/
 def rewriteExprs (layouts : List String) (fuel : Nat) (es : Array Syntax.Expr) :

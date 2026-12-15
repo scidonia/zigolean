@@ -442,7 +442,7 @@ theorem witnessResolve : resolveFunction witnessFn = .ok witnessResolved := by
       [Syntax.Stmt.ret ⟨12, 21⟩ (some (Syntax.Expr.intLit ⟨19, 20⟩ 7))] := rfl
   simp only [witnessFn, witnessResolved, witnessBody, witnessInner,
     resolveFunction.eq_def, resolveParams.eq_1, resolveTy, toSurfaceTy, Elab.elabTy,
-    resolveBlock.eq_1, hstmts, resolveStmts.eq_14, resolveStmts.eq_1, resolveExpr.eq_1,
+    resolveBlock.eq_1, hstmts, resolveStmts.eq_def, resolveExpr.eq_def,
     litS, Elab.elabLit]
   rfl
 
