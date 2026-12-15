@@ -29,6 +29,10 @@ import Zigolean.Theory.ZigSubset.Encoder.CopySource
 import Zigolean.CPython.AdapterRefinement
 import Zigolean.CPython.LayoutSource
 import Zigolean.CPython.AdapterSource
+import Zigolean.CPython.ProbeSource
+import Zigolean.CPython.SinkSource
+import Zigolean.CPython.DictWalkSource
+import Zigolean.CPython.KeyBodySource
 
 open Zigolean.Theory.ZigSubset.Encoder
 open Zigolean.CPython
@@ -230,7 +234,25 @@ def adapterAnchors : List String :=
     encodeScalarSourceText,
     unicodeSpanUncachedSourceText,
     raiseEncodeErrorSourceText,
-    encodeDocumentSourceText ]
+    encodeDocumentSourceText,
+    "fn fetchAdapterTypes() void {",
+    "fn locateUnicodeUnits(text: []const u8) usize {",
+    "fn detectUnicodeLayout() void {",
+    "fn detectLongLayout() void {",
+    "var bytes_sink_ready: bool = false;",
+    "fn verifyBytesSink() void {",
+    "const BytesSink = struct {",
+    "const DictWalker = struct {",
+    "fn keyBody(",
+    bytesSinkReadyDeclSourceText,
+    fetchAdapterTypesSourceText,
+    locateUnicodeUnitsSourceText,
+    detectUnicodeLayoutSourceText,
+    detectLongLayoutSourceText,
+    verifyBytesSinkSourceText,
+    bytesSinkSourceText,
+    dictWalkerSourceText,
+    keyBodySourceText ]
 
 def anchorsPresent (source : String) (anchors : List String) : Bool :=
   anchors.all (fun (a : String) => a.length > 0 && (source.splitOn a).length > 1)
@@ -271,7 +293,11 @@ def encoderSliceDigests : List String :=
     unicodeSpanSha256, longTagSha256, longDigitsSha256,
     encodeIntSha256, encodeIntSlowSha256, encodeScalarSha256,
     unicodeSpanUncachedSha256, raiseEncodeErrorSha256,
-    encodeDocumentSha256 ]
+    encodeDocumentSha256,
+    fetchAdapterTypesSha256, locateUnicodeUnitsSha256,
+    detectUnicodeLayoutSha256, detectLongLayoutSha256,
+    bytesSinkReadyDeclSha256, verifyBytesSinkSha256, bytesSinkSha256,
+    dictWalkerSha256, keyBodySha256 ]
 
 def digestShapeOk (s : String) : Bool :=
   s.length == 64 && s.all (fun c => ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f'))
