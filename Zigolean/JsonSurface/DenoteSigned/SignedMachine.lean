@@ -81,6 +81,8 @@ private theorem scalarElem?_signedTy : (t : Syntax.Ty) → scalarElem? (signedTy
   | .manyPtr sp c e => rfl
   | .ptr sp c a e => rfl
   | .vector sp n e => rfl
+  | .optional sp e => rfl
+  | .errorUnion sp errs ok => rfl
 
 private theorem span_signedTy : (t : Syntax.Ty) → Syntax.Ty.span (signedTy t) = Syntax.Ty.span t
   | .prim sp n => by
@@ -93,6 +95,8 @@ private theorem span_signedTy : (t : Syntax.Ty) → Syntax.Ty.span (signedTy t) 
   | .manyPtr sp c e => rfl
   | .ptr sp c a e => rfl
   | .vector sp n e => rfl
+  | .optional sp e => rfl
+  | .errorUnion sp errs ok => rfl
 
 /-- If the erased signed type is admitted, the original type is admitted too. -/
 private theorem eraseTy_signedTy_converse (layouts : List String)
@@ -135,6 +139,8 @@ private theorem eraseTy_signedTy_converse (layouts : List String)
       | manyPtr p c' e' => simp only [signedTy, eraseTy, scalarElem?] at h; cases h
       | ptr p c' al' e' => simp only [signedTy, eraseTy, scalarElem?] at h; cases h
       | vector p n' e' => simp only [signedTy, eraseTy, scalarElem?] at h; cases h
+      | optional p e' => simp only [signedTy, eraseTy, scalarElem?] at h; cases h
+      | errorUnion p errs' ok' => simp only [signedTy, eraseTy, scalarElem?] at h; cases h
   | array sp n e =>
       simp only [signedTy, eraseTy] at h
       cases h
@@ -182,7 +188,15 @@ private theorem eraseTy_signedTy_converse (layouts : List String)
           | manyPtr p c' e' => simp only [signedTy, eraseTy, scalarElem?] at h; cases h
           | ptr p c' al' e' => simp only [signedTy, eraseTy, scalarElem?] at h; cases h
           | vector p n' e' => simp only [signedTy, eraseTy, scalarElem?] at h; cases h
+          | optional p e' => simp only [signedTy, eraseTy, scalarElem?] at h; cases h
+          | errorUnion p errs' ok' => simp only [signedTy, eraseTy, scalarElem?] at h; cases h
   | vector sp n e =>
+      simp only [signedTy, eraseTy] at h
+      cases h
+  | optional sp e =>
+      simp only [signedTy, eraseTy] at h
+      cases h
+  | errorUnion sp errs ok =>
       simp only [signedTy, eraseTy] at h
       cases h
 
@@ -380,6 +394,7 @@ private theorem signedExpr_anonStruct (env : SEnv) (ctx : List (String × List A
           cases h1; rfl
       | switchExpr sp scrut arms dflt => cases h
       | retExpr sp v => cases h
+      | orelseExpr sp a b => cases h
 
 
 open Zigolean.JsonSurface.DenoteKernel

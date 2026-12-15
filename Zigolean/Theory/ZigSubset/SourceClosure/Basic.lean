@@ -21,4 +21,5 @@ import Zigolean.Theory.ZigSubset.SourceClosure.AsciiScan
 import Zigolean.Theory.ZigSubset.SourceClosure.ShortUtf8
 import Zigolean.Theory.ZigSubset.SourceClosure.WalkLeaves
 import Zigolean.Theory.ZigSubset.SourceClosure.Features
+import Zigolean.Theory.ZigSubset.SourceClosure.FeatureForms
 import Zigolean.Theory.ZigSubset.SourceClosure.Checks

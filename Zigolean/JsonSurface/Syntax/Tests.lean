@@ -164,6 +164,7 @@ def stmtKind : Stmt → String
   | .ret .. => "ret"
   | .nestedBlock .. => "nestedBlock"
   | .continueStmt .. => "continueStmt"
+  | .breakStmt .. => "breakStmt"
   | .switchStmt .. => "switchStmt"
 
 def itemKind : Item → String
@@ -180,6 +181,8 @@ def tyKind : Ty → String
   | .manyPtr .. => "manyPtr"
   | .ptr .. => "ptr"
   | .vector .. => "vector"
+  | .optional .. => "optional"
+  | .errorUnion .. => "errorUnion"
 
 def exprKind : Expr → String
   | .intLit .. => "intLit"
@@ -203,6 +206,7 @@ def exprKind : Expr → String
   | .comptimeExpr .. => "comptimeExpr"
   | .switchExpr .. => "switchExpr"
   | .retExpr .. => "retExpr"
+  | .orelseExpr .. => "orelseExpr"
 
 def lvalueKind : LValue → String
   | .ident .. => "ident"

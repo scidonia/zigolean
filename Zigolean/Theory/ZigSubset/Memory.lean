@@ -5,10 +5,12 @@ heap, allocation, slice, and pointer model.
 The model's `Slice` and `PtrDesc` are byte-oriented. A subset value pairs its
 descriptor with a logical element `Ty`; `scale` is the only place element width
 enters, and every access routes through the model's checked byte reads and
-writes. Loads and stores are little-endian. Element types whose in-memory
-representation the subset does not model (structs, error unions, pointers,
-enums, and zero-sized types) are refused with `unsupportedLayout` rather than
-approximated.
+writes. Loads and stores are little-endian. Representable pointer-valued
+elements and optional pointers are packed into a 32.32 allocation/offset
+address for field slots; one-level plain-struct field values are read and
+written through the field helpers with their supplied layout table, and
+unmodeled element types (including error unions and nested aggregates) are
+refused with `unsupportedLayout` rather than approximated.
 -/
 
 import Zigolean.Semantics.Model.Basic
@@ -70,6 +72,7 @@ def writeNat? (s : Slice) (h : Heap) (base v n : Nat) : Except AccessFault Heap 
 /-- Read element `i` at `elem`. The slice's `length` is a byte length; the
 element count is `length / elem.byteSize`. -/
 def readElem? (s : Slice) (elem : Ty) (h : Heap) (i : Nat) : Except AccessFault Val :=
+  if ptrFieldOK elem then .error .unsupportedLayout else
   match elem.byteSize? with
   | some 0 => .error .unsupportedLayout
   | some sz =>
@@ -88,6 +91,7 @@ integer representation. -/
 def writeElem? (s : Slice) (elem : Ty) (h : Heap) (i : Nat) (v : Val) :
     Except AccessFault Heap :=
   if s.writable then
+    if ptrFieldOK elem then .error .unsupportedLayout else
     match elem.byteSize?, v.asNat? with
     | some 0, _ => .error .unsupportedLayout
     | some sz, some n =>
@@ -144,23 +148,98 @@ def readVal? (p : PtrDesc) (elem : Ty) (h : Heap) (i : Nat) : Except AccessFault
       else .error .unsupportedLayout
   | none => .error .unsupportedLayout
 
+/-- Pack a pointer descriptor's allocation identity and byte offset into a
+64-bit address when both fit their 32-bit halves. -/
+def ptrAddr? (d : PtrDesc) : Option Nat :=
+  if d.alloc < 2 ^ 32 ∧ d.offset < 2 ^ 32 then
+    some (d.alloc * 2 ^ 32 + d.offset)
+  else none
+
+/-- The in-memory natural representation of a value at `elem`: a raw numeral
+for scalar fields, and a packed address for pointer and optional-pointer
+fields (optional null is 0, and a present optional is address + 1). -/
+def packedAt? (elem : Ty) (v : Val) : Option Nat :=
+  match elem with
+  | .ptr _ _ =>
+      match v with
+      | .singlePtr d _ => ptrAddr? d
+      | _ => none
+  | .manyPtr _ _ | .sentinelPtr _ _ =>
+      match v with
+      | .manyPtr d _ => ptrAddr? d
+      | _ => none
+  | .optional e =>
+      match e with
+      | .ptr _ _ | .manyPtr _ _ | .sentinelPtr _ _ =>
+          match v with
+          | .opt _ none => some 0
+          | .opt _ (some w) => (packedAt? e w).map (fun n => n + 1)
+          | _ => none
+      | _ => v.asNat?
+  | _ => v.asNat?
+
 /-- Write element `i` of a pointer from a value. Constness, bounds, and
-initialisation are the model's checks; the value must be an in-range integer. -/
+initialisation are the model's checks; scalar values must be in range and
+pointer-shaped values pack their allocation identity and byte offset. -/
 def writeVal? (p : PtrDesc) (elem : Ty) (h : Heap) (i : Nat) (v : Val) :
     Except AccessFault Heap :=
-  match elem.byteSize?, v.asNat? with
-  | some sz, some n =>
-      if sz = p.elem.bytes then
-        match elem.maxValue? with
-        | some m =>
-            if n ≤ m then
-              match Ptr.write? p h i n with
-              | .ok h' => .ok h'
-              | .error f => .error (.mem f)
+  match elem with
+  | .ptr _ _ | .manyPtr _ _ =>
+      if ptrFieldOK elem then
+        match elem.byteSize?, packedAt? elem v with
+        | some sz, some n =>
+            if sz = p.elem.bytes then
+              if n ≤ 2 ^ 64 - 1 then
+                match Ptr.write? p h i n with
+                | .ok h' => .ok h'
+                | .error f => .error (.mem f)
+              else .error .unsupportedLayout
             else .error .unsupportedLayout
-        | none => .error .unsupportedLayout
+        | _, _ => .error .unsupportedLayout
       else .error .unsupportedLayout
-  | _, _ => .error .unsupportedLayout
+  | .optional e =>
+      match e with
+      | .ptr _ _ | .manyPtr _ _ =>
+          if ptrFieldOK elem then
+            match elem.byteSize?, packedAt? elem v with
+            | some sz, some n =>
+                if sz = p.elem.bytes then
+                  if n ≤ 2 ^ 64 - 1 then
+                    match Ptr.write? p h i n with
+                    | .ok h' => .ok h'
+                    | .error f => .error (.mem f)
+                  else .error .unsupportedLayout
+                else .error .unsupportedLayout
+            | _, _ => .error .unsupportedLayout
+          else .error .unsupportedLayout
+      | _ =>
+          match elem.byteSize?, v.asNat? with
+          | some sz, some n =>
+              if sz = p.elem.bytes then
+                match elem.maxValue? with
+                | some m =>
+                    if n ≤ m then
+                      match Ptr.write? p h i n with
+                      | .ok h' => .ok h'
+                      | .error f => .error (.mem f)
+                    else .error .unsupportedLayout
+                | none => .error .unsupportedLayout
+              else .error .unsupportedLayout
+          | _, _ => .error .unsupportedLayout
+  | _ =>
+      match elem.byteSize?, v.asNat? with
+      | some sz, some n =>
+          if sz = p.elem.bytes then
+            match elem.maxValue? with
+            | some m =>
+                if n ≤ m then
+                  match Ptr.write? p h i n with
+                  | .ok h' => .ok h'
+                  | .error f => .error (.mem f)
+                else .error .unsupportedLayout
+            | none => .error .unsupportedLayout
+          else .error .unsupportedLayout
+      | _, _ => .error .unsupportedLayout
 
 /-- Read `lanes` bytes as a vector value. The pointer's descriptor is viewed
 as a byte pointer, so the load addresses the contiguous bytes starting at the

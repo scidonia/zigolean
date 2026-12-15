@@ -23,6 +23,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.AsciiScan
 import Zigolean.Theory.ZigSubset.SourceClosure.ShortUtf8
 import Zigolean.Theory.ZigSubset.SourceClosure.WalkLeaves
 import Zigolean.Theory.ZigSubset.SourceClosure.Features
+import Zigolean.Theory.ZigSubset.SourceClosure.FeatureForms
 import Zigolean.Theory.ZigSubset.SourceClosure.BuilderScalars
 
 set_option autoImplicit false
@@ -514,6 +515,6 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_fieldRead_compoundAssign
 #print axioms fieldInc_program_wf
 #print axioms witness_fieldRead_offset8
-#print axioms witness_fieldRead_pointerField_refused
+#print axioms witness_fieldRead_pointerField_zero
 
 end Zigolean.Theory.ZigSubset.SourceClosure

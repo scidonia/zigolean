@@ -21,8 +21,12 @@ the Python fast path uses, counted in
   `try` statements, `switch` statements, `defer`/`errdefer`, expression
   statements, and comptime checks.
 
-Fixed-array `@splat` and scalar pointer-field reads through a layout-table
-offset are admitted. Unsupported and named here rather than approximated: Zig
+Fixed-array `@splat`, scalar pointer-field reads/writes, optional pointers,
+one-level plain-struct field reads/writes, and representable pointer-valued
+field reads/writes through a layout-table offset are admitted. The runtime
+field helpers use the supplied `Program.layout` for that one-level plain-struct
+field access; layouts are not derived from source declarations. Unsupported
+and named here rather than approximated: Zig
 `union(enum)`, SIMD forms outside the admitted lane-wise vector subset
 (indexed vector-pointer loads, vector memory stores, vector reductions other
 than `@reduce(.Or, …)` on unsigned vectors, vector arithmetic, `@clz`, and
@@ -32,8 +36,8 @@ floating-point arithmetic and formatting
 semantics, `@import`, `@export`, `@extern`, raw address conversions,
 `anytype`/comptime type generics and reflection, volatile/atomic access,
 threads, async, inline assembly, `unreachable`/`@panic`, and the in-memory
-layout of plain or extern aggregate values (layout facts are supplied to
-comptime checks by `Program.layout`). The fast path's `union(enum)` count is
+layout of nested or extern aggregate values beyond the one-level plain-struct
+field helpers. The fast path's `union(enum)` count is
 zero; its tagged nodes are a `struct` with an `enum` tag field, which this
 syntax admits.
 
@@ -298,6 +302,25 @@ def wf : Ty → Bool
   | .strct _ _ _ => true
   | .enumTy _ b vs => b.isInt && (!vs.isEmpty)
   | .fnPtr _ _ _ => true
+
+/-- The core type that gives a pointer descriptor its byte width. Only byte
+widths the model's `Core.Ty` can express are mapped. -/
+def toCoreTy? : Ty → Option Zigolean.Core.Ty
+  | .bool => some .bool
+  | .int _ 8 => some .u8
+  | .int _ 32 => some .u32
+  | .int _ 64 => some .u64
+  | .f64 => some .u64
+  | .ptr _ _ => some (.ptr false .u8)
+  | .manyPtr _ _ => some (.manyPtr false .u8)
+  | .sentinelPtr _ _ => some (.manyPtr false .u8)
+  | .optional e =>
+      match e with
+      | .ptr _ _ => some (.ptr false .u8)
+      | .manyPtr _ _ | .sentinelPtr _ _ => some (.manyPtr false .u8)
+      | _ => none
+  | .slice _ _ => some .sliceConstU8
+  | _ => none
 
 end Ty
 
@@ -1042,40 +1065,82 @@ def retOK (ret : Ty) (e : Expr) : Bool :=
          | _ => false)
     | _, _ => false
 
-/-- The byte size of a field type written through a single-item pointer: a
-scalar field uses its modeled byte size, and a plain struct field uses the
-layout-table entry for that struct. -/
-def fieldStorableSize? (lt : LayoutTable) (t : Ty) : Option Nat :=
+/-- Whether a pointer-shaped field type has a modeled element and can be
+packed into an eight-byte field slot and decoded back. Sentinel and function
+pointers and pointers to non-core pointees are refused. -/
+def ptrFieldOK (t : Ty) : Bool :=
+  match t with
+  | .ptr _ elem | .manyPtr _ elem => (elem.toCoreTy?).isSome
+  | .optional e =>
+      match e with
+      | .ptr _ elem | .manyPtr _ elem => (elem.toCoreTy?).isSome
+      | _ => false
+  | _ => false
+
+/-- The slot size of one leaf field value: scalar leaf fields use their
+modeled byte size and representable pointer-shaped fields occupy eight bytes. -/
+def leafSlotSize? (t : Ty) : Option Nat :=
   match t with
   | .bool | .int _ 8 | .int _ 32 | .int _ 64 | .f64 => t.byteSize?
-  | .strct name _ _ => (lt.lookup name).map (fun e => e.size)
+  | .ptr _ _ | .manyPtr _ _ | .optional _ =>
+      if ptrFieldOK t then some 8 else none
   | _ => none
 
+/-- Whether a field value is a scalar or a representable pointer-shaped
+value, i.e. a leaf the heap field read and write model handles directly. -/
+def fieldLeafOK (t : Ty) : Bool :=
+  (leafSlotSize? t).isSome
+
+/-- The slot size of a field value under a layout table: leaf fields use their
+modeled byte or pointer size, and a one-level plain struct uses its layout
+entry only when every leaf subfield has an in-bounds offset and slot within
+the inner size. Nested structs and other aggregates have no slot. -/
+def fieldSlotSize? (lt : LayoutTable) (t : Ty) : Option Nat :=
+  match leafSlotSize? t with
+  | some sz => some sz
+  | none =>
+      match t with
+      | .strct name _ fs =>
+          match lt.lookup name with
+          | some e =>
+              if fs.all (fun (fn, ft) =>
+                  match leafSlotSize? ft, lookupPair? e.offsets fn with
+                  | some sz, some off => decide (off + sz ≤ e.size)
+                  | _, _ => false) then
+                some e.size
+              else none
+          | none => none
+      | _ => none
+
+/-- The byte size of a field type written through a single-item pointer. -/
+def fieldStorableSize? (lt : LayoutTable) (t : Ty) : Option Nat :=
+  fieldSlotSize? lt t
+
 /-- Whether a field value of type `t` can be read through a pointer field
-read: only scalar fields whose in-memory representation is modeled are read
-directly. Pointer-valued fields carry provenance the byte heap does not store
-and are not readable through a field access. -/
+read: leaf scalar and representable pointer fields are read directly, and a
+one-level plain struct field is readable when every subfield is a leaf field. -/
 def fieldReadable? (t : Ty) : Bool :=
   match t with
   | .bool | .int _ 8 | .int _ 32 | .int _ 64 | .f64 => true
+  | .ptr _ _ | .manyPtr _ _ | .optional _ => fieldLeafOK t
+  | .strct _ _ fs => fs.all (fun p => fieldLeafOK p.2)
   | _ => false
 
 /-- Whether a field value of type `t` can be written through a pointer field
-store: scalar fields are written directly, and a plain struct field whose
-layout is supplied is written by its scalar fields at their pinned offsets. -/
+store: leaf fields are written directly or packed, and a one-level plain
+struct field is written by its leaf fields at their pinned offsets. -/
 def fieldStorable? (lt : LayoutTable) (t : Ty) : Bool :=
   match t with
   | .bool | .int _ 8 | .int _ 32 | .int _ 64 | .f64 => true
+  | .ptr _ _ | .manyPtr _ _ | .optional _ => fieldLeafOK t
   | .strct name _ fs =>
       match lt.lookup name with
       | some e =>
           fs.all (fun (fn, ft) =>
-            match ft with
-            | .bool | .int _ 8 | .int _ 32 | .int _ 64 | .f64 =>
-                match lookupPair? e.offsets fn, ft.byteSize? with
-                | some off, some sz => decide (off + sz ≤ e.size)
-                | _, _ => false
-            | _ => false)
+            fieldLeafOK ft &&
+            match lookupPair? e.offsets fn, fieldSlotSize? lt ft with
+            | some off, some sz => decide (off + sz ≤ e.size)
+            | _, _ => false)
       | none => false
   | _ => false
 
@@ -1129,7 +1194,7 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
                   match elem.fieldType? name with
                   | some fty =>
                       fty == t && fieldReadable? t &&
-                        (match p.layout.lookup nm, t.byteSize? with
+                        (match p.layout.lookup nm, fieldSlotSize? p.layout t with
                          | some entry, some sz =>
                              match lookupPair? entry.offsets name with
                              | some off => decide (off + sz ≤ entry.size)

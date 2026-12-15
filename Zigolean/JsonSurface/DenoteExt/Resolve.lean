@@ -348,6 +348,7 @@ mutual
     | .comptimeExpr sp _ => throw ⟨sp, .comptimeOutsideCore⟩
     | .switchExpr sp _ _ _ => throw ⟨sp, .unsupportedExpr "switch expression"⟩
     | .retExpr sp _ => throw ⟨sp, .unsupportedExpr "return expression"⟩
+    | .orelseExpr sp _ _ => throw ⟨sp, .unsupportedExpr "orelse"⟩
   termination_by sizeOf e
   decreasing_by all_goals (simp_wf; (try rw [sizeOf_toList]); try omega)
 
@@ -788,6 +789,7 @@ mutual
             let body ← resolveStmts retTy rest blockSpan
             pure (.seq (Span.join (Syntax.Block.span b) (SStmt.span body)) head body)
         | .continueStmt sp => throw ⟨sp, .unsupportedStmt "continue"⟩
+        | .breakStmt sp => throw ⟨sp, .unsupportedStmt "break"⟩
         | .switchStmt sp _ _ _ => throw ⟨sp, .unsupportedStmt "switch"⟩
   termination_by sizeOf ss
   decreasing_by all_goals (simp_wf; (try rw [sizeOf_toList]); try omega)

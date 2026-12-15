@@ -122,6 +122,8 @@ def tyWord : Syntax.Ty → String
   | .manyPtr _ c _ => if c then "[*]const" else "[*]"
   | .ptr _ c _ _ => if c then "*const" else "*"
   | .vector _ n _ => "@Vector(" ++ toString n ++ ")"
+  | .optional _ _ => "?"
+  | .errorUnion _ _ _ => "errorUnion"
 
 /-- The recorded layout operand shapes, as words. -/
 def layoutOperandWords (m : Syntax.Module) : Option (List String) :=

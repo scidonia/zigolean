@@ -479,6 +479,7 @@ theorem resolveExpr_site_irrelevant (expected : Option Zigolean.Core.Ty)
   | comptimeExpr sp x => simp only [resolveExpr] at h1 ⊢; exact h1
   | switchExpr sp scrut arms dflt => simp only [resolveExpr] at h1 ⊢; exact h1
   | retExpr sp v => simp only [resolveExpr] at h1 ⊢; exact h1
+  | orelseExpr sp a b => simp only [resolveExpr] at h1 ⊢; exact h1
 
 /-! ## Resolver correspondence -/
 

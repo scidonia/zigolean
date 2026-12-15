@@ -233,9 +233,25 @@ mutual
     | some t => if t.kind == .colon then do advance; let ty ← parseTy; pure (some ty) else pure none
     | none => pure none
 
-  /-- Parse an admitted type. `?` is rejected with its optional-form code;
-  `f<digits>` is rejected because floats are outside the fragment. -/
+  /-- Parse a type, admitting optional types and error unions only in the
+  extension grammar. `f<digits>` is rejected because floats are outside the
+  fragment. -/
   partial def parseTy : P Ty := do
+    let base ← parseTyBase
+    match ← peek? with
+    | none => pure base
+    | some t =>
+      if t.kind == .bang then
+        if ← isExtended then do
+          advance
+          let ok ← parseTy
+          pure (.errorUnion (Span.of base.span.start ok.span.stop) base ok)
+        else pure base
+      else pure base
+
+  /-- Parse a type atom: an identifier, bracket type, pointer, optional,
+  vector, or the strict-mode rejection of a leading `?`. -/
+  partial def parseTyBase : P Ty := do
     match ← peek? with
     | none => failEnd "type"
     | some t =>
@@ -257,7 +273,12 @@ mutual
             pure (.prim t.span n)
       | .lbracket => parseBracketTy
       | .star => parsePtrTy
-      | .question => parseOptionalTy
+      | .question =>
+        if ← isExtended then do
+          advance
+          let elem ← parseTy
+          pure (.optional (Span.of t.span.start elem.span.stop) elem)
+        else parseOptionalTy
       | .builtin n =>
         if n = "Vector" then parseVectorTy t
         else failWith t.span (.unsupportedBuiltin ("@" ++ n))
@@ -335,10 +356,26 @@ mutual
           let e ← parseExpr
           pure (.comptimeExpr (Span.of kw.start e.span.stop) e)
       | .ident "switch" => do
-          if ← isExtended then parseSwitchExpr else parseOr
+          if ← isExtended then parseSwitchExpr else parseOrelse
       | .kwReturn => do
-          if ← isExtended then parseRetExpr else parseOr
-      | _ => parseOr
+          if ← isExtended then parseRetExpr else parseOrelse
+      | _ => parseOrelse
+
+  /-- Parse the extension `orelse` infix, right associative and looser than
+  `or`. Strict `parse` leaves the word for its forbidden-form rejection. -/
+  partial def parseOrelse : P Expr := do
+    let lhs ← parseOr
+    match ← peek? with
+    | none => pure lhs
+    | some t =>
+        match t.kind with
+        | .ident "orelse" =>
+            if ← isExtended then do
+              advance
+              let rhs ← parseExpr
+              pure (.orelseExpr (Span.of lhs.span.start rhs.span.stop) lhs rhs)
+            else pure lhs
+        | _ => pure lhs
 
   /-- Parse `return expr` in expression position, without consuming `;`. -/
   partial def parseRetExpr : P Expr := do
@@ -867,6 +904,7 @@ mutual
         | some f =>
             if ← isExtended then
               if n = "continue" then parseContinueStmt
+              else if n = "break" then parseBreakStmt
               else if n = "switch" then parseSwitchStmt
               else failWith t.span (.forbidden f)
             else failWith t.span (.forbidden f)
@@ -958,6 +996,18 @@ mutual
             let semi ← expectTok .semi "';'"
             pure (.continueStmt (Span.of t.span.start semi.stop))
         | k => failWith t.span (.unexpectedToken "continue" k.text)
+
+  /-- Parse a `break;` statement in extension mode. -/
+  partial def parseBreakStmt : P Stmt := do
+    match ← peek? with
+    | none => failEnd "break"
+    | some t =>
+        match t.kind with
+        | .ident "break" => do
+            advance
+            let semi ← expectTok .semi "';'"
+            pure (.breakStmt (Span.of t.span.start semi.stop))
+        | k => failWith t.span (.unexpectedToken "break" k.text)
 
   /-- Parse one non-block switch-statement arm body, without a trailing
   semicolon: `return [expr]`, `continue`, an assignment, or an expression. -/
@@ -1359,8 +1409,8 @@ def parse (src : String) : Except SyntaxError Module :=
 
 /-- Parse a Zig source text with the opt-in extension grammar (switch
 expressions and statements with `...` ranges, `return` in expression position,
-`continue`, local `-=`/`|=`, and `@reduce(.Or, …)`). Strict `parse` is
-unchanged. -/
+`continue`, `break`, optional and error-union types, `orelse`, local
+`-=`/`|=`, and `@reduce(.Or, …)`). Strict `parse` is unchanged. -/
 def parseExt (src : String) : Except SyntaxError Module :=
   parseWith true src
 
