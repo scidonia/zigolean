@@ -1,6 +1,6 @@
 /-
 Source-level denotations for the shipped `Encoder` receiver/method bodies
-(`python/src/zigolean_dumps.zig:1204-1321`): container `open`, integer text
+(`python/src/zigolean_dumps.zig:1300-1417`): container `open`, integer text
 `intMagnitude`/`intDecimal`, and string `stringValue`.
 
 Each method is pinned by its exact source text and SHA-256 digest and
@@ -34,7 +34,7 @@ open Zigolean.Theory.ZigSubset.MemoryModel
 
 /-! ## Pinned source text -/
 
-/-- Exact text of `Encoder.open` (`python/src/zigolean_dumps.zig:1204-1216`),
+/-- Exact text of `Encoder.open` (`python/src/zigolean_dumps.zig:1300-1312`),
 sha256 `448b8cab962a0786425bd80b6ea03b1c0b475da24cdd0f5f87c2a227158c0319`. -/
 def openSourceText : String :=
   "    inline fn open(\n" ++
@@ -55,7 +55,7 @@ def openSha256 : String :=
   "448b8cab962a0786425bd80b6ea03b1c0b475da24cdd0f5f87c2a227158c0319"
 
 /-- Exact text of `Encoder.intMagnitude`
-(`python/src/zigolean_dumps.zig:1293-1296`),
+(`python/src/zigolean_dumps.zig:1389-1392`),
 sha256 `3a62761b88c751921651f434ff4a7006ec4c289fcdcb2078bd738c5509edd73d`. -/
 def intMagnitudeSourceText : String :=
   "    pub inline fn intMagnitude(self: *Encoder, negative: bool, magnitude: u64) EncodeError!void {\n" ++
@@ -67,7 +67,7 @@ def intMagnitudeSha256 : String :=
   "3a62761b88c751921651f434ff4a7006ec4c289fcdcb2078bd738c5509edd73d"
 
 /-- Exact text of `Encoder.intDecimal`
-(`python/src/zigolean_dumps.zig:1299-1302`),
+(`python/src/zigolean_dumps.zig:1395-1398`),
 sha256 `f217f85306b20dab816a060d9702f38d618c18baacfe30a58bad3c79bd2d5a87`. -/
 def intDecimalSourceText : String :=
   "    pub fn intDecimal(self: *Encoder, value: []const u8) EncodeError!void {\n" ++
@@ -79,7 +79,7 @@ def intDecimalSha256 : String :=
   "f217f85306b20dab816a060d9702f38d618c18baacfe30a58bad3c79bd2d5a87"
 
 /-- Exact text of `Encoder.stringValue`
-(`python/src/zigolean_dumps.zig:1317-1321`),
+(`python/src/zigolean_dumps.zig:1413-1417`),
 sha256 `076b6115233c91eefc6286c84c69eb283f8e168bcbfcc7cf26451c223eabba09`. -/
 def stringValueSourceText : String :=
   "    pub fn stringValue(self: *Encoder, value: []const u8) EncodeError!void {\n" ++

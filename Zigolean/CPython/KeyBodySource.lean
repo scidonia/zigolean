@@ -24,8 +24,8 @@ namespace Zigolean.CPython
 open Zigolean.Theory.ZigSubset.Encoder
 
 /-- Exact text of `keyBody`
-(`python/src/zigolean_json_ext.zig:3491-3528`),
-sha256 `609e551e9f4bc2297de10b76c3f17a6c01e7732e8aaaf35c47f09dc5369ccbc2`. -/
+(`python/src/zigolean_json_ext.zig:4258-4297`),
+sha256 `698f4c63ab444901f2d2106893929942365654c1c2b2bf7c016da76356c19f79`. -/
 def keyBodySourceText : String :=
   "fn keyBody(\n" ++
   "    ctx: *EncodeCtx,\n" ++
@@ -53,7 +53,9 @@ def keyBodySourceText : String :=
   "    switch (kind) {\n" ++
   "        .date => return .{ .text = try temporalKeyBody(scratch, key, .date) },\n" ++
   "        .datetime => {\n" ++
-  "            if (dateTimeHasTz(key) and !ctx.python_capable) return error.NeedsSnapshot;\n" ++
+  "            const aware = dateTimeHasTz(key);\n" ++
+  "            if (aware and !ctx.python_capable) return error.NeedsSnapshot;\n" ++
+  "            if (aware) notePython(ctx);\n" ++
   "            return .{ .text = try temporalKeyBody(scratch, key, .datetime) };\n" ++
   "        },\n" ++
   "        .time => return .{ .text = try temporalKeyBody(scratch, key, .time) },\n" ++
@@ -67,7 +69,7 @@ def keyBodySourceText : String :=
   "}\n"
 
 def keyBodySha256 : String :=
-  "609e551e9f4bc2297de10b76c3f17a6c01e7732e8aaaf35c47f09dc5369ccbc2"
+  "698f4c63ab444901f2d2106893929942365654c1c2b2bf7c016da76356c19f79"
 
 theorem keyBodySource_pin_shape : keyBodySha256.length = 64 := by decide
 

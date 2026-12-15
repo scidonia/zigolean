@@ -17,10 +17,10 @@
 
 | Artifact | Value |
 |---|---|
-| `python/src/zigolean_json_ext.zig` sha256 | `3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843` |
+| `python/src/zigolean_json_ext.zig` sha256 (NP1 baseline; superseded for C6c by `north-star-performance-gate.md`) | `3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843` |
 | `python/src/zigolean_json_ext.zig` git blob | `cf2e73e990871882355aeb9ecb431e0e0cb1fb71` |
 | `python/src/zigolean_json_ext.zig` lines | `4027` |
-| `python/src/zigolean_dumps.zig` sha256 (unchanged) | `113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4` |
+| `python/src/zigolean_dumps.zig` sha256 (NP1 baseline; superseded for C6c by `north-star-performance-gate.md`) | `113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4` |
 | wheel `zigolean_json-0.1.0-cp312-cp312-manylinux_2_17_x86_64.whl` sha256 | `95e7345eab3abcac11e0a84e28d1ce2a9557e07adaf809207d16f6805ded3944` |
 | benchmark driver `python/checks/dumps_bench.py` sha256 | `35c8e50663cb0a04839bdb2e0f0de017736e249550379bf3e0f1d9b0d107832c` |
 | corpus definition `python/checks/dumps_corpus.py` sha256 | `fe17b8894812fa45d9e8b76df4bffc4469e49bf630f2b93e2e5253121a4a51e2` |

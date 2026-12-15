@@ -5,7 +5,7 @@ routes transcribed from `ensure`, the byte/slice/integer appenders, and
 `reset`/`deinit`.
 
 Source slices pinned by this module (whole file `python/src/zigolean_dumps.zig`,
-sha256 `113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4`):
+sha256 `10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c`):
 `ensure` `:134-159` (sha256 `3949077fbd40c493d9f35b28ae6f48734e6df4c5cb4c3909c798f9dfb110d814`),
 `appendByte` `:161-165` (sha256 `c1f644af3d796213f43bd620ac9c3c3e6d76cacc6ede7e8733f62b579b68bd89`),
 `appendSlice` `:167-172` (sha256 `8a910203eb231a196853d5563b48d85ab5567cf1a79f272db34c4fcad818d4df`),

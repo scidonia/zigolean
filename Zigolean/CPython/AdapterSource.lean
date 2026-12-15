@@ -30,7 +30,7 @@ open LeanLLVM.JSON.ByteString
 /-! ## Pinned source slices -/
 
 /-- Exact text of `encodeInt`
-(`python/src/zigolean_json_ext.zig:2481-2498`),
+(`python/src/zigolean_json_ext.zig:2922-2939`),
 sha256 `50faec079be04034a376aec7bdec79568aedaa6ae90dcab4cea3ae53ee5be8e1`. -/
 def encodeIntSourceText : String :=
   "inline fn encodeInt(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {\n" ++
@@ -56,7 +56,7 @@ def encodeIntSha256 : String :=
   "50faec079be04034a376aec7bdec79568aedaa6ae90dcab4cea3ae53ee5be8e1"
 
 /-- Exact text of `encodeIntSlow`
-(`python/src/zigolean_json_ext.zig:2523-2530`),
+(`python/src/zigolean_json_ext.zig:2964-2971`),
 sha256 `2f7b924cee0205d9ff342e6830ac546a67e0659bf7026d0b7cb5337a9c5d87f2`. -/
 def encodeIntSlowSourceText : String :=
   "fn encodeIntSlow(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {\n" ++
@@ -72,7 +72,7 @@ def encodeIntSlowSha256 : String :=
   "2f7b924cee0205d9ff342e6830ac546a67e0659bf7026d0b7cb5337a9c5d87f2"
 
 /-- Exact text of `encodeScalar`
-(`python/src/zigolean_json_ext.zig:2534-2559`),
+(`python/src/zigolean_json_ext.zig:2975-3000`),
 sha256 `d32efe6654d818b17b0ec5b544ee24b3448eb6d67c0ac2dcd51f611dce663ff0`. -/
 def encodeScalarSourceText : String :=
   "inline fn encodeScalar(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!bool {\n" ++
@@ -106,7 +106,7 @@ def encodeScalarSha256 : String :=
   "d32efe6654d818b17b0ec5b544ee24b3448eb6d67c0ac2dcd51f611dce663ff0"
 
 /-- Exact text of `unicodeSpanUncached`
-(`python/src/zigolean_json_ext.zig:2455-2460`),
+(`python/src/zigolean_json_ext.zig:2896-2901`),
 sha256 `db824c5d38a55ea448c666c4bbd82022e6b147860839661911d0cfbe832eb42c`. -/
 def unicodeSpanUncachedSourceText : String :=
   "noinline fn unicodeSpanUncached(obj: *PyObject) ?[]const u8 {\n" ++
@@ -120,7 +120,7 @@ def unicodeSpanUncachedSha256 : String :=
   "db824c5d38a55ea448c666c4bbd82022e6b147860839661911d0cfbe832eb42c"
 
 /-- Exact text of `raiseEncodeError`
-(`python/src/zigolean_json_ext.zig:3627-3660`),
+(`python/src/zigolean_json_ext.zig:4399-4432`),
 sha256 `337f0e583c273b654212ff4cd1c54d349a7bc5882f53967d83254b0873f325b7`. -/
 def raiseEncodeErrorSourceText : String :=
   "fn raiseEncodeError(ctx: *EncodeCtx, err: json_encode.EncodeError) void {\n" ++
@@ -162,7 +162,7 @@ def raiseEncodeErrorSha256 : String :=
   "337f0e583c273b654212ff4cd1c54d349a7bc5882f53967d83254b0873f325b7"
 
 /-- Exact text of `encodeDocument`
-(`python/src/zigolean_json_ext.zig:3765-3796`),
+(`python/src/zigolean_json_ext.zig:4537-4568`),
 sha256 `f3569e817e7e4599741e465c86f99bd5c4a7e9de80f91519860e7eac314795a1`. -/
 def encodeDocumentSourceText : String :=
   "fn encodeDocument(\n" ++

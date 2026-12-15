@@ -7,10 +7,10 @@ and is not a Zig parser or semantics; the whole-file sha256 and slice digests
 are verified out of band (`sha256sum`, `git hash-object`) and recorded in the
 modules' doc comments.
 
-`python/src/zigolean_dumps.zig` blob `9087ad1e…`, sha256
-`113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4`;
-`python/src/zigolean_json_ext.zig` blob `00434d8a…`, sha256
-`061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade`.
+`python/src/zigolean_dumps.zig` blob `056d95c7…`, sha256
+`10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c`;
+`python/src/zigolean_json_ext.zig` blob `ac08be58…`, sha256
+`a4531b12a0c49e0e0804ba6a618641e4f33cc0b3c89829d628b4ef36fbc0bb11`.
 -/
 import Zigolean.Theory.ZigSubset.Encoder.Relation
 import Zigolean.Theory.ZigSubset.Encoder.EscapeSource
@@ -230,7 +230,7 @@ def adapterAnchors : List String :=
     "return json_encode.Options.fromBits(bits);",
     "const RefSnapshot = struct {",
     "fn snapshotRefs(items: [*]*PyObject, count: usize) EncodeFailure!RefSnapshot {",
-    "Py_IncRef(items[i]);",
+    "incRefFast(items[i]);",
     "fn releaseRefs(snap: RefSnapshot) void {",
     optionFromObjectSourceText,
     snapshotRefsSourceText,
@@ -238,7 +238,7 @@ def adapterAnchors : List String :=
     unicodeSpanSourceText,
     longTagSourceText,
     longDigitsSourceText,
-    "Py_DecRef(items[i]);",
+    "decRefFast(items[i]);",
     "free(@ptrCast(items));",
     "fn encodeDocument(",
     "error.NeedsSnapshot => {",

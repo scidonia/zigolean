@@ -16,9 +16,9 @@ declarations are definitions and their lemmas over
 `Zigolean.Theory.ZigSubset.MemoryModel`.
 
 Source slices pinned by this module (whole file `python/src/zigolean_dumps.zig`,
-sha256 `113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4`):
-`copyBytes` `:965-991`, `storeWord32` `:1002-1004`, `storeWord`
-`:1006-1008`.  The `malloc`/`free` externs `:17-18`, `inline_cap` `:83`,
+sha256 `10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c`):
+`copyBytes` `:1061-1087`, `storeWord32` `:1098-1100`, `storeWord`
+`:1102-1104`.  The `malloc`/`free` externs `:17-18`, `inline_cap` `:83`,
 `scalar_room` `:222`, `string_reserve_limit` `:227`, `digitCount` `:238-240`,
 `writeIntText` `:244-246`, and `max_u32` `:458` are checked as source anchors
 in `Encoder.Checks` and by the modules that transcribe those definitions.
@@ -52,7 +52,7 @@ open Zigolean.Theory.ZigSubset.MemoryModel
 
 /-! ## Pinned source text -/
 
-/-- Exact text of `copyBytes` (`python/src/zigolean_dumps.zig:965-991`,
+/-- Exact text of `copyBytes` (`python/src/zigolean_dumps.zig:1061-1087`,
 sha256 `ca5693b54105c94d3a381c0f35194af1d6f4485621f7a6af0362cb81bb34d92a`).
 The transcription is not proved as a compiler intrinsic; `CopyWall` names its
 observable contract and `copyWall_storeBytes` realizes it at M1. -/
@@ -88,7 +88,7 @@ def copyBytesSourceText : String :=
 def copyBytesSha256 : String :=
   "ca5693b54105c94d3a381c0f35194af1d6f4485621f7a6af0362cb81bb34d92a"
 
-/-- Exact text of `storeWord32` (`python/src/zigolean_dumps.zig:1002-1004`),
+/-- Exact text of `storeWord32` (`python/src/zigolean_dumps.zig:1098-1100`),
 sha256 `e81d94b7…f3b2e`. -/
 def storeWord32SourceText : String :=
   "inline fn storeWord32(p: [*]u8, word: u32) void {\n" ++
@@ -98,7 +98,7 @@ def storeWord32SourceText : String :=
 def storeWord32Sha256 : String :=
   "e81d94b7be8fe5d0368fd6089db33043e9f8c29a83a2a880c69693f4610f3b2e"
 
-/-- Exact text of `storeWord` (`python/src/zigolean_dumps.zig:1006-1008`),
+/-- Exact text of `storeWord` (`python/src/zigolean_dumps.zig:1102-1104`),
 sha256 `9cf03842…db23e`. -/
 def storeWordSourceText : String :=
   "inline fn storeWord(p: [*]u8, word: u64) void {\n" ++

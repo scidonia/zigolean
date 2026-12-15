@@ -1,5 +1,5 @@
 /-
-The shipped cycle/depth guard (`python/src/zigolean_dumps.zig:872-931`) against
+The shipped cycle/depth guard (`python/src/zigolean_dumps.zig:868-927`) against
 D1's depth-then-cycle refusal and the committed abstract `GuardView` contract.
 
 The guard state is not in M1: `ids`, `links`, `heads` and `depth` are the
@@ -9,12 +9,12 @@ the high 16 bits and the previous stack index in the low 16.  Two facts make
 that packing exact rather than a wall: `bucketOf key < 128` and `depth ≤ 1024`
 (pinned `:22`), so `b * 65536 + prev` unpacks with plain division and modulo.
 
-Pinned source text: `guardPushSourceText` is `:899-914`, sha256
+Pinned source text: `guardPushSourceText` is `:895-910`, sha256
 `09bc8911400ea7518e660d7f577d6fc57f043681287ae489389a75d99f9f7308`;
-`guardPopSourceText` is `:925-930`, sha256
+`guardPopSourceText` is `:921-926`, sha256
 `e1a5b2adefe724d8f4cc4d6ce33023c9f9d5b02f34c0f281f939f3c712af8693`.
 The whole file's sha256 is
-`113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4`.
+`10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c`.
 
 `GuardInv` carries one field beyond the literal shipped control flow,
 `linkLt`: every link word below the stack top is either the `no_index` marker
@@ -37,7 +37,7 @@ open Zigolean.Theory.ZigSubset.MemoryModel
 
 /-! ## Pinned source text -/
 
-/-- Exact text of `Guard.reset` (`python/src/zigolean_dumps.zig:884-886`). -/
+/-- Exact text of `Guard.reset` (`python/src/zigolean_dumps.zig:880-882`). -/
 def resetSourceText : String :=
   "    pub fn reset(self: *Guard) void {\n" ++
   "        self.depth = 0;\n" ++
@@ -47,7 +47,7 @@ def resetSourceText : String :=
 def resetSha256 : String :=
   "dd8897e779bde730db5bff8c149dc0b7c2c681657996d17eeddba97b64ab44d6"
 
-/-- Exact text of `Guard.bucketOf` (`python/src/zigolean_dumps.zig:891-894`). -/
+/-- Exact text of `Guard.bucketOf` (`python/src/zigolean_dumps.zig:887-890`). -/
 def bucketOfSourceText : String :=
   "    inline fn bucketOf(key: usize) usize {\n" ++
   "        const mixed = (key >> 4) *% @as(usize, 0x9E37_79B9_7F4A_7C15);\n" ++
@@ -58,7 +58,7 @@ def bucketOfSourceText : String :=
 def bucketOfSha256 : String :=
   "974431ec59e4046afce24a42c3b676d3f5e8aaa0851b1537a4b0d7bba6cec0ee"
 
-/-- Exact text of `Guard.push` (`python/src/zigolean_dumps.zig:899-914`). -/
+/-- Exact text of `Guard.push` (`python/src/zigolean_dumps.zig:895-910`). -/
 def guardPushSourceText : String :=
   "    pub inline fn push(self: *Guard, id: *const anyopaque) EncodeError!usize {\n" ++
   "        if (self.depth >= max_depth) return error.DepthExceeded;\n" ++
@@ -81,7 +81,7 @@ def guardPushSourceText : String :=
 def guardPushSha256 : String :=
   "09bc8911400ea7518e660d7f577d6fc57f043681287ae489389a75d99f9f7308"
 
-/-- Exact text of `Guard.prepareBuckets` (`python/src/zigolean_dumps.zig:918-920`). -/
+/-- Exact text of `Guard.prepareBuckets` (`python/src/zigolean_dumps.zig:914-916`). -/
 def prepareBucketsSourceText : String :=
   "    noinline fn prepareBuckets(self: *Guard) void {\n" ++
   "        @memset(self.heads[0..], no_index);\n" ++
@@ -91,7 +91,7 @@ def prepareBucketsSourceText : String :=
 def prepareBucketsSha256 : String :=
   "715f9c1cd07df7bd998f75b2bbd7f57a879d2c1af10d92071e50285248de364e"
 
-/-- Exact text of `Guard.pop` (`python/src/zigolean_dumps.zig:925-930`). -/
+/-- Exact text of `Guard.pop` (`python/src/zigolean_dumps.zig:921-926`). -/
 def guardPopSourceText : String :=
   "    pub inline fn pop(self: *Guard) void {\n" ++
   "        if (self.depth == 0) return;\n" ++
@@ -106,7 +106,7 @@ def guardPopSha256 : String :=
 
 /-! ## The guard state -/
 
-/-- The shipped `Guard` live fields (`dumps:872-931`): the stack of container
+/-- The shipped `Guard` live fields (`dumps:868-927`): the stack of container
 keys, the packed link word per stack index, the bucket heads (absent entry is
 `no_index`), and the stack depth. -/
 structure GuardState where

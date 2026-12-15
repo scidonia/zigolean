@@ -38,7 +38,7 @@ open Zigolean.Theory.ZigSubset.Encoder
 /-! ## Pinned source text -/
 
 /-- Exact text of `encodeDataclassMembersAt`
-(`python/src/zigolean_json_ext.zig:2152-2189`),
+(`python/src/zigolean_json_ext.zig:2590-2627`),
 sha256 `caf0922e2d460df8a669981d3a3dbcfa9cf5b1d5451a50f07753990d0d5372f0`. -/
 def encodeDataclassMembersAtSourceText : String :=
   "fn encodeDataclassMembersAt(\n" ++
@@ -84,7 +84,7 @@ def encodeDataclassMembersAtSha256 : String :=
   "caf0922e2d460df8a669981d3a3dbcfa9cf5b1d5451a50f07753990d0d5372f0"
 
 /-- Exact text of `valueMayRunPython`
-(`python/src/zigolean_json_ext.zig:2594-2627`),
+(`python/src/zigolean_json_ext.zig:3058-3091`),
 sha256 `070083de220ff9dd133bc77c05ddf643bb52c57d8174de2cf5e9492f43a39c16`. -/
 def valueMayRunPythonSourceText : String :=
   "inline fn valueMayRunPython(obj: *PyObject) bool {\n" ++
@@ -126,8 +126,8 @@ def valueMayRunPythonSha256 : String :=
   "070083de220ff9dd133bc77c05ddf643bb52c57d8174de2cf5e9492f43a39c16"
 
 /-- Exact text of `snapshotNeededArray`
-(`python/src/zigolean_json_ext.zig:2629-2635`),
-sha256 `a9c13bd765ddeab24e717be446302dcb82b9bd5ceb5c645526206b92e2217786`. -/
+(`python/src/zigolean_json_ext.zig:3093-3099`),
+sha256 `a9c13bd765ddeab24e717be446302dcb82b9bd5ceb5c645526206b92e0217786`. -/
 def snapshotNeededArraySourceText : String :=
   "fn snapshotNeededArray(items: [*]*PyObject, count: usize) bool {\n" ++
   "    var i: usize = 0;\n" ++
@@ -141,7 +141,7 @@ def snapshotNeededArraySha256 : String :=
   "a9c13bd765ddeab24e717be446302dcb82b9bd5ceb5c645526206b92e0217786"
 
 /-- Exact text of `snapshotNeededDict`
-(`python/src/zigolean_json_ext.zig:2637-2696`),
+(`python/src/zigolean_json_ext.zig:3101-3160`),
 sha256 `aa12609acfe45a0e8df6330e6afa7d7c5d59ef71d29dd06bea1ba506d4f5aed3`. -/
 def snapshotNeededDictSourceText : String :=
   "fn snapshotNeededDict(source: *PyObject) bool {\n" ++
@@ -209,7 +209,7 @@ def snapshotNeededDictSha256 : String :=
   "aa12609acfe45a0e8df6330e6afa7d7c5d59ef71d29dd06bea1ba506d4f5aed3"
 
 /-- Exact text of `encodeArrayAt`
-(`python/src/zigolean_json_ext.zig:2753-2808`),
+(`python/src/zigolean_json_ext.zig:3217-3272`),
 sha256 `cc34c0a8a5874ada0d77e4a9a6fd25a087cf6f1475a14960a54377da025860b4`. -/
 def encodeArrayAtSourceText : String :=
   "fn encodeArrayAt(\n" ++
@@ -273,8 +273,8 @@ def encodeArrayAtSha256 : String :=
   "cc34c0a8a5874ada0d77e4a9a6fd25a087cf6f1475a14960a54377da025860b4"
 
 /-- Exact text of `encodeDictAt`
-(`python/src/zigolean_json_ext.zig:2814-2837`),
-sha256 `cb853089b1f94d8f52069b43c140f6291409200accb314d7a85948e118751973`. -/
+(`python/src/zigolean_json_ext.zig:3499-3547`),
+sha256 `88d92932889d2fc4f4e5760e6728c60e18752cead0f3dbc993ae42c2dd83b47d`. -/
 def encodeDictAtSourceText : String :=
   "fn encodeDictAt(\n" ++
   "    comptime mode: Walk,\n" ++
@@ -284,17 +284,42 @@ def encodeDictAtSourceText : String :=
   "    obj: *PyObject,\n" ++
   "    used: usize,\n" ++
   ") EncodeFailure!void {\n" ++
+  "    var pair_snap: DictPairSnapshot = undefined;\n" ++
+  "    var pair_active = false;\n" ++
+  "    defer if (pair_active) pair_snap.deinit();\n" ++
   "    var snap: ?*PyObject = null;\n" ++
   "    if (capable and snapshotNeededDict(obj)) {\n" ++
-  "        snap = PyDict_Copy(obj) orelse return error.PyFailure;\n" ++
+  "        pair_snap = .{};\n" ++
+  "        if (pair_snap.collect(obj)) {\n" ++
+  "            pair_active = true;\n" ++
+  "        } else {\n" ++
+  "            snap = PyDict_Copy(obj) orelse return error.PyFailure;\n" ++
+  "        }\n" ++
   "    }\n" ++
   "    defer if (capable) {\n" ++
   "        if (snap) |copy| Py_DecRef(copy);\n" ++
   "    };\n" ++
-  "    const source = if (capable) (snap orelse obj) else obj;\n" ++
+  "    if (pair_active) {\n" ++
+  "        if (pair_snap.pairs) |pairs| {\n" ++
+  "            try reserveItems(ctx, c, used, reserve_per_map_entry);\n" ++
+  "            if (comptime mode == .options) {\n" ++
+  "                if (ctx.enc.opts.sort_keys or ctx.enc.opts.non_str_keys or ctx.enc.opts.indent_2) {\n" ++
+  "                    return encodeDictPairsWithOptions(\n" ++
+  "                        ctx, c, obj, pairs, pair_snap.count, pair_snap.unicode_keys,\n" ++
+  "                    );\n" ++
+  "                }\n" ++
+  "            }\n" ++
+  "            return encodeDictPairs(mode, ctx, c, obj, pairs, pair_snap.count);\n" ++
+  "        }\n" ++
+  "    }\n" ++
+  "    const source = snap orelse obj;\n" ++
   "    try reserveItems(ctx, c, used, reserve_per_map_entry);\n" ++
   "    if (comptime mode == .options) {\n" ++
   "        if (ctx.enc.opts.sort_keys or ctx.enc.opts.non_str_keys or ctx.enc.opts.indent_2) {\n" ++
+  "            if (ctx.enc.opts.indent_2 and !ctx.enc.opts.sort_keys and !ctx.enc.opts.non_str_keys) {\n" ++
+  "                try ctx.enc.beginObjectAt(c, obj, true);\n" ++
+  "                return encodeIndentedDict(ctx, source, c);\n" ++
+  "            }\n" ++
   "            return encodeDictWithOptions(ctx, source, obj, c);\n" ++
   "        }\n" ++
   "    }\n" ++
@@ -302,10 +327,10 @@ def encodeDictAtSourceText : String :=
   "}\n"
 
 def encodeDictAtSha256 : String :=
-  "cb853089b1f94d8f52069b43c140f6291409200accb314d7a85948e118751973"
+  "88d92932889d2fc4f4e5760e6728c60e18752cead0f3dbc993ae42c2dd83b47d"
 
 /-- Exact text of `encodeArrayNested`
-(`python/src/zigolean_json_ext.zig:2842-2852`),
+(`python/src/zigolean_json_ext.zig:3552-3562`),
 sha256 `4408b9db5bd964becac48f428ab774dfcf966579dd24a2993084c59aaa494bd0`. -/
 def encodeArrayNestedSourceText : String :=
   "inline fn encodeArrayNested(\n" ++
@@ -324,7 +349,7 @@ def encodeArrayNestedSha256 : String :=
   "4408b9db5bd964becac48f428ab774dfcf966579dd24a2993084c59aaa494bd0"
 
 /-- Exact text of `encodeDictNested`
-(`python/src/zigolean_json_ext.zig:2854-2863`),
+(`python/src/zigolean_json_ext.zig:3564-3573`),
 sha256 `218a28246bb1e4cfa1fadb08e115325f545878a3b25a66ae57e79410c4f0dd96`. -/
 def encodeDictNestedSourceText : String :=
   "inline fn encodeDictNested(\n" ++
@@ -342,7 +367,7 @@ def encodeDictNestedSha256 : String :=
   "218a28246bb1e4cfa1fadb08e115325f545878a3b25a66ae57e79410c4f0dd96"
 
 /-- Exact text of `writeValueCursor`
-(`python/src/zigolean_json_ext.zig:2865-2873`),
+(`python/src/zigolean_json_ext.zig:3575-3583`),
 sha256 `647aa6e8588dfba0225e8a86b353eb87de9ccd0cfe0998372cf484743136b128`. -/
 def writeValueCursorSourceText : String :=
   "inline fn writeValueCursor(\n" ++
@@ -359,8 +384,8 @@ def writeValueCursorSha256 : String :=
   "647aa6e8588dfba0225e8a86b353eb87de9ccd0cfe0998372cf484743136b128"
 
 /-- Exact text of `writeItemCursor`
-(`python/src/zigolean_json_ext.zig:2880-2948`),
-sha256 `55da0e07be61614d118bd0adc4d8b4ea1b309fa08049cacf6f6d3638a16825b1`. -/
+(`python/src/zigolean_json_ext.zig:3590-3682`),
+sha256 `289a8a69e03bf8f3ca6d5aa1f85ecedf553bdb9283ac5bddafce1d41ad385c82`. -/
 def writeItemCursorSourceText : String :=
   "inline fn writeItemCursor(\n" ++
   "    comptime mode: Walk,\n" ++
@@ -370,6 +395,30 @@ def writeItemCursorSourceText : String :=
   ") EncodeFailure!void {\n" ++
   "    const t = obj.ob_type;\n" ++
   "    if (typeIs(t, @ptrCast(&PyLong_Type))) return writeIntCursor(ctx, c, obj);\n" ++
+  "    if (ctx.hot_ty_addr != 0) {\n" ++
+  "        const t_addr = if (t) |p| @intFromPtr(p) else 0;\n" ++
+  "        if (t_addr == ctx.hot_ty_addr and t != null) {\n" ++
+  "            var hot_ok = true;\n" ++
+  "            if (ctx.hot_kind == .enum_member or ctx.hot_kind == .dataclass) {\n" ++
+  "                const ty: *PyTypeObject = @ptrCast(@alignCast(t.?));\n" ++
+  "                if (!typeCacheSchemaValid(&ctx.type_cache, ty)) {\n" ++
+  "                    ctx.hot_ty_addr = 0;\n" ++
+  "                    ctx.epoch +%= 1;\n" ++
+  "                    hot_ok = false;\n" ++
+  "                }\n" ++
+  "            }\n" ++
+  "            if (hot_ok) {\n" ++
+  "                if (ctx.hot_kind == .enum_member) {\n" ++
+  "                    return writeFastEnumCursor(mode, ctx, c, obj);\n" ++
+  "                }\n" ++
+  "                if (ctx.hot_kind == .dataclass) {\n" ++
+  "                    if (!ctx.python_capable) return error.NeedsSnapshot;\n" ++
+  "                    const fields = ctx.type_cache.fields orelse return error.PyFailure;\n" ++
+  "                    return encodeDataclassAt(mode, ctx, c, obj, fields);\n" ++
+  "                }\n" ++
+  "            }\n" ++
+  "        }\n" ++
+  "    }\n" ++
   "    if (typeIs(t, @ptrCast(&PyUnicode_Type))) {\n" ++
   "        const span = unicodeSpan(obj) orelse return error.PyFailure;\n" ++
   "        return c.putStringReserved(span);\n" ++
@@ -433,10 +482,10 @@ def writeItemCursorSourceText : String :=
   "}\n"
 
 def writeItemCursorSha256 : String :=
-  "55da0e07be61614d118bd0adc4d8b4ea1b309fa08049cacf6f6d3638a16825b1"
+  "289a8a69e03bf8f3ca6d5aa1f85ecedf553bdb9283ac5bddafce1d41ad385c82"
 
 /-- Exact text of `encodeValue`
-(`python/src/zigolean_json_ext.zig:3745-3758`),
+(`python/src/zigolean_json_ext.zig:4517-4530`),
 sha256 `ee30b1fcadf54ae52cb6741755f79e6de6ff6c1edf8df866b5b0f5ac21646de1`. -/
 def encodeValueSourceText : String :=
   "fn encodeValue(comptime mode: Walk, ctx: *EncodeCtx, obj_in: ?*PyObject) EncodeFailure!void {\n" ++
@@ -458,8 +507,8 @@ def encodeValueSha256 : String :=
   "ee30b1fcadf54ae52cb6741755f79e6de6ff6c1edf8df866b5b0f5ac21646de1"
 
 /-- Exact text of `uuidKeyBody`
-(`python/src/zigolean_json_ext.zig:3436-3459`),
-sha256 `02ea7418b2a06dda68f7a634d91a9c283ee0407a5b41757fca4e18721c60ccd5`. -/
+(`python/src/zigolean_json_ext.zig:4200-4225`),
+sha256 `bf80abbcaca6990dbb260c827bbc0110c600dfda307942e8cccd551701af0c36`. -/
 def uuidKeyBodySourceText : String :=
   "fn uuidKeyBody(\n" ++
   "    ctx: *EncodeCtx,\n" ++
@@ -471,10 +520,12 @@ def uuidKeyBodySourceText : String :=
   "        return scratch[0..len];\n" ++
   "    }\n" ++
   "    if (!ctx.python_capable) return error.NeedsSnapshot;\n" ++
+  "    notePython(ctx);\n" ++
   "    if (try uuidAttrValue(key)) |value| {\n" ++
   "        const len = formatUuid(scratch[0..].ptr, value);\n" ++
   "        return scratch[0..len];\n" ++
   "    }\n" ++
+  "    notePython(ctx);\n" ++
   "    const text_obj = PyObject_Str(key) orelse return error.PyFailure;\n" ++
   "    defer Py_DecRef(text_obj);\n" ++
   "    var len: isize = 0;\n" ++
@@ -487,11 +538,11 @@ def uuidKeyBodySourceText : String :=
   "}\n"
 
 def uuidKeyBodySha256 : String :=
-  "02ea7418b2a06dda68f7a634d91a9c283ee0407a5b41757fca4e18721c60ccd5"
+  "bf80abbcaca6990dbb260c827bbc0110c600dfda307942e8cccd551701af0c36"
 
 /-- Exact text of `enumKeyBody`
-(`python/src/zigolean_json_ext.zig:3463-3489`),
-sha256 `a120b0d05d9810563dc912a2ec553f23c230fe14a1e4f718895bd1a37e5004d7`. -/
+(`python/src/zigolean_json_ext.zig:4229-4256`),
+sha256 `b522cd31e49eb4fad43cf8590bbcb455b171c873fbf73513bf11cda8ae9c7936`. -/
 def enumKeyBodySourceText : String :=
   "fn enumKeyBody(\n" ++
   "    ctx: *EncodeCtx,\n" ++
@@ -507,6 +558,7 @@ def enumKeyBodySourceText : String :=
   "    if (ctx.type_cache.enum_fast) value = try enumFastValue(key);\n" ++
   "    if (value == null) {\n" ++
   "        if (!ctx.python_capable) return error.NeedsSnapshot;\n" ++
+  "        notePython(ctx);\n" ++
   "        value = getAttrNamed(key, name_value, \"value\") orelse return error.PyFailure;\n" ++
   "    }\n" ++
   "    const member_value = value.?;\n" ++
@@ -522,7 +574,7 @@ def enumKeyBodySourceText : String :=
   "}\n"
 
 def enumKeyBodySha256 : String :=
-  "a120b0d05d9810563dc912a2ec553f23c230fe14a1e4f718895bd1a37e5004d7"
+  "b522cd31e49eb4fad43cf8590bbcb455b171c873fbf73513bf11cda8ae9c7936"
 
 theorem containerCapabilitySource_pin_shape :
     encodeDataclassMembersAtSourceText.length > 0 ∧
@@ -773,6 +825,9 @@ def encodeArrayAtSource (capable : Bool) (o : ArrayAtObs) : ArrayAtOutcome :=
           | .error e => { result := .error e, bodyCalled := false, bodySelection := .original, snapshotAttempted := true, snapshotTaken := false, releaseInvoked := false }
           | .ok _ => { result := arrayBodySource o .snapshot, bodyCalled := true, bodySelection := .snapshot, snapshotAttempted := true, snapshotTaken := true, releaseInvoked := true }
 
+/-- The `DictPairSnapshot` capture/fallback path and the indent-only fast path
+in `encodeDictAt` are exact R8 walls in `Encoder.RefinementWalls`, outside this
+`PyDict_Copy` observation record. -/
 structure DictAtObs where
   modeOptions : Bool
   sortKeys : Bool
@@ -871,6 +926,8 @@ def writeValueCursorSource (o : WriteValueObs) : Except SourceError Unit :=
     | .ok () => o.body
   else o.body
 
+/-- The hot-type schema-validation fast path in `writeItemCursor` is an exact
+R8 wall in `Encoder.RefinementWalls`, outside this observation record. -/
 structure WriteItemObs where
   isLong : Bool
   writeIntOutcome : Except SourceError Unit

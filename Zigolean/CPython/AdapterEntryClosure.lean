@@ -2,8 +2,8 @@
 Source-level CPython entry denotation and call-boundary closure for the shipped
 `zigolean_json_ext.zig` adapter.
 
-This module pins `typeName` (`json_ext.zig:1362-1366`) and the METH_FASTCALL
-entry `pyDumps` (`:3803-3911`) by exact source text and SHA-256 digest, models
+This module pins `typeName` (`json_ext.zig:1452-1456`) and the METH_FASTCALL
+entry `pyDumps` (`:4575-4687`) by exact source text and SHA-256 digest, models
 their branch order over abstract CPython call/argument observations, and proves
 the six CPython call-boundary closure statements for the already source-pinned
 `encodeIntSlow`, `raiseEncodeError`, `unicodeSpanUncached`, `optionFromObject`,
@@ -31,7 +31,7 @@ open Zigolean.Python.Dumps
 /-! ## `typeName` pin and model -/
 
 /-- Exact text of `typeName`
-(`python/src/zigolean_json_ext.zig:1362-1366`),
+(`python/src/zigolean_json_ext.zig:1452-1456`),
 sha256 `93f8bdc568989f9416c8ba1c049c4ac648600e7708a3ed692aaef241d31b296f`. -/
 def typeNameSourceText : String :=
   "fn typeName(obj: ?*PyObject) [*:0]const u8 {\n" ++
@@ -83,8 +83,8 @@ theorem witness_typeName_source :
 /-! ## `pyDumps` entry pin and model -/
 
 /-- Exact text of `pyDumps`
-(`python/src/zigolean_json_ext.zig:3803-3911`),
-sha256 `f304be8edf0ff19b3fcf57e9aa5828d3aae972b2af3c9fdeeac0ce144a1a278c`. -/
+(`python/src/zigolean_json_ext.zig:4575-4687`),
+sha256 `13d97a1b324b6475b9f98fc1283b23e762c842c92f49f552f4e3267f1429bfb5`. -/
 private def pyDumpsSourceTextTail : String :=
   "        _ = PyErr_Format(\n" ++
   "            PyExc_TypeError,\n" ++
@@ -146,6 +146,10 @@ private def pyDumpsSourceTextTail : String :=
   "    ctx.default = default_callable;\n" ++
   "    ctx.default_depth = 0;\n" ++
   "    ctx.type_cache = .{};\n" ++
+  "    ctx.epoch = 0;\n" ++
+  "    ctx.hot_ty_addr = 0;\n" ++
+  "    ctx.hot_kind = .other;\n" ++
+  "    ctx.enum_cache_ready = false;\n" ++
   "    // A document that reaches no adapter and never calls `default` cannot run\n" ++
   "    // Python, so it needs no container snapshot.  A callable `default` may run\n" ++
   "    // on any member, so it starts with the copied walk; an adapter aborts the\n" ++
@@ -200,7 +204,7 @@ def pyDumpsSourceText : String :=
   pyDumpsSourceTextTail
 
 def pyDumpsSha256 : String :=
-  "f304be8edf0ff19b3fcf57e9aa5828d3aae972b2af3c9fdeeac0ce144a1a278c"
+  "13d97a1b324b6475b9f98fc1283b23e762c842c92f49f552f4e3267f1429bfb5"
 
 theorem pyDumps_pin_shape :
     pyDumpsSourceText.length > 0 ∧ pyDumpsSha256.length = 64 := by

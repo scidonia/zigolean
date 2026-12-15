@@ -49,9 +49,9 @@ def tinyExtFile : SourceFile :=
 
 def jsonExtFile : SourceFile :=
   { path := "python/src/zigolean_json_ext.zig",
-    blob := "00434d8abae5c3d092f751ba6e310a1377327d75",
-    sha256 := "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade",
-    lines := 4099 }
+    blob := "ac08be58ad0e53d1fc9cec5ac9730c419783f9f0",
+    sha256 := "a4531b12a0c49e0e0804ba6a618641e4f33cc0b3c89829d628b4ef36fbc0bb11",
+    lines := 4833 }
 
 def sourceFiles : List SourceFile :=
   [fusedExtFile, sinkFile, domFile, tinyExtFile, jsonExtFile]
@@ -153,10 +153,10 @@ def SourceManifest : Prop :=
     "4dd08e78fc2d7fa15baba63e8248674d65d9eb057b111c031d208a9eb4a45926" ∧
   tinyExtFile.lines = 545 ∧
   jsonExtFile.path = "python/src/zigolean_json_ext.zig" ∧
-  jsonExtFile.blob = "00434d8abae5c3d092f751ba6e310a1377327d75" ∧
+  jsonExtFile.blob = "ac08be58ad0e53d1fc9cec5ac9730c419783f9f0" ∧
   jsonExtFile.sha256 =
-    "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade" ∧
-  jsonExtFile.lines = 4099 ∧
+    "a4531b12a0c49e0e0804ba6a618641e4f33cc0b3c89829d628b4ef36fbc0bb11" ∧
+  jsonExtFile.lines = 4833 ∧
   shortUtf8Anchor = ⟨"python/src/zigolean_fused_ext.zig", 1411, 1461, "shortUtf8"⟩
 
 theorem sourceManifest_holds : SourceManifest := by

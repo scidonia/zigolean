@@ -22,7 +22,7 @@ namespace Zigolean.CPython
 /-! ## Pinned source slices -/
 
 /-- Exact text of `fetchAdapterTypes`
-(`python/src/zigolean_json_ext.zig:1444-1508`),
+(`python/src/zigolean_json_ext.zig:1534-1598`),
 sha256 `fe8d77ff90189bbb0a6200682221e659e8d4551f78b3eeaa39230958c9745563`. -/
 def fetchAdapterTypesSourceText : String :=
   "fn fetchAdapterTypes() void {\n" ++
@@ -95,7 +95,7 @@ def fetchAdapterTypesSha256 : String :=
   "fe8d77ff90189bbb0a6200682221e659e8d4551f78b3eeaa39230958c9745563"
 
 /-- Exact text of `locateUnicodeUnits`
-(`python/src/zigolean_json_ext.zig:2368-2393`),
+(`python/src/zigolean_json_ext.zig:2809-2834`),
 sha256 `2d2d19131623381c25a08a87bf0e61a88cbbcdc3fcf875cc5915936e7403d000`. -/
 def locateUnicodeUnitsSourceText : String :=
   "fn locateUnicodeUnits(text: []const u8) usize {\n" ++
@@ -129,7 +129,7 @@ def locateUnicodeUnitsSha256 : String :=
   "2d2d19131623381c25a08a87bf0e61a88cbbcdc3fcf875cc5915936e7403d000"
 
 /-- Exact text of `detectUnicodeLayout`
-(`python/src/zigolean_json_ext.zig:2399-2421`),
+(`python/src/zigolean_json_ext.zig:2840-2862`),
 sha256 `ba4bfb5fa3662e70cea212b39f2f016c3e4a4ccd831b8b27d5e429e194e581a6`. -/
 def detectUnicodeLayoutSourceText : String :=
   "fn detectUnicodeLayout() void {\n" ++
@@ -160,7 +160,7 @@ def detectUnicodeLayoutSha256 : String :=
   "ba4bfb5fa3662e70cea212b39f2f016c3e4a4ccd831b8b27d5e429e194e581a6"
 
 /-- Exact text of `detectLongLayout`
-(`python/src/zigolean_json_ext.zig:2504-2521`),
+(`python/src/zigolean_json_ext.zig:2945-2962`),
 sha256 `b82ab71be9193211d4a281a622d60daa08c6986cd697da2fc89f92839f93bb82`. -/
 def detectLongLayoutSourceText : String :=
   "fn detectLongLayout() void {\n" ++

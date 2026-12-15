@@ -1,6 +1,6 @@
 /-
 The shipped encoder's quoted/key writers and escaping-body writers
-(`python/src/zigolean_dumps.zig:663-841`) over the cursor of
+(`python/src/zigolean_dumps.zig:659-836`) over the cursor of
 `Encoder.CursorSource`, against D1's byte-level escaping.
 
 What is proved here:
@@ -21,12 +21,12 @@ What is proved here:
   `putString`.
 
 Pinned slices (whole file `python/src/zigolean_dumps.zig`, sha256
-`113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4`):
-`putString` `:663-666` (`e62c0fae…5d4f`), `putReservedQuoted` `:696-725`
-(`6c9abd7e…e283`), `putStringReserved`/`putKey`/`putKeyReserved` `:671-689`
-(`2c022fe2…3b48`), `putCheckedQuoted` `:729-745` (`a46ed15a…3711`),
-`escapeBodyReserved` `:750-778` (`a24c677d…4705`), `escapeBodyFrom`
-`:782-840` (`b96c2d2c…6ae2`).
+`10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c`):
+`putString` `:659-662` (`e62c0fae…5d4f`), `putReservedQuoted` `:692-721`
+(`6c9abd7e…e283`), `putStringReserved`/`putKey`/`putKeyReserved` `:667-685`
+(`2c022fe2…3b48`), `putCheckedQuoted` `:725-741` (`a46ed15a…3711`),
+`escapeBodyReserved` `:746-774` (`a24c677d…4705`), `escapeBodyFrom`
+`:778-836` (`b96c2d2c…6ae2`).
 
 The SIMD and scan helpers remain behind the `CleanPrefixWall` and are not
 modelled internally; each helper below has its exact source slice pinned in
@@ -35,13 +35,13 @@ transcribed from the four mask helpers, not a single source slice):
 
 | helper | lines | sha256 |
 | --- | --- | --- |
-| `specialMask32` | 994-999 | `874cbd3ea33b7a6fd21922610c4a09c7cc046e0c01275e076c7c74c682d35fcb` |
-| `specialMask8` | 1088-1093 | `fd40dc6d31b82e822313a1556f14bce9ed98c15640df2010eeb3088c2735153a` |
-| `specialMask4` | 1096-1101 | `b14f92110b605c08ca404a4946b99b1f86f67b575d71f2bba4fcadddc2e5ddab` |
-| `cleanWord` | 1106-1114 | `ae7fd1bc583bf0f46258727126aeaa97e69772aaf8955721aecdd29f3fd3f4ef` |
-| `copyCleanPrefix` | 1123-1172 | `c97f153fcadc0e3755994e188ede88c6412896fa3bd940106de2c40f489ce160` |
-| `specialMask` | 1175-1180 | `ae98f2bd2d2074864e8602f33ef5c3557afcb00c973fcb75a529a3d3aed4a130` |
-| `specialMask1` (byte-wise predicate transcription of the four mask helpers `specialMask32`, `specialMask8`, `specialMask4`, `specialMask`) | 994-999, 1088-1093, 1096-1101, 1175-1180 | the four exact slice digests in the rows above |
+| `specialMask32` | 1090-1095 | `874cbd3ea33b7a6fd21922610c4a09c7cc046e0c01275e076c7c74c682d35fcb` |
+| `specialMask8` | 1184-1189 | `fd40dc6d31b82e822313a1556f14bce9ed98c15640df2010eeb3088c2735153a` |
+| `specialMask4` | 1192-1197 | `b14f92110b605c08ca404a4946b99b1f86f67b575d71f2bba4fcadddc2e5ddab` |
+| `cleanWord` | 1202-1210 | `ae7fd1bc583bf0f46258727126aeaa97e69772aaf8955721aecdd29f3fd3f4ef` |
+| `copyCleanPrefix` | 1219-1268 | `c97f153fcadc0e3755994e188ede88c6412896fa3bd940106de2c40f489ce160` |
+| `specialMask` | 1271-1276 | `ae98f2bd2d2074864e8602f33ef5c3557afcb00c973fcb75a529a3d3aed4a130` |
+| `specialMask1` (byte-wise predicate transcription of the four mask helpers `specialMask32`, `specialMask8`, `specialMask4`, `specialMask`) | 1090-1095, 1184-1189, 1192-1197, 1271-1276 | the four exact slice digests in the rows above |
 
 The code-point/UTF-8 layer (`encodeCharsShipped`) is a separate adapter bridge
 and is not claimed here.
@@ -62,7 +62,7 @@ open Zigolean.Theory.ZigSubset.MemoryModel
 
 /-! ## Pinned string source slices -/
 
-/-- Exact text of `Cursor.putString` (`python/src/zigolean_dumps.zig:663-666`),
+/-- Exact text of `Cursor.putString` (`python/src/zigolean_dumps.zig:659-662`),
 sha256 `e62c0fae…5d4f`. -/
 def putStringSourceText : String :=
   "    pub inline fn putString(self: *Cursor, value: []const u8) EncodeError!void {\n" ++
@@ -74,7 +74,7 @@ def putStringSha256 : String :=
   "e62c0faeb9e95bd5eed1a6aa2e90fa3680ddcd230ae5ba14033aae9760995d4f"
 
 /-- Exact text of `Cursor.putReservedQuoted`
-(`python/src/zigolean_dumps.zig:696-725`), sha256 `6c9abd7e…e283`. -/
+(`python/src/zigolean_dumps.zig:692-721`), sha256 `6c9abd7e…e283`. -/
 def putReservedQuotedSourceText : String :=
   "    inline fn putReservedQuoted(\n" ++
   "        self: *Cursor,\n" ++
@@ -111,7 +111,7 @@ def putReservedQuotedSha256 : String :=
   "6c9abd7e63f6c13064a9379a0626558eec0406c6e3844803d66f5e806bc0e283"
 
 /-- Exact text of `Cursor.putStringReserved`, `Cursor.putKey` and
-`Cursor.putKeyReserved` (`python/src/zigolean_dumps.zig:671-689`),
+`Cursor.putKeyReserved` (`python/src/zigolean_dumps.zig:667-685`),
 sha256 `2c022fe2…3b48`. -/
 def putStringReservedSourceText : String :=
   "    /// checked writer.\n" ++
@@ -138,7 +138,7 @@ def putStringReservedSha256 : String :=
   "2c022fe2b937ed9a30dd0a74d6c5dd3210fae23fa087dc54c9e83ff193d13b48"
 
 /-- Exact text of `Cursor.putCheckedQuoted`
-(`python/src/zigolean_dumps.zig:729-745`), sha256 `a46ed15a…3711`. -/
+(`python/src/zigolean_dumps.zig:725-741`), sha256 `a46ed15a…3711`. -/
 def putCheckedQuotedSourceText : String :=
   "    inline fn putCheckedQuoted(self: *Cursor, value: []const u8, key: bool) EncodeError!void {\n" ++
   "        const need = std.math.add(usize, value.len, 2 + @as(usize, @intFromBool(key))) catch return error.NoMemory;\n" ++
@@ -162,7 +162,7 @@ def putCheckedQuotedSha256 : String :=
   "a46ed15a89aab46ede75d23a2695e6ff55f940bbbf93e5a7bd43ef86c3833711"
 
 /-- Exact text of `Cursor.escapeBodyReserved`
-(`python/src/zigolean_dumps.zig:750-778`), sha256 `a24c677d…4705`. -/
+(`python/src/zigolean_dumps.zig:746-774`), sha256 `a24c677d…4705`. -/
 def escapeBodyReservedSourceText : String :=
   "    inline fn escapeBodyReserved(self: *Cursor, value: []const u8, from: usize) EncodeError!void {\n" ++
   "        var src: usize = from;\n" ++
@@ -198,7 +198,7 @@ def escapeBodyReservedSha256 : String :=
   "a24c677db6f48f13ca8d6a1632d977da3dca16bcf0aba76d6298dbdb3d5e4705"
 
 /-- Exact text of `Cursor.escapeBodyFrom`
-(`python/src/zigolean_dumps.zig:782-840`), sha256 `b96c2d2c…6ae2`. -/
+(`python/src/zigolean_dumps.zig:778-836`), sha256 `b96c2d2c…6ae2`. -/
 def escapeBodyFromSourceText : String :=
   "    fn escapeBodyFrom(self: *Cursor, value: []const u8, from: usize) EncodeError!void {\n" ++
   "        var i: usize = from;\n" ++
@@ -265,7 +265,7 @@ def escapeBodyFromSha256 : String :=
 
 /-! ## Pinned SIMD wall helper slices -/
 
-/-- Exact text of `specialMask32` (`python/src/zigolean_dumps.zig:994-999`),
+/-- Exact text of `specialMask32` (`python/src/zigolean_dumps.zig:1090-1095`),
 sha256 `874cbd3e…5fcb`. -/
 def specialMask32SourceText : String :=
   "inline fn specialMask32(block: @Vector(32, u8)) u32 {\n" ++
@@ -278,7 +278,7 @@ def specialMask32SourceText : String :=
 def specialMask32Sha256 : String :=
   "874cbd3ea33b7a6fd21922610c4a09c7cc046e0c01275e076c7c74c682d35fcb"
 
-/-- Exact text of `specialMask8` (`:1088-1093`), sha256 `fd40dc6d…153a`. -/
+/-- Exact text of `specialMask8` (`:1184-1189`), sha256 `fd40dc6d…153a`. -/
 def specialMask8SourceText : String :=
   "inline fn specialMask8(block: @Vector(8, u8)) u8 {\n" ++
   "    const control = block < @as(@Vector(8, u8), @splat(0x20));\n" ++
@@ -290,7 +290,7 @@ def specialMask8SourceText : String :=
 def specialMask8Sha256 : String :=
   "fd40dc6d31b82e822313a1556f14bce9ed98c15640df2010eeb3088c2735153a"
 
-/-- Exact text of `specialMask4` (`:1096-1101`), sha256 `b14f9211…ddab`. -/
+/-- Exact text of `specialMask4` (`:1192-1197`), sha256 `b14f9211…ddab`. -/
 def specialMask4SourceText : String :=
   "inline fn specialMask4(block: @Vector(4, u8)) u4 {\n" ++
   "    const control = block < @as(@Vector(4, u8), @splat(0x20));\n" ++
@@ -302,7 +302,7 @@ def specialMask4SourceText : String :=
 def specialMask4Sha256 : String :=
   "b14f92110b605c08ca404a4946b99b1f86f67b575d71f2bba4fcadddc2e5ddab"
 
-/-- Exact text of `cleanWord` (`:1106-1114`), sha256 `ae7fd1bc…f4ef`. -/
+/-- Exact text of `cleanWord` (`:1202-1210`), sha256 `ae7fd1bc…f4ef`. -/
 def cleanWordSourceText : String :=
   "inline fn cleanWord(word: u64) bool {\n" ++
   "    const low = word -% @as(u64, 0x2020202020202020);\n" ++
@@ -317,7 +317,7 @@ def cleanWordSourceText : String :=
 def cleanWordSha256 : String :=
   "ae7fd1bc583bf0f46258727126aeaa97e69772aaf8955721aecdd29f3fd3f4ef"
 
-/-- Exact text of `copyCleanPrefix` (`:1123-1172`), sha256 `c97f153f…e160`. -/
+/-- Exact text of `copyCleanPrefix` (`:1219-1268`), sha256 `c97f153f…e160`. -/
 def copyCleanPrefixSourceText : String :=
   "inline fn copyCleanPrefix(out: [*]u8, value: []const u8) usize {\n" ++
   "    const len = value.len;\n" ++
@@ -373,7 +373,7 @@ def copyCleanPrefixSourceText : String :=
 def copyCleanPrefixSha256 : String :=
   "c97f153fcadc0e3755994e188ede88c6412896fa3bd940106de2c40f489ce160"
 
-/-- Exact text of `specialMask` (`:1175-1180`), sha256 `ae98f2bd…a130`. -/
+/-- Exact text of `specialMask` (`:1271-1276`), sha256 `ae98f2bd…a130`. -/
 def specialMaskSourceText : String :=
   "inline fn specialMask(block: @Vector(16, u8)) u16 {\n" ++
   "    const control = block < @as(@Vector(16, u8), @splat(0x20));\n" ++

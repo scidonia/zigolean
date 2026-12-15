@@ -4,16 +4,16 @@ boundary.
 
 Three pieces are proved here:
 
-* The option argument decoder (`optionFromObject`, `zigolean_json_ext.zig:1329-1360`)
+* The option argument decoder (`optionFromObject`, `zigolean_json_ext.zig:1419-1450`)
   as a pure branch model over the source read outcomes: `None` and the zero and
   positive-overflow cases yield zero bits, a positive exact `int` yields its low
   digit bits, and a negative or non-`int` argument raises the `Invalid opts`
   refusal.  Accepted bits reach `Options.fromBits`, whose D1 refinement is
   `sourceOptions_fromBits_refines` in `Encoder.OptionsSource`; the remaining
-  CPython object/type/error inspection is recorded as a wall in
-  `Encoder.RefinementWalls`.
+  CPython object/type/error inspection remains the external function-level
+  ABI boundary stated in this module, not a row in `Encoder.RefinementWalls`.
 * The adapter container snapshot capture/release (`snapshotRefs` /
-  `releaseRefs`, `zigolean_json_ext.zig:2569-2588`) as concrete retain/release
+  `releaseRefs`, `zigolean_json_ext.zig:3033-3052`) as concrete retain/release
   operations over M1 `Mem` satisfying `Relation.SnapshotSpec`,
   `Obligations.SnapshotReleaseSpec`, and `Obligations.SnapshotTarget`.  Both
   source slices are pinned by exact text/digest, with source-level loop
@@ -32,7 +32,8 @@ SHA-256 digest, and the branch trace over the observed CPython reads
 (`OptionRead.arg?`/`optionFromObjectTrace`) proves the source branch order and
 its refinement to the D1 option model.  The CPython object reads, exception
 setting, interpreter overflow call and pending-exception return remain the
-function-level ABI wall in `Encoder.RefinementWalls`; `Encoder.Checks` verifies
+external function-level ABI boundary stated in this module, not a row in
+`Encoder.RefinementWalls`; `Encoder.Checks` verifies
 the source pin anchors, including the pinned `snapshotRefs`/`releaseRefs`
 slices.
 -/
@@ -52,7 +53,7 @@ open Zigolean.Theory.ZigSubset.Encoder
 
 /-! ## Adapter option decoding -/
 
-/-- Exact text of `optionFromObject` (`python/src/zigolean_json_ext.zig:1329-1360`),
+/-- Exact text of `optionFromObject` (`python/src/zigolean_json_ext.zig:1419-1450`),
 sha256 `06afe391d06461829ae25784719787db39aa1a253e463ea7ebe40fd63ee1da42`. -/
 def optionFromObjectSourceText : String :=
   "fn optionFromObject(obj: ?*PyObject) ?json_encode.Options {\n" ++
@@ -127,8 +128,8 @@ deriving DecidableEq, Repr
 return the zero bit word; a positive exact integer supplies its low bits; a
 negative or non-integer object sets `Invalid opts`.  The interpreter-error
 return (`PyErr_Occurred() != null`) and the CPython type/layout reads are
-outside this abstract argument model and are recorded as walls in
-`Encoder.RefinementWalls`. -/
+outside this abstract argument model; they are the CPython ABI boundary stated
+in this module, not rows in `Encoder.RefinementWalls`. -/
 def optionFromObjectSource : OptionArg → Except String SourceOptions
   | .none => .ok (SourceOptions.fromBits 0)
   | .zeroInt => .ok (SourceOptions.fromBits 0)
@@ -296,13 +297,15 @@ theorem witness_optionFromObject_bits :
 
 /-! ## CPython heap snapshot accounting -/
 
-/-- Retain every member occurrence in order: `snapshotRefs` calls `Py_IncRef`
-once per copied list index. -/
+/-- Retain every member occurrence in order: `snapshotRefs` calls `incRefFast`
+once per copied list index; the CPython 3.12 immortal/saturating raw-word
+lowering of `incRefFast`/`decRefFast` is an exact R8 wall in
+`Encoder.RefinementWalls`. -/
 def Heap.retainAll (h : Heap) : List ObjId → Heap
   | [] => h
   | o :: os => (h.incRef o).retainAll os
 
-/-- Release every member occurrence in order: `releaseRefs` calls `Py_DecRef`
+/-- Release every member occurrence in order: `releaseRefs` calls `decRefFast`
 once per copied list index. -/
 def Heap.releaseAll (h : Heap) : List ObjId → Heap
   | [] => h
@@ -310,8 +313,8 @@ def Heap.releaseAll (h : Heap) : List ObjId → Heap
 
 /-! ## Snapshot source pins and array-loop denotation -/
 
-/-- Exact text of `snapshotRefs` (`python/src/zigolean_json_ext.zig:2569-2580`),
-sha256 `a40522925d2ead8138faa669d52ccd0a9b25288c9c0e1f56731ac33a99561836`. -/
+/-- Exact text of `snapshotRefs` (`python/src/zigolean_json_ext.zig:3033-3044`),
+sha256 `b318e2527adf673bac65287a9b1ac9a46a3b56dd91435c0074fac7ed8ca7b104`. -/
 def snapshotRefsSourceText : String :=
   "fn snapshotRefs(items: [*]*PyObject, count: usize) EncodeFailure!RefSnapshot {\n" ++
   "    if (count == 0) return .{};\n" ++
@@ -321,27 +324,27 @@ def snapshotRefsSourceText : String :=
   "    var i: usize = 0;\n" ++
   "    while (i < count) : (i += 1) {\n" ++
   "        copy[i] = items[i];\n" ++
-  "        Py_IncRef(items[i]);\n" ++
+  "        incRefFast(items[i]);\n" ++
   "    }\n" ++
   "    return .{ .items = copy, .count = count };\n" ++
   "}\n"
 
 def snapshotRefsSha256 : String :=
-  "a40522925d2ead8138faa669d52ccd0a9b25288c9c0e1f56731ac33a99561836"
+  "b318e2527adf673bac65287a9b1ac9a46a3b56dd91435c0074fac7ed8ca7b104"
 
-/-- Exact text of `releaseRefs` (`python/src/zigolean_json_ext.zig:2582-2588`),
-sha256 `43a8c9091f5f72fa5857f2e8c39be9be05b8ae758c3c86bf2a549d06f50caca5`. -/
+/-- Exact text of `releaseRefs` (`python/src/zigolean_json_ext.zig:3046-3052`),
+sha256 `81d45518a8904883ea6b8229f4c3709f86b793346d181b359f466ab0f2bb9e42`. -/
 def releaseRefsSourceText : String :=
   "fn releaseRefs(snap: RefSnapshot) void {\n" ++
   "    if (snap.items) |items| {\n" ++
   "        var i: usize = 0;\n" ++
-  "        while (i < snap.count) : (i += 1) Py_DecRef(items[i]);\n" ++
+  "        while (i < snap.count) : (i += 1) decRefFast(items[i]);\n" ++
   "        free(@ptrCast(items));\n" ++
   "    }\n" ++
   "}\n"
 
 def releaseRefsSha256 : String :=
-  "43a8c9091f5f72fa5857f2e8c39be9be05b8ae758c3c86bf2a549d06f50caca5"
+  "81d45518a8904883ea6b8229f4c3709f86b793346d181b359f466ab0f2bb9e42"
 
 theorem snapshot_sources_pin_shape :
     snapshotRefsSha256.length = 64 ∧ releaseRefsSha256.length = 64 := by

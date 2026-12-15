@@ -1025,6 +1025,71 @@ sys.exit(0 if grown < 20 * 1024 * 1024 else 3)
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_enum_finalizer_invalidates_scalar_cache(self):
+        class Finished(enum.IntEnum):
+            A = 1
+
+        class Thing:
+            def __del__(self):
+                Finished.A._value_ = 2
+
+        inner = [Thing(), Finished.A, Finished.A]
+        outer = [inner, Finished.A]
+        result = dumps(outer, default=lambda value: (inner.clear(), 0)[1])
+        self.assertEqual(result, b"[[0,1,1],2]")
+        self.assertEqual(dumps(Finished.A), b"2")
+
+    def test_spoofed_member_descriptor_is_not_a_slot(self):
+        class member_descriptor:
+            pass
+
+        class Fake:
+            __slots__ = ()
+            __dataclass_fields__ = {"x": object()}
+            x = member_descriptor()
+
+        with self.assertRaises(TypeError):
+            dumps(Fake())
+
+        @dataclass(slots=True)
+        class Real:
+            x: int
+            y: int
+
+        self.assertEqual(dumps([Real(1, 2)]), b'[{"x":1,"y":2}]')
+
+    def test_real_member_descriptor_from_other_class_rejected(self):
+        class Owner:
+            __slots__ = ("y",)
+
+        class Other:
+            __slots__ = ("z",)
+            __dataclass_fields__ = {"x": object()}
+            x = Owner.y
+
+        value = Other()
+        value.z = 123
+        with self.assertRaises(TypeError):
+            dumps(value)
+
+        class Evil(int):
+            __slots__ = ()
+            __dataclass_fields__ = {"x": object()}
+            x = Owner.y
+
+        with self.assertRaises(TypeError):
+            dumps(Evil(7))
+
+        @dataclass(slots=True)
+        class Base:
+            b: int
+
+        @dataclass(slots=True)
+        class Sub(Base):
+            s: int
+
+        self.assertEqual(dumps(Sub(1, 2)), b'{"b":1,"s":2}')
+
 
 if __name__ == "__main__":
     unittest.main()

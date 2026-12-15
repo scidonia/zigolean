@@ -1,5 +1,5 @@
 /-
-The shipped encoder's `Cursor` writers (`python/src/zigolean_dumps.zig:542-633`)
+The shipped encoder's `Cursor` writers (`python/src/zigolean_dumps.zig:542-629`)
 over M1, against the buffer vocabulary of `Encoder.Externs`.
 
 The cursor is bookkeeping over the buffer's inline/heap byte span plus the bytes
@@ -11,17 +11,17 @@ refills, the pair becomes the logical `used`/`cap` pair and `p == end` is
 lets the cursor be proved before `BufferSource`.
 
 Pinned slices (whole file `python/src/zigolean_dumps.zig`, sha256
-`113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4`):
+`10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c`):
 `init` `:547-549` (`9ca0768a…26a6`), `room` `:551-553` (`d87f9420…6cd`),
 `sync` `:556-558` (`de68b17d…fb0`), `reacquire` `:563-566`
 (`1dcbce03…27f`), `refill` `:569-574` (`68eb5e7b…ef67`), `putByte`
-`:576-580` (`a1f55e3c…80c5`), `putNewlineIndent` `:583-593`
-(`fcf86bbb…8e5`), `appendBytes` `:597-602` (`21a6f1bd…7f92`),
-`putUnchecked` `:605-608` (`2d08defd…d1f`), `putIntUnchecked` `:614-620`
-(`6f989698…5f3`), `putBoolUnchecked` `:622-628` (`b2bfb65e…baf`),
-`putNullUnchecked` `:630-633` (`1022e952…084`), `putFloatUnchecked`
-`:635-642` (`6552feb1…92f2`), `putFloat` `:645-656` (`a4bcb5a5…9e3`),
-`putEscape` `:853-856` (`9242ae51…957b`).
+`:576-580` (`a1f55e3c…80c5`), `putNewlineIndent` `:583-589`
+(`19bdd809…ea49`), `appendBytes` `:593-598` (`21a6f1bd…7f92`),
+`putUnchecked` `:601-604` (`2d08defd…d1f`), `putIntUnchecked` `:610-616`
+(`6f989698…5f3`), `putBoolUnchecked` `:618-624` (`b2bfb65e…baf`),
+`putNullUnchecked` `:626-629` (`1022e952…084`), `putFloatUnchecked`
+`:631-638` (`6552feb1…92f2`), `putFloat` `:641-652` (`a4bcb5a5…9e3`),
+`putEscape` `:849-852` (`9242ae51…957b`).
 
 Facts the committed growth postcondition does not state are named rather than
 assumed, in `EnsureFrame`: the memory stays well formed, the new heap span is a
@@ -70,7 +70,7 @@ def putByteSourceText : String :=
 def putByteSha256 : String :=
   "a1f55e3c3b65bf2f64c915c99cb9123d41a3316bbbf93fa756177240aa8e80c5"
 
-/-- Exact text of `Cursor.appendBytes` (`:597-602`), sha256 `21a6f1bd…7f92`. -/
+/-- Exact text of `Cursor.appendBytes` (`:593-598`), sha256 `21a6f1bd…7f92`. -/
 def appendBytesSourceText : String :=
   "    pub fn appendBytes(self: *Cursor, s: []const u8) EncodeError!void {\n" ++
   "        if (s.len == 0) return;\n" ++
@@ -120,25 +120,21 @@ def reacquireSourceText : String :=
 def reacquireSha256 : String :=
   "1dcbce032a46e0265ad296aa9c3172d34dc655d728c8f3f1c0877c0f52dd627f"
 
-/-- Exact text of `Cursor.putNewlineIndent` (`:583-593`), sha256
-`fcf86bbb…8e5`. -/
+/-- Exact text of `Cursor.putNewlineIndent` (`:583-589`), sha256
+`19bdd809…ea49`. -/
 def putNewlineIndentSourceText : String :=
-  "    pub fn putNewlineIndent(self: *Cursor, width: usize) EncodeError!void {\n" ++
-  "        try self.putByte('\\n');\n" ++
-  "        var left = width;\n" ++
-  "        while (left != 0) {\n" ++
-  "            if (self.room() == 0) try self.refill(@min(left, 256));\n" ++
-  "            const chunk = @min(left, self.room());\n" ++
-  "            @memset(self.p[0..chunk], ' ');\n" ++
-  "            self.p += chunk;\n" ++
-  "            left -= chunk;\n" ++
-  "        }\n" ++
+  "    pub inline fn putNewlineIndent(self: *Cursor, width: usize) EncodeError!void {\n" ++
+  "        const need = width + 64;\n" ++
+  "        if (self.room() < need) try self.refill(need);\n" ++
+  "        self.p[0] = '\\n';\n" ++
+  "        if (width != 0) writeSpaces(self.p + 1, width);\n" ++
+  "        self.p += width + 1;\n" ++
   "    }\n"
 
 def putNewlineIndentSha256 : String :=
-  "fcf86bbb166d85c22b7a50130f6eb1fffb6d51b96d939bebc0d1f5b4647e08e5"
+  "19bdd809f9044ecbbac4912f801639946478c8a23747c99831e667145e3fea49"
 
-/-- Exact text of `Cursor.putUnchecked` (`:605-608`), sha256
+/-- Exact text of `Cursor.putUnchecked` (`:601-604`), sha256
 `2d08defd…d1f`. -/
 def putUncheckedSourceText : String :=
   "    pub inline fn putUnchecked(self: *Cursor, s: []const u8) void {\n" ++
@@ -149,7 +145,7 @@ def putUncheckedSourceText : String :=
 def putUncheckedSha256 : String :=
   "2d08defd3e79ddaf4bc6f07825e94e2731c023ae3659efebf1feffd5ad656d1f"
 
-/-- Exact text of `Cursor.putIntUnchecked` (`:614-620`), sha256
+/-- Exact text of `Cursor.putIntUnchecked` (`:610-616`), sha256
 `6f989698…5f3`. -/
 def putIntUncheckedSourceText : String :=
   "    pub inline fn putIntUnchecked(self: *Cursor, negative: bool, magnitude: u64) void {\n" ++
@@ -163,7 +159,7 @@ def putIntUncheckedSourceText : String :=
 def putIntUncheckedSha256 : String :=
   "6f989698e23018df62e4219c25ba2a79089c5d83dbe9a78e8f91b6793f65d5f3"
 
-/-- Exact text of `Cursor.putBoolUnchecked` (`:622-628`), sha256
+/-- Exact text of `Cursor.putBoolUnchecked` (`:618-624`), sha256
 `b2bfb65e…baf`. -/
 def putBoolUncheckedSourceText : String :=
   "    pub inline fn putBoolUnchecked(self: *Cursor, value: bool) void {\n" ++
@@ -177,7 +173,7 @@ def putBoolUncheckedSourceText : String :=
 def putBoolUncheckedSha256 : String :=
   "b2bfb65e09eabc9c4ba98fdf355afc0de3f54d8bdd924ae3adec37b323ec3baf"
 
-/-- Exact text of `Cursor.putNullUnchecked` (`:630-633`), sha256
+/-- Exact text of `Cursor.putNullUnchecked` (`:626-629`), sha256
 `1022e952…084`. -/
 def putNullUncheckedSourceText : String :=
   "    pub inline fn putNullUnchecked(self: *Cursor) void {\n" ++
@@ -188,7 +184,7 @@ def putNullUncheckedSourceText : String :=
 def putNullUncheckedSha256 : String :=
   "1022e952be1bf9b4700e0125fbcc48020f3607cc6eda0ea2c1c596a3707f6084"
 
-/-- Exact text of `Cursor.putFloatUnchecked` (`:635-642`), sha256
+/-- Exact text of `Cursor.putFloatUnchecked` (`:631-638`), sha256
 `6552feb1…92f2`. -/
 def putFloatUncheckedSourceText : String :=
   "    pub fn putFloatUnchecked(self: *Cursor, value: f64) EncodeError!void {\n" ++
@@ -203,7 +199,7 @@ def putFloatUncheckedSourceText : String :=
 def putFloatUncheckedSha256 : String :=
   "6552feb1d51d5f10239b8c8e20010c2e295c0766e2d2a8e67a3024a9133892f2"
 
-/-- Exact text of `Cursor.putFloat` (`:645-656`), sha256 `a4bcb5a5…9e3`. -/
+/-- Exact text of `Cursor.putFloat` (`:641-652`), sha256 `a4bcb5a5…9e3`. -/
 def putFloatSourceText : String :=
   "    pub fn putFloat(self: *Cursor, value: f64) EncodeError!void {\n" ++
   "        if (!std.math.isFinite(value)) return error.NonFiniteFloat;\n" ++
@@ -221,7 +217,7 @@ def putFloatSourceText : String :=
 def putFloatSha256 : String :=
   "a4bcb5a54934ee15a6de8ed85f9e369a657e6ae671b685e8b4c1f2097d91a9e3"
 
-/-- Exact text of `Cursor.putEscape` (`:853-856`), sha256 `9242ae51…957b`. -/
+/-- Exact text of `Cursor.putEscape` (`:849-852`), sha256 `9242ae51…957b`. -/
 def putEscapeSourceText : String :=
   "    inline fn putEscape(self: *Cursor, b: u8) EncodeError!void {\n" ++
   "        if (self.room() < 8) try self.refill(16);\n" ++

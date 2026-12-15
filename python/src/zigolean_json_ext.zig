@@ -217,7 +217,7 @@ extern fn PyLong_AsLongLongAndOverflow(o: ?*PyObject, overflow: *c_int) c_longlo
 extern fn PyDict_Next(d: ?*PyObject, pos: *isize, key: *?*PyObject, value: *?*PyObject) c_int;
 extern fn PyDict_Copy(d: ?*PyObject) ?*PyObject;
 extern var PyBool_Type: PyTypeNamePrefix;
-extern var PyLong_Type: PyTypeNamePrefix;
+extern var PyLong_Type: PyTypeObject; extern var PyMemberDescr_Type: PyTypeObject;
 extern var PyFloat_Type: PyTypeNamePrefix;
 extern var PyList_Type: PyTypeNamePrefix;
 extern var PyTuple_Type: PyTypeNamePrefix;
@@ -1308,6 +1308,12 @@ const AdapterKind = enum {
     dataclass,
 };
 
+/// One slot field read directly from a slots dataclass instance.
+const SlotField = struct {
+    name: *PyObject,
+    offset: usize,
+};
+
 const TypeCache = struct {
     /// Owned strong reference to the cached type object, so its address cannot
     /// be reused by another type while the classification is live.
@@ -1316,6 +1322,8 @@ const TypeCache = struct {
     dict_ptr: ?*PyObject = null,
     dict_version: u64 = 0,
     kind: AdapterKind = .other,
+    /// Schema checks run on every fast-path reuse; no stale epoch is stored
+    /// here (the Python-code epoch keys only the enum scalar entries).
     /// A dataclass's `__dataclass_fields__`, owned while the entry is cached.
     fields: ?*PyObject = null,
     /// Whether an Enum member's `.value` is the stock descriptor and its
@@ -1324,13 +1332,39 @@ const TypeCache = struct {
     /// Fingerprint of the MRO base type dicts when an Enum schema was
     /// classified, so a base-class change invalidates the fast path too.
     enum_schema_hash: u64 = 0,
+    /// Enum classes that also inherit `int` or `str`, for the direct scalar
+    /// path that checks `_value_` against the underlying payload.
+    enum_int_mixin: bool = false,
+    enum_str_mixin: bool = false,
+    /// Slots dataclass fields resolved to direct PyObject slot offsets.
+    dataclass_slots: bool = false,
+    slot_fields: ?[*]SlotField = null,
+    slot_count: usize = 0,
+    /// Version of the cached `__dataclass_fields__` dict and MRO fingerprint
+    /// for its slot descriptors; an in-place field or base-class change
+    /// invalidates the cached slot offsets before reuse.
+    fields_version: u64 = 0,
+    dataclass_schema_hash: u64 = 0,
 };
 
 fn releaseTypeCache(cache: *TypeCache) void {
+    if (cache.slot_fields) |slot_fields| free(@ptrCast(slot_fields));
     if (cache.fields) |fields| Py_DecRef(fields);
     if (cache.ty) |ty| Py_DecRef(ty);
     cache.* = .{};
 }
+
+const EnumScalarKind = enum(u8) { none = 0, integer = 1, string = 2 };
+
+/// A validated scalar Enum member: its stock `.value` is the exact same
+/// `int` magnitude or `str` text as the member's own payload.
+const EnumScalarCache = struct {
+    obj: ?*PyObject = null,
+    epoch: u64 = 0,
+    kind: EnumScalarKind = .none,
+    negative: bool = false,
+    magnitude: u64 = 0,
+};
 
 const EncodeCtx = struct {
     enc: json_encode.Encoder = .{},
@@ -1350,7 +1384,21 @@ const EncodeCtx = struct {
     python_capable: bool = false,
     /// The most recently classified object type and its provider schema.
     type_cache: TypeCache = .{},
+    /// Incremented before any operation that can run Python code.  A schema or
+    /// member validated at an earlier epoch is revalidated before reuse.
+    epoch: u64 = 0,
+    /// Raw address and provider of the cached adapter type, for the cursor hot
+    /// path.  Cleared whenever Python code can have run.
+    hot_ty_addr: usize = 0,
+    hot_kind: AdapterKind = .other,
+    enum_cache_ready: bool = false,
+    enum_cache: [4]EnumScalarCache = undefined,
 };
+
+inline fn notePython(ctx: *EncodeCtx) void {
+    ctx.epoch += 1;
+    ctx.hot_ty_addr = 0;
+}
 
 fn setOffender(ctx: *EncodeCtx, obj: *PyObject) void {
     if (ctx.offender_owned) {
@@ -1902,10 +1950,10 @@ fn enumMroHash(ty: *const PyTypeObject) u64 {
     return hash;
 }
 
-inline fn typeCacheValid(cache: *const TypeCache, ty: *PyTypeObject) bool {
+inline fn typeCacheSchemaValid(cache: *TypeCache, ty: *PyTypeObject) bool {
     if (cache.ty_ptr != ty) return false;
     switch (cache.kind) {
-        .date, .datetime, .time, .uuid => return true,
+        .date, .datetime, .time, .uuid => {},
         else => {
             if (cache.dict_ptr != ty.tp_dict) return false;
             if (typeDictVersion(ty.tp_dict) != cache.dict_version) return false;
@@ -1914,6 +1962,19 @@ inline fn typeCacheValid(cache: *const TypeCache, ty: *PyTypeObject) bool {
     if (cache.kind == .enum_member and cache.enum_fast) {
         if (enumMroHash(ty) != cache.enum_schema_hash) return false;
     }
+    if (cache.kind == .dataclass) {
+        if (cache.fields) |field_dict| {
+            if (typeDictVersion(field_dict) != cache.fields_version) return false;
+        }
+        if (cache.dataclass_slots and
+            enumMroHash(ty) != cache.dataclass_schema_hash) return false;
+    }
+    return true;
+}
+
+inline fn typeCacheValid(cache: *TypeCache, ty: *PyTypeObject) bool {
+    if (!typeCacheSchemaValid(cache, ty)) return false;
+    // Schema validation is unconditional; no cached epoch gates it.
     return true;
 }
 
@@ -1961,10 +2022,12 @@ fn encodeUuidAt(ctx: *EncodeCtx, c: *json_encode.Cursor, obj: *PyObject) EncodeF
         return;
     }
     if (!ctx.python_capable) return error.NeedsSnapshot;
+    notePython(ctx);
     if (try uuidAttrValue(obj)) |value| {
         writeUuidQuoted(c, value);
         return;
     }
+    notePython(ctx);
     const text = PyObject_Str(obj) orelse return error.PyFailure;
     defer Py_DecRef(text);
     var len: isize = 0;
@@ -2031,6 +2094,87 @@ fn enumFastValue(obj: *PyObject) EncodeFailure!?*PyObject {
     return value;
 }
 
+inline fn enumCacheIndex(obj: *PyObject) usize {
+    return @intCast((@intFromPtr(obj) >> 4) & 3);
+}
+
+/// Validate one Enum member's stock `_value_` entry against its underlying
+/// `int` or `str` payload.  A mismatch, a missing entry or a different value
+/// type returns `none`, sending the member through the general adapter path.
+fn enumScalarValidate(ctx: *EncodeCtx, obj: *PyObject) EnumScalarCache {
+    const cache = &ctx.type_cache;
+    if (!cache.enum_fast or (!cache.enum_int_mixin and !cache.enum_str_mixin)) return .{};
+    const dict = PyObject_GenericGetDict(obj, null) orelse {
+        PyErr_Clear();
+        return .{};
+    };
+    defer Py_DecRef(dict);
+    if (!isType(dict, @ptrCast(&PyDict_Type))) return .{};
+    const key = name__value_ orelse return .{};
+    const value = PyDict_GetItemWithError(dict, key) orelse {
+        if (PyErr_Occurred() != null) PyErr_Clear();
+        return .{};
+    };
+    if (cache.enum_int_mixin) {
+        if (!long_fast_path or !isType(value, @ptrCast(&PyLong_Type))) return .{};
+        const mt = longTag(obj);
+        const vt = longTag(value);
+        const sign = mt & 3;
+        const count = mt >> 3;
+        if ((vt & 3) != sign or (vt >> 3) != count or count > 3) return .{};
+        if (count != 0) {
+            const md = longDigits(obj);
+            const vd = longDigits(value);
+            var i: usize = 0;
+            while (i < count) : (i += 1) {
+                if (md[i] != vd[i]) return .{};
+            }
+            if (count == 3 and md[2] > 15) return .{};
+        }
+        if (sign == 1) return .{ .kind = .integer, .negative = false, .magnitude = 0 };
+        const digits = longDigits(obj);
+        var magnitude: u64 = digits[0];
+        if (count >= 2) magnitude |= @as(u64, digits[1]) << 30;
+        if (count >= 3) magnitude |= @as(u64, digits[2]) << 60;
+        return .{ .kind = .integer, .negative = sign == 2, .magnitude = magnitude };
+    }
+    if (cache.enum_str_mixin) {
+        if (!isType(value, @ptrCast(&PyUnicode_Type))) return .{};
+        const member_span = unicodeSpan(obj) orelse {
+            if (PyErr_Occurred() != null) PyErr_Clear();
+            return .{};
+        };
+        const value_span = unicodeSpan(value) orelse {
+            if (PyErr_Occurred() != null) PyErr_Clear();
+            return .{};
+        };
+        if (member_span.len != value_span.len or
+            !std.mem.eql(u8, member_span, value_span)) return .{};
+        return .{ .kind = .string };
+    }
+    return .{};
+}
+
+fn enumScalarLookup(ctx: *EncodeCtx, obj: *PyObject) EnumScalarCache {
+    if (ctx.enum_cache_ready) {
+        const entry = ctx.enum_cache[enumCacheIndex(obj)];
+        if (entry.obj == obj and entry.epoch == ctx.epoch and !ctx.python_capable) return entry;
+    }
+    const result = enumScalarValidate(ctx, obj);
+    if (!ctx.enum_cache_ready) {
+        for (&ctx.enum_cache) |*entry| entry.* = .{};
+        ctx.enum_cache_ready = true;
+    }
+    ctx.enum_cache[enumCacheIndex(obj)] = .{
+        .obj = obj,
+        .epoch = ctx.epoch,
+        .kind = result.kind,
+        .negative = result.negative,
+        .magnitude = result.magnitude,
+    };
+    return result;
+}
+
 fn encodeEnumAt(
     comptime mode: Walk,
     ctx: *EncodeCtx,
@@ -2041,6 +2185,7 @@ fn encodeEnumAt(
     if (ctx.type_cache.enum_fast) value = try enumFastValue(obj);
     if (value == null) {
         if (!ctx.python_capable) return error.NeedsSnapshot;
+        notePython(ctx);
         value = getAttrNamed(obj, name_value, "value") orelse return error.PyFailure;
     }
     const member_value = value.?;
@@ -2050,13 +2195,113 @@ fn encodeEnumAt(
     return writeValueCursor(mode, ctx, c, member_value);
 }
 
+/// Write an Enum member through the direct scalar path when its stock
+/// `.value` matches the member's own int/str payload.  The depth test matches
+/// `Guard.push`; a scalar value cannot recurse, so no bucket link is needed.
+fn writeFastEnumCursor(
+    comptime mode: Walk,
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    obj: *PyObject,
+) EncodeFailure!void {
+    const cache = &ctx.type_cache;
+    if (!cache.enum_fast or (!cache.enum_int_mixin and !cache.enum_str_mixin)) {
+        return encodeEnumAt(mode, ctx, c, obj);
+    }
+    const scalar = enumScalarLookup(ctx, obj);
+    if (scalar.kind == .none) return encodeEnumAt(mode, ctx, c, obj);
+    if (ctx.enc.guard.depth >= json_encode.max_depth) return error.DepthExceeded;
+    switch (scalar.kind) {
+        .integer => {
+            if (ctx.enc.opts.strict_integer and scalar.magnitude > json_encode.max_strict_integer)
+                return error.StrictInteger;
+            c.putIntUnchecked(scalar.negative, scalar.magnitude);
+        },
+        .string => {
+            const span = unicodeSpan(obj) orelse return error.PyFailure;
+            try c.putStringReserved(span);
+        },
+        .none => unreachable,
+    }
+}
+
 /// Classify one object type into its adapter provider, caching the result
 /// with the type's dict version.  The exact temporal and UUID types are
 /// matched by type address; the Enum metaclass check avoids the subtype call
 /// for ordinary classes; dataclass presence is read from the type's own dict.
+/// Resolve one dataclass field name to a direct `member_descriptor` slot
+/// offset when the MRO entry is a plain `T_OBJECT_EX` slot within the instance.
+fn resolveSlotOffset(ty: *PyTypeObject, name: *PyObject) ?usize {
+    const mro = ty.tp_mro orelse return null;
+    const n = PyTuple_Size(mro);
+    if (n <= 0) return null;
+    var i: isize = 0;
+    while (i < n) : (i += 1) {
+        const base_obj = PyTuple_GetItem(mro, i) orelse return null;
+        const base: *PyTypeObject = @ptrCast(@alignCast(base_obj));
+        const base_dict = PyType_GetDict(base) orelse {
+            PyErr_Clear();
+            return null;
+        };
+        defer Py_DecRef(base_dict);
+        const found = PyDict_GetItemWithError(base_dict, name);
+        if (found) |descr| {
+            if (PyErr_Occurred() != null) {
+                PyErr_Clear();
+                return null;
+            }
+            const descr_type = descr.ob_type orelse return null;
+            if (!typeIs(descr_type, @ptrCast(&PyMemberDescr_Type))) return null;
+            // Only CPython's exact descriptor type carries the member layout.
+            // CPython 3.12 PyDescrObject: PyObject_HEAD, d_type, d_name,
+            // d_qualname; PyMemberDescrObject keeps `d_member` after them.
+            const raw: [*]const u8 = @ptrCast(descr); if (@as(*align(1) const ?*anyopaque, @ptrCast(raw + 16)).*) |dt| { if (PyType_IsSubtype(ty, @ptrCast(@alignCast(dt))) == 0) return null; }
+            const member_ptr = @as(*align(1) const ?*anyopaque, @ptrCast(raw + 40)).* orelse return null;
+            const mem: [*]const u8 = @ptrCast(@alignCast(member_ptr));
+            const member_type = @as(*align(1) const c_int, @ptrCast(mem + 8)).*;
+            const offset = @as(*align(1) const isize, @ptrCast(mem + 16)).*;
+            const flags = @as(*align(1) const c_int, @ptrCast(mem + 24)).*;
+            if (member_type != 16 or flags != 0) return null;
+            if (offset < @sizeOf(PyObject)) return null;
+            const end = std.math.add(usize, @intCast(offset), @sizeOf(usize)) catch return null;
+            if (end > @as(usize, @intCast(ty.tp_basicsize))) return null;
+            return @intCast(offset);
+        }
+        if (PyErr_Occurred() != null) {
+            PyErr_Clear();
+            return null;
+        }
+    }
+    return null;
+}
+
+fn typeMroHasAttr(ty: *PyTypeObject, name: [*:0]const u8) bool {
+    const mro = ty.tp_mro orelse return false;
+    const n = PyTuple_Size(mro);
+    if (n <= 0) return false;
+    var i: isize = 0;
+    while (i < n) : (i += 1) {
+        const base_obj = PyTuple_GetItem(mro, i) orelse return false;
+        const base: *PyTypeObject = @ptrCast(@alignCast(base_obj));
+        const base_dict = PyType_GetDict(base) orelse {
+            PyErr_Clear();
+            return false;
+        };
+        defer Py_DecRef(base_dict);
+        const found = PyDict_GetItemString(base_dict, name);
+        if (PyErr_Occurred() != null) PyErr_Clear();
+        if (found != null) return true;
+    }
+    return false;
+}
+
 fn classifyAdapter(ctx: *EncodeCtx, ty: *PyTypeObject) EncodeFailure!AdapterKind {
     const cache = &ctx.type_cache;
-    if (typeCacheValid(cache, ty)) return cache.kind;
+    if (typeCacheValid(cache, ty)) {
+        ctx.hot_ty_addr = @intFromPtr(ty);
+        ctx.hot_kind = cache.kind;
+        return cache.kind;
+    }
     releaseTypeCache(cache);
 
     const raw_ty: ?*anyopaque = @ptrCast(ty);
@@ -2064,6 +2309,13 @@ fn classifyAdapter(ctx: *EncodeCtx, ty: *PyTypeObject) EncodeFailure!AdapterKind
     var fields: ?*PyObject = null;
     var enum_fast = false;
     var enum_schema_hash: u64 = 0;
+    var fields_version: u64 = 0;
+    var dataclass_schema_hash: u64 = 0;
+    var enum_int_mixin = false;
+    var enum_str_mixin = false;
+    var dataclass_slots = false;
+    var slot_fields: ?[*]SlotField = null;
+    var slot_count: usize = 0;
 
     if (datetime_types[0]) |t| {
         if (typeIs(raw_ty, t)) kind = .date;
@@ -2101,6 +2353,11 @@ fn classifyAdapter(ctx: *EncodeCtx, ty: *PyTypeObject) EncodeFailure!AdapterKind
             kind = .enum_member;
             enum_fast = enumStandardSchema(ty);
             enum_schema_hash = enumMroHash(ty);
+            if (enum_fast) {
+                enum_int_mixin = PyType_IsSubtype(ty, &PyLong_Type) != 0;
+                enum_str_mixin = !enum_int_mixin and
+                    PyType_IsSubtype(ty, &PyUnicode_Type) != 0;
+            }
         } else {
             const type_dict = PyType_GetDict(ty) orelse return error.PyFailure;
             defer Py_DecRef(type_dict);
@@ -2120,6 +2377,56 @@ fn classifyAdapter(ctx: *EncodeCtx, ty: *PyTypeObject) EncodeFailure!AdapterKind
         }
     }
 
+    if (kind == .dataclass) {
+        if (fields) |field_dict| {
+            const generic_getattro = @intFromPtr(ty.tp_getattro) ==
+                @intFromPtr(&PyObject_GenericGetAttr);
+            if (generic_getattro and ty.tp_dictoffset == 0 and
+                !typeMroHasAttr(ty, "__dict__"))
+            {
+                const head: *const PyDictPrefix = @ptrCast(field_dict);
+                const count: usize = if (head.ma_used > 0) @intCast(head.ma_used) else 0;
+                var resolved = true;
+                if (count != 0) {
+                    const bytes = std.math.mul(usize, count, @sizeOf(SlotField)) catch 0;
+                    if (bytes == 0) {
+                        resolved = false;
+                    } else if (malloc(bytes)) |raw_slots| {
+                        const slots: [*]SlotField = @ptrCast(@alignCast(raw_slots));
+                        var pos: isize = 0;
+                        var name_obj: ?*PyObject = null;
+                        var ignored: ?*PyObject = null;
+                        var index: usize = 0;
+                        while (PyDict_Next(field_dict, &pos, &name_obj, &ignored) != 0) {
+                            const field_name = name_obj orelse {
+                                resolved = false;
+                                break;
+                            };
+                            const offset = resolveSlotOffset(ty, field_name) orelse {
+                                resolved = false;
+                                break;
+                            };
+                            slots[index] = .{ .name = field_name, .offset = offset };
+                            index += 1;
+                        }
+                        if (resolved and index == count) {
+                            slot_fields = slots;
+                            slot_count = count;
+                            dataclass_slots = true;
+                        } else {
+                            free(raw_slots);
+                        }
+                    } else {
+                        resolved = false;
+                    }
+                }
+                if (resolved and count == 0) dataclass_slots = true;
+            }
+        }
+        if (fields) |field_dict| fields_version = typeDictVersion(field_dict);
+        if (dataclass_slots) dataclass_schema_hash = enumMroHash(ty);
+    }
+
     const dict = ty.tp_dict;
     const version = typeDictVersion(dict);
     Py_IncRef(@as(*PyObject, @ptrCast(ty)));
@@ -2129,17 +2436,31 @@ fn classifyAdapter(ctx: *EncodeCtx, ty: *PyTypeObject) EncodeFailure!AdapterKind
         .dict_ptr = dict,
         .dict_version = version,
         .kind = kind,
+        // TypeCache stores no epoch; validation is unconditional on reuse.
         .fields = fields,
         .enum_fast = enum_fast,
         .enum_schema_hash = enum_schema_hash,
+        .enum_int_mixin = enum_int_mixin,
+        .enum_str_mixin = enum_str_mixin,
+        .dataclass_slots = dataclass_slots,
+        .slot_fields = slot_fields,
+        .slot_count = slot_count,
+        .fields_version = fields_version,
+        .dataclass_schema_hash = dataclass_schema_hash,
     };
+    ctx.hot_ty_addr = @intFromPtr(ty);
+    ctx.hot_kind = kind;
     return kind;
 }
 
 inline fn adapterKind(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!AdapterKind {
     const t = obj.ob_type orelse return .other;
     const ty: *PyTypeObject = @ptrCast(@alignCast(t));
-    if (typeCacheValid(&ctx.type_cache, ty)) return ctx.type_cache.kind;
+    if (typeCacheValid(&ctx.type_cache, ty)) {
+        ctx.hot_ty_addr = @intFromPtr(ty);
+        ctx.hot_kind = ctx.type_cache.kind;
+        return ctx.type_cache.kind;
+    }
     return classifyAdapter(ctx, ty);
 }
 
@@ -2148,6 +2469,76 @@ inline fn adapterKind(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!AdapterKind
 /// temporary slots dictionary are only the source of the members and are
 /// never pushed.  Keys stay `str`-only and in insertion order whatever
 /// `OPT_SORT_KEYS` or `OPT_NON_STR_KEYS` say; `OPT_INDENT_2` still applies.
+/// A slots dataclass whose fields resolved to plain object slots: copy each
+/// set slot value out in field order (owning every captured reference), then
+/// encode the object without the temporary dictionary.
+fn encodeSlotsDataclassAt(
+    comptime mode: Walk,
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    obj: *PyObject,
+) EncodeFailure!void {
+    const cache = &ctx.type_cache;
+    const total = cache.slot_count;
+    const StackPair = struct { name: *PyObject, value: *PyObject };
+    var stack_pairs: [16]StackPair = undefined;
+    var pairs: [*]StackPair = &stack_pairs;
+    var heap_raw: ?*anyopaque = null;
+    defer if (heap_raw) |raw| free(raw);
+    if (total > stack_pairs.len) {
+        const bytes = std.math.mul(usize, total, @sizeOf(StackPair)) catch
+            return error.NoMemory;
+        heap_raw = malloc(bytes) orelse return error.NoMemory;
+        pairs = @ptrCast(@alignCast(heap_raw.?));
+    }
+    var count: usize = 0;
+    defer {
+        var i: usize = 0;
+        while (i < count) : (i += 1) {
+            Py_DecRef(pairs[i].name);
+            Py_DecRef(pairs[i].value);
+        }
+    }
+    if (cache.slot_fields) |slot_fields| {
+        const raw_obj: [*]const u8 = @ptrCast(obj);
+        var i: usize = 0;
+        while (i < total) : (i += 1) {
+            const value = @as(
+                *align(1) const ?*PyObject,
+                @ptrCast(raw_obj + slot_fields[i].offset),
+            ).* orelse continue;
+            Py_IncRef(slot_fields[i].name);
+            Py_IncRef(value);
+            pairs[count] = .{ .name = slot_fields[i].name, .value = value };
+            count += 1;
+        }
+    }
+    try reserveItems(ctx, c, count, reserve_per_map_entry);
+    const pretty = mode == .options;
+    try ctx.enc.beginObjectAt(c, obj, pretty);
+    var first = true;
+    if (comptime mode == .options) {
+        if (ctx.enc.opts.indent_2) {
+            var i: usize = 0;
+            while (i < count) : (i += 1) {
+                const name = pairs[i].name;
+                if (!isType(name, @ptrCast(&PyUnicode_Type))) {
+                    setOffender(ctx, name);
+                    return error.NonStringKey;
+                }
+                const span = unicodeSpan(name) orelse return error.PyFailure;
+                try encodeEntryTextIndented(ctx, c, &first, span, pairs[i].value);
+            }
+            return ctx.enc.endObjectAt(c, pretty);
+        }
+    }
+    var i: usize = 0;
+    while (i < count) : (i += 1) {
+        try encodeEntryPlain(mode, ctx, c, &first, pairs[i].name, pairs[i].value);
+    }
+    return ctx.enc.endObjectAt(c, pretty);
+}
+
 fn encodeDataclassAt(
     comptime mode: Walk,
     ctx: *EncodeCtx,
@@ -2155,6 +2546,10 @@ fn encodeDataclassAt(
     obj: *PyObject,
     fields: *PyObject,
 ) EncodeFailure!void {
+    if (ctx.type_cache.dataclass_slots) {
+        return encodeSlotsDataclassAt(mode, ctx, c, obj);
+    }
+    notePython(ctx);
     const dict_attr = getAttrNamed(obj, name_dict, "__dict__");
     if (dict_attr) |dict| {
         defer Py_DecRef(dict);
@@ -2177,6 +2572,7 @@ fn encodeDataclassAt(
     var ignored: ?*PyObject = null;
     while (PyDict_Next(fields, &pos, &name, &ignored) != 0) {
         const field_name = name orelse return error.PyFailure;
+        notePython(ctx);
         const value = PyObject_GetAttr(obj, field_name) orelse {
             if (PyErr_ExceptionMatches(PyExc_AttributeError) != 0) {
                 PyErr_Clear();
@@ -2256,7 +2652,9 @@ fn encodeAdapterAt(
             return;
         },
         .datetime => {
-            if (dateTimeHasTz(obj) and !ctx.python_capable) return error.NeedsSnapshot;
+            const aware = dateTimeHasTz(obj);
+            if (aware and !ctx.python_capable) return error.NeedsSnapshot;
+            if (aware) notePython(ctx);
             try writeTemporalQuoted(c, obj, .datetime);
             return;
         },
@@ -2282,6 +2680,7 @@ fn encodeAdapterAt(
     if (ctx.default_depth >= 255) return error.DefaultRecursionLimit;
     ctx.default_depth += 1;
     defer ctx.default_depth -= 1;
+    notePython(ctx);
     var call_args = [1]?*PyObject{obj};
     const result = PyObject_Vectorcall(default, &call_args, 1, null) orelse {
         // orjson swallows whatever the callback raised, including a
@@ -2608,6 +3007,29 @@ const RefSnapshot = struct {
     count: usize = 0,
 };
 
+/// The CPython 3.12 x86-64 reference-count increment: a saturating add on
+/// the low 32-bit word, where an immortal object's all-ones word wraps to
+/// zero and is left untouched.
+inline fn incRefFast(op: *PyObject) void {
+    const low: *align(1) u32 = @ptrCast(op);
+    const next = low.* +% 1;
+    if (next != 0) low.* = next;
+}
+
+/// The CPython 3.12 x86-64 reference-count decrement: an immortal object's
+/// low word is negative, while every other count above one drops in place;
+/// the final release goes through the interpreter so deallocation stays
+/// exact.
+inline fn decRefFast(op: *PyObject) void {
+    const low: *align(1) const i32 = @ptrCast(op);
+    if (low.* < 0) return;
+    if (op.ob_refcnt <= 1) {
+        Py_DecRef(op);
+        return;
+    }
+    op.ob_refcnt -= 1;
+}
+
 fn snapshotRefs(items: [*]*PyObject, count: usize) EncodeFailure!RefSnapshot {
     if (count == 0) return .{};
     const bytes = std.math.mul(usize, count, @sizeOf(*PyObject)) catch return error.NoMemory;
@@ -2616,7 +3038,7 @@ fn snapshotRefs(items: [*]*PyObject, count: usize) EncodeFailure!RefSnapshot {
     var i: usize = 0;
     while (i < count) : (i += 1) {
         copy[i] = items[i];
-        Py_IncRef(items[i]);
+        incRefFast(items[i]);
     }
     return .{ .items = copy, .count = count };
 }
@@ -2624,7 +3046,7 @@ fn snapshotRefs(items: [*]*PyObject, count: usize) EncodeFailure!RefSnapshot {
 fn releaseRefs(snap: RefSnapshot) void {
     if (snap.items) |items| {
         var i: usize = 0;
-        while (i < snap.count) : (i += 1) Py_DecRef(items[i]);
+        while (i < snap.count) : (i += 1) decRefFast(items[i]);
         free(@ptrCast(items));
     }
 }
@@ -2849,6 +3271,227 @@ fn encodeArrayAt(
     return ctx.enc.endArrayAt(c, mode == .options);
 }
 
+const SnapshotPair = struct { key: *PyObject, value: *PyObject };
+
+/// A small fixed-buffer snapshot of a combined dictionary's live entries.
+/// Owns one reference to every captured key and value, so callbacks see the
+/// same members even if the source dictionary later changes.
+const DictPairSnapshot = struct {
+    const inline_cap = 8;
+    stack: [inline_cap]SnapshotPair = undefined,
+    heap: ?*anyopaque = null,
+    pairs: ?[*]SnapshotPair = null,
+    count: usize = 0,
+    unicode_keys: bool = false,
+
+    fn deinit(self: *DictPairSnapshot) void {
+        if (self.pairs) |pairs| {
+            var i: usize = 0;
+            while (i < self.count) : (i += 1) {
+                decRefFast(pairs[i].key);
+                decRefFast(pairs[i].value);
+            }
+        }
+        if (self.heap) |raw| free(raw);
+        self.pairs = null;
+        self.heap = null;
+        self.count = 0;
+    }
+
+    /// Capture the live entries of a combined unicode/general table in
+    /// insertion order.  A split or unknown table returns false so the
+    /// caller keeps the `PyDict_Copy` route.
+    fn collect(self: *DictPairSnapshot, obj: *PyObject) bool {
+        const head: *const PyDictPrefix = @ptrCast(obj);
+        if (head.ma_values != null) return false;
+        const keys = head.ma_keys orelse return false;
+        if (keys.dk_kind != dict_keys_unicode and keys.dk_kind != dict_keys_general) return false;
+        if (keys.dk_log2_index_bytes < 3 or keys.dk_nentries < 0) return false;
+        const used: usize = if (head.ma_used > 0) @intCast(head.ma_used) else 0;
+        if (used == 0) return false;
+        var pairs: [*]SnapshotPair = undefined;
+        if (used <= inline_cap) {
+            pairs = &self.stack;
+        } else {
+            const bytes = std.math.mul(usize, used, @sizeOf(SnapshotPair)) catch return false;
+            const raw = malloc(bytes) orelse return false;
+            self.heap = raw;
+            pairs = @ptrCast(@alignCast(raw));
+        }
+        const indices: [*]u8 = @ptrCast(&keys.dk_indices);
+        const start: [*]u8 = indices +
+            (@as(usize, 1) << @as(u6, @intCast(keys.dk_log2_index_bytes)));
+        const entry_count: usize = @intCast(keys.dk_nentries);
+        var count: usize = 0;
+        if (keys.dk_kind == dict_keys_unicode) {
+            const entries: [*]PyDictUnicodeEntry = @ptrCast(@alignCast(start));
+            var i: usize = 0;
+            while (i < entry_count and count < used) : (i += 1) {
+                const value = entries[i].me_value orelse continue;
+                const key = entries[i].me_key orelse continue;
+                incRefFast(key);
+                incRefFast(value);
+                pairs[count] = .{ .key = key, .value = value };
+                count += 1;
+            }
+        } else {
+            const entries: [*]PyDictKeyEntry = @ptrCast(@alignCast(start));
+            var i: usize = 0;
+            while (i < entry_count and count < used) : (i += 1) {
+                const value = entries[i].me_value orelse continue;
+                const key = entries[i].me_key orelse continue;
+                incRefFast(key);
+                incRefFast(value);
+                pairs[count] = .{ .key = key, .value = value };
+                count += 1;
+            }
+        }
+        if (count != used) {
+            var i: usize = 0;
+            while (i < count) : (i += 1) {
+                decRefFast(pairs[i].key);
+                decRefFast(pairs[i].value);
+            }
+            if (self.heap) |raw| {
+                free(raw);
+                self.heap = null;
+            }
+            return false;
+        }
+        self.pairs = pairs;
+        self.count = count;
+        self.unicode_keys = keys.dk_kind == dict_keys_unicode;
+        return true;
+    }
+};
+
+fn encodeSortedItems(
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    items: []SortItem,
+) EncodeFailure!void {
+    var sorted = true;
+    var i: usize = 1;
+    while (i < items.len) : (i += 1) {
+        if (sortItemsLessThan({}, items[i], items[i - 1])) {
+            sorted = false;
+            break;
+        }
+    }
+    if (!sorted) {
+        std.mem.sort(SortItem, items, {}, sortItemsLessThan);
+    }
+    var first = true;
+    if (ctx.enc.opts.indent_2) {
+        for (items) |item| {
+            try encodeEntryTextIndented(ctx, c, &first, item.body, item.value);
+        }
+    } else {
+        for (items) |item| {
+            try encodeEntryTextCompact(ctx, c, &first, item.body, item.value);
+        }
+    }
+    return ctx.enc.endObjectAt(c, true);
+}
+
+inline fn encodeDictPairs(
+    comptime mode: Walk,
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    guard: *PyObject,
+    pairs: [*]const SnapshotPair,
+    count: usize,
+) EncodeFailure!void {
+    try ctx.enc.beginObjectAt(c, guard, mode == .options);
+    var first = true;
+    var i: usize = 0;
+    while (i < count) : (i += 1) {
+        try encodeEntryPlain(mode, ctx, c, &first, pairs[i].key, pairs[i].value);
+    }
+    return ctx.enc.endObjectAt(c, mode == .options);
+}
+
+fn encodeDictPairsWithOptions(
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    guard: *PyObject,
+    pairs: [*]const SnapshotPair,
+    count: usize,
+    unicode_keys: bool,
+) EncodeFailure!void {
+    try ctx.enc.beginObjectAt(c, guard, true);
+    if (ctx.enc.opts.sort_keys) {
+        var stack_items: [8]SortItem = undefined;
+        var heap_raw: ?*anyopaque = null;
+        defer if (heap_raw) |raw| free(raw);
+        if (count > stack_items.len) {
+            const bytes = std.math.mul(usize, count, @sizeOf(SortItem)) catch
+                return error.NoMemory;
+            heap_raw = malloc(bytes) orelse return error.NoMemory;
+        }
+        const items: [*]SortItem = if (heap_raw) |raw|
+            @ptrCast(@alignCast(raw))
+        else
+            &stack_items;
+        var arena_raw: ?*anyopaque = null;
+        defer if (arena_raw) |raw| free(raw);
+        var built: usize = 0;
+        defer {
+            for (items[0..built]) |item| {
+                if (item.owned) |o| Py_DecRef(o);
+            }
+        }
+        var local_scratch: [json_encode.key_text_cap]u8 = undefined;
+        var i: usize = 0;
+        while (i < count) : (i += 1) {
+            const pair = pairs[i];
+            if (unicode_keys) {
+                const span = unicodeSpan(pair.key) orelse return error.PyFailure;
+                items[built] = .{ .body = span, .value = pair.value, .owned = null };
+            } else {
+                const key_type = pair.key.ob_type;
+                const may_scratch = !(typeIs(key_type, @ptrCast(&PyUnicode_Type)) or
+                    typeIs(key_type, @ptrCast(&PyBool_Type)) or
+                    pair.key == &_Py_NoneStruct);
+                var scratch: *[json_encode.key_text_cap]u8 = &local_scratch;
+                if (may_scratch) {
+                    if (arena_raw == null) {
+                        const arena_bytes = std.math.mul(usize, count, json_encode.key_text_cap) catch
+                            return error.NoMemory;
+                        arena_raw = malloc(arena_bytes) orelse return error.NoMemory;
+                    }
+                    const arena: [*]u8 = @ptrCast(arena_raw.?);
+                    scratch = @ptrCast(arena + built * json_encode.key_text_cap);
+                }
+                const body = try keyBody(ctx, pair.key, scratch);
+                items[built] = .{ .body = body.text, .value = pair.value, .owned = body.owned };
+            }
+            built += 1;
+        }
+        return encodeSortedItems(ctx, c, items[0..count]);
+    }
+    if (!ctx.enc.opts.non_str_keys) {
+        var first = true;
+        var i: usize = 0;
+        while (i < count) : (i += 1) {
+            try encodeEntryIndented(ctx, c, &first, pairs[i].key, pairs[i].value);
+        }
+        return ctx.enc.endObjectAt(c, true);
+    }
+    var first = true;
+    var i: usize = 0;
+    if (ctx.enc.opts.indent_2) {
+        while (i < count) : (i += 1) {
+            try encodeEntrySpecial(ctx, c, &first, pairs[i].key, pairs[i].value, true);
+        }
+    } else {
+        while (i < count) : (i += 1) {
+            try encodeEntrySpecial(ctx, c, &first, pairs[i].key, pairs[i].value, false);
+        }
+    }
+    return ctx.enc.endObjectAt(c, true);
+}
+
 /// One map written through the caller's cursor.  A Python-capable walk reads
 /// a copy: a callback can then add, drop or replace members without touching
 /// the bytes being emitted.  The original insertion-order writer stays whole;
@@ -2861,17 +3504,42 @@ fn encodeDictAt(
     obj: *PyObject,
     used: usize,
 ) EncodeFailure!void {
+    var pair_snap: DictPairSnapshot = undefined;
+    var pair_active = false;
+    defer if (pair_active) pair_snap.deinit();
     var snap: ?*PyObject = null;
     if (capable and snapshotNeededDict(obj)) {
-        snap = PyDict_Copy(obj) orelse return error.PyFailure;
+        pair_snap = .{};
+        if (pair_snap.collect(obj)) {
+            pair_active = true;
+        } else {
+            snap = PyDict_Copy(obj) orelse return error.PyFailure;
+        }
     }
     defer if (capable) {
         if (snap) |copy| Py_DecRef(copy);
     };
-    const source = if (capable) (snap orelse obj) else obj;
+    if (pair_active) {
+        if (pair_snap.pairs) |pairs| {
+            try reserveItems(ctx, c, used, reserve_per_map_entry);
+            if (comptime mode == .options) {
+                if (ctx.enc.opts.sort_keys or ctx.enc.opts.non_str_keys or ctx.enc.opts.indent_2) {
+                    return encodeDictPairsWithOptions(
+                        ctx, c, obj, pairs, pair_snap.count, pair_snap.unicode_keys,
+                    );
+                }
+            }
+            return encodeDictPairs(mode, ctx, c, obj, pairs, pair_snap.count);
+        }
+    }
+    const source = snap orelse obj;
     try reserveItems(ctx, c, used, reserve_per_map_entry);
     if (comptime mode == .options) {
         if (ctx.enc.opts.sort_keys or ctx.enc.opts.non_str_keys or ctx.enc.opts.indent_2) {
+            if (ctx.enc.opts.indent_2 and !ctx.enc.opts.sort_keys and !ctx.enc.opts.non_str_keys) {
+                try ctx.enc.beginObjectAt(c, obj, true);
+                return encodeIndentedDict(ctx, source, c);
+            }
             return encodeDictWithOptions(ctx, source, obj, c);
         }
     }
@@ -2927,6 +3595,30 @@ inline fn writeItemCursor(
 ) EncodeFailure!void {
     const t = obj.ob_type;
     if (typeIs(t, @ptrCast(&PyLong_Type))) return writeIntCursor(ctx, c, obj);
+    if (ctx.hot_ty_addr != 0) {
+        const t_addr = if (t) |p| @intFromPtr(p) else 0;
+        if (t_addr == ctx.hot_ty_addr and t != null) {
+            var hot_ok = true;
+            if (ctx.hot_kind == .enum_member or ctx.hot_kind == .dataclass) {
+                const ty: *PyTypeObject = @ptrCast(@alignCast(t.?));
+                if (!typeCacheSchemaValid(&ctx.type_cache, ty)) {
+                    ctx.hot_ty_addr = 0;
+                    ctx.epoch +%= 1;
+                    hot_ok = false;
+                }
+            }
+            if (hot_ok) {
+                if (ctx.hot_kind == .enum_member) {
+                    return writeFastEnumCursor(mode, ctx, c, obj);
+                }
+                if (ctx.hot_kind == .dataclass) {
+                    if (!ctx.python_capable) return error.NeedsSnapshot;
+                    const fields = ctx.type_cache.fields orelse return error.PyFailure;
+                    return encodeDataclassAt(mode, ctx, c, obj, fields);
+                }
+            }
+        }
+    }
     if (typeIs(t, @ptrCast(&PyUnicode_Type))) {
         const span = unicodeSpan(obj) orelse return error.PyFailure;
         return c.putStringReserved(span);
@@ -3010,7 +3702,7 @@ fn writeIndentedList(
             p += 1;
         }
         p[0] = '\n';
-        @memset(p[1 .. 1 + indent], ' ');
+        if (indent != 0) json_encode.writeSpaces(p + 1, indent);
         p += 1 + indent;
         c.p = p;
         ctx.enc.has_items[depth - 1] = true;
@@ -3181,7 +3873,7 @@ const SortItem = struct {
 };
 
 fn sortItemsLessThan(_: void, lhs: SortItem, rhs: SortItem) bool {
-    return std.mem.order(u8, lhs.body, rhs.body) == .lt;
+    return json_encode.sliceLessThan(lhs.body, rhs.body);
 }
 
 /// One `dict` under `OPT_SORT_KEYS`, `OPT_NON_STR_KEYS` or
@@ -3353,10 +4045,63 @@ inline fn encodeEntryPlain(
     try writeItemCursor(mode, ctx, c, value);
 }
 
+fn encodeSortedUnicodeOrdered(
+    ctx: *EncodeCtx,
+    c: *json_encode.Cursor,
+    entries: [*]PyDictUnicodeEntry,
+    entry_count: usize,
+) EncodeFailure!bool {
+    var prev: []const u8 = "";
+    var have_prev = false;
+    var i: usize = 0;
+    while (i < entry_count) : (i += 1) {
+        const value = entries[i].me_value orelse continue;
+        _ = value;
+        const key = entries[i].me_key orelse continue;
+        const span = unicodeSpan(key) orelse return error.PyFailure;
+        if (have_prev and json_encode.sliceLessThan(span, prev)) return false;
+        prev = span;
+        have_prev = true;
+    }
+    var first = true;
+    i = 0;
+    if (ctx.enc.opts.indent_2) {
+        while (i < entry_count) : (i += 1) {
+            const value = entries[i].me_value orelse continue;
+            const key = entries[i].me_key orelse continue;
+            const span = unicodeSpan(key) orelse return error.PyFailure;
+            try encodeEntryTextIndented(ctx, c, &first, span, value);
+        }
+    } else {
+        while (i < entry_count) : (i += 1) {
+            const value = entries[i].me_value orelse continue;
+            const key = entries[i].me_key orelse continue;
+            const span = unicodeSpan(key) orelse return error.PyFailure;
+            try encodeEntryTextCompact(ctx, c, &first, span, value);
+        }
+    }
+    try ctx.enc.endObjectAt(c, true);
+    return true;
+}
+
 fn encodeSortedDict(ctx: *EncodeCtx, obj: *PyObject, c: *json_encode.Cursor) EncodeFailure!void {
     const head: *const PyDictPrefix = @ptrCast(obj);
     const used: usize = if (head.ma_used > 0) @intCast(head.ma_used) else 0;
     if (used == 0) return ctx.enc.endObjectAt(c, true);
+    if (head.ma_values == null) {
+        if (head.ma_keys) |keys| {
+            if (keys.dk_kind == dict_keys_unicode and keys.dk_log2_index_bytes >= 3 and
+                keys.dk_nentries >= 0)
+            {
+                const indices: [*]u8 = @ptrCast(&keys.dk_indices);
+                const start: [*]u8 = indices +
+                    (@as(usize, 1) << @as(u6, @intCast(keys.dk_log2_index_bytes)));
+                const entries: [*]PyDictUnicodeEntry = @ptrCast(@alignCast(start));
+                const entry_count: usize = @intCast(keys.dk_nentries);
+                if (try encodeSortedUnicodeOrdered(ctx, c, entries, entry_count)) return;
+            }
+        }
+    }
     var stack_items: [8]SortItem = undefined;
     var heap_raw: ?*anyopaque = null;
     if (used > stack_items.len) {
@@ -3432,30 +4177,7 @@ fn encodeSortedDict(ctx: *EncodeCtx, obj: *PyObject, c: *json_encode.Cursor) Enc
             count += 1;
         }
     }
-    // Already-ordered keys skip the sort; std.mem.sort is the stable block
-    // sort, so equal serialized keys keep insertion order in either path.
-    var sorted = true;
-    var i: usize = 1;
-    while (i < count) : (i += 1) {
-        if (sortItemsLessThan({}, items[i], items[i - 1])) {
-            sorted = false;
-            break;
-        }
-    }
-    if (!sorted) {
-        std.mem.sort(SortItem, items[0..count], {}, sortItemsLessThan);
-    }
-    var first = true;
-    if (ctx.enc.opts.indent_2) {
-        for (items[0..count]) |item| {
-            try encodeEntryTextIndented(ctx, c, &first, item.body, item.value);
-        }
-    } else {
-        for (items[0..count]) |item| {
-            try encodeEntryTextCompact(ctx, c, &first, item.body, item.value);
-        }
-    }
-    return ctx.enc.endObjectAt(c, true);
+    return encodeSortedItems(ctx, c, items[0..count]);
 }
 
 /// The text of one object key plus, when the text lives in a Python object
@@ -3485,10 +4207,12 @@ fn uuidKeyBody(
         return scratch[0..len];
     }
     if (!ctx.python_capable) return error.NeedsSnapshot;
+    notePython(ctx);
     if (try uuidAttrValue(key)) |value| {
         const len = formatUuid(scratch[0..].ptr, value);
         return scratch[0..len];
     }
+    notePython(ctx);
     const text_obj = PyObject_Str(key) orelse return error.PyFailure;
     defer Py_DecRef(text_obj);
     var len: isize = 0;
@@ -3516,6 +4240,7 @@ fn enumKeyBody(
     if (ctx.type_cache.enum_fast) value = try enumFastValue(key);
     if (value == null) {
         if (!ctx.python_capable) return error.NeedsSnapshot;
+        notePython(ctx);
         value = getAttrNamed(key, name_value, "value") orelse return error.PyFailure;
     }
     const member_value = value.?;
@@ -3556,7 +4281,9 @@ fn keyBody(
     switch (kind) {
         .date => return .{ .text = try temporalKeyBody(scratch, key, .date) },
         .datetime => {
-            if (dateTimeHasTz(key) and !ctx.python_capable) return error.NeedsSnapshot;
+            const aware = dateTimeHasTz(key);
+            if (aware and !ctx.python_capable) return error.NeedsSnapshot;
+            if (aware) notePython(ctx);
             return .{ .text = try temporalKeyBody(scratch, key, .datetime) };
         },
         .time => return .{ .text = try temporalKeyBody(scratch, key, .time) },
@@ -3626,7 +4353,9 @@ inline fn encodeEntryTextCompact(
     body: []const u8,
     value: *PyObject,
 ) EncodeFailure!void {
-    if (c.room() < json_encode.scalar_room) try c.refill(512);
+    const need = std.math.add(usize, json_encode.scalar_room + 5, body.len) catch
+        return error.NoMemory;
+    if (c.room() < need) try c.refill(need);
     if (first.*) {
         first.* = false;
     } else {
@@ -3634,7 +4363,7 @@ inline fn encodeEntryTextCompact(
         c.p += 1;
     }
     try c.putKeyReserved(body);
-    if (c.room() < json_encode.scalar_room) try c.refill(512);
+    if (c.room() < json_encode.scalar_room) try c.refill(json_encode.scalar_room);
     try writeItemCursor(.options, ctx, c, value);
 }
 
@@ -3647,9 +4376,9 @@ inline fn encodeEntryTextIndented(
 ) EncodeFailure!void {
     const depth = ctx.enc.guard.depth;
     const indent = depth * 2;
-    if (c.room() < json_encode.scalar_room + indent + 1) {
-        try c.refill(json_encode.scalar_room + indent + 1);
-    }
+    const need = std.math.add(usize, json_encode.scalar_room + indent + 6, body.len) catch
+        return error.NoMemory;
+    if (c.room() < need) try c.refill(need);
     if (first.*) {
         first.* = false;
     } else {
@@ -3657,12 +4386,13 @@ inline fn encodeEntryTextIndented(
         c.p += 1;
     }
     c.p[0] = '\n';
-    @memset(c.p[1 .. 1 + indent], ' ');
+    if (indent != 0) json_encode.writeSpaces(c.p + 1, indent);
     c.p += 1 + indent;
     ctx.enc.has_items[depth - 1] = true;
     try c.putKeyReserved(body);
-    try c.putByte(' ');
-    if (c.room() < json_encode.scalar_room) try c.refill(512);
+    if (c.room() < json_encode.scalar_room + 1) try c.refill(json_encode.scalar_room + 1);
+    c.p[0] = ' ';
+    c.p += 1;
     try writeItemCursor(.options, ctx, c, value);
 }
 
@@ -3904,6 +4634,10 @@ fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*Py
     ctx.default = default_callable;
     ctx.default_depth = 0;
     ctx.type_cache = .{};
+    ctx.epoch = 0;
+    ctx.hot_ty_addr = 0;
+    ctx.hot_kind = .other;
+    ctx.enum_cache_ready = false;
     // A document that reaches no adapter and never calls `default` cannot run
     // Python, so it needs no container snapshot.  A callable `default` may run
     // on any member, so it starts with the copied walk; an adapter aborts the
