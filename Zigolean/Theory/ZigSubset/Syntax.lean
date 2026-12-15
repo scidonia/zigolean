@@ -21,12 +21,12 @@ the Python fast path uses, counted in
   `try` statements, `switch` statements, `defer`/`errdefer`, expression
   statements, and comptime checks.
 
-Unsupported and named here rather than approximated: Zig `union(enum)`,
-SIMD forms outside the admitted lane-wise vector subset (indexed
-vector-pointer loads, vector memory stores, vector reductions other than
-`@reduce(.Or, …)` on unsigned vectors, vector arithmetic,
-array `@splat`, `@clz`, and `@bitCast` other than a boolean vector to
-a same-width unsigned integer),
+Fixed-array `@splat` and scalar pointer-field reads through a layout-table
+offset are admitted. Unsupported and named here rather than approximated: Zig
+`union(enum)`, SIMD forms outside the admitted lane-wise vector subset
+(indexed vector-pointer loads, vector memory stores, vector reductions other
+than `@reduce(.Or, …)` on unsigned vectors, vector arithmetic, `@clz`, and
+`@bitCast` other than a boolean vector to a same-width unsigned integer),
 floating-point arithmetic and formatting
 (only the bit pattern is carried), arbitrary-precision integers, `std.*`
 semantics, `@import`, `@export`, `@extern`, raw address conversions,
@@ -1051,6 +1051,15 @@ def fieldStorableSize? (lt : LayoutTable) (t : Ty) : Option Nat :=
   | .strct name _ _ => (lt.lookup name).map (fun e => e.size)
   | _ => none
 
+/-- Whether a field value of type `t` can be read through a pointer field
+read: only scalar fields whose in-memory representation is modeled are read
+directly. Pointer-valued fields carry provenance the byte heap does not store
+and are not readable through a field access. -/
+def fieldReadable? (t : Ty) : Bool :=
+  match t with
+  | .bool | .int _ 8 | .int _ 32 | .int _ 64 | .f64 => true
+  | _ => false
+
 /-- Whether a field value of type `t` can be written through a pointer field
 store: scalar fields are written directly, and a plain struct field whose
 layout is supplied is written by its scalar fields at their pinned offsets. -/
@@ -1111,7 +1120,24 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
          | .array _ elem, .slice _ elem' => elem == elem'
          | _, _ => false)
   | fuel + 1, .field s t e name =>
-      s.wf && e.wf p ret Γ fuel && (e.ty.fieldType? name == some t)
+      s.wf && e.wf p ret Γ fuel &&
+        ((e.ty.fieldType? name == some t) ||
+          match e.ty with
+          | .ptr _ elem =>
+              match elem with
+              | .strct nm _ _ =>
+                  match elem.fieldType? name with
+                  | some fty =>
+                      fty == t && fieldReadable? t &&
+                        (match p.layout.lookup nm, t.byteSize? with
+                         | some entry, some sz =>
+                             match lookupPair? entry.offsets name with
+                             | some off => decide (off + sz ≤ entry.size)
+                             | none => false
+                         | _, _ => false)
+                  | none => false
+              | _ => false
+          | _ => false)
   | fuel + 1, .unwrapOpt s t e =>
       s.wf && e.wf p ret Γ fuel && (e.ty == .optional t)
   | fuel + 1, .orelseE s t e d =>
@@ -1173,6 +1199,7 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
              tt.wf &&
                (match tt with
                 | .vector _ e => a.ty == e
+                | .array _ e => a.ty == e
                 | _ => false)
          | .ctz, [a], tt =>
              tt.isUnsigned && tt.wf && a.ty == tt

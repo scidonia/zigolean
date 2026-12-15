@@ -457,6 +457,44 @@ def isAsciiFusedSourceText : String :=
   "    return true;\n" ++
   "}\n"
 
+def tinyIsWsSourceText : String :=
+  "inline fn isWs(c: u8) bool {\n" ++
+  "    return c == ' ' or c == '\\n' or c == '\\r' or c == '\\t';\n" ++
+  "}\n"
+
+def tinyIsDigitSourceText : String :=
+  "inline fn isDigit(c: u8) bool {\n" ++
+  "    return c >= '0' and c <= '9';\n" ++
+  "}\n"
+
+def walkLoadsErrorSourceText : String :=
+  "const loads_error = extern struct {\n" ++
+  "    result: c_int,\n" ++
+  "    reason: c_int,\n" ++
+  "    offset: u64,\n" ++
+  "};\n"
+
+def walkConstantsSourceText : String :=
+  "const LOADS_OK: c_int = 0;\n" ++
+  "const LOADS_INVALID: c_int = 1;\n" ++
+  "const LOADS_LIMIT: c_int = 2;\n" ++
+  "const LOADS_ABORTED: c_int = 3;\n"
+
+def walkInvalidLimitWalkSourceText : String :=
+  "fn walkInvalid(err: *loads_error, reason: c_int, offset: u64) c_int {\n" ++
+  "    err.result = LOADS_INVALID;\n" ++
+  "    err.reason = reason;\n" ++
+  "    err.offset = offset;\n" ++
+  "    return LOADS_INVALID;\n" ++
+  "}\n" ++
+  "\n" ++
+  "fn walkLimit(err: *loads_error, reason: c_int, offset: u64) c_int {\n" ++
+  "    err.result = LOADS_LIMIT;\n" ++
+  "    err.reason = reason;\n" ++
+  "    err.offset = offset;\n" ++
+  "    return LOADS_LIMIT;\n" ++
+  "}\n"
+
 def shortUtf8FusedSourceText : String :=
   "fn shortUtf8(p: [*]const u8, n: u64) bool {\n" ++
   "    var i: u64 = 0;\n" ++
@@ -578,6 +616,17 @@ def isAsciiFusedSha256 : String :=
   "890b1254bfc97c0c997dbcca249b0d14af3f8edfcefe86d061845ab66d1fee9c"
 def shortUtf8FusedSha256 : String :=
   "c2d0c23252c81caf4656d39be885aee77279cced5f6fa8c33cf28b40b1f8fda5"
+
+def tinyIsWsSha256 : String :=
+  "2766070736146b3e7136a596059b7dfbf69ab4a9ec7617ddd1b21de0b924f96c"
+def tinyIsDigitSha256 : String :=
+  "04a10726b3b14399830b39be6dd19127583ba07d6fe20a372fdf37c461c79f9e"
+def walkConstantsSha256 : String :=
+  "ae9065a08426722f8ae1c3ad7b891b1642afc33c3ffcaa92ffeba2a2151b46f9"
+def walkLoadsErrorSha256 : String :=
+  "48a49c19baabea11e33be0392502f29ff118ac9eea86374430de53a0e940b2d5"
+def walkInvalidLimitWalkSha256 : String :=
+  "8361b7885afb6afce8554c579412f98c5c1114f5508439f4b57ab85f923fc4c5"
 
 /-! ## Source-pinned table data -/
 
@@ -720,7 +769,22 @@ def sourcePins : List SourcePin :=
     ⟨"unicodeWidth", "python/src/zigolean_dom.zig", 1222, 1224,
       unicodeWidthDomSourceText, unicodeWidthDomSha256⟩,
     ⟨"shortUtf8", "python/src/zigolean_fused_ext.zig", 1011, 1055,
-      shortUtf8FusedSourceText, shortUtf8FusedSha256⟩ ]
+      shortUtf8FusedSourceText, shortUtf8FusedSha256⟩,
+    ⟨"tiny isWs", "python/src/zigolean_tiny_ext.zig", 41, 43,
+      tinyIsWsSourceText, tinyIsWsSha256⟩,
+    ⟨"tiny isDigit", "python/src/zigolean_tiny_ext.zig", 45, 47,
+      tinyIsDigitSourceText, tinyIsDigitSha256⟩,
+    ⟨"tiny isNoncharacter", "python/src/zigolean_tiny_ext.zig", 53, 55,
+      isNoncharacterSourceText,
+      "4b6ee2ae390fffdb60db8d966fc8a9587f3848d0d2537c1dba07052370e6640a"⟩,
+    ⟨"walk constants", "python/src/zigolean_walk.zig", 50, 53,
+      walkConstantsSourceText, walkConstantsSha256⟩,
+    ⟨"walk loads_error", "python/src/zigolean_walk.zig", 103, 107,
+      walkLoadsErrorSourceText, walkLoadsErrorSha256⟩,
+    ⟨"walk isWs", "python/src/zigolean_walk.zig", 193, 195,
+      isWsFusedSourceText, isWsFusedSha256⟩,
+    ⟨"walk walkInvalid/walkLimit", "python/src/zigolean_walk.zig", 197, 209,
+      walkInvalidLimitWalkSourceText, walkInvalidLimitWalkSha256⟩ ]
 
 
 private def isLowerHexDigest (s : String) : Bool :=
@@ -729,7 +793,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 33 := by decide
+theorem sourcePins_count : sourcePins.length = 40 := by decide
 
 
 theorem sourcePins_digests :
@@ -2004,6 +2068,66 @@ def shortUtf8Program : Program :=
   { funcs := [shortUtf8Func], externs := [], asserts := [], entry := 0,
     layout := [], globals := [], tables := [] }
 
+/-- The `loads_error` record declaration pinned at `zigolean_walk.zig:103-107`. -/
+def walkFileLoadsErrorTy : Ty :=
+  .strct "loads_error" true
+    [("result", Ty.cInt), ("reason", Ty.cInt), ("offset", Ty.u64)]
+
+def walkFileLoadsErrorPtrTy : Ty := .ptr false walkFileLoadsErrorTy
+
+/-- The pinned x86-64 C layout for the walk's `loads_error` record: two 32-bit
+`c_int` fields at offsets 0 and 4, then `offset` at 8. The layout is an
+externally supplied ABI fact, like `loadsErrorLayout`. -/
+def walkFileLoadsErrorLayout : LayoutTable :=
+  [("loads_error", ⟨16, [("result", 0), ("reason", 4), ("offset", 8)]⟩)]
+
+def walkFileGlobals : List GlobalDecl :=
+  [⟨"LOADS_OK", Ty.cInt, 0⟩, ⟨"LOADS_INVALID", Ty.cInt, 1⟩,
+   ⟨"LOADS_LIMIT", Ty.cInt, 2⟩, ⟨"LOADS_ABORTED", Ty.cInt, 3⟩]
+
+def walkFileInvalidFunc : Func :=
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, walkFileLoadsErrorPtrTy⟩,
+      ⟨s100, 1, Ty.cInt⟩, ⟨s100, 2, Ty.u64⟩]
+    ret := Ty.cInt
+    body :=
+      .seq s100
+        (.storeField s100 (.local s100 0 walkFileLoadsErrorPtrTy) "result"
+          (.comptimeConst s100 Ty.cInt "LOADS_INVALID"))
+        (.seq s100
+          (.storeField s100 (.local s100 0 walkFileLoadsErrorPtrTy) "reason"
+            (.local s100 1 Ty.cInt))
+          (.seq s100
+            (.storeField s100 (.local s100 0 walkFileLoadsErrorPtrTy) "offset"
+              (.local s100 2 Ty.u64))
+            (.ret s100 (.comptimeConst s100 Ty.cInt "LOADS_INVALID")))) }
+
+def walkFileLimitFunc : Func :=
+  { span := s100
+    id := 1
+    params := [⟨s100, 0, walkFileLoadsErrorPtrTy⟩,
+      ⟨s100, 1, Ty.cInt⟩, ⟨s100, 2, Ty.u64⟩]
+    ret := Ty.cInt
+    body :=
+      .seq s100
+        (.storeField s100 (.local s100 0 walkFileLoadsErrorPtrTy) "result"
+          (.comptimeConst s100 Ty.cInt "LOADS_LIMIT"))
+        (.seq s100
+          (.storeField s100 (.local s100 0 walkFileLoadsErrorPtrTy) "reason"
+            (.local s100 1 Ty.cInt))
+          (.seq s100
+            (.storeField s100 (.local s100 0 walkFileLoadsErrorPtrTy) "offset"
+              (.local s100 2 Ty.u64))
+            (.ret s100 (.comptimeConst s100 Ty.cInt "LOADS_LIMIT")))) }
+
+def walkFileProgram : Program :=
+  { funcs := [walkFileInvalidFunc, walkFileLimitFunc],
+    externs := [], asserts := [], entry := 0,
+    layout := walkFileLoadsErrorLayout,
+    globals := walkFileGlobals,
+    tables := [] }
+
 /-! ## Build-time parse + encode checks -/
 
 private def matchesProgram (p : Program) (fs : List Func)
@@ -2154,6 +2278,59 @@ private def rejectOfCtx : EncCtx :=
 
 #guard (match encodeSourceExt? (plainCtx uniformSpans) shortUtf8FusedSourceText with
   | some p => matchesProgram p [shortUtf8Func] [] []
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans) tinyIsWsSourceText with
+  | some p => matchesProgram p [isWsFunc] [] []
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans) tinyIsDigitSourceText with
+  | some p => matchesProgram p [isDigitFunc] [] []
+  | none => false)
+
+/-- Encoder self-check for the scalar pointer-field read and compound-field
+assignment lowering: `self.i += 1` becomes a field read, unsigned add, and
+field store. -/
+private def bumpBoxTy : Ty := .strct "Box" false [("i", Ty.u64)]
+
+private def bumpCtx : EncCtx :=
+  { tables := [], types := [("Box", bumpBoxTy)],
+    layout := [("Box", ⟨8, [("i", 0)]⟩)], spans := uniformSpans }
+
+#guard (match encodeSource? bumpCtx
+    "fn bump(self: *Box) void {\n    self.i += 1;\n}\n" with
+  | some p =>
+      match p.funcs with
+      | [f] =>
+          f.body ==
+            .seq s100
+              (.storeField s100 (.local s100 0 (.ptr false bumpBoxTy)) "i"
+                (.binop s100 Ty.u64 .add
+                  (.field s100 Ty.u64 (.local s100 0 (.ptr false bumpBoxTy)) "i")
+                  (.intLit s100 Ty.u64 1)))
+              (.skip s100)
+      | _ => false
+  | none => false)
+
+private def walkFileCtx : EncCtx :=
+  { tables := [], types := [("loads_error", walkFileLoadsErrorTy)],
+    globals := walkFileGlobals, layout := walkFileLoadsErrorLayout,
+    spans := uniformSpans }
+
+#guard (match encodeSourceCtx? (plainCtx uniformSpans) walkLoadsErrorSourceText with
+  | some c => c.types.find? (fun p => p.1 == "loads_error") ==
+      some ("loads_error", walkFileLoadsErrorTy)
+  | none => false)
+
+#guard (match encodeSourceCtx? (plainCtx uniformSpans) walkConstantsSourceText with
+  | some c => c.globals == walkFileGlobals
+  | none => false)
+
+#guard (match encodeSource? walkFileCtx walkInvalidLimitWalkSourceText with
+  | some p => p.funcs == [walkFileInvalidFunc, walkFileLimitFunc] &&
+      p.globals == walkFileGlobals &&
+      p.layout == walkFileLoadsErrorLayout &&
+      p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 0
   | none => false)
 
 /-! ## Pure-expression evaluation and the encoded predicate denotations -/

@@ -80,6 +80,24 @@ def decodeCharLit (text : String) : Option Nat :=
   | ['\\', '"'] => some 0x22
   | _ => none
 
+/-- Whether a field read through pointer type `bty` is modeled: only a scalar
+field whose layout entry supplies an in-bounds offset is readable. -/
+private def encPtrFieldOK (ctx : EncCtx) (bty : Ty) (name : String)
+    (fty : Ty) : Bool :=
+  match bty with
+  | .ptr _ elem =>
+      fieldReadable? fty &&
+        (match elem with
+         | .strct nm _ _ =>
+             match ctx.layout.lookup nm, fty.byteSize? with
+             | some entry, some sz =>
+                 match lookupPair? entry.offsets name with
+                 | some off => decide (off + sz ≤ entry.size)
+                 | none => false
+             | _, _ => false
+         | _ => false)
+  | _ => true
+
 partial def resolveEncTy (types : List (String × Ty))
     (t : Zigolean.JsonSurface.Syntax.Ty) : Except String Ty :=
   match t with
@@ -179,6 +197,14 @@ partial def inferEncTy (ctx : EncCtx)
   | .deref _ e =>
       match inferEncTy ctx e with
       | some t => t.ptrElem?
+      | none => none
+  | .field _ base name =>
+      match inferEncTy ctx base with
+      | some t =>
+          match t with
+          | .strct _ _ _ => t.fieldType? name
+          | .ptr _ elem => elem.fieldType? name
+          | _ => none
       | none => none
   | .ifExpr _ _ thenE elseE =>
       match inferEncTy ctx thenE, inferEncTy ctx elseE with
@@ -521,7 +547,30 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                   if g.ty == t then .ok (.comptimeConst sp g.ty g.name, g.ty)
                   else .error s!"sink constant {name} has type {reprStr g.ty}, expected {reprStr t}"
               | none => .ok (.comptimeConst sp g.ty g.name, g.ty)
-      | _ => .error "unsupported field expression in Z0 source encoder"
+      | _ =>
+          match encodeEncExpr ctx false none base with
+          | .error msg => .error msg
+          | .ok (be, bty) =>
+              let fieldTy? : Option Ty :=
+                match bty with
+                | .strct _ _ _ => bty.fieldType? name
+                | .ptr _ elem => elem.fieldType? name
+                | _ => none
+              match fieldTy? with
+              | none => .error s!"unknown field {name} on {reprStr bty}"
+              | some fty =>
+                  let readable : Bool := encPtrFieldOK ctx bty name fty
+                  if !readable then
+                    .error s!"pointer field read of non-scalar or unlaid-out field {name}"
+                  else
+                    let res : Expr := .field sp fty be name
+                    match expected with
+                    | none => .ok (res, fty)
+                    | some t =>
+                        if fty == t then .ok (res, fty)
+                        else if castOK .ascribe fty t then
+                          .ok (.cast sp .ascribe t res, t)
+                        else .error s!"field {name} at {reprStr fty} where {reprStr t} expected"
   | .unary _ .not e =>
       match encodeEncExpr ctx false (some .bool) e with
       | .error msg => .error msg
@@ -575,17 +624,24 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
       if args.size ≠ 1 then .error "splat arity"
       else
         match expected with
-        | none => .error "splat needs an expected vector type"
+        | none => .error "splat needs an expected vector or array type"
         | some ty =>
             match ty with
-            | .vector n elem =>
+            | .vector _ elem =>
                 match args[0]? with
                 | none => .error "splat arity"
                 | some arg =>
                     match encodeEncExpr ctx false (some elem) arg with
                     | .error msg => .error msg
                     | .ok (ae, _) => .ok (.builtin sp ty .splat [ae], ty)
-            | _ => .error "splat expects a vector type"
+            | .array _ elem =>
+                match args[0]? with
+                | none => .error "splat arity"
+                | some arg =>
+                    match encodeEncExpr ctx false (some elem) arg with
+                    | .error msg => .error msg
+                    | .ok (ae, _) => .ok (.builtin sp ty .splat [ae], ty)
+            | _ => .error "splat expects a vector or array type"
   | .builtin _ .bitCast (.exprs args) =>
       if args.size ≠ 1 then .error "bitCast arity"
       else
@@ -981,6 +1037,35 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                         | .ok body =>
                             .ok (.seq ctx.spans.stmtSpan
                               (.assign ctx.spans.stmtSpan id rhs) body)
+          | .field _ base name =>
+              match base with
+              | .ident _ bname =>
+                  match ctx.locals.find?
+                      (fun p : String × LocalId × Ty × Mutability => p.1 == bname) with
+                  | none => .error s!"unbound field assignment base {bname}"
+                  | some (_, id, bty, _) =>
+                      match bty with
+                      | .ptr false elem =>
+                          match elem.fieldType? name with
+                          | none => .error s!"unknown field {name}"
+                          | some fty =>
+                              if !(fty.isUnsigned && fieldReadable? fty &&
+                                  encPtrFieldOK ctx bty name fty) then
+                                .error "field += target is not a modeled unsigned scalar pointer field"
+                              else
+                                match encodeEncExpr ctx false (some fty) value with
+                                | .error msg => .error msg
+                                | .ok (ve, _) =>
+                                    let baseE := Expr.local ctx.spans.exprSpan id bty
+                                    let readE := Expr.field ctx.spans.exprSpan fty baseE name
+                                    let rhs := Expr.binop ctx.spans.exprSpan fty .add readE ve
+                                    match encodeEncBlockStmts ctx rest with
+                                    | .error msg => .error msg
+                                    | .ok body =>
+                                        .ok (.seq ctx.spans.stmtSpan
+                                          (.storeField ctx.spans.stmtSpan baseE name rhs) body)
+                      | _ => .error "field assignment base is not a mutable pointer"
+              | _ => .error "unsupported field assignment base"
           | _ => .error "unsupported += target in Z0 source encoder"
       | .assign _ lhs .subEq value =>
           match lhs with
