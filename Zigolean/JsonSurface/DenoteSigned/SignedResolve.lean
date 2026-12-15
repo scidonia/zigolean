@@ -33,6 +33,8 @@ def hasCIntTy : Syntax.Ty → Bool
   | .manyPtr _ _ elem => hasCIntTy elem
   | .ptr _ _ _ elem => hasCIntTy elem
   | .vector _ _ elem => hasCIntTy elem
+  | .optional _ elem => hasCIntTy elem
+  | .errorUnion _ errs ok => hasCIntTy errs || hasCIntTy ok
 
 /-- Rewrite `c_int` to `c_uint` in every type position. Array and vector
 elements are rewritten too even though L6 rejects those spellings in a kernel
@@ -46,6 +48,8 @@ def signedTy : Syntax.Ty → Syntax.Ty
   | .manyPtr sp c e => .manyPtr sp c (signedTy e)
   | .ptr sp c align e => .ptr sp c align (signedTy e)
   | .vector sp n e => .vector sp n (signedTy e)
+  | .optional sp e => .optional sp (signedTy e)
+  | .errorUnion sp errs ok => .errorUnion sp (signedTy errs) (signedTy ok)
 
 /-- The rewritten type mentions no `c_int`. -/
 theorem signedTy_no_cInt : (t : Syntax.Ty) → hasCIntTy (signedTy t) = false
@@ -59,6 +63,9 @@ theorem signedTy_no_cInt : (t : Syntax.Ty) → hasCIntTy (signedTy t) = false
   | .manyPtr sp c e => signedTy_no_cInt e
   | .ptr sp c align e => signedTy_no_cInt e
   | .vector sp n e => signedTy_no_cInt e
+  | .optional sp e => signedTy_no_cInt e
+  | .errorUnion sp errs ok => by
+      simp [signedTy, hasCIntTy, signedTy_no_cInt errs, signedTy_no_cInt ok]
 termination_by t => sizeOf t
 
 /-- A type with no `c_int` is fixed by the rewrite. -/
@@ -89,6 +96,20 @@ theorem signedTy_fixes : (t : Syntax.Ty) → hasCIntTy t = false → signedTy t 
       intro h
       simp only [signedTy]
       rw [signedTy_fixes e h]
+  | .optional sp e => by
+      intro h
+      simp only [signedTy]
+      rw [signedTy_fixes e h]
+  | .errorUnion sp errs ok => by
+      intro h
+      cases he : hasCIntTy errs with
+      | true => simp [hasCIntTy, he] at h
+      | false =>
+          cases ho : hasCIntTy ok with
+          | true => simp [hasCIntTy, he, ho] at h
+          | false =>
+              simp [signedTy, he, ho, signedTy_fixes errs he,
+                signedTy_fixes ok ho]
 termination_by t => sizeOf t
 
 /-! ## The exact literal image -/
@@ -343,6 +364,8 @@ def signedExpr (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Nat
           .error ⟨sp, .unsupportedExpr "switch expression"⟩
       | .retExpr sp _ =>
           .error ⟨sp, .unsupportedExpr "return expression"⟩
+      | .orelseExpr sp _ _ =>
+          .error ⟨sp, .unsupportedExpr "orelse"⟩
 
 def signedExprs (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Nat)
     (es : Array Syntax.Expr) : Except Zigolean.JsonSurface.Denote.DenoteError (Array Syntax.Expr) :=
@@ -573,6 +596,7 @@ def signedStmts (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Na
               bindE (signedStmts env ctx n retAty rest) fun rest' =>
                 .ok (.nestedBlock b' :: rest')
           | .continueStmt sp => .error ⟨sp, .unsupportedStmt "continue"⟩
+          | .breakStmt sp => .error ⟨sp, .unsupportedStmt "break"⟩
           | .switchStmt sp _ _ _ => .error ⟨sp, .unsupportedStmt "switch"⟩
 
 def signedBranch (env : SEnv) (ctx : List (String × List Aty × Aty)) (fuel : Nat) (retAty : Option Aty)
@@ -849,6 +873,8 @@ theorem eraseTy_signedTy (layouts : List String)
             all_goals (first | (rcases h with ⟨rfl, rfl⟩; simp [eraseSignedAty]; done) | (split at h ⊢ <;> simp_all [eraseSignedAty]; done) | (exfalso; simp_all; done) | (simp at h; exact False.elim h) | (simp_all [eraseSignedAty]; done) | exact h)
         | _ => simp [eraseTy, scalarElem?] at h
   | vector sp n e => simp [eraseTy] at h
+  | optional sp e => simp [signedTy, eraseTy] at h
+  | errorUnion sp errs ok => simp [signedTy, eraseTy] at h
 
 /-- The runtime parameter ABI types of a signature, with `comptime` parameters
 elided. The types are the original `Aty`s, so an elided runtime `c_int` stays

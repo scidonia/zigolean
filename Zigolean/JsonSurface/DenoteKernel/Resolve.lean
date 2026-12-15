@@ -126,6 +126,8 @@ def eraseTy (layouts : List String) : Syntax.Ty → Except DenoteError (Aty × S
               | none => .error ⟨Syntax.Ty.span elem, .unsupportedType "pointer element"⟩
   | .array sp _ _ => .error ⟨sp, .unsupportedType "array"⟩
   | .vector sp _ _ => .error ⟨sp, .unsupportedType "vector"⟩
+  | .optional sp _ => .error ⟨sp, .unsupportedType "optional"⟩
+  | .errorUnion sp _ _ => .error ⟨sp, .unsupportedType "error union"⟩
 
 /-- Rewrite a type to its erased syntax. -/
 def rewriteTy (layouts : List String) (t : Syntax.Ty) : Except DenoteError Syntax.Ty :=
@@ -445,6 +447,8 @@ def checkExpr (layouts : List String) (ctx : KCallCtx) (fuel : Nat)
           .error ⟨sp, .unsupportedExpr "switch expression"⟩
       | .retExpr sp _ =>
           .error ⟨sp, .unsupportedExpr "return expression"⟩
+      | .orelseExpr sp _ _ =>
+          .error ⟨sp, .unsupportedExpr "orelse"⟩
 
 /-- Check every expression of an argument array. -/
 def checkExprs (layouts : List String) (ctx : KCallCtx) (fuel : Nat)
@@ -605,6 +609,7 @@ def checkStmts (layouts : List String) (ctx : KCallCtx) (retAty : Aty) (fuel : N
               checkBranch layouts ctx retAty n env (.block b)
               checkStmts layouts ctx retAty n env rest
           | .continueStmt sp => throw ⟨sp, .unsupportedStmt "continue"⟩
+          | .breakStmt sp => throw ⟨sp, .unsupportedStmt "break"⟩
           | .switchStmt sp _ _ _ => throw ⟨sp, .unsupportedStmt "switch"⟩
 
 /-- Check a control-flow branch. -/
@@ -745,6 +750,8 @@ def rewriteExpr (layouts : List String) (fuel : Nat) (e : Syntax.Expr) :
           .error ⟨sp, .unsupportedExpr "switch expression"⟩
       | .retExpr sp _ =>
           .error ⟨sp, .unsupportedExpr "return expression"⟩
+      | .orelseExpr sp _ _ =>
+          .error ⟨sp, .unsupportedExpr "orelse"⟩
 
 /-- Rewrite every expression of an array. -/
 def rewriteExprs (layouts : List String) (fuel : Nat) (es : Array Syntax.Expr) :
@@ -869,6 +876,7 @@ def rewriteStmt (layouts : List String) (fuel : Nat) (s : Syntax.Stmt) :
           let b' ← rewriteBlock layouts n b
           pure (.nestedBlock b')
       | .continueStmt sp => .error ⟨sp, .unsupportedStmt "continue"⟩
+      | .breakStmt sp => .error ⟨sp, .unsupportedStmt "break"⟩
       | .switchStmt sp _ _ _ => .error ⟨sp, .unsupportedStmt "switch"⟩
 
 /-- Rewrite a statement list. -/

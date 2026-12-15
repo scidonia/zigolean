@@ -23,7 +23,9 @@ does not change the E1/C9 rejection of literals with no expected type.
 
 The encoder also lowers the opt-in extension forms used by the shipped parser
 slices: switch expressions and switch statements (including `...` range
-patterns), `return` in expression position, and `continue`.
+patterns), `return` in expression position, `continue` and `break`, optional
+and error-union type annotations, `orelse`, and direct first-order calls to
+functions visible in the encoder context.
 -/
 import Zigolean.Theory.ZigSubset.Semantics
 import Zigolean.JsonSurface.Syntax.Parser
@@ -61,6 +63,12 @@ structure EncCtx where
   /-- Explicit integer types for named, unannotated comptime-integer-literal
   locals in pinned source slices. This is a per-context fact, not a default. -/
   comptimeLocalTypes : List (String × Ty) := []
+  /-- Functions already encoded before this source slice, included in the
+  emitted program ahead of the newly encoded functions. -/
+  baseFuncs : List Func := []
+  /-- Callable signatures of the base and already encoded functions: name,
+  function id, parameter types, and result type. -/
+  funcSigs : List (String × Nat × List Ty × Ty) := []
   next : Nat := 0
   retTy : Ty := .unit
   spans : EncSpans
@@ -80,22 +88,22 @@ def decodeCharLit (text : String) : Option Nat :=
   | ['\\', '"'] => some 0x22
   | _ => none
 
-/-- Whether a field read through pointer type `bty` is modeled: only a scalar
-field whose layout entry supplies an in-bounds offset is readable. -/
+/-- Whether a field read through pointer type `bty` is modeled: a scalar
+field, pointer-valued field, optional pointer, or plain-struct field whose
+layout entry supplies an in-bounds slot offset. -/
 private def encPtrFieldOK (ctx : EncCtx) (bty : Ty) (name : String)
     (fty : Ty) : Bool :=
   match bty with
   | .ptr _ elem =>
-      fieldReadable? fty &&
-        (match elem with
-         | .strct nm _ _ =>
-             match ctx.layout.lookup nm, fty.byteSize? with
-             | some entry, some sz =>
-                 match lookupPair? entry.offsets name with
-                 | some off => decide (off + sz ≤ entry.size)
-                 | none => false
-             | _, _ => false
-         | _ => false)
+      (match elem with
+       | .strct nm _ _ =>
+           match ctx.layout.lookup nm, fieldSlotSize? ctx.layout fty with
+           | some entry, some sz =>
+               match lookupPair? entry.offsets name with
+               | some off => decide (off + sz ≤ entry.size)
+               | none => false
+           | _, _ => false
+       | _ => false)
   | _ => true
 
 partial def resolveEncTy (types : List (String × Ty))
@@ -148,6 +156,18 @@ partial def resolveEncTy (types : List (String × Ty))
       match resolveEncTy types elem with
       | .ok e => .ok (.vector lanes e)
       | .error msg => .error msg
+  | .optional _ elem =>
+      match resolveEncTy types elem with
+      | .ok e => .ok (.optional e)
+      | .error msg => .error msg
+  | .errorUnion _ errs ok =>
+      match resolveEncTy types errs with
+      | .error msg => .error msg
+      | .ok (.errorUnion codes _) =>
+          match resolveEncTy types ok with
+          | .error msg => .error msg
+          | .ok okTy => .ok (.errorUnion codes okTy)
+      | .ok _ => .error "error-union prefix is not a named error set"
 
 partial def lookupLocal (ctx : EncCtx) (n : String) :
     Option (LocalId × Ty × Mutability) :=
@@ -232,6 +252,17 @@ partial def inferEncTy (ctx : EncCtx)
       | Zigolean.JsonSurface.Syntax.SwitchArm.mk _ body _ :: _ =>
           inferEncTy ctx body
       | [] => inferEncTy ctx dflt
+  | .call _ callee _ =>
+      match callee with
+      | .ident _ n =>
+          match ctx.funcSigs.find? (fun p => p.1 == n) with
+          | some (_, _, _, ret) => some ret
+          | none => none
+      | _ => none
+  | .orelseExpr _ e _ =>
+      match inferEncTy ctx e with
+      | some (.optional t) => some t
+      | _ => none
   | .retExpr _ _ => none
   | .builtin _ .asCast (.asArg t _) =>
       (resolveEncTy ctx.types t).toOption
@@ -328,6 +359,68 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
       | none => .ok (.boolLit sp b, .bool)
       | some .bool => .ok (.boolLit sp b, .bool)
       | some t => .error s!"bool literal where {reprStr t} expected"
+  | .nullLit _ =>
+      match expected with
+      | some ty@(.optional _) => .ok (.nullLit sp ty, ty)
+      | _ => .error "null literal needs an expected optional type"
+  | .orelseExpr _ e d =>
+      let resTy? : Option Ty :=
+        match expected with
+        | some t => some t
+        | none =>
+            match inferEncTy ctx e with
+            | some (.optional t) => some t
+            | _ => none
+      match resTy? with
+      | none => .error "cannot infer orelse result type"
+      | some t =>
+          match encodeEncExpr ctx false (some (.optional t)) e,
+                encodeEncExpr ctx false (some t) d with
+          | .ok (ee, ety), .ok (de, dty) =>
+              if ety == .optional t && dty == t then
+                let res : Expr := .orelseE sp t ee de
+                match expected with
+                | none => .ok (res, t)
+                | some T =>
+                    if T == t then .ok (res, t)
+                    else if castOK .ascribe t T then
+                      .ok (.cast sp .ascribe T res, T)
+                    else .error s!"orelse result {reprStr t} where {reprStr T} expected"
+              else .error "orelse operand type mismatch in Z0 source encoder"
+          | .error msg, _ => .error msg
+          | _, .error msg => .error msg
+  | .call _ callee args =>
+      let target : Option (String × Nat × List Ty × Ty × List Zigolean.JsonSurface.Syntax.Expr) :=
+        match callee with
+        | .ident _ n =>
+            match ctx.funcSigs.find? (fun p => p.1 == n) with
+            | some (_, fid, ps, ret) => some (n, fid, ps, ret, args.toList)
+            | none => none
+        | _ => none
+      match target with
+      | none => .error "unsupported call target in Z0 source encoder"
+      | some (name, fid, ps, ret, argExprs) =>
+          if argExprs.length ≠ ps.length then
+            .error s!"call {name} arity mismatch"
+          else
+            let step : Zigolean.JsonSurface.Syntax.Expr × Ty → Except String Expr :=
+              fun xt =>
+                match encodeEncExpr ctx false (some xt.2) xt.1 with
+                | .error msg => .error msg
+                | .ok (xe, xety) =>
+                    if xety == xt.2 then .ok xe
+                    else .error "call argument type mismatch in Z0 source encoder"
+            match (argExprs.zip ps).mapM step with
+            | .error msg => .error msg
+            | .ok aes =>
+                let res : Expr := .call sp fid ret aes
+                match expected with
+                | none => .ok (res, ret)
+                | some t =>
+                    if ret == t then .ok (res, ret)
+                    else if castOK .ascribe ret t then
+                      .ok (.cast sp .ascribe t res, t)
+                    else .error s!"call result {reprStr ret} where {reprStr t} expected"
   | .ident _ n =>
       match lookupLocal ctx n with
       | some p =>
@@ -884,7 +977,14 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
               if rest.isEmpty then .ok r
               else .ok (.seq ctx.spans.stmtSpan r restE)
       | .ret _ (some e) =>
-          match encodeEncExpr ctx true (some ctx.retTy) e with
+          let enc : Except String (Expr × Ty) :=
+            match encodeEncExpr ctx true (some ctx.retTy) e with
+            | .ok r => .ok r
+            | .error msg =>
+                match ctx.retTy with
+                | .errorUnion _ ok => encodeEncExpr ctx true (some ok) e
+                | _ => .error msg
+          match enc with
           | .error msg => .error msg
           | .ok (ee, _) =>
               let r : Stmt := .ret ctx.spans.stmtSpan ee
@@ -1168,6 +1268,13 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
           | .ok restE =>
               if rest.isEmpty then .ok c
               else .ok (.seq ctx.spans.stmtSpan c restE)
+      | .breakStmt _ =>
+          let b : Stmt := .brk ctx.spans.stmtSpan
+          match encodeEncBlockStmts ctx rest with
+          | .error msg => .error msg
+          | .ok restE =>
+              if rest.isEmpty then .ok b
+              else .ok (.seq ctx.spans.stmtSpan b restE)
       | .switchStmt _ scrut arms dflt =>
           match inferEncTy ctx scrut with
           | none => .error "cannot infer switch scrutinee type"
@@ -1265,6 +1372,10 @@ partial def encodeEncFn (ctx : EncCtx) (fid : Nat)
                                   ret := ret
                                   body := bodyZ }
 
+private def fnDeclName (f : Zigolean.JsonSurface.Syntax.FnDecl) : String :=
+  match f with
+  | .mk name _ _ _ _ _ _ _ _ => name
+
 partial def encodeEncItems (ctx : EncCtx)
     (items : List Zigolean.JsonSurface.Syntax.Item) (funcs : List Func) :
     Except String (EncCtx × List Func) :=
@@ -1306,9 +1417,15 @@ partial def encodeEncItems (ctx : EncCtx)
                     match xs with
                     | [] => .ok (c, fs)
                     | .fnDecl f :: more =>
-                        match encodeEncFn c fs.length f with
+                        let fid := c.baseFuncs.length + fs.length
+                        match encodeEncFn c fid f with
                         | .error msg => .error msg
-                        | .ok fn => encStructFns c (fs ++ [fn]) more
+                        | .ok fn =>
+                            let c' := { c with
+                              funcSigs := c.funcSigs ++
+                                [(fnDeclName f, fid,
+                                  fn.params.map (fun p => p.ty), fn.ret)] }
+                            encStructFns c' (fs ++ [fn]) more
                     | .field _ :: more => encStructFns c fs more
                   match encStructFns ctx1 funcs sItems.toList with
                   | .error msg => .error msg
@@ -1337,9 +1454,14 @@ partial def encodeEncItems (ctx : EncCtx)
                       if !g.wf then .error s!"global {name} fails well-formedness"
                       else encodeEncItems { ctx with globals := ctx.globals ++ [g] } rest funcs
       | .fnItem f =>
-          match encodeEncFn ctx funcs.length f with
+          let fid := ctx.baseFuncs.length + funcs.length
+          match encodeEncFn ctx fid f with
           | .error msg => .error msg
-          | .ok fn => encodeEncItems ctx rest (funcs ++ [fn])
+          | .ok fn =>
+              let ctx' := { ctx with
+                funcSigs := ctx.funcSigs ++
+                  [(fnDeclName f, fid, fn.params.map (fun p => p.ty), fn.ret)] }
+              encodeEncItems ctx' rest (funcs ++ [fn])
       | _ => .error "unsupported top-level item in Z0 source encoder"
 
 partial def encodeJsonModule (ctx : EncCtx)
@@ -1349,10 +1471,10 @@ partial def encodeJsonModule (ctx : EncCtx)
   | .ok (ctx', funcs) =>
       if funcs.isEmpty then .error "no function to encode"
       else .ok
-        { funcs := funcs
+        { funcs := ctx'.baseFuncs ++ funcs
           externs := []
           asserts := []
-          entry := 0
+          entry := ctx'.baseFuncs.length
           layout := ctx'.layout
           globals := ctx'.globals
           tables := ctx'.tables }

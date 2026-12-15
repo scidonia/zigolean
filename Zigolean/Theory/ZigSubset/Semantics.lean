@@ -216,19 +216,6 @@ def liftAccessExcept {α : Type} : Except AccessFault α → Except SemFault α
   | .ok x => .ok x
   | .error f => .error (liftAccess f)
 
-/-- The core type that gives a pointer descriptor its byte width. Only byte
-widths the model's `Core.Ty` can express are mapped. -/
-def Ty.toCoreTy? : Ty → Option Core.Ty
-  | .bool => some .bool
-  | .int _ 8 => some .u8
-  | .int _ 32 => some .u32
-  | .int _ 64 => some .u64
-  | .f64 => some .u64
-  | .ptr _ _ => some (.ptr false .u8)
-  | .manyPtr _ _ => some (.manyPtr false .u8)
-  | .sentinelPtr _ _ => some (.manyPtr false .u8)
-  | .slice _ _ => some .sliceConstU8
-  | _ => none
 
 /-! ## Value operations -/
 
@@ -578,10 +565,10 @@ def evalIndex (h : Heap) (base idx : Val) : Except SemFault Val :=
   | .singlePtr _ _, some _ => .error (.mem .outOfBounds)
   | _, _ => .error .typeMismatch
 
-/-- Write the scalar fields of a struct value into the heap at a pointer whose
-byte offset already names the struct's first byte. Each field's offset comes
-from the supplied inner layout table; bytes are written little-endian through
-the pin model. -/
+/-- Write the leaf fields of a struct value into the heap at a pointer whose
+byte offset already names the struct's first byte. Scalar fields are written
+little-endian through the pin model and representable pointer-shaped fields
+are packed; each field's offset comes from the supplied inner layout table. -/
 def writeStructFields? (d : PtrDesc) (v : Val) (h : Heap)
     (fields : List (String × Ty)) (offsets : List (String × Nat))
     (size : Nat) : Except SemFault Heap :=
@@ -601,9 +588,10 @@ def writeStructFields? (d : PtrDesc) (v : Val) (h : Heap)
       | _, _, _, _ => .error .unsupportedLayout
 
 /-- Store one field of a struct through a single-item pointer: a scalar field
-through the pin model's checked little-endian byte store, or a plain struct
-field by writing its scalar fields at the outer and inner layout offsets. The
-field offsets come from the program's aggregate layout table. -/
+through the pin model's checked little-endian byte store, a representable
+pointer-shaped field by packed storage, or a one-level plain struct field by
+writing its leaf fields at the outer and inner layout offsets. The field
+offsets come from the program's aggregate layout table. -/
 def storePtrField? (p : Program) (d : PtrDesc) (elemTy : Ty) (field : String)
     (v : Val) (h : Heap) : Except SemFault Heap :=
   match elemTy with
@@ -644,10 +632,51 @@ def storePtrField? (p : Program) (d : PtrDesc) (elemTy : Ty) (field : String)
       | _, _ => .error .unsupportedLayout
   | _ => .error .typeMismatch
 
+/-- Read one leaf field value at an absolute byte offset from the byte heap,
+decoding scalar, pointer, and optional-pointer values. A nested struct field is
+refused. -/
+def readStructField? (p : Program) (d : PtrDesc) (h : Heap)
+    (abs : Nat) (sz : Nat) (ft : Ty) : Except SemFault Val :=
+  match ft with
+  | .strct _ _ _ => .error .unsupportedLayout
+  | _ =>
+      match ft.toCoreTy?, ft.byteSize? with
+      | some core, some fs =>
+          if fs = sz then
+            let fd : PtrDesc :=
+              { alloc := d.alloc, offset := abs, elem := core,
+                isConst := d.isConst, many := false }
+            liftAccessExcept (PtrOps.readVal? fd ft h 0)
+          else .error .unsupportedLayout
+      | _, _ => .error .unsupportedLayout
+
+/-- Read every leaf field of a one-level plain-struct field image from the
+byte heap in declaration order. The recursion is structural on the field list,
+so every sibling field uses the same depth and a struct of any field count is
+read; nested struct fields are refused. -/
+def readStructFields? (p : Program) (d : PtrDesc) (h : Heap)
+    (size baseAbs : Nat) (ffs : List (String × Ty))
+    (offsets : List (String × Nat)) : Except SemFault (List (String × Val)) :=
+  match ffs with
+  | [] => .ok []
+  | (fn, ft) :: rest =>
+      match lookupPair? offsets fn, fieldSlotSize? p.layout ft with
+      | some sub, some sz =>
+          if sub + sz ≤ size then
+            match readStructField? p d h (baseAbs + sub) sz ft with
+            | .error f => .error f
+            | .ok v =>
+                match readStructFields? p d h size baseAbs rest offsets with
+                | .error f => .error f
+                | .ok vs => .ok ((fn, v) :: vs)
+          else .error .unsupportedLayout
+      | _, _ => .error .unsupportedLayout
+
 /-- Read one field of a struct through a single-item pointer: a scalar field
 at its layout-table offset through the pin model's checked little-endian byte
-read. Pointer-valued and aggregate fields carry provenance or layout the byte
-heap does not model and are refused. -/
+read, a pointer-valued or optional-pointer field by decoding the packed
+address stored in its 8-byte slot, and a plain-struct field by reading its
+subfields at the inner layout offsets. -/
 def readPtrField? (p : Program) (d : PtrDesc) (elemTy : Ty) (field : String)
     (h : Heap) : Except SemFault Val :=
   match elemTy with
@@ -657,6 +686,16 @@ def readPtrField? (p : Program) (d : PtrDesc) (elemTy : Ty) (field : String)
           match lookupPair? entry.offsets field with
           | some off =>
               match fty with
+              | .strct fname _ ffs =>
+                  match p.layout.lookup fname with
+                  | none => .error .unsupportedLayout
+                  | some fentry =>
+                      if off + fentry.size ≤ entry.size then
+                        match readStructFields? p d h fentry.size
+                            (d.offset + off) ffs fentry.offsets with
+                        | .ok fs => .ok (.strct fty fs)
+                        | .error f => .error f
+                      else .error .unsupportedLayout
               | .bool | .int _ 8 | .int _ 32 | .int _ 64 | .f64 =>
                   match fty.toCoreTy?, fty.byteSize? with
                   | some core, some sz =>
@@ -667,6 +706,18 @@ def readPtrField? (p : Program) (d : PtrDesc) (elemTy : Ty) (field : String)
                         liftAccessExcept (PtrOps.readVal? fd fty h 0)
                       else .error .unsupportedLayout
                   | _, _ => .error .unsupportedLayout
+              | .ptr _ _ | .manyPtr _ _ | .optional _ =>
+                  if ptrFieldOK fty then
+                    match fty.toCoreTy?, fty.byteSize? with
+                    | some core, some sz =>
+                        if off + sz ≤ entry.size then
+                          let fd : PtrDesc :=
+                            { alloc := d.alloc, offset := d.offset + off, elem := core,
+                              isConst := d.isConst, many := false }
+                          liftAccessExcept (PtrOps.readVal? fd fty h 0)
+                        else .error .unsupportedLayout
+                    | _, _ => .error .unsupportedLayout
+                  else .error .unsupportedLayout
               | _ => .error .unsupportedLayout
           | none => .error .unsupportedLayout
       | _, _ => .error .unsupportedLayout

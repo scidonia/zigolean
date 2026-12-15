@@ -9,8 +9,10 @@ range, source text, and SHA-256) and a Z0 `Func` produced at build time by
 the recorded Z0 program; `Checks.lean` checks each slice text at its recorded
 line range, and the recorded SHA-256 digests are verified out of band
 (`sed -n 'start,endp' file | sha256sum`); the denotation theorems below prove
-what that program computes. The parser/encoder is not a verified Zig compiler;
-it establishes the source-AST-to-Z0 link for these slices only.
+what those programs compute where present. The `Parser.skipWs` pin currently
+has an encoding guard and an `isWs` callee theorem only; its own denotation is
+open. The parser/encoder is not a verified Zig compiler; it establishes the
+source-AST-to-Z0 link for these slices only.
 -/
 import Zigolean.Theory.ZigSubset.SourceClosure.Encoding
 import Zigolean.Theory.ZigSubset.SourceClosure.Bitwise
@@ -179,6 +181,18 @@ def failDepthFusedSourceText : String :=
   "    fn failDepth(self: *Parser, offset: u64) ScanError {\n" ++
   "        self.refusal = .{ .reason = sink.reason_depth_exceeded, .offset = offset, .depth = true };\n" ++
   "        return error.Refused;\n" ++
+  "    }\n"
+
+def skipWsFusedSourceText : String :=
+  "    fn skipWs(self: *Parser) void {\n" ++
+  "        const d = self.doc;\n" ++
+  "        const n = self.n;\n" ++
+  "        var i = self.i;\n" ++
+  "        while (i < n) {\n" ++
+  "            if (!isWs(d[@intCast(i)])) break;\n" ++
+  "            i += 1;\n" ++
+  "        }\n" ++
+  "        self.i = i;\n" ++
   "    }\n"
 
 def neLitSinkSourceText : String :=
@@ -581,6 +595,8 @@ def parserFieldsFusedSha256 : String :=
   "06b81f24eee5054b373b416b07be24bdcb330289623a7863be31c48b84bcb6f0"
 def failDepthFusedSha256 : String :=
   "ee5dd6bcb8044de8ad7cc952f0d951d691432e57fa2e3d6d466531eed0e97bf5"
+def skipWsFusedSha256 : String :=
+  "0daac0a46620256c0a5cf54f5d7155e248df6c94e590848be6cf67ffd648a0f5"
 def neLitSinkSha256 : String :=
   "95428b06bb0718a133e3e435ca7ea78b9a2320ac683ae2b30a402e21ebe4e16a"
 def hasNoncharByteSinkSha256 : String :=
@@ -738,6 +754,8 @@ def sourcePins : List SourcePin :=
       parserFieldsFusedSourceText, parserFieldsFusedSha256⟩,
     ⟨"Parser.fail/Parser.failDepth", "python/src/zigolean_fused_ext.zig", 212, 220,
       failDepthFusedSourceText, failDepthFusedSha256⟩,
+    ⟨"Parser.skipWs", "python/src/zigolean_fused_ext.zig", 222, 231,
+      skipWsFusedSourceText, skipWsFusedSha256⟩,
     ⟨"sink.reason_depth_exceeded", "python/src/zigolean_sink.zig", 103, 103,
       sinkReasonDepthSourceText, sinkReasonDepthSha256⟩,
     ⟨"sink.neLit", "python/src/zigolean_sink.zig", 362, 384,
@@ -793,7 +811,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 40 := by decide
+theorem sourcePins_count : sourcePins.length = 41 := by decide
 
 
 theorem sourcePins_digests :
@@ -1616,6 +1634,49 @@ def fusedErrorProgram : Program :=
     globals := fusedErrorGlobals,
     tables := [] }
 
+/-- The source-encoded `Parser.skipWs` slice: pointer-valued `doc` field read,
+calls to the already encoded `isWs`, a loop with an extended `break`, and the
+scalar `self.i` store. -/
+def skipWsFunc : Func :=
+  let s : Span := s100
+  let selfTy : Ty := parserPtrTy
+  let docTy : Ty := .manyPtr true Ty.u8
+  let selfE : Expr := .local s 0 selfTy
+  let docE : Expr := .field s docTy selfE "doc"
+  let nE : Expr := .field s Ty.u64 selfE "n"
+  let iE : Expr := .field s Ty.u64 selfE "i"
+  let dLoc : Expr := .local s 1 docTy
+  let nLoc : Expr := .local s 2 Ty.u64
+  let iLoc : Expr := .local s 3 Ty.u64
+  let cond : Expr := .binop s .bool .lt iLoc nLoc
+  let dAt : Expr := .index s Ty.u8 dLoc
+    (.cast s .intCast Ty.usize iLoc)
+  let callIsWs : Expr := .call s 0 Ty.bool [dAt]
+  let notIsWs : Expr := .unop s .bool .not callIsWs
+  let inc : Stmt :=
+    .assign s 3 (.binop s Ty.u64 .add iLoc (.intLit s Ty.u64 1))
+  let incSeq : Stmt := .seq s inc (.skip s)
+  let bodyS : Stmt :=
+    .seq s (.ite s notIsWs (.brk s) (.skip s)) incSeq
+  let whileS : Stmt := .while s cond none bodyS
+  let storeSeq : Stmt :=
+    .seq s (.storeField s selfE "i" iLoc) (.skip s)
+  let loopStore : Stmt := .seq s whileS storeSeq
+  let declI : Stmt := .decl s .var 3 Ty.u64 iE loopStore
+  let declN : Stmt := .decl s .const 2 Ty.u64 nE declI
+  let declD : Stmt := .decl s .const 1 docTy docE declN
+  { span := s
+    id := 1
+    params := [⟨s, 0, selfTy⟩]
+    ret := .unit
+    body := declD }
+
+def skipWsProgram : Program :=
+  { funcs := [isWsFunc, skipWsFunc],
+    externs := [], asserts := [], entry := 1,
+    layout := parserErrorLayout,
+    globals := [], tables := [] }
+
 /-! ## Extension slice programs -/
 
 /-- The ordered `Reject` and `reason_*` scalar constants pinned at
@@ -2235,6 +2296,14 @@ private def errorFlowCtx : EncCtx :=
     layout := parserErrorLayout,
     spans := uniformSpans }
 
+private def skipWsCtx : EncCtx :=
+  { tables := [],
+    types := [("Parser", parserTy)],
+    baseFuncs := [isWsFunc],
+    funcSigs := [("isWs", 0, [Ty.u8], .bool)],
+    layout := parserErrorLayout,
+    spans := uniformSpans }
+
 #guard (match encodeSourceCtx? (plainCtx uniformSpans) refusalFusedSourceText with
   | some c =>
       c.types.find? (fun p => p.1 == "Refusal") == some ("Refusal", refusalTy) &&
@@ -2250,6 +2319,12 @@ private def errorFlowCtx : EncCtx :=
       p.globals == fusedErrorGlobals &&
       p.layout == parserErrorLayout &&
       p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 0
+  | none => false)
+
+#guard (match encodeSourceExt? skipWsCtx skipWsFusedSourceText with
+  | some p => p.funcs == [isWsFunc, skipWsFunc] &&
+    p.globals.isEmpty && p.layout == parserErrorLayout &&
+    p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 1
   | none => false)
 
 private def rejectConstantsCtx? : Option EncCtx :=
@@ -2624,6 +2699,66 @@ private theorem runRaw_ret_pure (p : Program) (f : Func) (e : Expr)
     rw [hCall]
     rfl
   simpa [stP] using hrun
+
+theorem isWs_call_task (p : Program) (st : State) (c fuel : Nat)
+    (hfunc : p.func? 0 = some isWsFunc) (hc : c < 2 ^ 8)
+    (hfuel : 63 ≤ fuel) :
+    runTask p ExternOracle.never fuel
+        (.call 0 [Val.scalar (.int false 8 c)] st) =
+      .run (.ok (.scalar (.bool (Zigolean.ParserProof.Core.isWsSpace c)))
+        { st with env := st.env, defers := st.defers }) := by
+  let f := isWsFunc
+  let e := Expr.binop s100 .bool .or
+    (Expr.binop s100 .bool .or
+      (Expr.binop s100 .bool .or
+        (Expr.binop s100 .bool .eq (Expr.local s100 0 Ty.u8) (Expr.intLit s100 Ty.u8 0x20))
+        (Expr.binop s100 .bool .eq (Expr.local s100 0 Ty.u8) (Expr.intLit s100 Ty.u8 0x0A)))
+      (Expr.binop s100 .bool .eq (Expr.local s100 0 Ty.u8) (Expr.intLit s100 Ty.u8 0x0D)))
+    (Expr.binop s100 .bool .eq (Expr.local s100 0 Ty.u8) (Expr.intLit s100 Ty.u8 0x09))
+  let arg : Val := .scalar (.int false 8 c)
+  let stP : State :=
+    { st with env := Env.ofParams f.params [arg], defers := [] }
+  let result : Val := .scalar (.bool (Zigolean.ParserProof.Core.isWsSpace c))
+  obtain ⟨K, rfl⟩ : ∃ K, fuel = K + 3 := ⟨fuel - 3, by omega⟩
+  have heval : evalPureExpr p stP e = some (result, stP) := by
+    simp [evalPureExpr, e, stP, f, isWsFunc, result, arg, Env.ofParams,
+      Env.lookup, Val.ofIntAt?, SVal.ofIntAt?, ofIntAt_u8 c hc,
+      Zigolean.ParserProof.Core.isWsSpace, nat_beq_eq_decide]
+  have hdep : exprDepth e ≤ K := by
+    have h60 : exprDepth e ≤ 60 := by decide
+    omega
+  have hExpr : runTask p ExternOracle.never K (.expr stP e) =
+      .ev (.ok result stP) :=
+    runTask_expr_pure p ExternOracle.never K e stP result stP hdep heval
+  have hty : result.hasTy f.ret = true := by
+    simp [result, f, isWsFunc, Val.hasTy, Val.ty?, ty_beq_self]
+  have hRet : runTask p ExternOracle.never (K + 1)
+      (.stmt stP (.ret f.span e)) = .ex (.returned result stP) :=
+    runTask_stmt_ret p ExternOracle.never K stP f.span e result stP hExpr
+  have hBody : f.body = .ret f.span e := rfl
+  have hStmt : runTask p ExternOracle.never (K + 1)
+      (.stmt stP f.body) = .ex (.returned result stP) := by
+    rw [hBody]; exact hRet
+  have hBlock : runTask p ExternOracle.never (K + 2)
+      (.stmt stP (Stmt.block f.span f.body)) =
+      .ex (.returned result stP) := by
+    have hb : runTask p ExternOracle.never (K + 1)
+        (.stmt { stP with defers := [] } f.body) =
+        .ex (.returned result stP) := by
+      have hdef : stP.defers = [] := rfl
+      simpa [hdef] using hStmt
+    exact runTask_stmt_block_returned p ExternOracle.never K stP f.span
+      f.body result stP hb rfl
+  have hlen : ([arg] : List Val).length = f.params.length := rfl
+  have hCall := runTask_call_returned p ExternOracle.never (K + 2) 0 [arg]
+    st f result stP hfunc hlen (by
+      have hbody : runTask p ExternOracle.never (K + 2)
+          (.stmt { st with env := Env.ofParams f.params [arg], defers := [] }
+            (Stmt.block f.span f.body)) =
+          .ex (.returned result stP) := by
+        simpa [stP] using hBlock
+      exact hbody) hty
+  simpa [stP, arg, result, f] using hCall
 
 theorem isWs_program_wf : isWsProgram.wf = true := by decide
 

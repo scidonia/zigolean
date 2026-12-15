@@ -405,11 +405,48 @@ private def ptrFieldHeap : Heap :=
   Heap.empty.setAlloc 0
     { extent := 8, bytes := fun _ => 0, init := fun j => decide (j < 8) }
 
-theorem witness_fieldRead_pointerField_refused :
+private def ptrFieldAlloc : Alloc :=
+  { extent := 8, bytes := fun _ => 0, init := fun j => decide (j < 8) }
+
+private theorem ptrFieldAlloc_uninit (n : Nat) (hn : n ≤ 8) :
+    Ptr.uninit? ptrFieldAlloc 0 n = none := by
+  induction n with
+  | zero => rfl
+  | succ k ih =>
+      have hk : k < 8 := by omega
+      have hread : ptrFieldAlloc.readable (0 + k) = true := by
+        simp [ptrFieldAlloc, Alloc.readable, Alloc.inBounds, hk]
+      change (if ptrFieldAlloc.readable (0 + k) then
+        Ptr.uninit? ptrFieldAlloc 0 k
+        else some MemFault.uninitializedRead) = none
+      rw [hread]
+      simpa using ih (by omega)
+
+private theorem ptrFieldAlloc_bytes (base n : Nat) :
+    Ptr.bytesNat ptrFieldAlloc base n = 0 := by
+  induction n generalizing base with
+  | zero => rfl
+  | succ k ih =>
+      have hb : ptrFieldAlloc.bytes (base + k) = 0 := rfl
+      change Nat.shiftLeft (ptrFieldAlloc.bytes (base + k)).toNat (8 * k) +
+        Ptr.bytesNat ptrFieldAlloc base k = 0
+      rw [hb]
+      simp [ih base]
+
+theorem witness_fieldRead_pointerField_zero :
     readPtrField? ptrFieldProgram fieldPtr ptrFieldTy "p" ptrFieldHeap =
-      .error .unsupportedLayout := by
+      .ok (.manyPtr
+        { alloc := 0, offset := 0, elem := .u8, isConst := true, many := true }
+        Ty.u8) := by
+  have hbytes : (Zigolean.Core.Ty.manyPtr false Zigolean.Core.Ty.u8).bytes = 8 := rfl
+  have hext : ptrFieldAlloc.extent = 8 := rfl
+  have hlook : ptrFieldHeap.lookup 0 = some ptrFieldAlloc := by
+    simp [ptrFieldHeap, ptrFieldAlloc, Heap.setAlloc, Heap.lookup, Heap.empty]
   simp [readPtrField?, ptrFieldProgram, ptrFieldTy, fieldPtr,
-    LayoutTable.lookup, lookupPair?, Ty.manyPtr, Ty.toCoreTy?, Ty.byteSize?]
+    LayoutTable.lookup, lookupPair?, Ty.manyPtr, Ty.toCoreTy?, Ty.byteSize?,
+    PtrOps.readVal?, Ptr.read?, Ptr.readFault?, hlook, hbytes, hext,
+    ptrFieldAlloc_uninit 8 (by omega), ptrFieldAlloc_bytes 0 8,
+    Val.ofIntAt?, Val.decodePackedPtr?, liftAccessExcept, ptrFieldOK]
 
 #print axioms runTask_expr_splatArray
 #print axioms witness_arraySplat_eval
@@ -417,6 +454,6 @@ theorem witness_fieldRead_pointerField_refused :
 #print axioms witness_fieldRead_compoundAssign
 #print axioms fieldInc_program_wf
 #print axioms witness_fieldRead_offset8
-#print axioms witness_fieldRead_pointerField_refused
+#print axioms witness_fieldRead_pointerField_zero
 
 end Zigolean.Theory.ZigSubset.SourceClosure

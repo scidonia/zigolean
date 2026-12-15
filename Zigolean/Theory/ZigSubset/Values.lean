@@ -100,9 +100,39 @@ def ty? : Val → Option Ty
   | .strct t _ => some t
   | .fnPtr t _ => some t
 
-/-- Build an integer value at a type. -/
-def ofIntAt? (t : Ty) (n : Nat) : Option Val :=
-  (SVal.ofIntAt? t n).map Val.scalar
+/-- Decode a packed 32.32 (allocation identity, byte offset) address into a
+pointer value at the requested pointer type, using the field type's constant
+element type. -/
+def decodePackedPtr? (isConst many : Bool) (elem : Ty) (n : Nat) : Option Val :=
+  if n < 2 ^ 64 then
+    match elem.toCoreTy? with
+    | some core =>
+        let d : PtrDesc :=
+          { alloc := n / 2 ^ 32, offset := n % 2 ^ 32, elem := core,
+            isConst := isConst, many := many }
+        some (if many then .manyPtr d elem else .singlePtr d elem)
+    | none => none
+  else none
+
+/-- Build a value at a type. Scalars use the scalar constructor; pointer and
+optional-pointer types decode the packed address the field store wrote. -/
+def ofIntAt? : Ty → Nat → Option Val
+  | .ptr c elem, n => decodePackedPtr? c false elem n
+  | .manyPtr c elem, n => decodePackedPtr? c true elem n
+  | .optional e, n =>
+      if ptrFieldOK (.optional e) then
+        if n < 2 ^ 64 then
+          match e with
+          | .ptr c elem =>
+              if n = 0 then some (.opt e none)
+              else (decodePackedPtr? c false elem (n - 1)).map (fun v => .opt e (some v))
+          | .manyPtr c elem =>
+              if n = 0 then some (.opt e none)
+              else (decodePackedPtr? c true elem (n - 1)).map (fun v => .opt e (some v))
+          | _ => none
+        else none
+      else (SVal.ofIntAt? (.optional e) n).map Val.scalar
+  | t, n => (SVal.ofIntAt? t n).map Val.scalar
 
 /-- The natural reading of an integer scalar. -/
 def asNat? : Val → Option Nat

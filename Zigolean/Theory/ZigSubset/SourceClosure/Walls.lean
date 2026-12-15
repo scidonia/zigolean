@@ -91,7 +91,7 @@ def wallRows : List WallRow :=
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "out.status = sink.status_ok;"
       status := "wall"
-      reason := "the scalar pointer-field write form is encoded, but materializeInner also uses optionals, error unions, catch, switch, defer, and extern calls that are not modeled" },
+      reason := "the scalar pointer-field write form is encoded, but materializeInner also uses try/catch, defer, method calls, and extern calls that are not modeled" },
     -- G5: array `@splat` is modeled and witnessed (`Features.lean`), but the
     -- containing token_end comptime block is still unencoded; remaining SIMD
     -- forms are other SIMD uses (vector @ctz/@clz remain unmodeled).
@@ -350,7 +350,7 @@ def remainingUnsupported : List String :=
     "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned arithmetic and scalar-pointer addition subset",
     "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), @clz and vector @ctz, @intFromBool, @memcpy/@memset",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
-    "method receivers, pointer-valued field reads, pointer-field writes of aggregate fields containing aggregates or non-core field layouts, labelled blocks, slice for-loops and runtime aggregate layout",
+    "method receivers, nested-aggregate or non-core pointer field reads/writes and layouts, labelled blocks, slice for-loops and runtime aggregate layout",
     "atomics/volatile access, anytype/comptime type generics, and computed table initializers" ]
 
 /-- The wall manifest is non-empty. -/

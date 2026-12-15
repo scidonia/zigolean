@@ -86,6 +86,8 @@ mutual
     | manyPtr (span : Span) (isConst : Bool) (elem : Ty)
     | ptr (span : Span) (isConst : Bool) (align : Option Expr) (elem : Ty)
     | vector (span : Span) (lanes : Nat) (elem : Ty)
+    | optional (span : Span) (elem : Ty)
+    | errorUnion (span : Span) (errs : Ty) (ok : Ty)
 
   /-- The argument shape of one builtin call. -/
   inductive BuiltinArgs where
@@ -119,6 +121,7 @@ mutual
     | switchExpr (span : Span) (scrut : Expr) (arms : Array SwitchArm)
         (dflt : Expr)
     | retExpr (span : Span) (value : Expr)
+    | orelseExpr (span : Span) (e d : Expr)
 
   /-- One arm of an extended `switch` expression: pattern, body, span. -/
   inductive SwitchArm where
@@ -177,6 +180,7 @@ mutual
     | ret (span : Span) (value : Option Expr)
     | nestedBlock (b : Block)
     | continueStmt (span : Span)
+    | breakStmt (span : Span)
     | switchStmt (span : Span) (scrut : Expr) (arms : Array SwitchStmtArm)
         (dflt : Option Branch)
 
@@ -215,6 +219,8 @@ def span : Ty → Span
   | .manyPtr s _ _ => s
   | .ptr s _ _ _ => s
   | .vector s _ _ => s
+  | .optional s _ => s
+  | .errorUnion s _ _ => s
 
 end Ty
 
@@ -243,6 +249,7 @@ def span : Expr → Span
   | .comptimeExpr s _ => s
   | .switchExpr s _ _ _ => s
   | .retExpr s _ => s
+  | .orelseExpr s _ _ => s
 
 end Expr
 
@@ -340,6 +347,7 @@ def span : Stmt → Span
   | .ret s _ => s
   | .nestedBlock b => (match b with | .mk _ bs => bs)
   | .continueStmt s => s
+  | .breakStmt s => s
   | .switchStmt s _ _ _ => s
 
 end Stmt
