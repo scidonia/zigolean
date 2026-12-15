@@ -3,10 +3,11 @@ Exact wall manifest for the shipped encoder/parser slices. Each row names one
 source form outside the Z0/JsonSurface denotation with its working-file anchor
 and reason. `SourceClosure.Checks` checks every anchor in the working tree and
 fails elaboration if one is absent. No wall row is a theorem assumption. The
-`specialMask` and `sink.hasNoncharByte` slices are now source-encoded and
-denoted (`SpecialMask.lean`, `HasNonchar.lean`), so the remaining SIMD walls
-are `@reduce`, array `@splat`, and other SIMD forms outside the admitted
-lane-wise vector subset.
+`specialMask`, `sink.hasNoncharByte` and `sink.numGrammar` slices are now
+source-encoded and denoted (`SpecialMask.lean`, `HasNonchar.lean`,
+`NumGrammar.lean`), so the remaining SIMD walls are `@reduce`, array `@splat`,
+and other SIMD forms outside the admitted lane-wise vector subset (vector
+`@ctz`/`@clz` remain unmodeled).
 -/
 import Zigolean.Theory.ZigSubset.Semantics
 
@@ -86,7 +87,7 @@ def wallRows : List WallRow :=
       lineAnchor := "out.status = sink.status_ok;"
       status := "wall"
       reason := "the scalar pointer-field write form is encoded, but materializeInner also uses optionals, error unions, catch, switch, defer, and extern calls that are not modeled" },
-    -- G5: remaining SIMD forms: @reduce, array @splat, @ctz.
+    -- G5: remaining SIMD forms: @reduce and array @splat (vector @ctz/@clz remain unmodeled).
     { kind := .simdVector
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "@reduce(.Or, hv)"
@@ -275,11 +276,6 @@ def wallRows : List WallRow :=
       reason := "@intFromBool is not modeled (not needed by the currently encoded predicate and options targets)" },
     { kind := .builtinUnsupported
       source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "return .{ .x = x, .len = @intCast(@ctz(h) >> 3) };"
-      status := "wall"
-      reason := "@ctz is not modeled" },
-    { kind := .builtinUnsupported
-      source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "@memset(raw[0..before], 0);"
       status := "wall"
       reason := "@memset executable semantics are not modeled" },
@@ -363,7 +359,7 @@ pointer/aggregate layouts, atomics, and computed table initializers. -/
 def remainingUnsupported : List String :=
   [ "f64 arithmetic, comparison, formatting and f64 literal initializers (f64 scalar globals are admitted as bit patterns)",
     "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned arithmetic and scalar-pointer addition subset",
-    "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, @reduce, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), array @splat, @ctz/@clz, @intFromBool, @memcpy/@memset",
+    "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, @reduce, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), array @splat, @clz and vector @ctz, @intFromBool, @memcpy/@memset",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
     "method receivers, pointer-field writes of aggregate fields containing aggregates or non-core field layouts, labelled blocks, slice for-loops and runtime aggregate layout",
     "atomics/volatile access, anytype/comptime type generics, and computed table initializers" ]
@@ -372,9 +368,10 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 57 rows after the G1/G2 closures and the encoded
-`hex4At` and `specialMask` source slices. -/
-theorem wallRows_length : wallRows.length = 57 := by
+/-- The wall manifest has 56 rows after the G1/G2 closures and the encoded
+`hex4At`, `specialMask`, `sink.hasNoncharByte` and `sink.numGrammar` source
+slices. -/
+theorem wallRows_length : wallRows.length = 56 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by

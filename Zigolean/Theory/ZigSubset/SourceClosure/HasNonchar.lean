@@ -438,6 +438,7 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
               | memcpy => simp [evalHovExpr] at he
               | max => simp [evalHovExpr] at he
               | min => simp [evalHovExpr] at he
+              | ctz => simp [evalHovExpr] at he
           | f64Lit s bits => simp [evalHovExpr] at he
           | strLit s str => simp [evalHovExpr] at he
           | errLit s t n => simp [evalHovExpr] at he
@@ -461,6 +462,7 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
           | addrOf s t a => simp [evalHovExpr] at he
           | comptimeConst s t name => simp [evalHovExpr] at he
           | tableConst s t name => simp [evalHovExpr] at he
+          | ifE s t cond thenE elseE => simp [evalHovExpr] at he
 
 private theorem runTask_expr_eval' (p : Program) (o : ExternOracle)
     (fuel : Nat) (st : State) (e : Expr) (v : Val)

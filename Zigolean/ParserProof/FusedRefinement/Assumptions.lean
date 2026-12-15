@@ -46,15 +46,15 @@ def gapShiftRight : GapEvidence :=
   ⟨.shiftRight, bitwiseAndAnchor,
    "Z0 now has unsigned same-width integer shifts with width-overflow faults in SourceClosure; shipped shift uses are source-encoded in the pinned slices (including Hex4/hex4At and NeLit)"⟩
 def gapSimdVector : GapEvidence :=
-  ⟨.simdVector, simdAnchor, "Z0 now has partial lane-wise vector types in SourceClosure for comparisons/bitwise, @splat and boolean-vector @bitCast; specialMask and sink.hasNoncharByte are source-encoded and denoted; single-element vector pointer dereference loads for u8 lanes are modeled, while indexed vector-pointer loads, vector memory stores and vector arithmetic remain unmodeled"⟩
+   ⟨.simdVector, simdAnchor, "Z0 now has partial lane-wise vector types in SourceClosure for comparisons/bitwise, @splat and boolean-vector @bitCast; specialMask, sink.hasNoncharByte and sink.numGrammar are source-encoded and denoted; single-element vector pointer dereference loads for u8 lanes are modeled, while indexed vector-pointer loads, vector memory stores and vector arithmetic remain unmodeled"⟩
 def gapSimdSplat : GapEvidence :=
   ⟨.simdSplat, simdAnchor, "Z0 now has Builtin.splat for vector @splat in SourceClosure; specialMask is source-encoded and denoted; array @splat remains unmodeled"⟩
 def gapSimdReduce : GapEvidence :=
   ⟨.simdReduce, simdAnchor, "Z0 has no @reduce builtin"⟩
 def gapSimdBitCast : GapEvidence :=
-  ⟨.simdBitCast, simdAnchor, "Z0 now has boolean-vector-to-same-width-unsigned-integer @bitCast in SourceClosure; specialMask is source-encoded and denoted; other vector bitCasts remain unmodeled"⟩
+   ⟨.simdBitCast, simdAnchor, "Z0 now has boolean-vector-to-same-width-unsigned-integer @bitCast in SourceClosure; specialMask and sink.numGrammar are source-encoded and denoted; other vector bitCasts remain unmodeled"⟩
 def gapCtzZero : GapEvidence :=
-  ⟨.ctzZero, simdAnchor, "Z0 has no @ctz builtin"⟩
+   ⟨.ctzZero, simdAnchor, "Z0 now has scalar unsigned @ctz in SourceClosure for nonzero operands; @ctz(0) faults .undefinedValue; vector @ctz and @clz remain unmodeled"⟩
 def gapFloatArithmetic : GapEvidence :=
   ⟨.floatArithmetic, floatAnchor, "Z0 has no floating-point arithmetic"⟩
 def gapFloatComparison : GapEvidence :=

@@ -13,8 +13,9 @@ the Python fast path uses, counted in
   structs (plain and extern), enums with a backing integer, and function
   pointers;
 * binary and unary operators, casts, indexing, length, subslicing, field
-  access, optional unwrap, `orelse`, `catch`, `try`, `switch` expressions,
-  first-order and extern calls, and the layout builtins used at comptime;
+  access, optional unwrap, `orelse`, `catch`, `try`, `switch` and `if`
+  expressions, first-order and extern calls, and the layout builtins used at
+  comptime plus `@ctz`;
 * `const`/`var`, assignment, slice and field stores, blocks, `if`/`else`,
   `while` with a continue expression, `break`/`continue`, `return`,
   `try` statements, `switch` statements, `defer`/`errdefer`, expression
@@ -23,7 +24,7 @@ the Python fast path uses, counted in
 Unsupported and named here rather than approximated: Zig `union(enum)`,
 SIMD forms outside the admitted lane-wise vector subset (indexed
 vector-pointer loads, vector memory stores, `@reduce`, vector arithmetic,
-array `@splat`, `@ctz`/`@clz`, and `@bitCast` other than a boolean vector to
+array `@splat`, `@clz`, and `@bitCast` other than a boolean vector to
 a same-width unsigned integer),
 floating-point arithmetic and formatting
 (only the bit pattern is carried), arbitrary-precision integers, `std.*`
@@ -597,10 +598,11 @@ inductive CastKind where
   | constCast
 deriving Repr, BEq, DecidableEq
 
-/-- The layout builtins the fast path uses at comptime. `memcpy` is the
-`std.mem` operation; the rest are `@sizeOf`, `@offsetOf`, `@max`, `@min`. -/
+/-- The builtins the fast path uses: the comptime layout builtins (`@sizeOf`,
+`@offsetOf`, `@max`, `@min`), `memcpy` (`std.mem`), `splat`, and the
+trailing-zero count `ctz` (`@ctz`). -/
 inductive Builtin where
-  | sizeOf | offsetOf | memcpy | max | min | splat
+  | sizeOf | offsetOf | memcpy | max | min | splat | ctz
 deriving Repr, BEq, DecidableEq
 
 /-- A `switch` pattern. `intExact`/`intRange` match integer values,
@@ -662,6 +664,8 @@ inductive Expr where
   | tryE (s : Span) (ty : Ty) (errs : ErrorSet) (e : Expr)
   | switchE (s : Span) (ty : Ty) (scrut : Expr) (arms : List (Pat × Expr))
       (dflt : Option Expr)
+  /-- A lazy `if cond then thenE else elseE` expression at its branch type. -/
+  | ifE (s : Span) (ty : Ty) (cond thenE elseE : Expr)
   | call (s : Span) (fid : Nat) (ty : Ty) (args : List Expr)
   | callExtern (s : Span) (fid : Nat) (ty : Ty) (args : List Expr)
   | callIndirect (s : Span) (ty : Ty) (callee : Expr) (args : List Expr)
@@ -730,6 +734,7 @@ def ty : Expr → Ty
   | .catchE _ t _ _ _ _ => t
   | .tryE _ t _ _ => t
   | .switchE _ t _ _ _ => t
+  | .ifE _ t _ _ _ => t
   | .call _ _ t _ => t
   | .callExtern _ _ t _ => t
   | .callIndirect _ t _ _ => t
@@ -764,6 +769,7 @@ def span : Expr → Span
   | .catchE s _ _ _ _ _ => s
   | .tryE s _ _ _ => s
   | .switchE s _ _ _ _ => s
+  | .ifE s _ _ _ _ => s
   | .call s _ _ _ => s
   | .callExtern s _ _ _ => s
   | .callIndirect s _ _ _ => s
@@ -1125,6 +1131,10 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
         (match dflt with
          | some d => d.wf p ret Γ fuel && d.ty == t
          | none => true)
+  | fuel + 1, .ifE s t cond thenE elseE =>
+      s.wf && t.wf && cond.wf p ret Γ fuel && cond.ty == .bool &&
+        thenE.wf p ret Γ fuel && elseE.wf p ret Γ fuel &&
+        thenE.ty == t && elseE.ty == t
   | fuel + 1, .call s fid t args =>
       s.wf &&
         (match p.sig? fid with
@@ -1162,6 +1172,8 @@ def Expr.wf (p : Program) (ret : Ty) (Γ : LocalCtx) : Nat → Expr → Bool
                (match tt with
                 | .vector _ e => a.ty == e
                 | _ => false)
+         | .ctz, [a], tt =>
+             tt.isUnsigned && tt.wf && a.ty == tt
          | _, _, _ => false)
   | fuel + 1, .typeRef s _ => s.wf
   | fuel + 1, .structLit s t fields =>

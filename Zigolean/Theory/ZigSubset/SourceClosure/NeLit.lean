@@ -495,6 +495,7 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
       | addrOf s t a => simp [evalNeExpr] at he
       | comptimeConst s t name => simp [evalNeExpr] at he
       | tableConst s t name => simp [evalNeExpr] at he
+      | ifE s t cond thenE elseE => simp [evalNeExpr] at he
       | unitLit s => simp [evalNeExpr] at he
 
 private theorem nat_beq_eq_decide (a b : Nat) : (a == b) = decide (a = b) := by

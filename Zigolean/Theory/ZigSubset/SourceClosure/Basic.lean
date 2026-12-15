@@ -12,4 +12,5 @@ import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
 import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
 import Zigolean.Theory.ZigSubset.SourceClosure.SpecialMask
 import Zigolean.Theory.ZigSubset.SourceClosure.HasNonchar
+import Zigolean.Theory.ZigSubset.SourceClosure.NumGrammar
 import Zigolean.Theory.ZigSubset.SourceClosure.Checks
