@@ -5,8 +5,9 @@ declaration, and the float source methods/wrappers
 
 * `pow10_f64` (`:461-464`) is pinned as the exact sixteen-entry decimal table
   in source order, together with its IEEE-754 binary64 bit patterns.  The
-  table data is modeled as data; the f64 short-form search (`writeShortFloat`,
-  `roundToInteger`) remains outside the source denotation.
+  table data is modeled as data; the pinned `writeShortFloat`/`roundToInteger`
+  control and byte models over abstract f64 observations are in
+  `EncoderFloatSearchSource`.
 * `Encoder` (`:1192-1198`) is pinned by its field declaration.  The default
   field initializers produce the committed `EncoderState` with a zero-length
   buffer, zero-depth guard, and D1's compact options; the `undefined` storage,
@@ -15,8 +16,11 @@ declaration, and the float source methods/wrappers
   (`:1306-1313`) and `Cursor.putFloat` (`:645-656`, pinned in
   `CursorSource`) are modeled over D1's supplied `FloatRenderers` and the
   committed buffer/cursor/ensure contracts (`EnsureFrame` and
-  `BufferEnsureFullTarget`).  The concrete `writeShortFloat` search and
-  `std.fmt` scientific renderer remain the float-format policy boundary.
+  `BufferEnsureFullTarget`).  The pinned short-form control/byte models are in
+  `EncoderFloatSearchSource`, while the concrete `std.fmt.float.render`
+  scientific renderer and the abstract f64 IEEE binary64
+  arithmetic/comparison/conversion primitive realization remain the float
+  policy boundary.
 
 All source slices are pinned by exact text and SHA-256 digest; the working
 source pin is checked in `Encoder.Checks`.

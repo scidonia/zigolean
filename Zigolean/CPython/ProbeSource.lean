@@ -22,8 +22,8 @@ namespace Zigolean.CPython
 /-! ## Pinned source slices -/
 
 /-- Exact text of `fetchAdapterTypes`
-(`python/src/zigolean_json_ext.zig:1289-1337`),
-sha256 `aa156f8abc4e1fcb83d2aaee92a7f79fa831cbf7a55c03f0297256e2ba690719`. -/
+(`python/src/zigolean_json_ext.zig:1444-1508`),
+sha256 `fe8d77ff90189bbb0a6200682221e659e8d4551f78b3eeaa39230958c9745563`. -/
 def fetchAdapterTypesSourceText : String :=
   "fn fetchAdapterTypes() void {\n" ++
   "    if (PyCapsule_Import(\"datetime.datetime_CAPI\", 0)) |capsule| {\n" ++
@@ -73,13 +73,29 @@ def fetchAdapterTypesSourceText : String :=
   "    } else {\n" ++
   "        PyErr_Clear();\n" ++
   "    }\n" ++
+  "    if (enum_enum) |e| {\n" ++
+  "        if (PyType_GetDict(e)) |type_dict| {\n" ++
+  "            defer Py_DecRef(type_dict);\n" ++
+  "            const found = if (name_value) |n|\n" ++
+  "                PyDict_GetItemWithError(type_dict, n)\n" ++
+  "            else\n" ++
+  "                PyDict_GetItemString(type_dict, \"value\");\n" ++
+  "            if (found) |descriptor| {\n" ++
+  "                Py_IncRef(descriptor);\n" ++
+  "                enum_value_descriptor = descriptor;\n" ++
+  "            }\n" ++
+  "            if (PyErr_Occurred() != null) PyErr_Clear();\n" ++
+  "        } else {\n" ++
+  "            PyErr_Clear();\n" ++
+  "        }\n" ++
+  "    }\n" ++
   "}\n"
 
 def fetchAdapterTypesSha256 : String :=
-  "aa156f8abc4e1fcb83d2aaee92a7f79fa831cbf7a55c03f0297256e2ba690719"
+  "fe8d77ff90189bbb0a6200682221e659e8d4551f78b3eeaa39230958c9745563"
 
 /-- Exact text of `locateUnicodeUnits`
-(`python/src/zigolean_json_ext.zig:1785-1810`),
+(`python/src/zigolean_json_ext.zig:2368-2393`),
 sha256 `2d2d19131623381c25a08a87bf0e61a88cbbcdc3fcf875cc5915936e7403d000`. -/
 def locateUnicodeUnitsSourceText : String :=
   "fn locateUnicodeUnits(text: []const u8) usize {\n" ++
@@ -113,7 +129,7 @@ def locateUnicodeUnitsSha256 : String :=
   "2d2d19131623381c25a08a87bf0e61a88cbbcdc3fcf875cc5915936e7403d000"
 
 /-- Exact text of `detectUnicodeLayout`
-(`python/src/zigolean_json_ext.zig:1816-1838`),
+(`python/src/zigolean_json_ext.zig:2399-2421`),
 sha256 `ba4bfb5fa3662e70cea212b39f2f016c3e4a4ccd831b8b27d5e429e194e581a6`. -/
 def detectUnicodeLayoutSourceText : String :=
   "fn detectUnicodeLayout() void {\n" ++
@@ -144,7 +160,7 @@ def detectUnicodeLayoutSha256 : String :=
   "ba4bfb5fa3662e70cea212b39f2f016c3e4a4ccd831b8b27d5e429e194e581a6"
 
 /-- Exact text of `detectLongLayout`
-(`python/src/zigolean_json_ext.zig:1926-1943`),
+(`python/src/zigolean_json_ext.zig:2504-2521`),
 sha256 `b82ab71be9193211d4a281a622d60daa08c6986cd697da2fc89f92839f93bb82`. -/
 def detectLongLayoutSourceText : String :=
   "fn detectLongLayout() void {\n" ++
@@ -531,10 +547,98 @@ structure AdapterTypeState where
   timedeltaType : Option Nat := none
   uuidType : Option Nat := none
   enumEnum : Option Nat := none
+  enumValueDescriptor : Option Nat := none
   incRefs : List Nat := []
   decRefs : List Nat := []
   errClears : Nat := 0
 deriving Repr, DecidableEq
+
+/-- Observations of the `enum` value-descriptor block: the dict lookup
+result, the cached `name_value` presence, the two dict-item lookup outcomes,
+and the pending-interpreter-error check. -/
+structure EnumDescriptorObs where
+  typeDict : Option Nat
+  nameValuePresent : Bool
+  foundWithName : Option Nat
+  foundWithString : Option Nat
+  errorOccurred : Bool
+deriving Repr, DecidableEq
+
+/-- Source enum value-descriptor fetch: absent `enum_enum` leaves state
+unchanged; a missing type dict clears the error; otherwise it selects
+`PyDict_GetItemWithError` or `PyDict_GetItemString` by `name_value` presence,
+retains and stores a found descriptor, releases the deferred type dict, and
+clears a pending error. -/
+def fetchEnumDescriptor (s : AdapterTypeState) (enumEnum : Option Nat)
+    (o : EnumDescriptorObs) : AdapterTypeState :=
+  match enumEnum with
+  | none => s
+  | some _ =>
+      match o.typeDict with
+      | none => { s with errClears := s.errClears + 1 }
+      | some td =>
+          let found := if o.nameValuePresent then o.foundWithName else o.foundWithString
+          let base :=
+            match found with
+            | none => s
+            | some d =>
+                { s with enumValueDescriptor := some d
+                         incRefs := s.incRefs ++ [d] }
+          let deferred := { base with decRefs := base.decRefs ++ [td] }
+          if o.errorOccurred then
+            { deferred with errClears := deferred.errClears + 1 }
+          else deferred
+
+theorem fetchEnumDescriptor_no_enum (s : AdapterTypeState)
+    (o : EnumDescriptorObs) :
+    fetchEnumDescriptor s none o = s := rfl
+
+theorem fetchEnumDescriptor_dict_missing_clears (s : AdapterTypeState)
+    (e : Nat) (o : EnumDescriptorObs) (htd : o.typeDict = none) :
+    (fetchEnumDescriptor s (some e) o).enumValueDescriptor = s.enumValueDescriptor ∧
+      (fetchEnumDescriptor s (some e) o).incRefs = s.incRefs ∧
+      (fetchEnumDescriptor s (some e) o).decRefs = s.decRefs ∧
+      (fetchEnumDescriptor s (some e) o).errClears = s.errClears + 1 := by
+  simp [fetchEnumDescriptor, htd]
+
+theorem fetchEnumDescriptor_found (s : AdapterTypeState)
+    (e td d : Nat) (o : EnumDescriptorObs)
+    (htd : o.typeDict = some td)
+    (hfound : (if o.nameValuePresent then o.foundWithName else o.foundWithString) = some d) :
+    fetchEnumDescriptor s (some e) o =
+      let base := { s with enumValueDescriptor := some d,
+                            incRefs := s.incRefs ++ [d],
+                            decRefs := s.decRefs ++ [td] }
+      if o.errorOccurred then
+        { base with errClears := base.errClears + 1 }
+      else base := by
+  simp [fetchEnumDescriptor, htd, hfound]
+
+theorem fetchEnumDescriptor_missing (s : AdapterTypeState)
+    (e td : Nat) (o : EnumDescriptorObs)
+    (htd : o.typeDict = some td)
+    (hfound : (if o.nameValuePresent then o.foundWithName else o.foundWithString) = none) :
+    (fetchEnumDescriptor s (some e) o).enumValueDescriptor = s.enumValueDescriptor ∧
+      (fetchEnumDescriptor s (some e) o).incRefs = s.incRefs ∧
+      (fetchEnumDescriptor s (some e) o).decRefs = s.decRefs ++ [td] ∧
+      (fetchEnumDescriptor s (some e) o).errClears =
+        s.errClears + (if o.errorOccurred then 1 else 0) := by
+  simp [fetchEnumDescriptor, htd, hfound]
+  cases o.errorOccurred <;> simp
+
+theorem fetchEnumDescriptor_name_dispatch (s : AdapterTypeState)
+    (e td : Nat) (o : EnumDescriptorObs) (htd : o.typeDict = some td) :
+    (fetchEnumDescriptor s (some e) { o with nameValuePresent := true }).enumValueDescriptor =
+        (match o.foundWithName with | some d => some d | none => s.enumValueDescriptor) ∧
+      (fetchEnumDescriptor s (some e) { o with nameValuePresent := false }).enumValueDescriptor =
+        (match o.foundWithString with | some d => some d | none => s.enumValueDescriptor) := by
+  constructor
+  · cases hname : o.foundWithName <;>
+      by_cases herr : o.errorOccurred = true <;>
+        simp [fetchEnumDescriptor, htd, hname, herr]
+  · cases hstr : o.foundWithString <;>
+      by_cases herr : o.errorOccurred = true <;>
+        simp [fetchEnumDescriptor, htd, hstr, herr]
 
 def fetchDatetimeTypes (s : AdapterTypeState)
     (capsule : Option CapsuleSlots) : AdapterTypeState :=
@@ -577,20 +681,106 @@ def fetchEnumType (s : AdapterTypeState) (o : EnumFetchObs) : AdapterTypeState :
 
 /-- Source `fetchAdapterTypes`: the datetime capsule is imported first, then the
 UUID module/attribute and exact type check, then the enum module/attribute and
-metaclass subtype check; each module's `defer` releases it after the attribute
-branch, and each failed fetch clears its error and leaves that adapter disabled. -/
+metaclass subtype check, then the enum value-descriptor lookup; each module's
+`defer` releases it after the attribute branch, and each failed fetch clears its
+error and leaves that adapter disabled. -/
 def fetchAdapterTypesSource (s : AdapterTypeState)
     (capsule : Option CapsuleSlots) (uuid : UuidFetchObs)
-    (enum : EnumFetchObs) : AdapterTypeState :=
+    (enum : EnumFetchObs) (desc : EnumDescriptorObs) : AdapterTypeState :=
   let s1 := fetchDatetimeTypes s capsule
   let s2 := fetchUuidType s1 uuid
-  fetchEnumType s2 enum
+  let s3 := fetchEnumType s2 enum
+  fetchEnumDescriptor s3 s3.enumEnum desc
 
 theorem fetchAdapterTypes_source_denotation (s : AdapterTypeState)
     (capsule : Option CapsuleSlots) (uuid : UuidFetchObs)
-    (enum : EnumFetchObs) :
-    fetchAdapterTypesSource s capsule uuid enum =
-      fetchEnumType (fetchUuidType (fetchDatetimeTypes s capsule) uuid) enum := rfl
+    (enum : EnumFetchObs) (desc : EnumDescriptorObs) :
+    fetchAdapterTypesSource s capsule uuid enum desc =
+      let s3 := fetchEnumType (fetchUuidType (fetchDatetimeTypes s capsule) uuid) enum
+      fetchEnumDescriptor s3 s3.enumEnum desc := rfl
+
+theorem fetchEnumDescriptor_preserves_datetime (s : AdapterTypeState)
+    (enumEnum : Option Nat) (o : EnumDescriptorObs) :
+    (fetchEnumDescriptor s enumEnum o).datetimeTypes = s.datetimeTypes ∧
+      (fetchEnumDescriptor s enumEnum o).timedeltaType = s.timedeltaType := by
+  unfold fetchEnumDescriptor
+  cases enumEnum with
+  | none => simp
+  | some e =>
+      cases o.typeDict with
+      | none => simp
+      | some td =>
+          cases (if o.nameValuePresent then o.foundWithName else o.foundWithString) with
+          | none =>
+              cases o.errorOccurred <;> simp
+          | some d =>
+              cases o.errorOccurred <;> simp
+
+theorem fetchEnumDescriptor_preserves_uuid (s : AdapterTypeState)
+    (enumEnum : Option Nat) (o : EnumDescriptorObs) :
+    (fetchEnumDescriptor s enumEnum o).uuidType = s.uuidType := by
+  unfold fetchEnumDescriptor
+  cases enumEnum with
+  | none => simp
+  | some e =>
+      cases o.typeDict with
+      | none => simp
+      | some td =>
+          cases (if o.nameValuePresent then o.foundWithName else o.foundWithString) with
+          | none =>
+              cases o.errorOccurred <;> simp
+          | some d =>
+              cases o.errorOccurred <;> simp
+
+theorem fetchEnumDescriptor_preserves_enumEnum (s : AdapterTypeState)
+    (enumEnum : Option Nat) (o : EnumDescriptorObs) :
+    (fetchEnumDescriptor s enumEnum o).enumEnum = s.enumEnum := by
+  unfold fetchEnumDescriptor
+  cases enumEnum with
+  | none => simp
+  | some e =>
+      cases o.typeDict with
+      | none => simp
+      | some td =>
+          cases (if o.nameValuePresent then o.foundWithName else o.foundWithString) with
+          | none =>
+              cases o.errorOccurred <;> simp
+          | some d =>
+              cases o.errorOccurred <;> simp
+
+theorem fetchEnumDescriptor_replaces_previous (s : AdapterTypeState)
+    (e td d prev : Nat) (o : EnumDescriptorObs)
+    (htd : o.typeDict = some td)
+    (hfound : (if o.nameValuePresent then o.foundWithName else o.foundWithString) = some d) :
+    (fetchEnumDescriptor { s with enumValueDescriptor := some prev } (some e) o).enumValueDescriptor =
+      some d := by
+  simp [fetchEnumDescriptor, htd, hfound]
+  cases o.errorOccurred <;> simp
+
+theorem witness_fetchAdapterTypes_descriptor :
+    fetchEnumDescriptor
+        { datetimeTypes := [none, none, none], timedeltaType := none,
+          uuidType := some 4, enumEnum := some 11, enumValueDescriptor := none,
+          incRefs := [1, 2], decRefs := [3], errClears := 0 }
+        (some 11)
+        { typeDict := some 20, nameValuePresent := true,
+          foundWithName := some 30, foundWithString := some 40,
+          errorOccurred := true } =
+      { datetimeTypes := [none, none, none], timedeltaType := none,
+        uuidType := some 4, enumEnum := some 11, enumValueDescriptor := some 30,
+        incRefs := [1, 2, 30], decRefs := [3, 20], errClears := 1 } ∧
+    fetchEnumDescriptor
+        { datetimeTypes := [none, none, none], timedeltaType := none,
+          uuidType := some 4, enumEnum := none, enumValueDescriptor := none,
+          incRefs := [], decRefs := [], errClears := 2 }
+        none
+        { typeDict := some 20, nameValuePresent := false,
+          foundWithName := none, foundWithString := some 40,
+          errorOccurred := false } =
+      { datetimeTypes := [none, none, none], timedeltaType := none,
+        uuidType := some 4, enumEnum := none, enumValueDescriptor := none,
+        incRefs := [], decRefs := [], errClears := 2 } := by
+  decide
 
 theorem fetchUuidType_preserves_datetime (s : AdapterTypeState)
     (o : UuidFetchObs) :
@@ -620,27 +810,33 @@ theorem fetchEnumType_preserves_datetime (s : AdapterTypeState)
           | some _ => cases o.subtype <;> simp
 
 theorem fetchAdapterTypes_datetime_success (s : AdapterTypeState)
-    (c : CapsuleSlots) (uuid : UuidFetchObs) (enum : EnumFetchObs) :
-    (fetchAdapterTypesSource s (some c) uuid enum).datetimeTypes =
+    (c : CapsuleSlots) (uuid : UuidFetchObs) (enum : EnumFetchObs)
+    (desc : EnumDescriptorObs) :
+    (fetchAdapterTypesSource s (some c) uuid enum desc).datetimeTypes =
         [c.s0, c.s1, c.s2] ∧
-      (fetchAdapterTypesSource s (some c) uuid enum).timedeltaType = c.s3 := by
+      (fetchAdapterTypesSource s (some c) uuid enum desc).timedeltaType = c.s3 := by
   unfold fetchAdapterTypesSource
   have h1 := fetchUuidType_preserves_datetime (fetchDatetimeTypes s (some c)) uuid
   have h2 := fetchEnumType_preserves_datetime
     (fetchUuidType (fetchDatetimeTypes s (some c)) uuid) enum
+  let s3 := fetchEnumType (fetchUuidType (fetchDatetimeTypes s (some c)) uuid) enum
+  have h3 := fetchEnumDescriptor_preserves_datetime s3 s3.enumEnum desc
   constructor
-  · simpa [fetchDatetimeTypes] using h2.1.trans h1.1
-  · simpa [fetchDatetimeTypes] using h2.2.trans h1.2
+  · simpa [s3, fetchDatetimeTypes] using h3.1.trans (h2.1.trans h1.1)
+  · simpa [s3, fetchDatetimeTypes] using h3.2.trans (h2.2.trans h1.2)
 
 theorem fetchAdapterTypes_datetime_failure (s : AdapterTypeState)
-    (uuid : UuidFetchObs) (enum : EnumFetchObs) :
-    (fetchAdapterTypesSource s none uuid enum).datetimeTypes = s.datetimeTypes ∧
-      (fetchAdapterTypesSource s none uuid enum).timedeltaType = s.timedeltaType := by
+    (uuid : UuidFetchObs) (enum : EnumFetchObs) (desc : EnumDescriptorObs) :
+    (fetchAdapterTypesSource s none uuid enum desc).datetimeTypes = s.datetimeTypes ∧
+      (fetchAdapterTypesSource s none uuid enum desc).timedeltaType = s.timedeltaType := by
   unfold fetchAdapterTypesSource
   have h1 := fetchUuidType_preserves_datetime (fetchDatetimeTypes s none) uuid
   have h2 := fetchEnumType_preserves_datetime
     (fetchUuidType (fetchDatetimeTypes s none) uuid) enum
-  simpa [fetchDatetimeTypes] using And.intro (h2.1.trans h1.1) (h2.2.trans h1.2)
+  let s3 := fetchEnumType (fetchUuidType (fetchDatetimeTypes s none) uuid) enum
+  have h3 := fetchEnumDescriptor_preserves_datetime s3 s3.enumEnum desc
+  simpa [s3, fetchDatetimeTypes] using And.intro (h3.1.trans (h2.1.trans h1.1))
+    (h3.2.trans (h2.2.trans h1.2))
 
 /-- A successful UUID attribute fetch takes the exact type and releases only the
 module through the `defer`. -/
@@ -701,7 +897,17 @@ theorem fetchAdapterTypes_enum_missing_module_clears (s : AdapterTypeState)
 #print axioms detectLongLayout_source_enables
 #print axioms detectLongLayout_source_stops_on_failure
 #print axioms detectedLongProbeValues_consistent
+#print axioms fetchEnumDescriptor_no_enum
+#print axioms fetchEnumDescriptor_dict_missing_clears
+#print axioms fetchEnumDescriptor_found
+#print axioms fetchEnumDescriptor_missing
+#print axioms fetchEnumDescriptor_name_dispatch
+#print axioms fetchEnumDescriptor_replaces_previous
+#print axioms witness_fetchAdapterTypes_descriptor
 #print axioms fetchAdapterTypes_source_denotation
+#print axioms fetchEnumDescriptor_preserves_datetime
+#print axioms fetchEnumDescriptor_preserves_uuid
+#print axioms fetchEnumDescriptor_preserves_enumEnum
 #print axioms fetchUuidType_preserves_datetime
 #print axioms fetchEnumType_preserves_datetime
 #print axioms fetchAdapterTypes_datetime_success

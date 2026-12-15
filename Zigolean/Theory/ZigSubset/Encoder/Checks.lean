@@ -33,6 +33,9 @@ import Zigolean.CPython.ProbeSource
 import Zigolean.CPython.SinkSource
 import Zigolean.CPython.DictWalkSource
 import Zigolean.CPython.KeyBodySource
+import Zigolean.Theory.ZigSubset.Encoder.EncoderFloatKeySource
+import Zigolean.Theory.ZigSubset.Encoder.EncoderFloatSearchSource
+import Zigolean.CPython.AdapterEntryClosure
 
 open Zigolean.Theory.ZigSubset.Encoder
 open Zigolean.CPython
@@ -200,6 +203,9 @@ def encoderDumpsAnchors : List String :=
     guardDefaultsSourceText,
     appendShortFloatSourceText,
     floatValueSourceText,
+    keyFloatTextSourceText,
+    roundToIntegerSourceText,
+    writeShortFloatSourceText,
     -- Cursor helpers.
     initSourceText, roomSourceText, syncSourceText, reacquireSourceText,
     putNewlineIndentSourceText, putUncheckedSourceText, putIntUncheckedSourceText,
@@ -252,7 +258,9 @@ def adapterAnchors : List String :=
     verifyBytesSinkSourceText,
     bytesSinkSourceText,
     dictWalkerSourceText,
-    keyBodySourceText ]
+    keyBodySourceText,
+    typeNameSourceText,
+    pyDumpsSourceText ]
 
 def anchorsPresent (source : String) (anchors : List String) : Bool :=
   anchors.all (fun (a : String) => a.length > 0 && (source.splitOn a).length > 1)
@@ -297,7 +305,9 @@ def encoderSliceDigests : List String :=
     fetchAdapterTypesSha256, locateUnicodeUnitsSha256,
     detectUnicodeLayoutSha256, detectLongLayoutSha256,
     bytesSinkReadyDeclSha256, verifyBytesSinkSha256, bytesSinkSha256,
-    dictWalkerSha256, keyBodySha256 ]
+    dictWalkerSha256, keyBodySha256,
+    keyFloatTextSha256, roundToIntegerSha256, writeShortFloatSha256,
+    typeNameSha256, pyDumpsSha256 ]
 
 def digestShapeOk (s : String) : Bool :=
   s.length == 64 && s.all (fun c => ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f'))
