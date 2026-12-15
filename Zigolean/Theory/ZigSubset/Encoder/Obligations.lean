@@ -20,11 +20,11 @@ for D3 closure:
   `@memset`, all outside the current source denotation.
 * `OwnerContract` and `SnapshotReleaseSpec`: the `Owner.grow`/`release` vtable
   and the release half of the adapter snapshot
-  (`python/src/zigolean_json_ext.zig:1988-2012`, `:2842-2886`).
+  (`python/src/zigolean_json_ext.zig:2564-2588`, `:3699-3743`).
   `CPython.Options.ADenote.snapshot_stable` is the model side; the CPython ABI
   side waits on N4/C7.
 * `AdapterOptionObligation`: the adapter's `optionFromObject`
-  (`zigolean_json_ext.zig:1218-1249`) relation to source option bits and the
+  (`zigolean_json_ext.zig:1329-1360`) relation to source option bits and the
   `Invalid opts` refusal; the CPython argument inspection is a CPython boundary
   obligation.
 * `D3Obligations`: a parameterized register of the closure targets.  Supplying
@@ -237,7 +237,7 @@ def SnapshotTarget (snapshotOp : Mem → List AllocId → Option (Mem × Mem)) :
     SnapshotSpec m m1 members ∧ SnapshotReleaseSpec m1 m2 members
 
 /-- The adapter's `optionFromObject` result vocabulary
-(`zigolean_json_ext.zig:1218-1249`): accepted bits reach `Options.fromBits`,
+(`zigolean_json_ext.zig:1329-1360`): accepted bits reach `Options.fromBits`,
 otherwise the TypeError `Invalid opts` is raised. -/
 inductive AdapterOptionResult where
   | bits (value : Nat)

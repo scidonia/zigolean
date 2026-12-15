@@ -64,15 +64,15 @@ def sourceSlices : List SourceSlice :=
   , ⟨"python/src/zigolean_fused_ext.zig", "materialize", 1176, 1187,
       "d5da3b1dabfcc516b650c737a7444355f997780f4d1dbca0d5563c6ceb85381c",
       "ff1be71d42af04018fdac3669c117f67583fee0ebbbb60d93472477c5f719ac1", 1197⟩
-  , ⟨"python/src/zigolean_json_ext.zig", "docView", 873, 923,
+  , ⟨"python/src/zigolean_json_ext.zig", "docView", 945, 995,
       "ce71e1b0bce781a64d3e7579c440addf9b44aa5e0790ad3f3ae21fe629ab1b62",
-      "c8bf059934f203500cacde914dfc981a98b91210015a569611a6dd923254bdab", 3151⟩
-  , ⟨"python/src/zigolean_json_ext.zig", "fusedLoads", 931, 940,
+      "3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843", 4027⟩
+  , ⟨"python/src/zigolean_json_ext.zig", "fusedLoads", 1003, 1012,
       "076640b4d61c16d66b6d8bb0ecf859778080c70bc31cecb911eec0c323a81ba2",
-      "c8bf059934f203500cacde914dfc981a98b91210015a569611a6dd923254bdab", 3151⟩
-  , ⟨"python/src/zigolean_json_ext.zig", "BytesSink", 2837, 2866,
+      "3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843", 4027⟩
+  , ⟨"python/src/zigolean_json_ext.zig", "BytesSink", 3694, 3723,
       "9c16821afc1c165d695b311ca869848c7ae6058b70133ba4b34deb31493116f3",
-      "c8bf059934f203500cacde914dfc981a98b91210015a569611a6dd923254bdab", 3151⟩
+      "3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843", 4027⟩
   , ⟨"Zigolean/CPython/Api.lean", "unicodeNew", 757, 772,
       "64c836c31068a272a737df660928963b183cf11f3273e61f08ad90e2e6ab6361",
       "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
