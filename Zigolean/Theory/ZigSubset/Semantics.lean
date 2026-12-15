@@ -365,19 +365,49 @@ def evalBin (op : BinOp) (a b : Val) : Except SemFault Val :=
           | _ => .error .unsupported
       | some (.int true _), _, _, _ => .error .unsupportedSignedArith
       | _, _, _, _ => .error .typeMismatch
-  | .add | .sub | .addWrap | .mul | .mulWrap =>
+  | .add =>
+      match a, b with
+      | .manyPtr d e, .scalar (.int false _ n) =>
+          if e.elemAddOK then
+            match e.byteSize? with
+            | some sz =>
+                if sz = d.elem.bytes then
+                  match PtrOps.add? d n with
+                  | some d' => .ok (.manyPtr d' e)
+                  | none => .error .overflow
+                else .error .unsupportedLayout
+            | none => .error .unsupportedLayout
+          else .error .typeMismatch
+      | .singlePtr d e, .scalar (.int false _ n) =>
+          if e.elemAddOK then
+            match e.byteSize? with
+            | some sz =>
+                if sz = d.elem.bytes then
+                  match PtrOps.add? d n with
+                  | some d' => .ok (.singlePtr d' e)
+                  | none => .error .overflow
+                else .error .unsupportedLayout
+            | none => .error .unsupportedLayout
+          else .error .typeMismatch
+      | _, _ =>
+          match a.ty?, b.ty?, a.asNat?, b.asNat? with
+          | some (.int false w), some (.int false w'), some m, some n =>
+              if decide (w ≠ w') then .error .unsupportedSignedArith
+              else if m + n < 2 ^ w then
+                match Val.ofIntAt? (.int false w) (m + n) with
+                | some v => .ok v
+                | none => .error .overflow
+              else .error .overflow
+          | some (.int true _), _, _, _ => .error .unsupportedSignedArith
+          | some _, some (.int true _), _, _ => .error .unsupportedSignedArith
+          | _, _, _, _ => .error .typeMismatch
+  | .sub | .addWrap | .mul | .mulWrap =>
       match a.ty?, b.ty?, a.asNat?, b.asNat? with
       | some (.int s w), some (.int s' w'), some m, some n =>
           if s || s' || decide (w ≠ w') then .error .unsupportedSignedArith
           else
             let mod := 2 ^ w
             match op with
-            | .add =>
-                if m + n < mod then
-                  match Val.ofIntAt? (.int false w) (m + n) with
-                  | some v => .ok v
-                  | none => .error .overflow
-                else .error .overflow
             | .sub =>
                 if n ≤ m then
                   match Val.ofIntAt? (.int false w) (m - n) with
@@ -480,27 +510,36 @@ def evalCast (k : CastKind) (to : Ty) (v : Val) : Except SemFault Val :=
       | .f64, .scalar (.f64 bits) => .ok (.scalar (.f64 bits))
       | _, _ => .error .typeMismatch
   | .ptrCast =>
+      let keepVector (c : Bool) (e : Ty) (d : PtrDesc) (many : Bool) :
+          Except SemFault Val :=
+    match e with
+    | .vector _ (.int false 8) =>
+      let d' : PtrDesc :=
+        { alloc := d.alloc, offset := d.offset,
+          elem := Zigolean.Core.Ty.u8, isConst := c, many := many }
+      .ok (if many then .manyPtr d' e else .singlePtr d' e)
+    | _ => .error .typeMismatch
       match to, v with
       | .ptr c e, .singlePtr d _ =>
           match e.toCoreTy? with
           | some ce =>
               .ok (.singlePtr { d with elem := ce, isConst := c, many := false } e)
-          | none => .error .typeMismatch
+          | none => keepVector c e d false
       | .ptr c e, .manyPtr d _ =>
           match e.toCoreTy? with
           | some ce =>
               .ok (.singlePtr { d with elem := ce, isConst := c, many := false } e)
-          | none => .error .typeMismatch
+          | none => keepVector c e d false
       | .manyPtr c e, .manyPtr d _ =>
           match e.toCoreTy? with
           | some ce =>
               .ok (.manyPtr { d with elem := ce, isConst := c, many := true } e)
-          | none => .error .typeMismatch
+          | none => keepVector c e d true
       | .manyPtr c e, .singlePtr d _ =>
           match e.toCoreTy? with
           | some ce =>
               .ok (.manyPtr { d with elem := ce, isConst := c, many := true } e)
-          | none => .error .typeMismatch
+          | none => keepVector c e d true
       | _, _ => .error .typeMismatch
   | .alignCast => .ok v
   | .constCast =>
@@ -820,11 +859,11 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
           evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
             match v with
             | .singlePtr d elem =>
-                match liftAccessExcept (PtrOps.readVal? d elem st'.heap 0) with
+                match liftAccessExcept (PtrOps.readElem? d elem st'.heap) with
                 | .ok x => .ev (.ok x st')
                 | .error f => .ev (.fault f)
             | .manyPtr d elem =>
-                match liftAccessExcept (PtrOps.readVal? d elem st'.heap 0) with
+                match liftAccessExcept (PtrOps.readElem? d elem st'.heap) with
                 | .ok x => .ev (.ok x st')
                 | .error f => .ev (.fault f)
             | _ => .ev (.fault .typeMismatch))

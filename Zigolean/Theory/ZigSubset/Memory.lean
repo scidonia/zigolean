@@ -162,6 +162,39 @@ def writeVal? (p : PtrDesc) (elem : Ty) (h : Heap) (i : Nat) (v : Val) :
       else .error .unsupportedLayout
   | _, _ => .error .unsupportedLayout
 
+/-- Read `lanes` bytes as a vector value. The pointer's descriptor is viewed
+as a byte pointer, so the load addresses the contiguous bytes starting at the
+descriptor's offset. Only `@Vector(N, u8)` is modeled. -/
+def readVecU8Aux (bp : PtrDesc) (h : Heap) (lanes k : Nat) :
+    Except AccessFault (List Val) :=
+  if k < lanes then
+    match Ptr.read? bp h k with
+    | .error f => .error (.mem f)
+    | .ok n =>
+        match readVecU8Aux bp h lanes (k + 1) with
+        | .error f => .error f
+        | .ok rest => .ok (.scalar (.int false 8 n) :: rest)
+  else .ok []
+termination_by lanes - k
+
+def readVec? (p : PtrDesc) (lanes : Nat) (laneTy : Ty) (h : Heap) :
+    Except AccessFault Val :=
+  match laneTy with
+  | .int false 8 =>
+      let bp : PtrDesc := { p with elem := Zigolean.Core.Ty.u8 }
+      match readVecU8Aux bp h lanes 0 with
+      | .error f => .error f
+      | .ok xs => .ok (.vector laneTy xs)
+  | _ => .error .unsupportedLayout
+
+/-- Read one element at a pointer's current offset: vector elements load their
+contiguous byte lanes, and all other elements use the checked scalar read. -/
+def readElem? (p : PtrDesc) (elem : Ty) (h : Heap) :
+    Except AccessFault Val :=
+  match elem with
+  | .vector lanes laneTy => readVec? p lanes laneTy h
+  | _ => readVal? p elem h 0
+
 /-- Read a NUL-terminated byte sequence from a byte pointer. The scan is bounded
 by the allocation extent; a missing NUL is `outOfBounds`. -/
 def cstring? (p : PtrDesc) (h : Heap) : Except AccessFault (List UInt8) :=

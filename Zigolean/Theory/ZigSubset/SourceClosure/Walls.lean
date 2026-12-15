@@ -3,9 +3,10 @@ Exact wall manifest for the shipped encoder/parser slices. Each row names one
 source form outside the Z0/JsonSurface denotation with its working-file anchor
 and reason. `SourceClosure.Checks` checks every anchor in the working tree and
 fails elaboration if one is absent. No wall row is a theorem assumption. The
-`specialMask` slice is now source-encoded and denoted (`SpecialMask.lean`), so
-the remaining SIMD walls are `@reduce`, array `@splat`, and other SIMD forms
-outside the admitted lane-wise vector subset.
+`specialMask` and `sink.hasNoncharByte` slices are now source-encoded and
+denoted (`SpecialMask.lean`, `HasNonchar.lean`), so the remaining SIMD walls
+are `@reduce`, array `@splat`, and other SIMD forms outside the admitted
+lane-wise vector subset.
 -/
 import Zigolean.Theory.ZigSubset.Semantics
 
@@ -150,12 +151,12 @@ def wallRows : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "self.len += len;"
       status := "wall"
-      reason := "compound assignment expression is not modeled" },
+      reason := "compound assignment to a pointer field is not modeled" },
     { kind := .compoundAssignment
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "self.i += 1;"
       status := "wall"
-      reason := "compound assignment expression is not modeled" },
+      reason := "compound assignment to a pointer field is not modeled" },
     { kind := .labelledBlock
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "break :blk t;"
@@ -356,12 +357,13 @@ def wallRows : List WallRow :=
 
 /-- Unsupported forms still recorded outside the wall anchors: f64 arithmetic,
 comparison and formatting; signed bitwise and division/remainder; SIMD forms
-beyond the admitted lane-wise vector subset, std.*, externs,
+beyond the admitted lane-wise vector subset (including indexed vector-pointer
+loads and vector stores), std.*, externs,
 pointer/aggregate layouts, atomics, and computed table initializers. -/
 def remainingUnsupported : List String :=
   [ "f64 arithmetic, comparison, formatting and f64 literal initializers (f64 scalar globals are admitted as bit patterns)",
-    "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned mul/shift/truncate subset",
-    "SIMD forms beyond the admitted lane-wise vector subset (vector memory loads/stores, @reduce, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), array @splat, @ctz/@clz, @intFromBool, @memcpy/@memset",
+    "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned arithmetic and scalar-pointer addition subset",
+    "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, @reduce, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), array @splat, @ctz/@clz, @intFromBool, @memcpy/@memset",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
     "method receivers, pointer-field writes of aggregate fields containing aggregates or non-core field layouts, labelled blocks, slice for-loops and runtime aggregate layout",
     "atomics/volatile access, anytype/comptime type generics, and computed table initializers" ]

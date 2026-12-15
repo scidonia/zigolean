@@ -249,6 +249,11 @@ private theorem neLitWordPtr_read (qbytes : Nat → UInt8) :
     simp [Val.ofIntAt?, SVal.ofIntAt?, hlt]
   simp [PtrOps.readVal?, hsize, hptrBytes, hread, hval]
 
+private theorem neLitWordPtr_readElem (qbytes : Nat → UInt8) :
+    PtrOps.readElem? neLitWordPtr Ty.u64 (neLitStartHeap qbytes) =
+      .ok (.scalar (.int false 64 (neLitWord qbytes))) := by
+  simp [PtrOps.readElem?, neLitWordPtr_read]
+
 private theorem neLitEi_write (qbytes : Nat → UInt8) (w : Nat)
     (hw : w < 2 ^ 64) :
     PtrOps.writeVal? neLitEiPtr Ty.u64 (neLitStartHeap qbytes) 0
@@ -319,11 +324,11 @@ private def evalNeExpr (p : Program) (st : State) : Expr → Option (Val × Stat
       | some (va, st1) =>
           match va with
           | .singlePtr d elem =>
-              match PtrOps.readVal? d elem st1.heap 0 with
+              match PtrOps.readElem? d elem st1.heap with
               | .ok v => some (v, st1)
               | .error _ => none
           | .manyPtr d elem =>
-              match PtrOps.readVal? d elem st1.heap 0 with
+              match PtrOps.readElem? d elem st1.heap with
               | .ok v => some (v, st1)
               | .error _ => none
           | _ => none
@@ -448,7 +453,7 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
               simp only [ha] at he
               cases va with
               | singlePtr d elem =>
-                  cases hr : PtrOps.readVal? d elem st1.heap 0 with
+                  cases hr : PtrOps.readElem? d elem st1.heap with
                   | error f => simp [hr] at he
                   | ok v0 =>
                       simp only [hr, Option.some.injEq, Prod.mk.injEq] at he
@@ -457,7 +462,7 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
                       rw [runTask.eq_def]
                       simp [evalThen, TaskRes.asEval, hRa, hr, liftAccessExcept]
               | manyPtr d elem =>
-                  cases hr : PtrOps.readVal? d elem st1.heap 0 with
+                  cases hr : PtrOps.readElem? d elem st1.heap with
                   | error f => simp [hr] at he
                   | ok v0 =>
                       simp only [hr, Option.some.injEq, Prod.mk.injEq] at he
@@ -779,7 +784,7 @@ private theorem eval_wExpr (p : Program) (o : ExternOracle)
   · simp [exprDepth, neLitWExpr, neLitQExpr, neLitQTy]
     omega
   simp [evalNeExpr, neLitWExpr, neLitQExpr, neLitQTy, hq, hheap, neLitQVal,
-    evalCast_ptrCast_word, evalCast_ascribe_wordPtr, neLitWordPtr_read]
+    evalCast_ptrCast_word, evalCast_ascribe_wordPtr, neLitWordPtr_readElem]
 
 private theorem eval_maskExpr (p : Program) (o : ExternOracle)
     (fuel : Nat) (st : State) (ln : Nat)

@@ -204,6 +204,22 @@ def neLitSinkSourceText : String :=
   "    }\n" ++
   "    return true;\n" ++
   "}\n"
+def hasNoncharByteSinkSourceText : String :=
+  "pub fn hasNoncharByte(p: [*]const u8, n: u64) bool {\n" ++
+  "    var i: u64 = 0;\n" ++
+  "    while (i + 32 <= n) : (i += 32) {\n" ++
+  "        const v = @as(*align(1) const @Vector(32, u8), @ptrCast(p + @as(usize, @intCast(i)))).*;\n" ++
+  "        const eq = (v == @as(@Vector(32, u8), @splat(0xB7))) |\n" ++
+  "            (v == @as(@Vector(32, u8), @splat(0xBF)));\n" ++
+  "        const bits: u32 = @bitCast(eq);\n" ++
+  "        if (bits != 0) return true;\n" ++
+  "    }\n" ++
+  "    while (i < n) : (i += 1) {\n" ++
+  "        if (p[@intCast(i)] == 0xB7 or p[@intCast(i)] == 0xBF) return true;\n" ++
+  "    }\n" ++
+  "    return false;\n" ++
+  "}\n"
+
 
 def sinkReasonDepthSourceText : String :=
   "pub const reason_depth_exceeded: c_int = 18;\n"
@@ -277,6 +293,9 @@ def failDepthFusedSha256 : String :=
   "ee5dd6bcb8044de8ad7cc952f0d951d691432e57fa2e3d6d466531eed0e97bf5"
 def neLitSinkSha256 : String :=
   "95428b06bb0718a133e3e435ca7ea78b9a2320ac683ae2b30a402e21ebe4e16a"
+def hasNoncharByteSinkSha256 : String :=
+  "14fefab939cae1e0f7289867ec081ab7de87ff331859168769cc1c6ffbddd976"
+
 def sinkReasonDepthSha256 : String :=
   "0f171ffaa87ab86a237d573a19609f3b1c333a73362c8238dc198c61cd787852"
 
@@ -394,8 +413,11 @@ def sourcePins : List SourcePin :=
       sinkReasonDepthSourceText, sinkReasonDepthSha256⟩,
     ⟨"sink.neLit", "python/src/zigolean_sink.zig", 362, 384,
       neLitSinkSourceText, neLitSinkSha256⟩,
+    ⟨"sink.hasNoncharByte", "python/src/zigolean_sink.zig", 210, 223,
+      hasNoncharByteSinkSourceText, hasNoncharByteSinkSha256⟩,
     ⟨"specialMask", "python/src/zigolean_fused_ext.zig", 108, 113,
       specialMaskFusedSourceText, specialMaskFusedSha256⟩ ]
+
 
 private def isLowerHexDigest (s : String) : Bool :=
   s.length == 64 &&
@@ -403,7 +425,8 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 20 := by decide
+theorem sourcePins_count : sourcePins.length = 21 := by decide
+
 
 theorem sourcePins_digests :
     sourcePins.all (fun p => isLowerHexDigest p.sha256) = true := by
@@ -628,6 +651,93 @@ def neLitFunc : Func :=
 def neLitProgram : Program :=
   { funcs := [neLitFunc], externs := [], asserts := [], entry := 0,
     layout := [], globals := [], tables := [] }
+
+/-- The source-encoded `sink.hasNoncharByte` slice: a 32-byte vector scan for
+`0xB7`/`0xBF` followed by the scalar tail loop. -/
+def hasNoncharByteFunc : Func :=
+  let pTy : Ty := .manyPtr true Ty.u8
+  let pExpr : Expr := .local s100 0 pTy
+  let nExpr : Expr := .local s100 1 Ty.u64
+  let iExpr : Expr := .local s100 2 Ty.u64
+  let skip : Stmt := .skip s100
+  let retTrue : Stmt := .ret s100 (.boolLit s100 true)
+  let retFalse : Stmt := .ret s100 (.boolLit s100 false)
+  let idxUsize : Expr :=
+    .cast s100 .ascribe Ty.usize
+      (.cast s100 .intCast Ty.usize iExpr)
+  let atExpr : Expr :=
+    .binop s100 pTy .add pExpr idxUsize
+  let vecPtrTy : Ty := .ptr true (.vector 32 Ty.u8)
+  let vecExpr : Expr :=
+    .deref s100 (.vector 32 Ty.u8)
+      (.cast s100 .ascribe vecPtrTy
+        (.cast s100 .ptrCast vecPtrTy atExpr))
+  let splatCast (b : Nat) : Expr :=
+    .cast s100 .ascribe (.vector 32 Ty.u8)
+      (.builtin s100 (.vector 32 Ty.u8) .splat
+        [.intLit s100 Ty.u8 b])
+  let eqExpr : Expr :=
+    .binop s100 (.vector 32 .bool) .bitOr
+      (.binop s100 (.vector 32 .bool) .eq
+        (.local s100 3 (.vector 32 Ty.u8))
+        (splatCast 0xB7))
+      (.binop s100 (.vector 32 .bool) .eq
+        (.local s100 3 (.vector 32 Ty.u8))
+        (splatCast 0xBF))
+  let bitsExpr : Expr :=
+    .cast s100 .bitCast Ty.u32
+      (.local s100 4 (.vector 32 .bool))
+  let ifCond : Expr :=
+    .binop s100 .bool .ne
+      (.local s100 5 Ty.u32)
+      (.intLit s100 Ty.u32 0)
+  let ifStmt : Stmt :=
+    .seq s100 (.ite s100 ifCond retTrue skip) skip
+  let body1 : Stmt :=
+    .decl s100 .const 3 (.vector 32 Ty.u8) vecExpr
+      (.decl s100 .const 4 (.vector 32 .bool) eqExpr
+        (.decl s100 .const 5 Ty.u32 bitsExpr ifStmt))
+  let cond1 : Expr :=
+    .binop s100 .bool .le
+      (.binop s100 Ty.u64 .add iExpr (.intLit s100 Ty.u64 32))
+      nExpr
+  let cont1 : Stmt :=
+    .seq s100
+      (.assign s100 2
+        (.binop s100 Ty.u64 .add iExpr (.intLit s100 Ty.u64 32)))
+      skip
+  let fullBody1 : Stmt := .seq s100 body1 cont1
+  let while1 : Stmt := .while s100 cond1 none fullBody1
+  let idxExpr : Expr :=
+    .index s100 Ty.u8 pExpr
+      (.cast s100 .intCast Ty.usize iExpr)
+  let condL : Expr :=
+    .binop s100 .bool .eq idxExpr (.intLit s100 Ty.u8 0xB7)
+  let condR : Expr :=
+    .binop s100 .bool .eq idxExpr (.intLit s100 Ty.u8 0xBF)
+  let if2Cond : Expr := .binop s100 .bool .or condL condR
+  let if2 : Stmt :=
+    .seq s100 (.ite s100 if2Cond retTrue skip) skip
+  let cond2 : Expr := .binop s100 .bool .lt iExpr nExpr
+  let cont2 : Stmt :=
+    .seq s100
+      (.assign s100 2
+        (.binop s100 Ty.u64 .add iExpr (.intLit s100 Ty.u64 1)))
+      skip
+  let fullBody2 : Stmt := .seq s100 if2 cont2
+  let while2 : Stmt := .while s100 cond2 none fullBody2
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, pTy⟩, ⟨s100, 1, Ty.u64⟩]
+    ret := .bool
+    body :=
+      .decl s100 .var 2 Ty.u64 (.intLit s100 Ty.u64 0)
+        (.seq s100 while1 (.seq s100 while2 retFalse)) }
+
+def hasNoncharByteProgram : Program :=
+  { funcs := [hasNoncharByteFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
+
 
 /-- The source-encoded `specialMask` slice: lane-wise vector comparisons and
 bitwise OR over a 32-lane `u8` parameter, `@splat` materialized as a builtin,
@@ -859,6 +969,9 @@ private def matchesProgram (p : Program) (fs : List Func)
 
 #guard (match encodeSource? (plainCtx uniformSpans) neLitSinkSourceText with
   | some p => matchesProgram p [neLitFunc] [] []
+  | none => false)
+#guard (match encodeSource? (plainCtx uniformSpans) hasNoncharByteSinkSourceText with
+  | some p => matchesProgram p [hasNoncharByteFunc] [] []
   | none => false)
 
 #guard (match encodeSource? (plainCtx uniformSpans) specialMaskFusedSourceText with

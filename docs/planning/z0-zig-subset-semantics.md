@@ -31,8 +31,13 @@ basic properties (`Example`), and non-triviality witnesses plus axiom reports
 (`Witness`). No theorem claims that the shipped parser or encoder refines any
 model; Z3/Z7 supply the refinement proofs against `Contract.Refines`.
 
-The subset does **not** model: SIMD vectors, float arithmetic or formatting,
-arbitrary `std.*` library semantics, `@import`, tagged unions, `@intFromPtr`,
+The subset models a partial lane-wise SIMD subset (vector types, comparisons and
+bitwise ops, `@splat`, boolean-vector `@bitCast`, and single-element pointer
+dereference loads of `@Vector(N, u8)`) and scalar pointer addition over unsigned
+integer pointees, and does **not** model indexed vector
+pointer loads, vector stores or arithmetic, `@reduce`, `@ctz`,
+float arithmetic or formatting, arbitrary `std.*` library semantics, `@import`,
+tagged unions, `@intFromPtr`,
 `anytype`/`comptime` type-generic functions, variadic-call internals, or
 threads/atomics. The complete list, with inventory anchors, is in
 [Unsupported features](#unsupported-features).
@@ -101,7 +106,7 @@ done
 | single-pointer (upper bound) | `\*(const \|align\([0-9]+\) )?[A-Za-z_@\[]` | 798 (653 lines) | 143/91/41/369/35/20/46/0/53 | modelled: `ptr`, `sentinelPtr` |
 | `@intCast` | `@intCast` | 415 | 37/31/106/73/73/37/58/0/0 | modelled: checked cast |
 | `@truncate` | `@truncate` | 5 | 0/2/0/0/2/0/1/0/0 | modelled: wrapping cast |
-| `@bitCast` | `@bitCast` | 23 | 5/11/1/1/3/0/2/0/0 | scalar only; vector use unsupported |
+| `@bitCast` | `@bitCast` | 23 | 5/11/1/1/3/0/2/0/0 | scalar and boolean-vector to same-width unsigned integer; other vector use unsupported |
 | `@ptrCast` | `@ptrCast` | 162 | 15/22/9/106/6/0/2/0/2 | modelled |
 | `@alignCast` | `@alignCast` | 33 | 7/0/1/25/0/0/0/0/0 | modelled as identity; alignment static only |
 | `@constCast` | `@constCast` | 11 | 9/0/0/2/0/0/0/0/0 | modelled |
@@ -167,8 +172,11 @@ upper bounds (the regex reaches string literals and the `*` operator); the
   `const Node = struct { aux: u64, len: u32, tag: Tag, flags: u8 };`.
 - Function-pointer vtable: `zigolean_dumps.zig:76-79` `Owner` with
   `grow: *const fn (…) ?[*]u8` and `release: *const fn (…) void`.
-- SIMD (unsupported): `zigolean_fused_ext.zig:108-112`
-  `@Vector(32, u8)` / `@splat` / `@bitCast`; `zigolean_sink.zig:213-216`.
+- SIMD forms beyond the admitted lane-wise subset (unsupported):
+  `zigolean_fused_ext.zig:462-503,993-999` (`@reduce` and `@ctz` over vector
+  blocks), `zigolean_sink.zig:313-318` (`@ctz` and the if-expression), and
+  `zigolean_dumps.zig:754-755,786-793,966-994` (vector slicing, stores and
+  other vector forms).
 - Float formatting (unsupported): `zigolean_dumps.zig:273`
   `pub fn keyFloatText(out: *[key_text_cap]u8, value: f64)` with
   `std.fmt.float.render`.
@@ -191,7 +199,7 @@ assume it.
 
 | Unsupported feature | Inventory evidence | Consequence for Z0 |
 |---|---|---|
-| SIMD vectors and vector ops (`@Vector`, `@splat`, `@ctz`, vector compare/`@bitCast`) | `fused_ext:108-112`, `sink:213-216`, `dumps:754-755,786-793,966-994`, `walk:222-226` | `@Vector` and `@splat` are not in `Ty`/`Expr`; those kernels are outside the subset. Scalar `@bitCast` is modelled; vector `@bitCast` is not. |
+| SIMD forms beyond the admitted lane-wise subset (indexed vector-pointer loads, vector stores/arithmetic, `@reduce`, `@ctz`, vector compare/`@bitCast` outside the admitted forms) | `fused_ext:462-503,993-999`, `sink:313-318`, `dumps:754-755,786-793,966-994`, `walk:222-226` | Vector types, `@splat`, lane-wise comparisons/bitwise ops, boolean-vector to same-width unsigned `@bitCast`, and single-element pointer dereference loads of `@Vector(N, u8)` are modeled; indexed vector-pointer loads, vector stores/arithmetic, `@reduce`, `@ctz` and other vector bitCasts remain outside the subset. |
 | Float arithmetic, comparison and formatting | `dumps:270-355` (`keyFloatText`, `std.fmt.float.render`), `fused_ext`/`tiny_ext` `pow10` tables | `f64` is a 64-bit payload only. Float literals are elaborated to their bit pattern; no float arithmetic, comparison, or decimal rendering is modelled. |
 | Arbitrary-precision integers / CPython `PyLong` conversion | `json_ext:532-534` (`PyLong_FromLongLong`, `std.math.minInt`) | big-int construction is an extern/oracle effect; no big-integer semantics. |
 | `std.*` library semantics (`std.math.add/mul/maxInt`, `std.fmt.parseInt/bufPrint`, `std.mem.sliceAsBytes`, `std.math.isFinite`) | `dumps:135-153`, `json_ext:319,500,1000` | calls are either an oracle effect or an unmodelled constant. `@max`/`@min`/`@memcpy` are the only library-shaped builtins given semantics. |
@@ -231,7 +239,7 @@ All files are new; no existing module is edited. The lakefile already globs
 |---|---|---|
 | `Zigolean/Theory/ZigSubset/Syntax.lean` | `Zigolean.Core.Span`, `Zigolean.Core.Local` | `ErrorSet`, `Ty`, type operations, `Pat`, mutual `Expr`/`Stmt`, `Func`, `ExternDecl`, `ComptimeAssertion`, `Program` |
 | `Zigolean/Theory/ZigSubset/Values.lean` | `Zigolean.Core.Alloc`, `Zigolean.Theory.ZigSubset.Syntax` | `SVal`, `Val`, value typing, `Binding`, `Env` |
-| `Zigolean/Theory/ZigSubset/Memory.lean` | `Zigolean.Semantics.Model.Basic`, `Zigolean.Theory.ZigSubset.Values` | pointer arithmetic, element loads/stores, subslice-to-pointer, cstring scan |
+| `Zigolean/Theory/ZigSubset/Memory.lean` | `Zigolean.Semantics.Model.Basic`, `Zigolean.Theory.ZigSubset.Values` | pointer arithmetic, element loads/stores, single-element u8 vector dereference loads (`readElem?`/`readVec?`), subslice-to-pointer, cstring scan |
 | `Zigolean/Theory/ZigSubset/Semantics.lean` | `Zigolean.Core.Span`, `Zigolean.Theory.ZigSubset.Memory` | `State`, `SemFault`, `ExternOracle`, `EvalRes`, `RunRes`, `Exit`, `eval`/`exec`/`call`/`runRaw` (the fuel-indexed executable semantics) |
 | `Zigolean/Theory/ZigSubset/Contract.lean` | `Zigolean.Theory.ZigSubset.Semantics` | `Program.wf` and its helper checks, `Outcome`, `Program.run`, `Program.Denotes`, `SourceModel`, `Refines` (the source-program interface and the placeholder refinement for Z3/Z7) |
 | `Zigolean/Theory/ZigSubset/Example.lean` | `Zigolean.Theory.ZigSubset.Contract` | sanitized example programs and their properties |
@@ -476,35 +484,46 @@ Imports the model and reuses `Heap`, `Alloc`, `Slice`, `Ptr`, `MemFault`,
 `Slice.read?`, `Slice.write?`, `Ptr.read?`, `Ptr.write?`, `Slice.subslice?`.
 
 ```lean
-namespace Ptr
-def scale (elem : Ty) (p : PtrDesc) (i : Nat) : Nat := p.offset + i * elem.bytes
-def add? (elem : Ty) (p : PtrDesc) (n : Nat) : Option PtrDesc
-def sub? (elem : Ty) (p : PtrDesc) (n : Nat) : Option PtrDesc
-def toSlice? (elem : Ty) (p : PtrDesc) (len : Nat) : Option Slice
-def readVal? (elem : Ty) (p : PtrDesc) (h : Heap) (i : Nat) : Except MemFault Val
-def writeVal? (elem : Ty) (p : PtrDesc) (h : Heap) (i : Nat) (v : Nat) : Except MemFault Heap
-def cstring? (p : PtrDesc) (h : Heap) : Except MemFault (List UInt8)
-end Ptr
+namespace SliceOps
+def readElem? (s : Slice) (elem : Ty) (h : Heap) (i : Nat) : Except AccessFault Val
+def writeElem? (s : Slice) (elem : Ty) (h : Heap) (i : Nat) (v : Val) :
+    Except AccessFault Heap
+end SliceOps
 
-namespace Slice
-def toPtr (s : Slice) (elem : Ty) : PtrDesc
-def readElem? (s : Slice) (elem : Ty) (h : Heap) (i : Nat) : Except MemFault Val
-def writeElem? (s : Slice) (elem : Ty) (h : Heap) (i : Nat) (v : Nat) : Except MemFault Heap
-end Slice
+namespace PtrOps
+def scale (p : PtrDesc) (i : Nat) : Nat := p.offset + i * p.elem.bytes
+def add? (p : PtrDesc) (n : Nat) : Option PtrDesc
+def sub? (p : PtrDesc) (n : Nat) : Option PtrDesc
+def toSlice? (p : PtrDesc) (len : Nat) : Option Slice
+def readVal? (p : PtrDesc) (elem : Ty) (h : Heap) (i : Nat) : Except AccessFault Val
+def writeVal? (p : PtrDesc) (elem : Ty) (h : Heap) (i : Nat) (v : Val) :
+    Except AccessFault Heap
+def readVecU8Aux (bp : PtrDesc) (h : Heap) (lanes k : Nat) :
+    Except AccessFault (List Val)
+def readVec? (p : PtrDesc) (lanes : Nat) (laneTy : Ty) (h : Heap) :
+    Except AccessFault Val
+def readElem? (p : PtrDesc) (elem : Ty) (h : Heap) : Except AccessFault Val
+def cstring? (p : PtrDesc) (h : Heap) : Except AccessFault (List UInt8)
+end PtrOps
 ```
 
 `add?`/`sub?` check representability at `usize`; element addressing is
-`scale elem`; `readVal?` returns a `Val` at the generic element `elem`, not at
-the descriptor's `Core.Ty`. A descriptor used for a generic element carries
+`scale`; scalar pointer addition is reachable through `evalBin .add` for
+unsigned integer pointees whose byte width the descriptor model can carry
+(`u8`, `u32`, or `u64`), and only when the carried pointee's `byteSize?` equals
+the descriptor stride. `readVal?` returns a `Val` at the generic element `elem`, not at the
+descriptor's `Core.Ty`. A descriptor used for a generic element carries
 `elem := .u8` so its byte offset is the address; scalar elements delegate to
 the model's `Ptr.read?`/`Ptr.write?` on a matching scalar descriptor, and
 aggregate elements are assembled from `elem` bytes using `Ty.byteSize?` and the
-`Program.layout` offsets. `cstring?` scans until NUL within the allocation
-extent and faults
-`outOfBounds`/`deadAllocation`/`uninitializedRead` through `MemFault`.
-`Slice.toPtr` maps `[]T`/`[]const T` to a pointer descriptor; `readElem?`/
-`writeElem?` take the element `Ty` and route through `Ptr` so element width,
-bounds, initialisation and constness checks are the model's.
+`Program.layout` offsets. `readElem?` dispatches vector elements to `readVec?`,
+which reads the contiguous byte lanes of a single-element pointer dereference
+for `@Vector(N, u8)` through `readVecU8Aux`; indexed vector-pointer loads remain
+outside the subset. `cstring?` scans until NUL within the allocation extent and
+faults `outOfBounds`/`deadAllocation`/`uninitializedRead` through `AccessFault`.
+`SliceOps.readElem?`/`writeElem?` take the element `Ty` and route through
+`PtrOps` so element width, bounds, initialisation and constness checks are the
+model's.
 
 ### 4.4 `Semantics.lean`
 
@@ -1091,8 +1110,8 @@ olean freshness check, and source hashes are in the final report.
    are fuel-indexed to avoid a termination obligation through `List`-nested
    subexpressions. Aggregate layout remains a `LayoutTable` fact.
 5. The memory helpers are `SliceOps.readElem?/writeElem?` and
-   `PtrOps.readVal?/writeVal?/add?/sub?/cstring?`, keeping the model's
-   `Slice`/`Ptr` namespaces unmodified.
+   `PtrOps.readVal?/writeVal?/readElem?/readVec?/readVecU8Aux/add?/sub?/toSlice?/cstring?`,
+   keeping the model's `Slice`/`Ptr` namespaces unmodified.
 
 ### Build/check caveat
 
@@ -1164,10 +1183,12 @@ The final scaffold has these limitations:
    its binding; variadic extern calls fail the arity check; `@memcpy` and
    `comptimeConst` fault `.unsupported`/`.unmodeledComptime`. These are
    recorded limitations, not modelled features.
-6. **Dead helpers / reachability.** `PtrOps.add?/sub?/toSlice?/cstring?`,
+6. **Dead helpers / reachability.** `PtrOps.sub?/toSlice?/cstring?`,
    `ErrorSet.union`, and the example value abbreviations have no program-level
-   caller; pointer arithmetic and error-set union are therefore present as
-   definitions but not reachable from the built syntax. The record's §1/§3/§4
+   caller; pointer subtraction, error-set union and the remaining helpers are
+   therefore present as definitions but not reachable from the built syntax.
+   Pointer addition (`PtrOps.add?`) and vector dereference loads
+   (`PtrOps.readElem?`/`readVec?`) are reachable. The record's §1/§3/§4
    feature claims are read subject to this section.
 
 The whole-project build evidence still holds for the Lean bytes; these are

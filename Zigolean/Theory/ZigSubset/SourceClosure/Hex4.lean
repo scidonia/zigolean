@@ -202,7 +202,7 @@ private theorem runTask_expr_deref (p : Program) (o : ExternOracle)
     (d : PtrDesc) (elem : Ty) (v : Val) (st' : State)
     (he : runTask p o fuel (.expr st e) =
       .ev (.ok (.singlePtr d elem) st'))
-    (hread : liftAccessExcept (PtrOps.readVal? d elem st'.heap 0) = .ok v) :
+    (hread : liftAccessExcept (PtrOps.readElem? d elem st'.heap) = .ok v) :
     runTask p o (fuel + 1) (.expr st (.deref s ty e)) =
       .ev (.ok v st') := by
   rw [runTask.eq_def]
@@ -491,7 +491,8 @@ theorem hex4At_program_denotation (b0 b1 b2 b3 : UInt8) :
       (.singlePtr hexSinglePtr Ty.u32) stEntry
       (.singlePtr hexSinglePtr Ty.u32) hPtrCast evalCast_ascribe_hexPtr
   have hRead : liftAccessExcept
-      (PtrOps.readVal? hexSinglePtr Ty.u32 stEntry.heap 0) = .ok wVal := by
+      (PtrOps.readElem? hexSinglePtr Ty.u32 stEntry.heap) = .ok wVal := by
+    simp only [PtrOps.readElem?]
     have hst : stEntry.heap = hexHeap b0 b1 b2 b3 := rfl
     rw [hst]
     have h := hexHeap_readWord b0 b1 b2 b3

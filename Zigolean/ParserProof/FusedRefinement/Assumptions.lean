@@ -41,12 +41,12 @@ def gapBitwiseOr : GapEvidence :=
    "Z0 now has unsigned same-width bitwise-or in SourceClosure; Options.fromBits, isNoncharacter and specialMask source slices are parsed, encoded and denote their models; signed bitwise and multiplication/widening remain unmodeled"⟩
 def gapShiftLeft : GapEvidence :=
   ⟨.shiftLeft, bitwiseAndAnchor,
-   "Z0 now has unsigned same-width integer shifts with width-overflow faults in SourceClosure; no shipped shift use is source-encoded yet"⟩
+   "Z0 now has unsigned same-width integer shifts with width-overflow faults in SourceClosure; shipped shift uses are source-encoded in the pinned slices (including Hex4/hex4At and NeLit)"⟩
 def gapShiftRight : GapEvidence :=
   ⟨.shiftRight, bitwiseAndAnchor,
-   "Z0 now has unsigned same-width integer shifts with width-overflow faults in SourceClosure; no shipped shift use is source-encoded yet"⟩
+   "Z0 now has unsigned same-width integer shifts with width-overflow faults in SourceClosure; shipped shift uses are source-encoded in the pinned slices (including Hex4/hex4At and NeLit)"⟩
 def gapSimdVector : GapEvidence :=
-  ⟨.simdVector, simdAnchor, "Z0 now has partial lane-wise vector types in SourceClosure for comparisons/bitwise, @splat and boolean-vector @bitCast; specialMask is source-encoded and denoted; vector memory loads/stores and vector arithmetic remain unmodeled"⟩
+  ⟨.simdVector, simdAnchor, "Z0 now has partial lane-wise vector types in SourceClosure for comparisons/bitwise, @splat and boolean-vector @bitCast; specialMask and sink.hasNoncharByte are source-encoded and denoted; single-element vector pointer dereference loads for u8 lanes are modeled, while indexed vector-pointer loads, vector memory stores and vector arithmetic remain unmodeled"⟩
 def gapSimdSplat : GapEvidence :=
   ⟨.simdSplat, simdAnchor, "Z0 now has Builtin.splat for vector @splat in SourceClosure; specialMask is source-encoded and denoted; array @splat remains unmodeled"⟩
 def gapSimdReduce : GapEvidence :=
