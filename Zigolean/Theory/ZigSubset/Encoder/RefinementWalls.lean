@@ -25,29 +25,32 @@ pins plus the six call-boundary closure theorems in
 `Zigolean.CPython.AdapterEntryClosure`, the layout-probe and adapter-type-fetch
 models in `Zigolean.CPython.ProbeSource`, the direct bytes-sink probe and
 ownership transitions in `Zigolean.CPython.SinkSource`, the split/combined/slow
-`DictWalker` gate and traversal in `Zigolean.CPython.DictWalkSource`, and the
-adapter-kind object-key dispatch in `Zigolean.CPython.KeyBodySource`, do not
+`DictWalker` gate and traversal in `Zigolean.CPython.DictWalkSource`, and the adapter-kind object-key dispatch in
+`Zigolean.CPython.KeyBodySource`, the adapter traversal branch denotations
+over abstract CPython observations in
+`Zigolean.CPython.AdapterTraversalSource`, the capability classification,
+container snapshot/release and retry linkage in
+`Zigolean.CPython.ContainerCapabilitySource`, and the capstone in
+`Zigolean.CPython.ShippedEncoderClosure`, do not
 cover the forms below.  Each row pins a source form that is still outside the
 Z0 source denotation or outside the repository's CPython model, with its
 working-file anchor and the reason.  `#eval` checks every anchor against the
 working files.  No row is a theorem assumption.  The modules named above each
 state the CPython, allocator and compiler boundary their abstract observations
-leave external; the rows below are the forms still left unrefined.
+leave external; the row below is the form still left unrefined.
 
-The three remaining rows split into two groups:
-
-* `python/src/zigolean_dumps.zig`: the concrete `std.fmt.float.render`
-  scientific renderer and the abstract f64 IEEE binary64
-  arithmetic/comparison/conversion primitives behind the supplied
-  `FloatRenderers`/`roundToInteger`/`writeShortFloat` observations remain the
-  float realization boundary; source control flow and byte output are pinned
-  and denoted in `EncoderFloatKeySource` and `EncoderFloatSearchSource`.
-* `python/src/zigolean_json_ext.zig`: adapter traversal uses CPython
-  attribute/call APIs (`CPython.Options` models the adapter graph), and the
-  container-copy capability branch remains outside the source model
-  (`AdapterSource` retains the retry-control denotation).  The CPython 3.12
-  x86-64 ABI, the interpreter call semantics and the Zig compiler's lowering
-  remain external.
+`python/src/zigolean_dumps.zig`: the concrete `std.fmt.float.render`
+scientific renderer and the abstract f64 IEEE binary64
+arithmetic/comparison/conversion primitives behind the supplied
+`FloatRenderers`/`roundToInteger`/`writeShortFloat` observations remain the
+float realization boundary; source control flow and byte output are pinned
+and denoted in `EncoderFloatKeySource` and `EncoderFloatSearchSource`.
+The adapter traversal branch tree and container-copy capability branch are
+pinned and denoted over abstract CPython observations in
+`Zigolean.CPython.AdapterTraversalSource` and
+`Zigolean.CPython.ContainerCapabilitySource`; the CPython 3.12 x86-64 ABI,
+interpreter call semantics and Zig compiler lowering remain the external
+X3/X4 boundary stated in those modules, not a source-form row.
 -/
 import Zigolean.Theory.ZigSubset.SourceClosure.Walls
 
@@ -66,18 +69,7 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "try self.appendBytes(text);"
       status := "wall"
-      reason := "Cursor.putFloat's appendBytes fallback uses the concrete std.fmt.float.render scientific renderer and the abstract f64 IEEE binary64 arithmetic/comparison/conversion primitives behind the FloatRenderers/roundToInteger/writeShortFloat observations; source control flow and byte output are pinned and denoted in EncoderFloatKeySource and EncoderFloatSearchSource" },
-    -- Adapter traversal and container-copy CPython boundary.
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn encodeAdapter(comptime mode: Walk, ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {"
-      status := "wall"
-      reason := "adapter traversal calls CPython attribute/call APIs for datetime, UUID, enum and dataclass objects; CPython.Options models the adapter graph and dispatch" },
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn encodeDocument("
-      status := "wall"
-      reason := "AdapterSource pins the two-pass NeedsSnapshot retry and capability reset; the container-copy capability branch (capable snapshot/PyDict_Copy selection, encodeArrayNested/encodeDictNested, and the capability-gated NeedsSnapshot sites) remains outside the source model" }
+      reason := "Cursor.putFloat's appendBytes fallback uses the concrete std.fmt.float.render scientific renderer and the abstract f64 IEEE binary64 arithmetic/comparison/conversion primitives behind the FloatRenderers/roundToInteger/writeShortFloat observations; source control flow and byte output are pinned and denoted in EncoderFloatKeySource and EncoderFloatSearchSource" }
   ]
 
 /-- Every row has a nonempty source, anchor, status and reason. -/
@@ -85,11 +77,11 @@ theorem r8Walls_fields :
     r8Walls.all (fun r => !r.source.isEmpty && !r.lineAnchor.isEmpty &&
       !r.status.isEmpty && !r.reason.isEmpty) = true := by decide +kernel
 
-/-- The manifest carries both encoder-source and CPython-adapter walls. -/
-theorem r8Walls_length : r8Walls.length = 3 := by decide
+/-- The manifest carries the single remaining float-renderer wall. -/
+theorem r8Walls_length : r8Walls.length = 1 := by decide
 
 def r8WallSources : List String :=
-  ["python/src/zigolean_dumps.zig", "python/src/zigolean_json_ext.zig"]
+  ["python/src/zigolean_dumps.zig"]
 
 def r8AnchorsPresent (dumps ext : String) : Bool :=
   r8Walls.all (fun r =>
