@@ -274,6 +274,34 @@ def numGrammarSinkSourceText : String :=
   "    return true;\n" ++
   "}\n"
 
+def utf8SeqLenDomSourceText : String :=
+  "pub inline fn utf8SeqLen(c: u8) usize {\n" ++
+  "    if (c < 0x80) return 1;\n" ++
+  "    if (c < 0xE0) return 2;\n" ++
+  "    if (c < 0xF0) return 3;\n" ++
+  "    return 4;\n" ++
+  "}\n"
+
+def utf8SeqCpDomSourceText : String :=
+  "pub inline fn utf8SeqCp(p: [*]const u8) u32 {\n" ++
+  "    const c = p[0];\n" ++
+  "    if (c < 0x80) return c;\n" ++
+  "    if (c < 0xE0) return (@as(u32, c & 0x1F) << 6) | @as(u32, p[1] & 0x3F);\n" ++
+  "    if (c < 0xF0)\n" ++
+  "        return (@as(u32, c & 0x0F) << 12) |\n" ++
+  "            (@as(u32, p[1] & 0x3F) << 6) |\n" ++
+  "            @as(u32, p[2] & 0x3F);\n" ++
+  "    return (@as(u32, c & 0x07) << 18) |\n" ++
+  "        (@as(u32, p[1] & 0x3F) << 12) |\n" ++
+  "        (@as(u32, p[2] & 0x3F) << 6) |\n" ++
+  "        @as(u32, p[3] & 0x3F);\n" ++
+  "}\n"
+
+def unicodeWidthDomSourceText : String :=
+  "inline fn unicodeWidth(maxchar: u32) u32 {\n" ++
+  "    return if (maxchar > 0x10FFFF) 0x10FFFF else maxchar;\n" ++
+  "}\n"
+
 def sinkReasonDepthSourceText : String :=
   "pub const reason_depth_exceeded: c_int = 18;\n"
 def loadsErrorSourceText : String :=
@@ -476,6 +504,13 @@ def hasNoncharByteSinkSha256 : String :=
 def numGrammarSinkSha256 : String :=
   "b777445d03404f1ee67fdef1bdcf04f447fd1c045a0e2961a441c291a26859d8"
 
+def utf8SeqLenDomSha256 : String :=
+  "fa200697037289cf82ce3ea1eca1c1d2da3ab579aad424415667de85641b2323"
+def utf8SeqCpDomSha256 : String :=
+  "29fca068906e093141d3a0d32457f1272a8fa2816977eb6c9bb1e52935a6beae"
+def unicodeWidthDomSha256 : String :=
+  "3a072fdfe430b47a4a07659c8f31ce13785914bd94414e381e44de5a3ee7b609"
+
 def sinkReasonDepthSha256 : String :=
   "0f171ffaa87ab86a237d573a19609f3b1c333a73362c8238dc198c61cd787852"
 
@@ -628,7 +663,13 @@ def sourcePins : List SourcePin :=
     ⟨"sink.rejectOf", "python/src/zigolean_sink.zig", 226, 246,
       rejectOfSinkSourceText, rejectOfSinkSha256⟩,
     ⟨"isAscii", "python/src/zigolean_fused_ext.zig", 991, 1004,
-      isAsciiFusedSourceText, isAsciiFusedSha256⟩ ]
+      isAsciiFusedSourceText, isAsciiFusedSha256⟩,
+    ⟨"utf8SeqLen", "python/src/zigolean_dom.zig", 1038, 1043,
+      utf8SeqLenDomSourceText, utf8SeqLenDomSha256⟩,
+    ⟨"utf8SeqCp", "python/src/zigolean_dom.zig", 1046, 1058,
+      utf8SeqCpDomSourceText, utf8SeqCpDomSha256⟩,
+    ⟨"unicodeWidth", "python/src/zigolean_dom.zig", 1222, 1224,
+      unicodeWidthDomSourceText, unicodeWidthDomSha256⟩ ]
 
 
 private def isLowerHexDigest (s : String) : Bool :=
@@ -637,7 +678,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 29 := by decide
+theorem sourcePins_count : sourcePins.length = 32 := by decide
 
 
 theorem sourcePins_digests :
@@ -1707,6 +1748,99 @@ def isAsciiProgram : Program :=
   { funcs := [isAsciiFunc], externs := [], asserts := [], entry := 0,
     layout := [], globals := [], tables := [] }
 
+/-! ## Builder scalar slices -/
+
+def utf8SeqLenFunc : Func :=
+  let cond (n : Nat) : Expr :=
+    .binop s100 .bool .lt (.local s100 0 Ty.u8) (.intLit s100 Ty.u8 n)
+  let ret (n : Nat) : Stmt := .ret s100 (.intLit s100 Ty.usize n)
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, Ty.u8⟩]
+    ret := Ty.usize
+    body :=
+      .seq s100
+        (.ite s100 (cond 0x80) (ret 1) (.skip s100))
+        (.seq s100
+          (.ite s100 (cond 0xE0) (ret 2) (.skip s100))
+          (.seq s100
+            (.ite s100 (cond 0xF0) (ret 3) (.skip s100))
+            (ret 4))) }
+
+def utf8SeqLenProgram : Program :=
+  { funcs := [utf8SeqLenFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
+
+def utf8SeqCpFunc : Func :=
+  let pTy : Ty := .manyPtr true Ty.u8
+  let p0 : Expr := .index s100 Ty.u8 (.local s100 0 pTy) (.intLit s100 Ty.usize 0)
+  let p1 : Expr := .index s100 Ty.u8 (.local s100 0 pTy) (.intLit s100 Ty.usize 1)
+  let p2 : Expr := .index s100 Ty.u8 (.local s100 0 pTy) (.intLit s100 Ty.usize 2)
+  let p3 : Expr := .index s100 Ty.u8 (.local s100 0 pTy) (.intLit s100 Ty.usize 3)
+  let c : Expr := .local s100 1 Ty.u8
+  let mask (e : Expr) (m : Nat) : Expr :=
+    .binop s100 Ty.u8 .bitAnd e (.intLit s100 Ty.u8 m)
+  let asU32 (e : Expr) : Expr := .cast s100 .ascribe Ty.u32 e
+  let shl (e : Expr) (k : Nat) : Expr :=
+    .binop s100 Ty.u32 .shl (asU32 e) (.intLit s100 Ty.u32 k)
+  let b0 : Expr := asU32 (mask c 0x1F)
+  let b1 : Expr := asU32 (mask p1 0x3F)
+  let b2 : Expr := asU32 (mask p2 0x3F)
+  let b3 : Expr := asU32 (mask p3 0x3F)
+  let cond (m : Nat) : Expr :=
+    .binop s100 .bool .lt c (.intLit s100 Ty.u8 m)
+  let ret (e : Expr) : Stmt := .ret s100 e
+  let r1 : Expr := asU32 c
+  let r2 : Expr := .binop s100 Ty.u32 .bitOr
+    (.binop s100 Ty.u32 .shl (asU32 (mask c 0x1F)) (.intLit s100 Ty.u32 6))
+    b1
+  let r3 : Expr := .binop s100 Ty.u32 .bitOr
+    (.binop s100 Ty.u32 .bitOr
+      (.binop s100 Ty.u32 .shl (asU32 (mask c 0x0F)) (.intLit s100 Ty.u32 12))
+      (.binop s100 Ty.u32 .shl (asU32 (mask p1 0x3F)) (.intLit s100 Ty.u32 6)))
+    b2
+  let r4 : Expr := .binop s100 Ty.u32 .bitOr
+    (.binop s100 Ty.u32 .bitOr
+      (.binop s100 Ty.u32 .bitOr
+        (.binop s100 Ty.u32 .shl (asU32 (mask c 0x07)) (.intLit s100 Ty.u32 18))
+        (.binop s100 Ty.u32 .shl (asU32 (mask p1 0x3F)) (.intLit s100 Ty.u32 12)))
+      (.binop s100 Ty.u32 .shl (asU32 (mask p2 0x3F)) (.intLit s100 Ty.u32 6)))
+    b3
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, pTy⟩]
+    ret := Ty.u32
+    body :=
+      .decl s100 .const 1 Ty.u8 p0
+        (.seq s100
+          (.ite s100 (cond 0x80) (ret r1) (.skip s100))
+          (.seq s100
+            (.ite s100 (cond 0xE0) (ret r2) (.skip s100))
+            (.seq s100
+              (.ite s100 (cond 0xF0) (ret r3) (.skip s100))
+              (ret r4)))) }
+
+def utf8SeqCpProgram : Program :=
+  { funcs := [utf8SeqCpFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
+
+def unicodeWidthFunc : Func :=
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, Ty.u32⟩]
+    ret := Ty.u32
+    body :=
+      .ret s100
+        (.ifE s100 Ty.u32
+          (.binop s100 .bool .gt (.local s100 0 Ty.u32)
+            (.intLit s100 Ty.u32 0x10FFFF))
+          (.intLit s100 Ty.u32 0x10FFFF)
+          (.local s100 0 Ty.u32)) }
+
+def unicodeWidthProgram : Program :=
+  { funcs := [unicodeWidthFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
+
 /-! ## Build-time parse + encode checks -/
 
 private def matchesProgram (p : Program) (fs : List Func)
@@ -1769,6 +1903,18 @@ private def digitValueCtx : EncCtx :=
 
 #guard (match encodeSource? (plainCtx uniformSpans) specialMaskFusedSourceText with
   | some p => matchesProgram p [specialMaskFunc] [] []
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans) utf8SeqLenDomSourceText with
+  | some p => matchesProgram p [utf8SeqLenFunc] [] []
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans) utf8SeqCpDomSourceText with
+  | some p => matchesProgram p [utf8SeqCpFunc] [] []
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans) unicodeWidthDomSourceText with
+  | some p => matchesProgram p [unicodeWidthFunc] [] []
   | none => false)
 
 private def sinkWalkCtx : EncCtx :=

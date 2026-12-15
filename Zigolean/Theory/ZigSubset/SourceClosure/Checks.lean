@@ -20,6 +20,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.ReduceOr
 import Zigolean.Theory.ZigSubset.SourceClosure.RejectOf
 import Zigolean.Theory.ZigSubset.SourceClosure.Utf8Tail
 import Zigolean.Theory.ZigSubset.SourceClosure.AsciiScan
+import Zigolean.Theory.ZigSubset.SourceClosure.BuilderScalars
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -474,5 +475,17 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_isAscii_high_block
 #print axioms witness_isAscii_high_tail
 #print axioms witness_isAscii_program_ascii
+#print axioms utf8SeqLen_program_wf
+#print axioms utf8SeqLen_program_denotation
+#print axioms witness_utf8SeqLen_ascii
+#print axioms witness_utf8SeqLen_four
+#print axioms utf8SeqCp_program_wf
+#print axioms utf8SeqCp_program_denotation
+#print axioms witness_utf8SeqCp_ascii
+#print axioms witness_utf8SeqCp_three
+#print axioms unicodeWidth_program_wf
+#print axioms unicodeWidth_program_denotation
+#print axioms witness_unicodeWidth_clamp
+#print axioms witness_unicodeWidth_ascii
 
 end Zigolean.Theory.ZigSubset.SourceClosure
