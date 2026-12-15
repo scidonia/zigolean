@@ -662,6 +662,14 @@ def writeAllocNat (a : Alloc) (n : Nat) : Nat → Alloc
   | 0 => a
   | k + 1 => writeAllocNat (a.setByte k (UInt8.ofNat (n >>> (8 * k)))) n k
 
+/-- Fuel-indexed count of trailing zero bits of a nonzero natural number: each
+step inspects the low bit and shifts the number right. -/
+def ctzNatAux (n : Nat) : Nat → Nat
+  | 0 => 0
+  | fuel + 1 =>
+      if n % 2 = 1 then 0
+      else 1 + ctzNatAux (n / 2) fuel
+
 /-! ## The machine -/
 
 /-- The fuel-indexed machine. Every recursive call passes the predecessor of
@@ -773,6 +781,12 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                 match dflt with
                 | some body => runTask p o fuel (.expr st' body)
                 | none => .ev (.fault .noMatch))
+      | .ifE _ _ cond thenE elseE =>
+          evalThen (runTask p o fuel (.expr st cond)) (fun v st' =>
+            match v.asBool? with
+            | some true => runTask p o fuel (.expr st' thenE)
+            | some false => runTask p o fuel (.expr st' elseE)
+            | none => .ev (.fault .typeMismatch))
       | .call _ fid _ args =>
           argsThen (runTask p o fuel (.args st args)) (fun vs st' =>
             match (runTask p o fuel (.call fid vs st')).asRun with
@@ -832,6 +846,19 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                   match va.asNat?, vb.asNat? with
                   | some m, some n => .ev (.ok (if m ≤ n then va else vb) st'')
                   | _, _ => .ev (.fault .typeMismatch)))
+          | .ctz, [a] =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                match ty, va.ty?, va.asNat? with
+                | .int false w, some (.int false w'), some n =>
+                    if (w == w') && decide (0 < w ∧ w ≤ 64) then
+                      if n = 0 then .ev (.fault .undefinedValue)
+                      else if n < 2 ^ w then
+                        match Val.ofIntAt? (.int false w) (ctzNatAux n w) with
+                        | some v => .ev (.ok v st')
+                        | none => .ev (.fault .typeMismatch)
+                      else .ev (.fault .typeMismatch)
+                    else .ev (.fault .typeMismatch)
+                | _, _, _ => .ev (.fault .typeMismatch))
           | .memcpy, _ => .ev (.fault .unsupported)
           | _, _ => .ev (.fault .unsupported)
       | .typeRef _ _ => .ev (.fault (.unmodeledComptime "type reference"))

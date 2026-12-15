@@ -168,6 +168,18 @@ partial def inferEncTy (ctx : EncCtx)
       match inferEncTy ctx e with
       | some t => t.ptrElem?
       | none => none
+  | .ifExpr _ _ thenE elseE =>
+      match inferEncTy ctx thenE, inferEncTy ctx elseE with
+      | some a, some b => if a == b then some a else none
+      | some a, none => some a
+      | none, some b => some b
+      | none, none => none
+  | .builtin _ .ctz (.exprs args) =>
+      if args.size == 1 then
+        match args[0]? with
+        | some arg => inferEncTy ctx arg
+        | none => none
+      else none
   | .builtin _ .asCast (.asArg t _) =>
       (resolveEncTy ctx.types t).toOption
   | _ => none
@@ -263,6 +275,28 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                       else .error s!"table {n} has type {reprStr d.ty}, expected {reprStr t}"
                   | none => .ok (.tableConst sp d.ty d.name, d.ty)
               | none => .error s!"unbound name {n}"
+  | .ifExpr _ cond thenE elseE =>
+      let branchTy? : Option Ty :=
+        match expected with
+        | some t => some t
+        | none =>
+            match inferEncTy ctx thenE, inferEncTy ctx elseE with
+            | some a, some b => if a == b then some a else none
+            | some a, none => some a
+            | none, some b => some b
+            | none, none => none
+      match branchTy? with
+      | none => .error "cannot infer if expression branch type"
+      | some ty =>
+          match encodeEncExpr ctx false (some .bool) cond with
+          | .error msg => .error msg
+          | .ok (ce, _) =>
+              match encodeEncExpr ctx false (some ty) thenE with
+              | .error msg => .error msg
+              | .ok (te, _) =>
+                  match encodeEncExpr ctx false (some ty) elseE with
+                  | .error msg => .error msg
+                  | .ok (ee, _) => .ok (.ifE sp ty ce te ee, ty)
   | .bin _ op lhs rhs =>
       match zBinOp? op with
       | none => .error s!"unsupported binary operator in source encoding"
@@ -437,6 +471,22 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
       match encodeEncExpr ctx false (some .bool) e with
       | .error msg => .error msg
       | .ok (ee, _) => .ok (.unop sp .bool .not ee, .bool)
+  | .unary _ .bitNot e =>
+      let ty? : Option Ty :=
+        match expected with
+        | some t => some t
+        | none => inferEncTy ctx e
+      match ty? with
+      | none => .error "cannot infer bitNot operand type"
+      | some ty =>
+          if !ty.isUnsigned then
+            .error s!"bitNot at non-unsigned type {reprStr ty}"
+          else
+            match encodeEncExpr ctx false (some ty) e with
+            | .error msg => .error msg
+            | .ok (ee, ety) =>
+                if ety == ty then .ok (.unop sp ty .bitNot ee, ty)
+                else .error s!"bitNot operand has type {reprStr ety}, expected {reprStr ty}"
   | .deref _ e =>
       match encodeEncExpr ctx false none e with
       | .error msg => .error msg
@@ -534,6 +584,27 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                 match encodeEncExpr ctx false none arg with
                 | .error msg => .error msg
                 | .ok (ee, _) => .ok (.cast sp .truncate ty ee, ty)
+  | .builtin _ .ctz (.exprs args) =>
+      if args.size ≠ 1 then .error "ctz arity"
+      else
+        match args[0]? with
+        | none => .error "ctz arity"
+        | some arg =>
+            match encodeEncExpr ctx false none arg with
+            | .error msg => .error msg
+            | .ok (ae, aty) =>
+                if !aty.isUnsigned then
+                  .error s!"ctz argument at non-unsigned type {reprStr aty}"
+                else
+                  match expected with
+                  | none => .ok (.builtin sp aty .ctz [ae], aty)
+                  | some t =>
+                      if t == aty then
+                        .ok (.builtin sp aty .ctz [ae], aty)
+                      else if castOK .ascribe aty t then
+                        .ok (.cast sp .ascribe t (.builtin sp aty .ctz [ae]), t)
+                      else
+                        .error s!"ctz result {reprStr aty} where {reprStr t} expected"
   | _ => .error "unsupported expression form in Z0 source encoder"
 
 partial def encodeEncBlockStmts (ctx : EncCtx)

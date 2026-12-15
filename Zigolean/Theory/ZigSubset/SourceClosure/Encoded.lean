@@ -221,6 +221,58 @@ def hasNoncharByteSinkSourceText : String :=
   "}\n"
 
 
+def numGrammarSinkSourceText : String :=
+  "inline fn numGrammar(p: [*]const u8, n: u64, errp: *u64) bool {\n" ++
+  "    var i: u64 = 0;\n" ++
+  "    if (n > 0 and p[0] == '-') i = 1;\n" ++
+  "    if (i < n and p[@intCast(i)] == '0' and i + 1 == n) return true;\n" ++
+  "    if (i < n and p[@intCast(i)] >= '1' and p[@intCast(i)] <= '9') {\n" ++
+  "        const at: [*]const u8 = p + @as(usize, @intCast(i));\n" ++
+  "        const v: @Vector(16, u8) = @as(*align(1) const @Vector(16, u8), @ptrCast(at)).*;\n" ++
+  "        const ge_bits: u16 = @bitCast(v >= @as(@Vector(16, u8), @splat('0')));\n" ++
+  "        const le_bits: u16 = @bitCast(v <= @as(@Vector(16, u8), @splat('9')));\n" ++
+  "        const m: u16 = ge_bits & le_bits;\n" ++
+  "        const run: u64 = if (m == 0xFFFF) 16 else @as(u64, @ctz(~m & 0xFFFF));\n" ++
+  "        if (i + run == n) return true;\n" ++
+  "    }\n" ++
+  "    i = 0;\n" ++
+  "    if (i < n and p[@intCast(i)] == '-') i += 1;\n" ++
+  "    if (i >= n) {\n" ++
+  "        errp.* = i;\n" ++
+  "        return false;\n" ++
+  "    }\n" ++
+  "    if (p[@intCast(i)] == '0') {\n" ++
+  "        i += 1;\n" ++
+  "    } else if (p[@intCast(i)] >= '1' and p[@intCast(i)] <= '9') {\n" ++
+  "        while (i < n and p[@intCast(i)] >= '0' and p[@intCast(i)] <= '9') i += 1;\n" ++
+  "    } else {\n" ++
+  "        errp.* = i;\n" ++
+  "        return false;\n" ++
+  "    }\n" ++
+  "    if (i < n and p[@intCast(i)] == '.') {\n" ++
+  "        i += 1;\n" ++
+  "        if (i >= n or p[@intCast(i)] < '0' or p[@intCast(i)] > '9') {\n" ++
+  "            errp.* = i;\n" ++
+  "            return false;\n" ++
+  "        }\n" ++
+  "        while (i < n and p[@intCast(i)] >= '0' and p[@intCast(i)] <= '9') i += 1;\n" ++
+  "    }\n" ++
+  "    if (i < n and (p[@intCast(i)] == 'e' or p[@intCast(i)] == 'E')) {\n" ++
+  "        i += 1;\n" ++
+  "        if (i < n and (p[@intCast(i)] == '+' or p[@intCast(i)] == '-')) i += 1;\n" ++
+  "        if (i >= n or p[@intCast(i)] < '0' or p[@intCast(i)] > '9') {\n" ++
+  "            errp.* = i;\n" ++
+  "            return false;\n" ++
+  "        }\n" ++
+  "        while (i < n and p[@intCast(i)] >= '0' and p[@intCast(i)] <= '9') i += 1;\n" ++
+  "    }\n" ++
+  "    if (i != n) {\n" ++
+  "        errp.* = i;\n" ++
+  "        return false;\n" ++
+  "    }\n" ++
+  "    return true;\n" ++
+  "}\n"
+
 def sinkReasonDepthSourceText : String :=
   "pub const reason_depth_exceeded: c_int = 18;\n"
 def loadsErrorSourceText : String :=
@@ -295,6 +347,9 @@ def neLitSinkSha256 : String :=
   "95428b06bb0718a133e3e435ca7ea78b9a2320ac683ae2b30a402e21ebe4e16a"
 def hasNoncharByteSinkSha256 : String :=
   "14fefab939cae1e0f7289867ec081ab7de87ff331859168769cc1c6ffbddd976"
+
+def numGrammarSinkSha256 : String :=
+  "b777445d03404f1ee67fdef1bdcf04f447fd1c045a0e2961a441c291a26859d8"
 
 def sinkReasonDepthSha256 : String :=
   "0f171ffaa87ab86a237d573a19609f3b1c333a73362c8238dc198c61cd787852"
@@ -416,7 +471,9 @@ def sourcePins : List SourcePin :=
     ⟨"sink.hasNoncharByte", "python/src/zigolean_sink.zig", 210, 223,
       hasNoncharByteSinkSourceText, hasNoncharByteSinkSha256⟩,
     ⟨"specialMask", "python/src/zigolean_fused_ext.zig", 108, 113,
-      specialMaskFusedSourceText, specialMaskFusedSha256⟩ ]
+      specialMaskFusedSourceText, specialMaskFusedSha256⟩,
+    ⟨"sink.numGrammar", "python/src/zigolean_sink.zig", 308, 357,
+      numGrammarSinkSourceText, numGrammarSinkSha256⟩ ]
 
 
 private def isLowerHexDigest (s : String) : Bool :=
@@ -425,7 +482,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 21 := by decide
+theorem sourcePins_count : sourcePins.length = 22 := by decide
 
 
 theorem sourcePins_digests :
@@ -650,6 +707,193 @@ def neLitFunc : Func :=
 
 def neLitProgram : Program :=
   { funcs := [neLitFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
+
+/-- The source-encoded `sink.numGrammar` slice: the optional sign and scalar
+forms, the 16-lane digit-run vector probe, and the decimal fraction/exponent
+scans, with `if` expression, `@bitCast`, `@ctz`, and bitwise-not in Z0. -/
+def numGrammarFunc : Func :=
+  let pTy : Ty := .manyPtr true Ty.u8
+  let errpTy : Ty := .ptr false Ty.u64
+  let p : Expr := .local s100 0 pTy
+  let n : Expr := .local s100 1 Ty.u64
+  let errp : Expr := .local s100 2 errpTy
+  let i : Expr := .local s100 3 Ty.u64
+  let atPtr : Expr := .local s100 4 pTy
+  let v : Expr := .local s100 5 (.vector 16 Ty.u8)
+  let geBits : Expr := .local s100 6 Ty.u16
+  let leBits : Expr := .local s100 7 Ty.u16
+  let m : Expr := .local s100 8 Ty.u16
+  let run : Expr := .local s100 9 Ty.u64
+  let skip : Stmt := .skip s100
+  let pAtI : Expr :=
+    .index s100 Ty.u8 p (.cast s100 .intCast Ty.usize i)
+  let assignInc : Stmt :=
+    .assign s100 3 (.binop s100 Ty.u64 .add i (.intLit s100 Ty.u64 1))
+  let incI : Stmt := .seq s100 assignInc skip
+  let retTrue : Stmt := .ret s100 (.boolLit s100 true)
+  let retFalse : Stmt := .ret s100 (.boolLit s100 false)
+  let storeI : Stmt :=
+    .store s100 errp (.intLit s100 Ty.usize 0) i
+  let storeRetFalse : Stmt := .seq s100 storeI retFalse
+  let cond2 : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .gt n (.intLit s100 Ty.u64 0))
+      (.binop s100 .bool .eq
+        (.index s100 Ty.u8 p (.intLit s100 Ty.usize 0))
+        (.intLit s100 Ty.u8 0x2D))
+  let cond3 : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .and
+        (.binop s100 .bool .lt i n)
+        (.binop s100 .bool .eq pAtI (.intLit s100 Ty.u8 0x30)))
+      (.binop s100 .bool .eq
+        (.binop s100 Ty.u64 .add i (.intLit s100 Ty.u64 1))
+        n)
+  let cond4 : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .and
+        (.binop s100 .bool .lt i n)
+        (.binop s100 .bool .ge pAtI (.intLit s100 Ty.u8 0x31)))
+      (.binop s100 .bool .le pAtI (.intLit s100 Ty.u8 0x39))
+  let atInit : Expr :=
+    .binop s100 pTy .add p
+      (.cast s100 .ascribe Ty.usize
+        (.cast s100 .intCast Ty.usize i))
+  let vPtrTy : Ty := .ptr true (.vector 16 Ty.u8)
+  let vInit : Expr :=
+    .deref s100 (.vector 16 Ty.u8)
+      (.cast s100 .ascribe vPtrTy
+        (.cast s100 .ptrCast vPtrTy atPtr))
+  let splat0 : Expr :=
+    .cast s100 .ascribe (.vector 16 Ty.u8)
+      (.builtin s100 (.vector 16 Ty.u8) .splat
+        [.intLit s100 Ty.u8 0x30])
+  let splat9 : Expr :=
+    .cast s100 .ascribe (.vector 16 Ty.u8)
+      (.builtin s100 (.vector 16 Ty.u8) .splat
+        [.intLit s100 Ty.u8 0x39])
+  let geInit : Expr :=
+    .cast s100 .bitCast Ty.u16
+      (.binop s100 (.vector 16 .bool) .ge v splat0)
+  let leInit : Expr :=
+    .cast s100 .bitCast Ty.u16
+      (.binop s100 (.vector 16 .bool) .le v splat9)
+  let mInit : Expr :=
+    .binop s100 Ty.u16 .bitAnd geBits leBits
+  let ctzArg : Expr :=
+    .binop s100 Ty.u16 .bitAnd
+      (.unop s100 Ty.u16 .bitNot m)
+      (.intLit s100 Ty.u16 0xFFFF)
+  let runInit : Expr :=
+    .ifE s100 Ty.u64
+      (.binop s100 .bool .eq m (.intLit s100 Ty.u16 0xFFFF))
+      (.intLit s100 Ty.u64 16)
+      (.cast s100 .ascribe Ty.u64
+        (.builtin s100 Ty.u16 .ctz [ctzArg]))
+  let condInner : Expr :=
+    .binop s100 .bool .eq
+      (.binop s100 Ty.u64 .add i run)
+      n
+  let innerIf : Stmt :=
+    .seq s100
+      (.ite s100 condInner retTrue skip)
+      skip
+  let block4 : Stmt :=
+    .decl s100 .const 4 pTy atInit
+      (.decl s100 .const 5 (.vector 16 Ty.u8) vInit
+        (.decl s100 .const 6 Ty.u16 geInit
+          (.decl s100 .const 7 Ty.u16 leInit
+            (.decl s100 .const 8 Ty.u16 mInit
+              (.decl s100 .const 9 Ty.u64 runInit innerIf)))))
+  let cond6 : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .lt i n)
+      (.binop s100 .bool .eq pAtI (.intLit s100 Ty.u8 0x2D))
+  let cond7 : Expr := .binop s100 .bool .ge i n
+  let cond8 : Expr :=
+    .binop s100 .bool .eq pAtI (.intLit s100 Ty.u8 0x30)
+  let condB : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .ge pAtI (.intLit s100 Ty.u8 0x31))
+      (.binop s100 .bool .le pAtI (.intLit s100 Ty.u8 0x39))
+  let condLoop : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .and
+        (.binop s100 .bool .lt i n)
+        (.binop s100 .bool .ge pAtI (.intLit s100 Ty.u8 0x30)))
+      (.binop s100 .bool .le pAtI (.intLit s100 Ty.u8 0x39))
+  let whileLoopStmt : Stmt :=
+    .seq s100 (.while s100 condLoop none incI) skip
+  let innerIfB : Stmt :=
+    .seq s100
+      (.ite s100 condB whileLoopStmt storeRetFalse)
+      skip
+  let cond9 : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .lt i n)
+      (.binop s100 .bool .eq pAtI (.intLit s100 Ty.u8 0x2E))
+  let condD : Expr :=
+    .binop s100 .bool .or
+      (.binop s100 .bool .or
+        (.binop s100 .bool .ge i n)
+        (.binop s100 .bool .lt pAtI (.intLit s100 Ty.u8 0x30)))
+      (.binop s100 .bool .gt pAtI (.intLit s100 Ty.u8 0x39))
+  let innerDStmt : Stmt :=
+    .seq s100
+      (.ite s100 condD storeRetFalse skip)
+      whileLoopStmt
+  let block9 : Stmt :=
+    .seq s100 assignInc innerDStmt
+  let cond10 : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .lt i n)
+      (.binop s100 .bool .or
+        (.binop s100 .bool .eq pAtI (.intLit s100 Ty.u8 0x65))
+        (.binop s100 .bool .eq pAtI (.intLit s100 Ty.u8 0x45)))
+  let condF : Expr :=
+    .binop s100 .bool .and
+      (.binop s100 .bool .lt i n)
+      (.binop s100 .bool .or
+        (.binop s100 .bool .eq pAtI (.intLit s100 Ty.u8 0x2B))
+        (.binop s100 .bool .eq pAtI (.intLit s100 Ty.u8 0x2D)))
+  let block10 : Stmt :=
+    .seq s100 assignInc
+      (.seq s100
+        (.ite s100 condF incI skip)
+        innerDStmt)
+  let cond11 : Expr := .binop s100 .bool .ne i n
+  let body11 : Stmt :=
+    .seq s100 (.ite s100 cond11 storeRetFalse skip) retTrue
+  let body10 : Stmt :=
+    .seq s100 (.ite s100 cond10 block10 skip) body11
+  let body9 : Stmt :=
+    .seq s100 (.ite s100 cond9 block9 skip) body10
+  let body8 : Stmt :=
+    .seq s100 (.ite s100 cond8 incI innerIfB) body9
+  let body7 : Stmt :=
+    .seq s100 (.ite s100 cond7 storeRetFalse skip) body8
+  let body6 : Stmt :=
+    .seq s100 (.ite s100 cond6 incI skip) body7
+  let body5 : Stmt :=
+    .seq s100 (.assign s100 3 (.intLit s100 Ty.u64 0)) body6
+  let body4 : Stmt :=
+    .seq s100 (.ite s100 cond4 block4 skip) body5
+  let body3 : Stmt :=
+    .seq s100 (.ite s100 cond3 retTrue skip) body4
+  let then2 : Stmt :=
+    .seq s100 (.assign s100 3 (.intLit s100 Ty.u64 1)) skip
+  let body2 : Stmt :=
+    .seq s100 (.ite s100 cond2 then2 skip) body3
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, pTy⟩, ⟨s100, 1, Ty.u64⟩, ⟨s100, 2, errpTy⟩]
+    ret := .bool
+    body :=
+      .decl s100 .var 3 Ty.u64 (.intLit s100 Ty.u64 0) body2 }
+
+def numGrammarProgram : Program :=
+  { funcs := [numGrammarFunc], externs := [], asserts := [], entry := 0,
     layout := [], globals := [], tables := [] }
 
 /-- The source-encoded `sink.hasNoncharByte` slice: a 32-byte vector scan for
@@ -970,6 +1214,9 @@ private def matchesProgram (p : Program) (fs : List Func)
 #guard (match encodeSource? (plainCtx uniformSpans) neLitSinkSourceText with
   | some p => matchesProgram p [neLitFunc] [] []
   | none => false)
+#guard (match encodeSource? (plainCtx uniformSpans) numGrammarSinkSourceText with
+  | some p => matchesProgram p [numGrammarFunc] [] []
+  | none => false)
 #guard (match encodeSource? (plainCtx uniformSpans) hasNoncharByteSinkSourceText with
   | some p => matchesProgram p [hasNoncharByteFunc] [] []
   | none => false)
@@ -1201,6 +1448,7 @@ private theorem runTask_expr_pure (p : Program) (o : ExternOracle) :
       | addrOf s t a => simp [evalPureExpr] at he
       | deref s t a => simp [evalPureExpr] at he
       | comptimeConst s t name => simp [evalPureExpr] at he
+      | ifE s t cond thenE elseE => simp [evalPureExpr] at he
 
 private theorem nat_beq_eq_decide (a b : Nat) : (a == b) = decide (a = b) := by
   by_cases h : a = b

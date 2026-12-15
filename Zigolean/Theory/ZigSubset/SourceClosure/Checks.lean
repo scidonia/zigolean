@@ -14,6 +14,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
 import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
 import Zigolean.Theory.ZigSubset.SourceClosure.SpecialMask
 import Zigolean.Theory.ZigSubset.SourceClosure.HasNonchar
+import Zigolean.Theory.ZigSubset.SourceClosure.NumGrammar
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -420,5 +421,17 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_hasNoncharByte_clean
 #print axioms witness_hasNoncharByte_tail
 #print axioms witness_hasNoncharByte_block
+#print axioms numGrammar_program_wf
+#print axioms numGrammar_program_denotation
+#print axioms witness_numGrammar_accept_zero
+#print axioms witness_numGrammar_accept_minus_zero
+#print axioms witness_numGrammar_accept_three_digits
+#print axioms witness_numGrammar_accept_fraction_exponent
+#print axioms witness_numGrammar_accept_sixteen_digits
+#print axioms witness_numGrammar_reject_leading_zero
+#print axioms witness_numGrammar_reject_sign_only
+#print axioms witness_numGrammar_reject_exponent_marker
+#print axioms witness_ctz_zero_fuel
+#print axioms witness_ctz_nonzero
 
 end Zigolean.Theory.ZigSubset.SourceClosure

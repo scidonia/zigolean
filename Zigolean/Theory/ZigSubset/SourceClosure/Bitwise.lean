@@ -63,6 +63,43 @@ theorem evalUn_bitNot_spec (w m : Nat) (hw : 0 < w) (hm : m < 2 ^ w) :
     .ok (.scalar (.int false w ((2 ^ w - 1) - m))) := by
   simp [evalUn, Val.ty?, Val.asNat?]
 
+/-- `ctzNatAux` never exceeds the fuel it is given. -/
+theorem ctzNatAux_le (n fuel : Nat) : ctzNatAux n fuel ≤ fuel := by
+  induction fuel generalizing n with
+  | zero => exact Nat.zero_le _
+  | succ fuel ih =>
+      simp only [ctzNatAux]
+      split
+      · exact Nat.zero_le _
+      · have h := ih (n / 2)
+        omega
+
+/-- Unfolding lemma for a lazy `if` expression whose condition is true: only
+the selected branch is evaluated. -/
+theorem runTask_expr_ifE_true (p : Program) (o : ExternOracle) (fuel : Nat)
+    (st : State) (s : Span) (ty : Ty) (cond thenE elseE : Expr)
+    (st1 : State) (st2 : State) (v : Val)
+    (hc : runTask p o fuel (.expr st cond) =
+      .ev (.ok (.scalar (.bool true)) st1))
+    (hb : runTask p o fuel (.expr st1 thenE) = .ev (.ok v st2)) :
+    runTask p o (fuel + 1) (.expr st (.ifE s ty cond thenE elseE)) =
+      .ev (.ok v st2) := by
+  rw [runTask.eq_def]
+  simp [evalThen, TaskRes.asEval, hc, Val.asBool?, hb]
+
+/-- Unfolding lemma for a lazy `if` expression whose condition is false: only
+the selected branch is evaluated. -/
+theorem runTask_expr_ifE_false (p : Program) (o : ExternOracle) (fuel : Nat)
+    (st : State) (s : Span) (ty : Ty) (cond thenE elseE : Expr)
+    (st1 : State) (st2 : State) (v : Val)
+    (hc : runTask p o fuel (.expr st cond) =
+      .ev (.ok (.scalar (.bool false)) st1))
+    (hb : runTask p o fuel (.expr st1 elseE) = .ev (.ok v st2)) :
+    runTask p o (fuel + 1) (.expr st (.ifE s ty cond thenE elseE)) =
+      .ev (.ok v st2) := by
+  rw [runTask.eq_def]
+  simp [evalThen, TaskRes.asEval, hc, Val.asBool?, hb]
+
 /-- A declared scalar global resolves and evaluates to its payload. -/
 theorem comptimeConst_eval_global (p : Program) (o : ExternOracle)
     (fuel : Nat) (st : State) (s : Span) (ty : Ty) (name : String)
@@ -213,5 +250,8 @@ theorem runTask_expr_splat (p : Program) (o : ExternOracle) (fuel : Nat)
 #print axioms evalUn_bitNot_spec
 #print axioms comptimeConst_eval_global
 #print axioms Expr.wf_comptimeConst
+#print axioms ctzNatAux_le
+#print axioms runTask_expr_ifE_true
+#print axioms runTask_expr_ifE_false
 
 end Zigolean.Theory.ZigSubset.SourceClosure

@@ -8,10 +8,12 @@ fused parser model, the `specialMask` slice denotes the lane-wise vector mask
 over a 32-byte block, the newly encoded `Hex4`/`hex4At` slice denotes the
 source hex escape decoder table over four initialized bytes, and
 `sink.hasNoncharByte` denotes the vector-block and scalar-tail byte scan over an
-initialized document buffer.
+initialized document buffer, and `sink.numGrammar` denotes the 16-lane
+digit-run probe and scalar number grammar over an initialized `n+16`-byte
+buffer with `n+16 < 2^64`.
 
 The shipped parser entry and the main parser methods remain outside the source
-encoder and the Z0 subset; `parserSourceWalls` names 38 unencoded parser-path
+encoder and the Z0 subset; `parserSourceWalls` names 37 unencoded parser-path
 slices (the fused entry/parser methods and the remaining sink lexical/walk
 functions) with their working-file anchors and blocking source forms.  The
 shipped `sink.neLit` slice is source-encoded and denoted over an initialized
@@ -32,6 +34,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
 import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
 import Zigolean.Theory.ZigSubset.SourceClosure.SpecialMask
 import Zigolean.Theory.ZigSubset.SourceClosure.HasNonchar
+import Zigolean.Theory.ZigSubset.SourceClosure.NumGrammar
 import Zigolean.ParserProof.ModelFused.Bytes
 import Zigolean.ParserProof.Core.Phases
 import LeanLLVM.JSON.Bytes
@@ -158,6 +161,23 @@ theorem hasNoncharByteSourceRefinement (pbytes : Nat → UInt8) (n : Nat)
       v = .scalar (.bool (hasNoncharByteModel pbytes n)) :=
   hasNoncharByte_program_denotation pbytes n hbound
 
+/-- The shipped `sink.numGrammar` slice denotes its source body over an
+initialized `n+16`-byte document buffer with `n+16 < 2^64`: it returns
+acceptance or refusal and writes the offending index to the `u64` `errp`
+target on refusal. -/
+theorem numGrammarSourceRefinement (pbytes : Nat → UInt8) (n : Nat)
+    (hbound : n + 16 < 2 ^ 64) :
+    ∃ v st,
+      call numGrammarProgram ExternOracle.never (numGrammarFuel n) 0
+          [numGrammarPVal pbytes n, numGrammarNVal n, numGrammarErrpVal]
+          (numGrammarStartState pbytes n) = .ok v st ∧
+      v = .scalar (.bool (numGrammarModel pbytes n).1) ∧
+      st = { initialState with heap :=
+        match (numGrammarModel pbytes n).2 with
+        | none => numGrammarStartHeap pbytes n
+        | some w => numGrammarErrpHeapWith pbytes n w } :=
+  numGrammar_program_denotation pbytes n hbound
+
 /-- One unencoded parser source slice and its exact blocking source form. -/
 structure ParserSourceWall where
   symbol : String
@@ -172,10 +192,10 @@ the exact source anchor that blocks encoding or Z0 denotation. -/
 def parserSourceWalls : List ParserSourceWall :=
   [ ⟨"digitRun", "python/src/zigolean_fused_ext.zig",
       "inline fn digitRun(v: u64) DigitRun {", "wrappingArithmetic",
-      "wrapping subtraction, @ctz and an anonymous struct return are outside the encoder and Z0"⟩,
+      "wrapping subtraction/addition and an anonymous struct return are outside the encoder and Z0"⟩,
     ⟨"digitValue", "python/src/zigolean_fused_ext.zig",
       "inline fn digitValue(x: u64, len: u6) u64 {", "wrappingArithmetic",
-      "the if-expression, unary ~ and wrapping multiplication/addition are not modeled"⟩,
+      "wrapping multiplication/addition are rejected by the source parser"⟩,
     ⟨"Parser.skipWs", "python/src/zigolean_fused_ext.zig",
       "fn skipWs(self: *Parser) void {", "methodReceiver",
       "method receiver, pointer-field reads and break are not modeled"⟩,
@@ -199,7 +219,7 @@ def parserSourceWalls : List ParserSourceWall :=
       "method receiver, method call, @sizeOf, @alignCast and slice return are not modeled"⟩,
     ⟨"Parser.findClose", "python/src/zigolean_fused_ext.zig",
       "fn findClose(self: *Parser, base0: u64, mask0: u32, pos0: u64) ScanError!u64 {", "builtinUnsupported",
-      "method receiver, @ctz, continue and compound &= assignment are not modeled"⟩,
+      "method receiver, continue and compound &= assignment are not modeled"⟩,
     ⟨"Parser.tailClose", "python/src/zigolean_fused_ext.zig",
       "fn tailClose(self: *Parser, start: u64) ScanError!u64 {", "methodReceiver",
       "method receiver, pointer-field reads, continue and self.fail calls are not modeled"⟩,
@@ -256,13 +276,10 @@ def parserSourceWalls : List ParserSourceWall :=
       "comptime type parameters, anytype sink methods, catch/error unions and pointer-field reads are not modeled"⟩,
     ⟨"sink.utf8TailComplete", "python/src/zigolean_sink.zig",
       "pub fn utf8TailComplete(b: [*]const u8, n: u64) bool {", "compoundAssignment",
-      "the if-expression and -= compound assignment are not modeled"⟩,
+      "-= compound assignment and return-inside-if-expression are not modeled"⟩,
     ⟨"sink.rejectOf", "python/src/zigolean_sink.zig",
       "pub fn rejectOf(r: c_int) u64 {", "jsonSurfaceControl",
       "switch over signed c_int constants is rejected by the measured fragment parser"⟩,
-    ⟨"sink.numGrammar", "python/src/zigolean_sink.zig",
-      "inline fn numGrammar(p: [*]const u8, n: u64, errp: *u64) bool {", "builtinUnsupported",
-      "@ctz and the if-expression are not modeled"⟩,
     ⟨"sink.walkBody", "python/src/zigolean_sink.zig",
       "inline fn walkBody(", "jsonSurfaceErrorFlow",
       "anytype/comptime parameters, extern calls, try/catch error unions and pointer-field operations are not modeled"⟩,
@@ -285,12 +302,12 @@ def parserSourceWalls : List ParserSourceWall :=
       "fn walk(", "externBoundary",
       "extern calls, pointer/slice state, error unions and sink calls are not modeled"⟩ ]
 
-/-- The parser wall is non-empty and lists the 38 shipped parser-path slices
+/-- The parser wall is non-empty and lists the 37 shipped parser-path slices
 named here. -/
 theorem parserSourceWalls_nonempty : parserSourceWalls.length > 0 := by
   decide
 
-theorem parserSourceWalls_count : parserSourceWalls.length = 38 := by
+theorem parserSourceWalls_count : parserSourceWalls.length = 37 := by
   decide
 
 -- Every parser wall anchor occurs verbatim in its working file.
