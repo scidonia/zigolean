@@ -10,7 +10,10 @@ if an anchor is absent or lies outside the recorded range.
 The `utf8SeqLen`, `utf8SeqCp` and `unicodeWidth` slices are no longer wall
 rows: `SourceClosure.BuilderScalars` source-encodes and denotes them from the
 pinned `python/src/zigolean_dom.zig` slices.  The six `zigolean_json_ext.zig`
-row ranges follow the pinned source after the adapter-parity move.
+row ranges follow the pinned source after the adapter-parity move.  Rows below
+name missing Z0 source-encoder/denotation features; the separate MemoryBridge
+source-level denotations and memory-safety contracts for tractable rows live in
+`BuilderSourceContracts`.
 -/
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -222,6 +225,154 @@ theorem builderInputWalls_nonempty : builderInputWalls.length > 0 := by
 
 theorem builderInputWalls_count : builderInputWalls.length = 47 := by
   decide
+
+/-- Exact Z0 source-model features still required by each builder/input/parser
+wall row.  This is the residual feature census reported to the parser/source
+closure lane; it does not change the 47 anchored source rows. -/
+def builderInputWallZ0Features : List (String × List String) :=
+  [ ⟨"retainCached",
+      ["pointer-field-address", "extern-struct-layout", "ptr-alias-cast",
+       "wrapping-add", "conditional-lane-store"]⟩
+  , ⟨"newNone",
+      ["error-union-return", "extern-call", "extern-global-address"]⟩
+  , ⟨"newTrue",
+      ["error-union-return", "extern-call", "extern-global-address"]⟩
+  , ⟨"newFalse",
+      ["error-union-return", "extern-call", "extern-global-address"]⟩
+  , ⟨"newUnsigned",
+      ["error-union-return", "extern-call", "orelse-error-coercion",
+       "integer-cast"]⟩
+  , ⟨"newSigned",
+      ["error-union-return", "extern-call", "orelse-error-coercion",
+       "integer-cast"]⟩
+  , ⟨"newFloat",
+      ["error-union-return", "extern-call", "orelse-error-coercion", "f64"]⟩
+  , ⟨"newBigInt",
+      ["error-union-return", "try-stmt", "pointer-slice", "local-call",
+       "extern-call", "orelse-error-coercion"]⟩
+  , ⟨"newFloatLexeme",
+      ["error-union-return", "try-stmt", "pointer-slice", "local-call",
+       "extern-call", "extern-call-result-test", "f64"]⟩
+  , ⟨"newAsciiString",
+      ["error-union-return", "extern-call", "orelse-error-coercion",
+       "ptr-cast", "size-of", "memcpy", "slice-store", "while-loop"]⟩
+  , ⟨"newUtf8String",
+      ["error-union-return", "extern-call", "orelse-error-coercion",
+       "int-cast", "pointer-slice"]⟩
+  , ⟨"newUnicodeKnown",
+      ["error-union-return", "extern-call", "orelse-error-coercion",
+       "ptr-cast", "align-cast", "size-of", "memcpy", "slice-store",
+       "while-loop"]⟩
+  , ⟨"newEmptyList",
+      ["error-union-return", "extern-call", "orelse-error-coercion"]⟩
+  , ⟨"newEmptyDict",
+      ["error-union-return", "extern-call", "orelse-error-coercion"]⟩
+  , ⟨"newUnicodeFromCodes",
+      ["error-union-return", "extern-call", "orelse-error-coercion",
+       "ptr-cast", "align-cast", "size-of", "slice-store", "while-loop",
+       "int-cast"]⟩
+  , ⟨"newListFromRefs",
+      ["error-union-return", "extern-call", "ptr-cast", "align-cast",
+       "memcpy", "optional-unwrap"]⟩
+  , ⟨"newDictFromRefs",
+      ["error-union-return", "extern-call", "ptr-cast", "align-cast",
+       "while-loop", "optional-unwrap", "slice-store", "local-call"]⟩
+  , ⟨"utf8Step",
+      ["local-call", "pointer-load", "record-literal", "if-return",
+       "function-return-struct"]⟩
+  , ⟨"utf8StepStrict",
+      ["optional-return", "null-literal", "switch-expr", "while-loop",
+       "pointer-load", "local-call", "bitwise-ops"]⟩
+  , ⟨"scanUtf8Body",
+      ["local-call", "while-loop", "optional-unwrap", "record-literal",
+       "if-return"]⟩
+  , ⟨"Fused.init",
+      ["aggregate-layout", "struct-defaults", "undefined-field",
+       "const-cast", "array-literal-address", "method-receiver"]⟩
+  , ⟨"Fused.deinit",
+      ["method-receiver", "optional-pointer-capture", "defer", "local-call",
+       "extern-call", "free-slice", "for-loop-over-pointer",
+       "optional-unwrap"]⟩
+  , ⟨"Fused.findKey",
+      ["method-receiver", "optional-pointer-capture", "pointer-capture",
+       "std-mem-eql", "while-loop", "optional-unwrap",
+       "pointer-indexed-array", "int-cast"]⟩
+  , ⟨"Fused.rememberKey",
+      ["method-receiver", "optional-pointer-capture", "local-call",
+       "while-loop", "struct-literal", "slot-store", "int-cast"]⟩
+  , ⟨"Fused.keyCache",
+      ["method-receiver", "optional-pointer-capture", "local-call",
+       "alloc-slice", "memset", "optional-return"]⟩
+  , ⟨"Fused.cacheUsable",
+      ["method-receiver", "optional-pointer-capture", "orelse-return",
+       "pointer-field-read"]⟩
+  , ⟨"Fused.releaseRange",
+      ["method-receiver", "while-loop", "optional-pointer-capture",
+       "slice-stack-index", "optional-unwrap", "extern-call",
+       "null-store"]⟩
+  , ⟨"Fused.ensure",
+      ["method-receiver", "error-union-return", "try-stmt",
+       "std-math-maxInt", "alloc-slice", "alloc-free", "memcpy",
+       "slice-store", "while-loop", "field-store", "if-return"]⟩
+  , ⟨"Fused.pushBuilt",
+      ["method-receiver", "error-union-return", "try-catch",
+       "optional-unwrap", "local-call"]⟩
+  , ⟨"Fused.reserve",
+      ["method-receiver", "error-union-return", "try-stmt", "local-call"]⟩
+  , ⟨"Fused.pushCached",
+      ["method-receiver", "optional-pointer-capture", "error-union-return",
+       "try-stmt", "local-call", "field-store"]⟩
+  , ⟨"Fused.push",
+      ["method-receiver", "optional-unwrap", "error-union-return",
+       "try-catch", "field-store"]⟩
+  , ⟨"Fused.begin",
+      ["method-receiver", "error-union-return", "array-field-store",
+       "aggregate-literal"]⟩
+  , ⟨"Fused.beginArray",
+      ["method-receiver", "error-union-return", "local-call"]⟩
+  , ⟨"Fused.buildList",
+      ["method-receiver", "error-union-return", "slice-range",
+       "local-call"]⟩
+  , ⟨"Fused.buildDict",
+      ["method-receiver", "error-union-return", "slice-range",
+       "local-call"]⟩
+  , ⟨"Fused.end",
+      ["method-receiver", "optional-pointer-capture", "error-union-return",
+       "local-call", "optional-unwrap", "array-field-read", "null-store",
+       "try-stmt"]⟩
+  , ⟨"Fused.finishValue",
+      ["method-receiver", "optional-pointer-capture", "error-union-return",
+       "local-call", "optional-unwrap", "field-store"]⟩
+  , ⟨"KeyCache",
+      ["aggregate-layout", "optional-array-field", "pointer-fields"]⟩
+  , ⟨"Py_buffer",
+      ["extern-struct-layout", "optional-pointer-fields", "extern-struct-abi"]⟩
+  , ⟨"raiseFusedFailure",
+      ["switch-stmt", "error-set-switch", "extern-call",
+       "aggregate-layout", "local-call"]⟩
+  , ⟨"DocView.deinit",
+      ["method-receiver", "optional-pointer-capture", "extern-call"]⟩
+  , ⟨"isSubtype",
+      ["align-cast", "ptr-cast", "pointer-field-read", "orelse-return",
+       "extern-call"]⟩
+  , ⟨"docView",
+      ["optional-argument", "orelse-return", "local-call", "extern-call",
+       "std-mem-zeroes", "optional-unwrap", "ptr-cast", "int-cast",
+       "pointer-field-read", "extern-global-address", "defer"]⟩
+  , ⟨"fusedLoads",
+      ["defer", "optional-orelse", "extern-call", "aggregate-layout",
+       "local-call"]⟩
+  , ⟨"zigolean_fused_materialize",
+      ["extern-fn-decl", "extern-call", "abi-boundary"]⟩
+  , ⟨"zigolean_tiny_materialize",
+      ["extern-fn-decl", "extern-call", "abi-boundary"]⟩ ]
+
+theorem builderInputWallZ0Features_cover :
+    (builderInputWallZ0Features.map Prod.fst) =
+      builderInputWalls.map (fun w => w.symbol) := by decide
+
+theorem builderInputWallZ0Features_count :
+    builderInputWallZ0Features.length = 47 := by decide
 
 /-- Find the first 1-indexed line of `src` containing `anchor`, or `none`. -/
 private def findAnchorLine? (src anchor : String) : Option Nat :=

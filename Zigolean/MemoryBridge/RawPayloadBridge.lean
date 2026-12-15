@@ -261,6 +261,34 @@ def rawPayloadResidualWalls : List RawPayloadResidualWall :=
 theorem rawPayloadResidualWalls_nonempty :
     rawPayloadResidualWalls.length = 5 := by decide
 
+/-- The model has no bytearray or memoryview payload constructor: an object
+with a positive payload extent is a `bytes` or `str` value.  This is the exact
+structural content of the `pyObjectPayloadConstructor` residual wall. -/
+theorem pyObject_payloadExtent_source_shape (obj : PyObject) :
+    (∃ b, obj = .bytes b) ∨ (∃ st, obj = .str st) ∨ obj.payloadExtent = 0 := by
+  cases obj <;> simp [PyObject.payloadExtent]
+
+/-- `BufferLength` is not exact for a non-`bytes` cell: the same live dict cell
+admits two different reported lengths.  This is the exact content of the
+`bufferLengthExactness` residual wall. -/
+theorem bufferLength_nonExact_wall :
+    ∃ (s : Invocation) (o : ObjId) (c : HeapObject),
+      s.heap.lookup o = some c ∧ c.obj = .dict [] ∧
+        BufferLength s o 0 ∧ BufferLength s o 7 := by
+  let c : HeapObject := { obj := .dict [], refcnt := 1, immortal := false }
+  refine ⟨{ heap := [(0, c)], owned := [], borrowed := [], err := none },
+    0, c, rfl, rfl, ?_, ?_⟩ <;>
+    simp [BufferLength, Heap.lookup, c]
+
+/-- The raw-payload image itself always retains the payload cell when one
+borrow is released, contrasting with the last-reference C3 wall
+`C3Model.releaseOne_erases_cell_wall` that erases the invocation cell. -/
+theorem rawPayload_release_preserves_cell (id : AllocId) (pl : PayloadSource)
+    (refs borrows : Nat) :
+    ∃ c : Cell, (Mem.ofRawPayload id pl refs (borrows - 1)).cells id = some c :=
+  ⟨rawPayloadCell pl refs (borrows - 1),
+    ofRawPayload_cells_some id pl refs (borrows - 1)⟩
+
 /-- Four-byte witness payload. -/
 def witnessRawPayloadSource : PayloadSource :=
   { extent := 4, byte := fun i =>
