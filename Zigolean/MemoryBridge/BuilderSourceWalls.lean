@@ -32,159 +32,159 @@ deriving Repr, DecidableEq
 
 def builderInputWalls : List BuilderSourceWall :=
   [ ⟨"retainCached", "python/src/zigolean_dom.zig",
-      "pub inline fn retainCached(obj: *PyObject) void {", 91, 95,
+      "pub inline fn retainCached(obj: *PyObject) void {", 92, 96,
       "pointerAliasCast/wrappingAdd/conditionalLaneStore",
       "retainCached: pointer alias cast @ptrCast(&obj.ob_refcnt) to *[2]u32, pointer field address, wrapping +% add, conditional lane store; no Z0 pointer aliasing/layout model"⟩
   , ⟨"newNone", "python/src/zigolean_dom.zig",
-      "pub inline fn newNone() Fail!*PyObject {", 969, 972,
+      "pub inline fn newNone() Fail!*PyObject {", 970, 973,
       "errorUnion/externCall",
       "newNone: error union Fail!*PyObject and extern CPython singleton call; no source encoder/denotation for builder constructors"⟩
   , ⟨"newTrue", "python/src/zigolean_dom.zig",
-      "pub inline fn newTrue() Fail!*PyObject {", 974, 977,
+      "pub inline fn newTrue() Fail!*PyObject {", 975, 978,
       "errorUnion/externCall",
       "newTrue: error union Fail!*PyObject and extern CPython singleton call; no source encoder/denotation for builder constructors"⟩
   , ⟨"newFalse", "python/src/zigolean_dom.zig",
-      "pub inline fn newFalse() Fail!*PyObject {", 979, 982,
+      "pub inline fn newFalse() Fail!*PyObject {", 980, 983,
       "errorUnion/externCall",
       "newFalse: error union Fail!*PyObject and extern CPython singleton call; no source encoder/denotation for builder constructors"⟩
   , ⟨"newUnsigned", "python/src/zigolean_dom.zig",
-      "pub inline fn newUnsigned(v: u64) Fail!*PyObject {", 984, 986,
+      "pub inline fn newUnsigned(v: u64) Fail!*PyObject {", 985, 987,
       "errorUnion/externCall/scalarCast",
       "newUnsigned: error union/orelse, extern CPython call and integer casts; no source encoder/denotation for builder constructors"⟩
   , ⟨"newSigned", "python/src/zigolean_dom.zig",
-      "pub inline fn newSigned(v: i64) Fail!*PyObject {", 988, 990,
+      "pub inline fn newSigned(v: i64) Fail!*PyObject {", 989, 991,
       "errorUnion/externCall/scalarCast",
       "newSigned: error union/orelse, extern CPython call and integer casts; no source encoder/denotation for builder constructors"⟩
   , ⟨"newFloat", "python/src/zigolean_dom.zig",
-      "pub inline fn newFloat(d: f64) Fail!*PyObject {", 992, 994,
+      "pub inline fn newFloat(d: f64) Fail!*PyObject {", 993, 995,
       "errorUnion/externCall/float",
       "newFloat: error union/orelse, extern CPython call and floating-point value; no source encoder/denotation for builder constructors"⟩
   , ⟨"newBigInt", "python/src/zigolean_dom.zig",
-      "pub fn newBigInt(doc: [*]const u8, start: u64, len: usize, scratch: *Scratch) Fail!*PyObject {", 999, 1002,
+      "pub fn newBigInt(doc: [*]const u8, start: u64, len: usize, scratch: *Scratch) Fail!*PyObject {", 1000, 1003,
       "errorUnion/pointerSlice",
       "newBigInt: error union, option unwrap .?, pointer/slice state and extern CPython calls; no source encoder/denotation for builder constructors"⟩
   , ⟨"newFloatLexeme", "python/src/zigolean_dom.zig",
-      "pub fn newFloatLexeme(doc: [*]const u8, start: u64, len: usize, scratch: *Scratch) Fail!*PyObject {", 1006, 1011,
+      "pub fn newFloatLexeme(doc: [*]const u8, start: u64, len: usize, scratch: *Scratch) Fail!*PyObject {", 1007, 1012,
       "errorUnion/pointerSlice",
       "newFloatLexeme: error union, option unwrap .?, pointer loads/buffer use and extern CPython calls; no source encoder/denotation for builder constructors"⟩
   , ⟨"newAsciiString", "python/src/zigolean_dom.zig",
-      "pub inline fn newAsciiString(p: [*]const u8, len: usize) Fail!*PyObject {", 1015, 1030,
+      "pub inline fn newAsciiString(p: [*]const u8, len: usize) Fail!*PyObject {", 1016, 1031,
       "errorUnion/pointerCast/memcpy",
       "newAsciiString: error unions/orelse, extern CPython calls, pointer casts, @memcpy and slice stores; no source encoder/denotation for builder constructors"⟩
   , ⟨"newUtf8String", "python/src/zigolean_dom.zig",
-      "pub fn newUtf8String(p: [*]const u8, len: usize) Fail!*PyObject {", 1032, 1034,
+      "pub fn newUtf8String(p: [*]const u8, len: usize) Fail!*PyObject {", 1033, 1035,
       "errorUnion/pointerSlice",
       "newUtf8String: error union and pointer/slice delegation to the UTF-8 scan path; no source encoder/denotation for builder constructors"⟩
   , ⟨"newUnicodeKnown", "python/src/zigolean_dom.zig",
-      "pub fn newUnicodeKnown(p: [*]const u8, byte_len: usize, nchars: usize, maxchar: u32) Fail!*PyObject {", 1064, 1100,
+      "pub fn newUnicodeKnown(p: [*]const u8, byte_len: usize, nchars: usize, maxchar: u32) Fail!*PyObject {", 1065, 1101,
       "errorUnion/alignmentCast/pointerCast/sliceStore",
       "newUnicodeKnown: error unions/orelse, extern CPython calls, pointer and alignment casts, slice/array stores and @memcpy; no source encoder/denotation for builder constructors"⟩
   , ⟨"newEmptyList", "python/src/zigolean_dom.zig",
-      "pub inline fn newEmptyList() Fail!*PyObject {", 1105, 1107,
+      "pub inline fn newEmptyList() Fail!*PyObject {", 1106, 1108,
       "errorUnion/externCall",
       "newEmptyList: error union Fail!*PyObject and extern CPython call; no source encoder/denotation for builder constructors"⟩
   , ⟨"newEmptyDict", "python/src/zigolean_dom.zig",
-      "pub inline fn newEmptyDict() Fail!*PyObject {", 1109, 1111,
+      "pub inline fn newEmptyDict() Fail!*PyObject {", 1110, 1112,
       "errorUnion/externCall",
       "newEmptyDict: error union Fail!*PyObject and extern CPython call; no source encoder/denotation for builder constructors"⟩
   , ⟨"newUnicodeFromCodes", "python/src/zigolean_dom.zig",
-      "pub inline fn newUnicodeFromCodes(codes: [*]const u32, nchars: usize, maxchar: u32) Fail!*PyObject {", 1113, 1139,
+      "pub inline fn newUnicodeFromCodes(codes: [*]const u32, nchars: usize, maxchar: u32) Fail!*PyObject {", 1114, 1145,
       "errorUnion/pointerCast/sliceStore",
       "newUnicodeFromCodes: error unions/orelse, extern CPython calls, pointer casts, slice/array stores and @memcpy; no source encoder/denotation for builder constructors"⟩
   , ⟨"newListFromRefs", "python/src/zigolean_dom.zig",
-      "pub fn newListFromRefs(items: []const ?*PyObject) Fail!*PyObject {", 1373, 1380,
+      "pub inline fn newListFromRefs(items: []const ?*PyObject) Fail!*PyObject {", 1383, 1397,
       "errorUnion/pointerCast/sliceStore",
       "newListFromRefs: error unions, pointer casts and slice stores over a runtime list; no source encoder/denotation for builder constructors"⟩
   , ⟨"newDictFromRefs", "python/src/zigolean_dom.zig",
-      "pub fn newDictFromRefs(items: []?*PyObject) Fail!*PyObject {", 1385, 1413,
+      "pub inline fn newDictFromRefs(items: []?*PyObject) Fail!*PyObject {", 1402, 1430,
       "errorUnion/externCall/pointerCast/sliceStore",
-      "newDictFromRefs: calls PyDict_New/_PyDict_NewPresized, PyObject_Hash, Py_Dict_SetItem_KnownHash and Py_DecRef; error unions, pointer casts, alignment casts and slice clearing; no source encoder/denotation for builder constructors"⟩
+      "newDictFromRefs: calls PyDict_New/_PyDict_NewPresized, objectHashCached/PyObject_Hash, _PyDict_SetItem_KnownHash and inline release/_Py_Dealloc; error unions, pointer casts, alignment casts and slice clearing; no source encoder/denotation for builder constructors"⟩
   , ⟨"utf8Step", "python/src/zigolean_dom.zig",
-      "inline fn utf8Step(p: [*]const u8, i: usize, len: usize) Utf8Step {", 1147, 1151,
+      "inline fn utf8Step(p: [*]const u8, i: usize, len: usize) Utf8Step {", 1153, 1157,
       "pointerLoads/recordReturn",
       "utf8Step: pointer loads/indexing, wrapping/overflow checks and record returns outside the admitted scalar subset"⟩
   , ⟨"utf8StepStrict", "python/src/zigolean_dom.zig",
-      "pub inline fn utf8StepStrict(p: [*]const u8, i: usize, end: usize) ?Utf8Step {", 1156, 1194,
+      "pub inline fn utf8StepStrict(p: [*]const u8, i: usize, end: usize) ?Utf8Step {", 1162, 1200,
       "pointerLoads/optionalReturn/bitwiseOps",
       "utf8StepStrict: pointer loads/indexing, shifts/bit masks, optional return and wrapping/overflow checks outside the admitted scalar subset"⟩
   , ⟨"scanUtf8Body", "python/src/zigolean_dom.zig",
-      "pub inline fn scanUtf8Body(p: [*]const u8, len: usize) Utf8Body {", 1204, 1216,
+      "pub inline fn scanUtf8Body(p: [*]const u8, len: usize) Utf8Body {", 1210, 1222,
       "pointerLoads/recordReturn",
       "scanUtf8Body: pointer loads/indexing, loop state and record returns outside the admitted scalar subset"⟩
   , ⟨"Fused.init", "python/src/zigolean_dom.zig",
-      "pub fn init(doc_len: u64) Fused {", 1511, 1516,
+      "pub fn init(doc_len: u64) Fused {", 1528, 1533,
       "aggregateLayout/methodReceiver",
       "Fused.init: Fused aggregate construction and document length field; layout not derived from source"⟩
   , ⟨"Fused.deinit", "python/src/zigolean_dom.zig",
-      "pub fn deinit(self: *Fused) void {", 1518, 1536,
+      "pub fn deinit(self: *Fused) void {", 1551, 1569,
       "methodReceiver/pointerCapture/freeSlice/defer",
       "Fused.deinit: method receiver, optional pointer captures, releaseRange over the stack range, cache slots and root, free of cache/stack/scratch slices, and aggregate layout"⟩
   , ⟨"Fused.findKey", "python/src/zigolean_dom.zig",
-      "pub fn findKey(self: *Fused, p: [*]const u8, len: usize) ?*PyObject {", 1540, 1562,
+      "pub fn findKey(self: *Fused, p: [*]const u8, len: usize) ?*PyObject {", 1573, 1595,
       "methodReceiver/optionalCapture/pointerIndexedArray",
       "Fused.findKey: method receiver, optional pointer captures, pointer-indexed optional cache arrays and std.mem.eql over cache slots"⟩
   , ⟨"Fused.rememberKey", "python/src/zigolean_dom.zig",
-      "pub fn rememberKey(self: *Fused, p: [*]const u8, len: usize, obj: *PyObject) void {", 1567, 1576,
+      "pub fn rememberKey(self: *Fused, p: [*]const u8, len: usize, obj: *PyObject) void {", 1600, 1609,
       "methodReceiver/pointerCapture/retainCachedCall",
       "Fused.rememberKey: method receiver, keyCache capture, cache-entry slot write and retainCached call"⟩
   , ⟨"Fused.keyCache", "python/src/zigolean_dom.zig",
-      "fn keyCache(self: *Fused) ?*KeyCache {", 1578, 1588,
+      "fn keyCache(self: *Fused) ?*KeyCache {", 1611, 1621,
       "methodReceiver/optionalPointerCapture",
       "Fused.keyCache: method receiver, conditional optional pointer capture over Fused fields and result optional"⟩
   , ⟨"Fused.cacheUsable", "python/src/zigolean_dom.zig",
-      "pub inline fn cacheUsable(self: *const Fused) bool {", 1593, 1597,
+      "pub inline fn cacheUsable(self: *const Fused) bool {", 1626, 1630,
       "methodReceiver/optionalCapture",
       "Fused.cacheUsable: const method receiver, optional pointer capture and cache layout fields"⟩
   , ⟨"Fused.releaseRange", "python/src/zigolean_dom.zig",
-      "fn releaseRange(self: *Fused, start: usize, len: usize) void {", 1599, 1607,
+      "fn releaseRange(self: *Fused, start: usize, len: usize) void {", 1632, 1640,
       "methodReceiver/sliceFor/pointerIndexedOptional",
       "Fused.releaseRange: method receiver, for over stack slice, pointer-indexed optional stack slots and retain/release calls"⟩
   , ⟨"Fused.ensure", "python/src/zigolean_dom.zig",
-      "fn ensure(self: *Fused, need: usize) Fail!void {", 1609, 1629,
+      "fn ensure(self: *Fused, need: usize) Fail!void {", 1642, 1662,
       "methodReceiver/errorUnion/stdMem/allocFree",
       "Fused.ensure: method receiver, error union, std.mem.maxInt, error/realloc handling, @memcpy and alloc/free slices"⟩
   , ⟨"Fused.pushBuilt", "python/src/zigolean_dom.zig",
-      "pub inline fn pushBuilt(self: *Fused, built: Fail!*PyObject) Fail!void {", 1656, 1662,
+      "pub inline fn pushBuilt(self: *Fused, built: Fail!*PyObject) Fail!void {", 1689, 1695,
       "methodReceiver/errorUnion/tryCatch",
       "Fused.pushBuilt: method receiver, error union try/catch, optional unwrap and stack write"⟩
   , ⟨"Fused.reserve", "python/src/zigolean_dom.zig",
-      "pub fn reserve(self: *Fused, need: usize) Fail!void {", 1667, 1669,
+      "pub fn reserve(self: *Fused, need: usize) Fail!void {", 1700, 1702,
       "methodReceiver/errorUnion",
       "Fused.reserve: method receiver, error union and delegation to ensure"⟩
   , ⟨"Fused.pushCached", "python/src/zigolean_dom.zig",
-      "pub inline fn pushCached(self: *Fused, obj: *PyObject) Fail!void {", 1675, 1685,
+      "pub inline fn pushCached(self: *Fused, obj: *PyObject) Fail!void {", 1708, 1718,
       "methodReceiver/optionalCapture/retainCachedCall",
       "Fused.pushCached: method receiver, optional pointer capture, try ensure before retain, retainCached at root or stack push"⟩
   , ⟨"Fused.push", "python/src/zigolean_dom.zig",
-      "inline fn push(self: *Fused, value: ?*PyObject) Fail!void {", 1687, 1703,
+      "inline fn push(self: *Fused, value: ?*PyObject) Fail!void {", 1720, 1736,
       "methodReceiver/optionalUnwrap/errorUnion",
       "Fused.push: method receiver, optional argument unwrap, error union, stack/cache slot writes and trap/failure path"⟩
   , ⟨"Fused.begin", "python/src/zigolean_dom.zig",
-      "fn begin(self: *Fused, is_object: bool) Fail!void {", 1705, 1713,
+      "inline fn begin(self: *Fused, is_object: bool) Fail!void {", 1738, 1746,
       "methodReceiver/errorUnion",
       "Fused.begin: method receiver, error union, stack mark push and nesting-depth write"⟩
   , ⟨"Fused.beginArray", "python/src/zigolean_dom.zig",
-      "pub fn beginArray(self: *Fused) Fail!void {", 1715, 1717,
+      "pub inline fn beginArray(self: *Fused) Fail!void {", 1748, 1750,
       "methodReceiver/errorUnion",
       "Fused.beginArray: method receiver, error union and delegation to begin"⟩
   , ⟨"Fused.buildList", "python/src/zigolean_dom.zig",
-      "fn buildList(self: *Fused, start: usize, len: usize) Fail!*PyObject {", 1723, 1725,
+      "inline fn buildList(self: *Fused, start: usize, len: usize) Fail!*PyObject {", 1756, 1758,
       "methodReceiver/errorUnion",
       "Fused.buildList: method receiver, error union and list construction over the stack range"⟩
   , ⟨"Fused.buildDict", "python/src/zigolean_dom.zig",
-      "fn buildDict(self: *Fused, start: usize, pairs: usize) Fail!*PyObject {", 1727, 1729,
+      "inline fn buildDict(self: *Fused, start: usize, pairs: usize) Fail!*PyObject {", 1760, 1762,
       "methodReceiver/errorUnion",
       "Fused.buildDict: method receiver, error union and dict construction over the stack range"⟩
   , ⟨"Fused.end", "python/src/zigolean_dom.zig",
-      "fn end(self: *Fused, is_object: bool) Fail!void {", 1731, 1749,
+      "inline fn end(self: *Fused, is_object: bool) Fail!void {", 1764, 1782,
       "methodReceiver/optionalCapture/errorUnion",
       "Fused.end: method receiver, optional pointer captures, error unions, stack range releases and aggregate result writes"⟩
   , ⟨"Fused.finishValue", "python/src/zigolean_dom.zig",
-      "pub fn finishValue(self: *Fused) Fail!*PyObject {", 1761, 1771,
+      "pub fn finishValue(self: *Fused) Fail!*PyObject {", 1794, 1804,
       "methodReceiver/optionalCapture/errorUnion",
       "Fused.finishValue: method receiver, optional pointer capture, error union, pending-root commit and result return"⟩
   , ⟨"KeyCache", "python/src/zigolean_dom.zig",
-      "const KeyCache = struct {", 1473, 1480,
+      "const KeyCache = struct {", 1490, 1497,
       "aggregateLayout/pointerFields",
       "KeyCache: array-of-optional-struct aggregate layout with pointer fields not derived from source; only supplied layout facts or encoded scalar fields would apply"⟩
   , ⟨"Py_buffer", "python/src/zigolean_json_ext.zig",
@@ -204,15 +204,15 @@ def builderInputWalls : List BuilderSourceWall :=
       "alignmentCast/pointerFieldRead/orelse/externCall",
       "isSubtype: @ptrCast(@alignCast(...)), pointer field read obj.ob_type, orelse and extern PyType_IsSubtype"⟩
   , ⟨"docView", "python/src/zigolean_json_ext.zig",
-      "fn docView(obj: ?*PyObject) ?DocView {", 945, 995,
+      "inline fn docView(obj: ?*PyObject) ?DocView {", 945, 1020,
       "optionalArgument/subtypeDispatch/externCalls/zeroes/optionalUnwrap/casts/returns",
-      "docView: optional argument orelse, subtype dispatch, extern CPython calls (PyErr_*, PyUnicode_AsUTF8AndSize, PyBytes_AsStringAndSize, PyByteArray_AsString/Size, PyObject_GetBuffer, PyBuffer_Release), std.mem.zeroes(Py_buffer), optional unwrap p.?/buffer.buf.?, @ptrCast, integer casts and branch returns; pinned SourceSlices slice with no source-denotation row"⟩
+      "docView: optional argument orelse, exact-type/subtype dispatch, extern CPython calls (PyErr_*, PyUnicode_AsUTF8AndSize, PyByteArray_AsString/Size, PyObject_GetBuffer, PyBuffer_Release), direct PyVarObject/PyBytes data reads, std.mem.zeroes(Py_buffer), optional unwrap p.?/buffer.buf.?, @ptrCast, integer casts and branch returns; pinned SourceSlices slice with no source-denotation row"⟩
   , ⟨"fusedLoads", "python/src/zigolean_json_ext.zig",
-      "fn fusedLoads(args: [*]const ?*PyObject) ?*PyObject {", 1003, 1012,
+      "inline fn fusedLoads(args: [*]const ?*PyObject) ?*PyObject {", 1028, 1052,
       "defer/optionalOrelse/externCall/sinkOutcome",
       "fusedLoads: defer view.deinit(), optional orelse, extern zigolean_fused_materialize, sink.Outcome initialization/fields and raiseFusedFailure"⟩
   , ⟨"zigolean_fused_materialize", "python/src/zigolean_json_ext.zig",
-      "extern fn zigolean_fused_materialize(", 1185, 1189,
+      "extern fn zigolean_fused_materialize(", 1227, 1231,
       "externBoundary/ABI",
       "zigolean_fused_materialize: cross-module extern boundary/ABI and hidden export call"⟩
   , ⟨"zigolean_tiny_materialize", "python/src/zigolean_fused_ext.zig",

@@ -23,7 +23,7 @@ open Zigolean.Theory.ZigSubset.MemoryModel
 theorem witness_source_manifest : SourceManifest := sourceManifest_holds
 
 theorem witness_shortUtf8_anchor :
-    shortUtf8Anchor.startLine = 1011 ∧ shortUtf8Anchor.endLine = 1061 ∧
+    shortUtf8Anchor.startLine = 1411 ∧ shortUtf8Anchor.endLine = 1461 ∧
       shortUtf8Anchor.endLine ≤ fusedExtFile.lines :=
   w_shortUtf8_anchor
 

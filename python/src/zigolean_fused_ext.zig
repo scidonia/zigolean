@@ -219,19 +219,20 @@ const Parser = struct {
         return error.Refused;
     }
 
-    fn skipWs(self: *Parser) void {
+    inline fn skipWs(self: *Parser) void {
         const d = self.doc;
         const n = self.n;
         var i = self.i;
-        while (i < n) {
-            if (!isWs(d[@intCast(i)])) break;
+        if (i < n and isWs(d[@intCast(i)])) {
             i += 1;
+            while (i < n and isWs(d[@intCast(i)])) i += 1;
+            self.i = i;
         }
-        self.i = i;
     }
 
     fn run(self: *Parser) ScanError!void {
         self.cache_on = self.snk.cacheUsable();
+        keyCacheBegin(self.n);
         self.skipWs();
         try self.parseValueHere(0);
         self.skipWs();
@@ -246,10 +247,18 @@ const Parser = struct {
         switch (self.doc[@intCast(i)]) {
             '{' => {
                 if (depth >= sink.max_depth) return self.failDepth(i);
+                if (i + 1 < self.n and self.doc[@intCast(i + 1)] == '}') {
+                    self.i = i + 2;
+                    return self.snk.pushBuilt(dom.newEmptyDict());
+                }
                 return self.parseObject(depth);
             },
             '[' => {
                 if (depth >= sink.max_depth) return self.failDepth(i);
+                if (i + 1 < self.n and self.doc[@intCast(i + 1)] == ']') {
+                    self.i = i + 2;
+                    return self.snk.pushBuilt(dom.newEmptyList());
+                }
                 return self.parseArray(depth);
             },
             '"' => return self.parseString(false),
@@ -269,14 +278,48 @@ const Parser = struct {
         }
         try self.snk.beginArray();
         while (true) {
-            // A value position that holds a literal starts a literal run: the
-            // run consumes its own commas, so a flat literal array pays one
-            // dispatch per run rather than one per element.
-            const lead = if (self.i < self.n) self.doc[@intCast(self.i)] else 0;
-            if (lead == 't' or lead == 'f' or lead == 'n') {
-                try self.parseLiteralRun();
-            } else {
-                try self.parseValueHere(depth + 1);
+            // A value position dispatches directly on its lead byte: a literal
+            // starts a literal run that consumes its own commas, and the
+            // scalar/container cases avoid a second cursor load and dispatch.
+            const li = self.i;
+            if (li >= self.n) return self.fail(sink.reason_unexpected_byte, li);
+            const lead = self.doc[@intCast(li)];
+            switch (lead) {
+                't', 'f', 'n' => try self.parseLiteralRun(),
+                '-', '0'...'9' => try self.parseNumber(),
+                '"' => try self.parseString(false),
+                '{' => {
+                    if (depth + 1 >= sink.max_depth) return self.failDepth(li);
+                    if (li + 1 < self.n and self.doc[@intCast(li + 1)] == '}') {
+                        self.i = li + 2;
+                        try self.snk.pushBuilt(dom.newEmptyDict());
+                    } else {
+                        try self.parseObject(depth + 1);
+                    }
+                },
+                '[' => {
+                    if (depth + 1 >= sink.max_depth) return self.failDepth(li);
+                    if (li + 1 < self.n and self.doc[@intCast(li + 1)] == ']') {
+                        self.i = li + 2;
+                        try self.snk.pushBuilt(dom.newEmptyList());
+                    } else {
+                        try self.parseArray(depth + 1);
+                    }
+                },
+                else => return self.fail(sink.reason_unexpected_byte, li),
+            }
+            const vi = self.i;
+            if (vi < self.n) {
+                const vc = self.doc[@intCast(vi)];
+                if (vc == ']') {
+                    self.i = vi + 1;
+                    return self.snk.endArray();
+                }
+                if (vc == ',') {
+                    self.i = vi + 1;
+                    self.skipWs();
+                    continue;
+                }
             }
             self.skipWs();
             const i = self.i;
@@ -304,24 +347,82 @@ const Parser = struct {
         }
         if (self.doc[@intCast(i)] != '"') return self.fail(sink.reason_unexpected_byte, i);
         try self.snk.beginObject();
-        // The cache can only become unusable, never usable again inside this
-        // object, so one check selects the key constructor for the whole
-        // object.  A document below the cache bound keeps the plain
-        // instantiation, whose key path carries no cache code.
-        if (self.cache_on) self.cache_on = self.snk.cacheUsable();
-        const cache_keys = self.cache_on;
         while (true) {
-            if (cache_keys)
-                try self.parseString(true) // the key
-            else
-                try self.parseString(false); // the key
+            const key_q = self.i;
+            if (key_cache_enabled and key_q + 2 < self.n and
+                self.doc[@intCast(key_q)] == '"' and
+                self.doc[@intCast(key_q + 2)] == '"')
+            {
+                const kc = self.doc[@intCast(key_q + 1)];
+                if (kc >= 0x20 and kc < 0x80 and kc != '"' and kc != '\\') {
+                    const kp = self.doc + @as(usize, @intCast(key_q + 1));
+                    if (keyCacheLookup(kp, 1)) |key| {
+                        try self.snk.pushCached(key);
+                        if (self.snk.cacheUsable()) self.snk.rememberKey(kp, 1, key);
+                        self.i = key_q + 3;
+                    } else {
+                        try self.parseString(true);
+                    }
+                } else {
+                    try self.parseString(true);
+                }
+            } else {
+                try self.parseString(true);
+            }
+            const ki = self.i;
+            if (ki < self.n and self.doc[@intCast(ki)] == ':') {
+                self.i = ki + 1;
+            } else {
+                self.skipWs();
+                i = self.i;
+                if (i >= self.n) return self.fail(sink.reason_expected_colon, i);
+                if (self.doc[@intCast(i)] != ':') return self.fail(sink.reason_expected_colon, i);
+                self.i = i + 1;
+            }
             self.skipWs();
-            i = self.i;
-            if (i >= self.n) return self.fail(sink.reason_expected_colon, i);
-            if (self.doc[@intCast(i)] != ':') return self.fail(sink.reason_expected_colon, i);
-            self.i = i + 1;
-            self.skipWs();
-            try self.parseValueHere(depth + 1);
+            const li = self.i;
+            if (li >= self.n) return self.fail(sink.reason_unexpected_byte, li);
+            const lead = self.doc[@intCast(li)];
+            switch (lead) {
+                '"' => try self.parseString(false),
+                '-', '0'...'9' => try self.parseNumber(),
+                't', 'f', 'n' => try self.parseLiteral(),
+                '{' => {
+                    if (depth + 1 >= sink.max_depth) return self.failDepth(li);
+                    if (li + 1 < self.n and self.doc[@intCast(li + 1)] == '}') {
+                        self.i = li + 2;
+                        try self.snk.pushBuilt(dom.newEmptyDict());
+                    } else {
+                        try self.parseObject(depth + 1);
+                    }
+                },
+                '[' => {
+                    if (depth + 1 >= sink.max_depth) return self.failDepth(li);
+                    if (li + 1 < self.n and self.doc[@intCast(li + 1)] == ']') {
+                        self.i = li + 2;
+                        try self.snk.pushBuilt(dom.newEmptyList());
+                    } else {
+                        try self.parseArray(depth + 1);
+                    }
+                },
+                else => return self.fail(sink.reason_unexpected_byte, li),
+            }
+            const vi = self.i;
+            if (vi < self.n) {
+                const vc = self.doc[@intCast(vi)];
+                if (vc == '}') {
+                    self.i = vi + 1;
+                    return self.snk.endObject();
+                }
+                if (vc == ',') {
+                    self.i = vi + 1;
+                    self.skipWs();
+                    i = self.i;
+                    if (i >= self.n) return self.fail(sink.reason_unexpected_byte, i);
+                    if (self.doc[@intCast(i)] != '"') return self.fail(sink.reason_unexpected_byte, i);
+                    continue;
+                }
+            }
             self.skipWs();
             i = self.i;
             if (i >= self.n) return self.fail(sink.reason_expected_comma, i);
@@ -436,12 +537,126 @@ const Parser = struct {
         return self.fail(sink.reason_unexpected_end, self.i);
     }
 
+    /// A code-point window in the scratch frame buffer, shared by the
+    /// single-pass escape decoder.  A body never holds a nested string, so
+    /// the window is free for the duration of one string's decode.
+    inline fn fastCodes(self: *Parser) []u32 {
+        const p: [*]u32 = @ptrCast(@alignCast(&self.snk.scratch.frame_buf));
+        return p[0..64];
+    }
+
+    /// Accept-only single-pass decoder for a body with an escape.  A valid
+    /// body of at most 64 code points is built directly; any invalid escape,
+    /// noncharacter, control byte, malformed UTF-8 or longer body returns
+    /// false so the staged scan and decoder below report it with their own
+    /// reason and offset.
+    inline fn fastEscaped(self: *Parser, q: u64, codes: []u32) ScanError!bool {
+        const d = self.doc;
+        const n = self.n;
+        var i = q + 1;
+        var o: usize = 0;
+        var maxchar: u32 = 0;
+        var raw_high = false;
+        while (i < n) {
+            const c = d[@intCast(i)];
+            if (c == '"') {
+                try self.snk.pushBuilt(dom.newUnicodeFromCodes(codes.ptr, o, maxchar));
+                if (raw_high) self.saw_high = true;
+                self.i = i + 1;
+                return true;
+            }
+            if (c < 0x20) return false;
+            if (c != '\\') {
+                if (c < 0x80) {
+                    if (o >= codes.len) return false;
+                    codes[o] = c;
+                    o += 1;
+                    i += 1;
+                    continue;
+                }
+                raw_high = true;
+                const step = dom.utf8StepStrict(d, @intCast(i), @intCast(n)) orelse
+                    return false;
+                if (isNoncharacter(step.cp)) return false;
+                if (o >= codes.len) return false;
+                codes[o] = step.cp;
+                o += 1;
+                if (step.cp > maxchar) maxchar = step.cp;
+                i += step.len;
+                continue;
+            }
+            i += 1;
+            if (i >= n) return false;
+            const e = d[@intCast(i)];
+            var cp: u32 = undefined;
+            switch (e) {
+                '"' => {
+                    cp = '"';
+                    i += 1;
+                },
+                '\\' => {
+                    cp = '\\';
+                    i += 1;
+                },
+                '/' => {
+                    cp = '/';
+                    i += 1;
+                },
+                'b' => {
+                    cp = 0x08;
+                    i += 1;
+                },
+                'f' => {
+                    cp = 0x0C;
+                    i += 1;
+                },
+                'n' => {
+                    cp = '\n';
+                    i += 1;
+                },
+                'r' => {
+                    cp = '\r';
+                    i += 1;
+                },
+                't' => {
+                    cp = '\t';
+                    i += 1;
+                },
+                'u' => {
+                    if (i + 4 >= n) return false;
+                    const hi = hex4At(d + @as(usize, @intCast(i + 1)));
+                    if (!hi.ok) return false;
+                    var u = hi.cp;
+                    i += 5;
+                    if (u >= 0xD800 and u <= 0xDFFF) {
+                        if (u >= 0xDC00) return false;
+                        if (i + 1 >= n) return false;
+                        if (d[@intCast(i)] != '\\' or d[@intCast(i + 1)] != 'u')
+                            return false;
+                        if (i + 5 >= n) return false;
+                        const lo = hex4At(d + @as(usize, @intCast(i + 2)));
+                        if (!lo.ok or lo.cp < 0xDC00 or lo.cp > 0xDFFF)
+                            return false;
+                        u = 0x10000 + ((u - 0xD800) << 10) + (lo.cp - 0xDC00);
+                        i += 6;
+                    }
+                    if (isNoncharacter(u)) return false;
+                    cp = u;
+                },
+                else => return false,
+            }
+            if (o >= codes.len) return false;
+            codes[o] = cp;
+            o += 1;
+            if (cp >= 0x80 and cp > maxchar) maxchar = cp;
+        }
+        return false;
+    }
+
     /// The one string constructor.  `cache_keys` selects the key-caching
-    /// specialization; the plain one carries no cache code, so a document
-    /// below the cache bound runs the value/plain-key body unchanged.  It
-    /// stays out of line so the cache-aware copy does not grow the object
-    /// loop, which every document runs.
-    noinline fn parseString(self: *Parser, comptime cache_keys: bool) ScanError!void {
+    /// specialization.  Plain short ASCII keys share a bounded process cache;
+    /// non-ASCII and escaped bodies fall back to the out-of-line paths.
+    inline fn parseString(self: *Parser, comptime cache_keys: bool) ScanError!void {
         const d = self.doc;
         const n = self.n;
         const q = self.i;
@@ -476,6 +691,9 @@ const Parser = struct {
             }
             // A backslash or control byte: the closing quote lies past it.
             special = true;
+            if (d[@intCast(at)] == '\\') {
+                if (try self.fastEscaped(q, self.fastCodes())) return;
+            }
             close = try self.findClose(i, m, at);
             found = true;
             break;
@@ -489,6 +707,7 @@ const Parser = struct {
                 if (c == '"') break;
                 if (c == '\\') {
                     special = true;
+                    if (try self.fastEscaped(q, self.fastCodes())) return;
                     j += 2;
                     continue;
                 }
@@ -515,24 +734,19 @@ const Parser = struct {
                     return;
                 }
             }
-            if (high) {
-                self.saw_high = true;
-                const m = dom.scanUtf8Body(body, len);
-                if (!m.ok) return self.fail(sink.reason_bad_utf8, n);
-                try self.policyCheck(body_start, close, true);
-                // A construction failure is deferred exactly as a value's is:
-                // `pushBuilt` records it and leaves a null placeholder, so a
-                // later document refusal still wins.  Only a built key is
-                // cached.
-                const built: Fail!*PyObject =
-                    dom.newUnicodeKnown(body, len, m.nchars, m.maxchar);
-                try self.snk.pushBuilt(built);
-                if (cache_keys) {
-                    const obj: ?*PyObject = built catch null;
-                    if (obj) |key| {
-                        if (cacheable) self.snk.rememberKey(body, len, key);
-                    }
+            // A short plain ASCII key is offered the shared key cache, which
+            // keeps its string and hash across documents while it stays
+            // resident; the cache is bounded and never holds a value.
+            if (cache_keys and !high and len <= key_cache_max_len) {
+                if (keyCacheLookup(body, len)) |key| {
+                    try self.snk.pushCached(key);
+                    if (cacheable) self.snk.rememberKey(body, len, key);
+                    self.i = close + 1;
+                    return;
                 }
+            }
+            if (high) {
+                try self.parseStringHigh(body_start, close, cache_keys);
             } else {
                 const built: Fail!*PyObject = dom.newAsciiString(body, len);
                 try self.snk.pushBuilt(built);
@@ -540,6 +754,8 @@ const Parser = struct {
                     const obj: ?*PyObject = built catch null;
                     if (obj) |key| {
                         if (cacheable) self.snk.rememberKey(body, len, key);
+                        if (len <= key_cache_max_len)
+                            keyCacheStore(body, len, key);
                     }
                 }
             }
@@ -547,11 +763,55 @@ const Parser = struct {
             return;
         }
 
+        return self.parseEscapedStaged(q, body_start, close);
+    }
+
+    /// The non-ASCII body's UTF-8 validation and construction, out of line so
+    /// the plain ASCII path stays small in every parsing loop.
+    noinline fn parseStringHigh(
+        self: *Parser,
+        body_start: u64,
+        close: u64,
+        cache_keys: bool,
+    ) ScanError!void {
+        const d = self.doc;
+        const n = self.n;
+        const len: usize = @intCast(close - body_start);
+        const body = d + @as(usize, @intCast(body_start));
+        self.saw_high = true;
+        const m = dom.scanUtf8Body(body, len);
+        if (!m.ok) return self.fail(sink.reason_bad_utf8, n);
+        try self.policyCheck(body_start, close, true);
+        // A construction failure is deferred exactly as a value's is:
+        // `pushBuilt` records it and leaves a null placeholder, so a
+        // later document refusal still wins.  Only a built key is cached.
+        const built: Fail!*PyObject =
+            dom.newUnicodeKnown(body, len, m.nchars, m.maxchar);
+        try self.snk.pushBuilt(built);
+        if (cache_keys) {
+            const obj: ?*PyObject = built catch null;
+            if (obj) |key| {
+                if (len <= dom.key_cache_max_key and self.snk.cacheUsable())
+                    self.snk.rememberKey(body, len, key);
+            }
+        }
+    }
+
+    /// The staged escape decoder for bodies the single-pass fast path
+    /// declined.  Its refusals and offsets are the caller-visible ones.
+    noinline fn parseEscapedStaged(
+        self: *Parser,
+        q: u64,
+        body_start: u64,
+        close: u64,
+    ) ScanError!void {
+        const d = self.doc;
+        const n = self.n;
+        var stack_codes: [64]u32 = undefined;
         // An escape or control byte: decode the body into code points.  The
         // escape decoder already knows each code point, so the string is
         // filled from them directly, with no UTF-8 round trip.
         const max_codes: usize = @intCast(close - body_start + 1);
-        var stack_codes: [64]u32 = undefined;
         const codes: []u32 = if (max_codes <= stack_codes.len)
             stack_codes[0..max_codes]
         else
@@ -559,7 +819,7 @@ const Parser = struct {
         var o: usize = 0;
         var maxchar: u32 = 0;
         var raw_high = false;
-        i = body_start;
+        var i = body_start;
         // The closing quote is known, so the loop needs no end-of-document or
         // quote test: a bare quote cannot appear before `close`.  A `\u`
         // escape still checks the document's end for the staged validator's
@@ -830,7 +1090,147 @@ const Parser = struct {
         self.i = i;
     }
 
+    const FastNumber = struct {
+        kind: enum { none, integer, floating } = .none,
+        end: u64 = 0,
+        ival: i64 = 0,
+        fval: f64 = 0,
+    };
+
+    /// The common decimal forms without an exponent: up to 18 integer digits
+    /// for an integer, or up to 15 total digits with a fraction for the exact
+    /// float path.  Every other lexeme returns `.none` so the general parser
+    /// produces its own refusal reason and offset.
+    inline fn fastNumberAt(d: [*]const u8, n: u64, start: u64) FastNumber {
+        var i = start;
+        const neg = d[@intCast(i)] == '-';
+        if (neg) i += 1;
+        if (i >= n) return .{};
+        const c0 = d[@intCast(i)];
+        var mant: u64 = 0;
+        var nd: u32 = 0;
+        if (c0 > '9') return .{};
+        if (c0 == '0') {
+            mant = 0;
+            nd = 1;
+            i += 1;
+            if (i < n and isDigit(d[@intCast(i)])) return .{};
+        } else if (c0 >= '1') {
+            if (i + 8 <= n) {
+                const v = @as(*align(1) const u64, @ptrCast(d + @as(usize, @intCast(i)))).*;
+                const dr = digitRun(v);
+                mant = digitValue(dr.x, dr.len);
+                nd = dr.len;
+                i += dr.len;
+                if (dr.len == 8) {
+                    var more = true;
+                    while (i + 8 <= n) {
+                        const v2 = @as(*align(1) const u64, @ptrCast(d + @as(usize, @intCast(i)))).*;
+                        const dr2 = digitRun(v2);
+                        if (dr2.len == 0) {
+                            more = false;
+                            break;
+                        }
+                        if (nd + dr2.len > 18) return .{};
+                        mant = mant * pow10u[dr2.len] + digitValue(dr2.x, dr2.len);
+                        nd += dr2.len;
+                        i += dr2.len;
+                        if (dr2.len < 8) {
+                            more = false;
+                            break;
+                        }
+                    }
+                    if (more) {
+                        while (i < n) {
+                            const ch = d[@intCast(i)];
+                            if (!isDigit(ch)) break;
+                            if (nd >= 18) return .{};
+                            mant = mant * 10 + @as(u64, ch - '0');
+                            nd += 1;
+                            i += 1;
+                        }
+                    }
+                }
+            } else {
+                while (i < n) {
+                    const ch = d[@intCast(i)];
+                    if (!isDigit(ch)) break;
+                    if (nd >= 18) return .{};
+                    mant = mant * 10 + @as(u64, ch - '0');
+                    nd += 1;
+                    i += 1;
+                }
+            }
+        } else {
+            return .{};
+        }
+        var frac: u32 = 0;
+        var single: u64 = 0;
+        var is_float = false;
+        if (i < n and d[@intCast(i)] == '.') {
+            is_float = true;
+            i += 1;
+            if (i >= n or !isDigit(d[@intCast(i)])) return .{};
+            if (nd >= 15) return .{};
+            const dg0: u64 = d[@intCast(i)] - '0';
+            if (i + 1 >= n or !isDigit(d[@intCast(i + 1)])) {
+                single = dg0;
+                frac = 1;
+                i += 1;
+            } else {
+                while (i < n) : (i += 1) {
+                    const ch = d[@intCast(i)];
+                    if (!isDigit(ch)) break;
+                    if (nd >= 15) return .{};
+                    mant = mant * 10 + @as(u64, ch - '0');
+                    nd += 1;
+                    frac += 1;
+                }
+            }
+        }
+        const tail: u8 = if (i < n) d[@intCast(i)] else 0;
+        if (tail == 'e' or tail == 'E') return .{};
+        if (i < n and !isRunEnd(tail)) return .{};
+        if (is_float) {
+            var v: f64 = undefined;
+            if (frac == 1) {
+                if (single == 0) {
+                    v = @as(f64, @floatFromInt(mant));
+                } else if (single == 5) {
+                    v = @as(f64, @floatFromInt(mant)) + 0.5;
+                } else {
+                    v = @as(f64, @floatFromInt(mant * 10 + single)) / 10.0;
+                }
+            } else {
+                v = @floatFromInt(mant);
+                if (frac != 0) v /= pow10[@as(usize, @intCast(frac))];
+            }
+            if (neg) v = -v;
+            return .{ .kind = .floating, .end = i, .fval = v };
+        }
+        const signed: i64 = @intCast(mant);
+        return .{ .kind = .integer, .end = i, .ival = if (neg) -signed else signed };
+    }
+
     inline fn parseNumber(self: *Parser) ScanError!void {
+        const fnr = fastNumberAt(self.doc, self.n, self.i);
+        switch (fnr.kind) {
+            .integer => {
+                self.i = fnr.end;
+                try self.snk.pushBuilt(dom.newSigned(fnr.ival));
+                return;
+            },
+            .floating => {
+                self.i = fnr.end;
+                try self.snk.pushBuilt(dom.newFloat(fnr.fval));
+                return;
+            },
+            .none => {},
+        }
+        return self.parseNumberGeneral();
+    }
+
+    noinline fn parseNumberGeneral(self: *Parser) ScanError!void {
         const d = self.doc;
         const n = self.n;
         const start = self.i;
@@ -1139,7 +1539,8 @@ fn materializeInner(doc: [*]const u8, n: u64, out: *sink.Outcome) Fail!?*PyObjec
         if (zigolean_tiny_materialize(doc, n)) |value| return value;
     }
 
-    var snk = Fused.init(n);
+    var snk: Fused = undefined;
+    snk.setup(n);
     defer snk.deinit();
     var parser = Parser{ .doc = doc, .n = n, .snk = &snk };
 
@@ -1191,6 +1592,157 @@ comptime {
     // of the dynamic table so the retained module's PLT layout is unchanged.
     @export(&materialize, .{
         .name = "zigolean_fused_materialize",
+        .linkage = .strong,
+        .visibility = .hidden,
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Shared key cache.  A bounded direct-mapped table of short plain ASCII member
+// names, each holding its own reference to the built Python string.  The table
+// is per process and protected by the GIL that every decode holds.  A document
+// that sees too many consecutive misses stops consulting it for the rest of
+// that decode, so a document of many distinct names pays no probing cost.
+// ---------------------------------------------------------------------------
+
+const key_cache_max_len: usize = 64;
+const key_cache_slots: usize = 2048;
+const key_cache_miss_budget: u32 = 1024;
+/// Larger documents keep their own per-document key cache instead.
+const key_cache_doc_limit: u64 = 128 * 1024;
+
+var key_cache_single: [128]?*PyObject = @splat(null);
+
+const KeyCacheSlot = struct {
+    obj: ?*PyObject = null,
+    len: u8 = 0,
+    hash: u32 = 0,
+    bytes: [key_cache_max_len]u8 = @splat(0),
+};
+
+var key_cache_table: [key_cache_slots]KeyCacheSlot = @splat(.{});
+var key_cache_enabled: bool = true;
+var key_cache_misses: u32 = 0;
+var key_cache_torn_down: bool = false;
+
+fn keyCacheHash(p: [*]const u8, len: usize) u32 {
+    var h: u64 = 0xcbf29ce484222325;
+    var i: usize = 0;
+    while (i < len) : (i += 1) {
+        h ^= p[i];
+        h *%= 0x100000001b3;
+    }
+    return @truncate(h ^ (h >> 32));
+}
+
+fn keyCacheBegin(doc_len: u64) callconv(.c) void {
+    if (key_cache_torn_down) {
+        key_cache_enabled = false;
+        key_cache_misses = 0;
+        return;
+    }
+    key_cache_enabled = doc_len <= key_cache_doc_limit;
+    key_cache_misses = 0;
+}
+
+fn keyCacheLookup(p: [*]const u8, len: usize) callconv(.c) ?*PyObject {
+    if (!key_cache_enabled or len > key_cache_max_len) return null;
+    if (len == 1 and p[0] < 128) {
+        if (key_cache_single[p[0]]) |obj| {
+            key_cache_misses = 0;
+            return obj;
+        }
+        key_cache_misses += 1;
+        if (key_cache_misses >= key_cache_miss_budget) key_cache_enabled = false;
+        return null;
+    }
+    const h = keyCacheHash(p, len);
+    const slot = &key_cache_table[@as(usize, h) & (key_cache_slots - 1)];
+    if (slot.obj) |obj| {
+        if (slot.hash == h and @as(usize, slot.len) == len) {
+            var same = true;
+            var i: usize = 0;
+            while (i < len) : (i += 1) {
+                if (slot.bytes[i] != p[i]) {
+                    same = false;
+                    break;
+                }
+            }
+            if (same) {
+                key_cache_misses = 0;
+                return obj;
+            }
+        }
+    }
+    key_cache_misses += 1;
+    if (key_cache_misses >= key_cache_miss_budget) key_cache_enabled = false;
+    return null;
+}
+
+fn keyCacheStore(p: [*]const u8, len: usize, obj: *PyObject) callconv(.c) void {
+    if (!key_cache_enabled or len > key_cache_max_len) return;
+    if (len == 1 and p[0] < 128) {
+        const old = key_cache_single[p[0]];
+        if (old) |o| {
+            if (o == obj) return;
+        }
+        dom.retainCached(obj);
+        key_cache_single[p[0]] = obj;
+        if (old) |o| dom.release(o);
+        return;
+    }
+    const h = keyCacheHash(p, len);
+    const slot = &key_cache_table[@as(usize, h) & (key_cache_slots - 1)];
+    const old = slot.obj;
+    if (old) |o| {
+        if (o == obj) return;
+    }
+    dom.retainCached(obj);
+    var i: usize = 0;
+    while (i < len) : (i += 1) slot.bytes[i] = p[i];
+    slot.len = @intCast(len);
+    slot.hash = h;
+    slot.obj = obj;
+    if (old) |o| dom.release(o);
+}
+
+fn keyCacheClear() callconv(.c) void {
+    var i: usize = 0;
+    while (i < key_cache_slots) : (i += 1) {
+        if (key_cache_table[i].obj) |obj| {
+            key_cache_table[i].obj = null;
+            dom.release(obj);
+        }
+    }
+    var c: usize = 0;
+    while (c < key_cache_single.len) : (c += 1) {
+        if (key_cache_single[c]) |obj| {
+            key_cache_single[c] = null;
+            dom.release(obj);
+        }
+    }
+    key_cache_enabled = false;
+    key_cache_torn_down = true;
+    key_cache_misses = 0;
+}
+comptime {
+    @export(&keyCacheBegin, .{
+        .name = "zigolean_keycache_begin",
+        .linkage = .strong,
+        .visibility = .hidden,
+    });
+    @export(&keyCacheLookup, .{
+        .name = "zigolean_keycache_lookup",
+        .linkage = .strong,
+        .visibility = .hidden,
+    });
+    @export(&keyCacheStore, .{
+        .name = "zigolean_keycache_store",
+        .linkage = .strong,
+        .visibility = .hidden,
+    });
+    @export(&keyCacheClear, .{
+        .name = "zigolean_keycache_clear",
         .linkage = .strong,
         .visibility = .hidden,
     });

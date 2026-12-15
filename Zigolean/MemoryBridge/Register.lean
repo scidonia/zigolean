@@ -48,11 +48,11 @@ deriving Repr, DecidableEq
 
 def sourceAnchors : List SourceAnchor :=
   [ ⟨"python/src/zigolean_dom.zig", "allocSlice/Scratch/Fused",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345"⟩
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78"⟩
   , ⟨"python/src/zigolean_json_ext.zig", "docView/BytesSink/pyDumps",
-      "3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843"⟩
+      "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade"⟩
   , ⟨"python/src/zigolean_fused_ext.zig", "materialize/validUtf8",
-      "ff1be71d42af04018fdac3669c117f67583fee0ebbbb60d93472477c5f719ac1"⟩
+      "5d21c53a533fc9f3fc4e4def79ed9fd5d81dc4feb1fb50001be80dc3a2aac5ae"⟩
   , ⟨"python/src/zigolean_dumps.zig", "Buffer.ensure/Buffer.deinit",
       "113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4"⟩
   , ⟨"python/src/zigolean_sink.zig", "Fused/Sink events",

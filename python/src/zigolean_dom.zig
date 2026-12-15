@@ -75,6 +75,7 @@ extern fn PyErr_Occurred() ?*PyObject;
 extern fn PyErr_Clear() void;
 extern fn Py_IncRef(o: ?*PyObject) void;
 extern fn Py_DecRef(o: ?*PyObject) void;
+extern fn _Py_Dealloc(o: *PyObject) void;
 extern var _Py_NoneStruct: PyObject;
 extern var _Py_TrueStruct: PyObject;
 extern var _Py_FalseStruct: PyObject;
@@ -1132,8 +1133,13 @@ pub inline fn newUnicodeFromCodes(codes: [*]const u32, nchars: usize, maxchar: u
         while (o < nchars) : (o += 1) units[o] = @intCast(codes[o] & 0xFFFF);
     } else {
         const units: [*]u32 = @ptrCast(@alignCast(base + @sizeOf(PyCompactUnicodeObject)));
-        var o: usize = 0;
-        while (o < nchars) : (o += 1) units[o] = codes[o];
+        // The decoded code points already have the target width.
+        if (nchars <= 16) {
+            var o: usize = 0;
+            while (o < nchars) : (o += 1) units[o] = codes[o];
+        } else {
+            @memcpy(units[0..nchars], codes[0..nchars]);
+        }
     }
     return u;
 }
@@ -1358,9 +1364,13 @@ pub fn materialize(
     return buildValue(&dom);
 }
 
-/// Drop one reference the caller owns.
+/// Drop one reference the caller owns, with the interpreter's inline decref
+/// fast path: immortal objects keep their count, and only a count reaching
+/// zero calls the deallocation hook.
 pub inline fn release(o: *PyObject) void {
-    Py_DecRef(o);
+    if (@as(i32, @truncate(o.ob_refcnt)) < 0) return;
+    o.ob_refcnt -= 1;
+    if (o.ob_refcnt == 0) _Py_Dealloc(o);
 }
 
 /// Discard a pending construction failure so a caller can retry the work.
@@ -1370,11 +1380,18 @@ pub inline fn clearError() void {
 
 /// A list that takes ownership of every reference in `items`.  The caller
 /// leaves the slots populated on success and releases them itself on failure.
-pub fn newListFromRefs(items: []const ?*PyObject) Fail!*PyObject {
+pub inline fn newListFromRefs(items: []const ?*PyObject) Fail!*PyObject {
     const list = PyList_New(@intCast(items.len)) orelse return error.PyError;
     if (items.len != 0) {
         const lp: *PyListObject = @ptrCast(@alignCast(list));
-        @memcpy(lp.ob_item.?[0..items.len], items);
+        if (items.len == 1) {
+            lp.ob_item.?[0] = items[0];
+        } else if (items.len <= 8) {
+            var j: usize = 0;
+            while (j < items.len) : (j += 1) lp.ob_item.?[j] = items[j];
+        } else {
+            @memcpy(lp.ob_item.?[0..items.len], items);
+        }
     }
     return list;
 }
@@ -1382,7 +1399,7 @@ pub fn newListFromRefs(items: []const ?*PyObject) Fail!*PyObject {
 /// A dict that takes ownership of the key/value pairs in `items` (two slots
 /// per pair).  Each inserted pair's slots are cleared, so a failure leaves
 /// exactly the untransferred references for the caller to release.
-pub fn newDictFromRefs(items: []?*PyObject) Fail!*PyObject {
+pub inline fn newDictFromRefs(items: []?*PyObject) Fail!*PyObject {
     const pairs = items.len / 2;
     const dict = if (pairs == 0)
         (PyDict_New() orelse return error.PyError)
@@ -1395,7 +1412,7 @@ pub fn newDictFromRefs(items: []?*PyObject) Fail!*PyObject {
         const vi = ki + 1;
         const kobj = items[ki].?;
         const vobj = items[vi].?;
-        const hash = PyObject_Hash(kobj);
+        const hash = objectHashCached(kobj);
         if (hash == -1) {
             Py_DecRef(dict);
             return error.PyError;
@@ -1404,9 +1421,9 @@ pub fn newDictFromRefs(items: []?*PyObject) Fail!*PyObject {
             Py_DecRef(dict);
             return error.PyError;
         }
-        Py_DecRef(kobj);
+        release(kobj);
         items[ki] = null;
-        Py_DecRef(vobj);
+        release(vobj);
         items[vi] = null;
     }
     return dict;
@@ -1455,7 +1472,7 @@ const key_cache_max_load = 384;
 /// miss cutoff below; only a document large enough for that bound to be a
 /// small fraction of its decode is offered the cache.  Medium documents keep
 /// the plain construction path.
-pub const key_cache_min_document: u64 = 256 * 1024;
+pub const key_cache_min_document: u64 = 128 * 1024;
 
 /// A full table with this many consecutive misses is a document of many
 /// distinct names: looking up more of them would cost more than the hits it
@@ -1515,17 +1532,33 @@ pub const Fused = struct {
         };
     }
 
+    /// Initialise an uninitialised `Fused` in place.  The frame and inline
+    /// stack arrays stay uninitialised until used, so a decode does not zero
+    /// the whole aggregate.
+    pub fn setup(self: *Fused, doc_len: u64) void {
+        self.stack = @constCast(&[_]?*PyObject{});
+        self.stack_len = 0;
+        self.on_heap = false;
+        self.depth = 0;
+        self.root = null;
+        self.pending = null;
+        self.scratch.ptr = null;
+        self.scratch.cap = 0;
+        self.key_cache = null;
+        self.cache_enabled = doc_len >= key_cache_min_document;
+    }
+
     pub fn deinit(self: *Fused) void {
         self.releaseRange(0, self.stack_len);
         self.stack_len = 0;
         if (self.root) |r| {
-            Py_DecRef(r);
+            release(r);
             self.root = null;
         }
         if (self.on_heap) freeSlice(?*PyObject, self.stack);
         if (self.key_cache) |cache| {
             for (&cache.slots) |*maybe| {
-                if (maybe.*) |entry| Py_DecRef(entry.obj);
+                if (maybe.*) |entry| release(entry.obj);
             }
             freeSlice(KeyCache, cache[0..1]);
             self.key_cache = null;
@@ -1600,7 +1633,7 @@ pub const Fused = struct {
         var i = start;
         while (i < start + len) : (i += 1) {
             if (self.stack[i]) |o| {
-                Py_DecRef(o);
+                release(o);
                 self.stack[i] = null;
             }
         }
@@ -1632,18 +1665,18 @@ pub const Fused = struct {
     /// has its exception set; the walk continues so a later refusal can win.
     /// A later failure does not replace the kind, so if a native `NoMemory`
     /// precedes a Python failure the caller still raises `MemoryError`.
-    fn note(self: *Fused, e: Fail) void {
+    pub inline fn note(self: *Fused, e: Fail) void {
         if (self.pending == null) self.pending = e;
     }
 
-    fn listSoft(self: *Fused, start: usize, len: usize) ?*PyObject {
+    inline fn listSoft(self: *Fused, start: usize, len: usize) ?*PyObject {
         return self.buildList(start, len) catch |e| {
             self.note(e);
             return null;
         };
     }
 
-    fn dictSoft(self: *Fused, start: usize, pairs: usize) ?*PyObject {
+    inline fn dictSoft(self: *Fused, start: usize, pairs: usize) ?*PyObject {
         return self.buildDict(start, pairs) catch |e| {
             self.note(e);
             return null;
@@ -1702,7 +1735,7 @@ pub const Fused = struct {
         if (value == null) self.frames[self.depth - 1].failed = true;
     }
 
-    fn begin(self: *Fused, is_object: bool) Fail!void {
+    inline fn begin(self: *Fused, is_object: bool) Fail!void {
         if (self.depth == max_frames) return error.BadTape;
         self.frames[self.depth] = .{
             .is_object = is_object,
@@ -1712,23 +1745,23 @@ pub const Fused = struct {
         self.depth += 1;
     }
 
-    pub fn beginArray(self: *Fused) Fail!void {
+    pub inline fn beginArray(self: *Fused) Fail!void {
         return self.begin(false);
     }
 
-    pub fn beginObject(self: *Fused) Fail!void {
+    pub inline fn beginObject(self: *Fused) Fail!void {
         return self.begin(true);
     }
 
-    fn buildList(self: *Fused, start: usize, len: usize) Fail!*PyObject {
+    inline fn buildList(self: *Fused, start: usize, len: usize) Fail!*PyObject {
         return newListFromRefs(self.stack[start .. start + len]);
     }
 
-    fn buildDict(self: *Fused, start: usize, pairs: usize) Fail!*PyObject {
+    inline fn buildDict(self: *Fused, start: usize, pairs: usize) Fail!*PyObject {
         return newDictFromRefs(self.stack[start .. start + 2 * pairs]);
     }
 
-    fn end(self: *Fused, is_object: bool) Fail!void {
+    inline fn end(self: *Fused, is_object: bool) Fail!void {
         if (self.depth == 0) return error.BadTape;
         const frame = self.frames[self.depth - 1];
         if (frame.is_object != is_object) return error.BadTape;
@@ -1748,11 +1781,11 @@ pub const Fused = struct {
         try self.push(value);
     }
 
-    pub fn endArray(self: *Fused) Fail!void {
+    pub inline fn endArray(self: *Fused) Fail!void {
         return self.end(false);
     }
 
-    pub fn endObject(self: *Fused) Fail!void {
+    pub inline fn endObject(self: *Fused) Fail!void {
         return self.end(true);
     }
 
@@ -1770,3 +1803,10 @@ pub const Fused = struct {
         return root;
     }
 };
+
+/// A compact Unicode string's cached hash, or `PyObject_Hash` when unset.
+pub inline fn objectHashCached(o: *PyObject) isize {
+    const s: *const PyASCIIObject = @ptrCast(@alignCast(o));
+    if (s.hash != -1) return s.hash;
+    return PyObject_Hash(o);
+}

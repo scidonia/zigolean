@@ -4,10 +4,11 @@
 // frames and one dispatch per value, which a short document pays before it has
 // built anything.  This module is the bounded alternative: a recursive
 // descent that holds each container's children in a local slot array and
-// builds the container once.  It is accept-only.  A refusal, an escape, a
-// lexeme that needs scratch, or any construction failure unwinds what it
-// built and returns null, so the caller runs the single pass and every
-// refusal, reason, offset and error text stays the single pass's own.
+// builds the container once.  It is accept-only.  A refusal, a control byte,
+// an invalid escape or malformed UTF-8, a noncharacter, a lexeme that needs
+// scratch, or any construction failure unwinds what it built and returns
+// null, so the caller runs the single pass and every refusal, reason, offset
+// and error text stays the single pass's own.
 //
 // The object is compiled separately from the fused parser so its code does
 // not shift that parser's hot functions; it is imported by the build backend
@@ -18,6 +19,13 @@ const dom = @import("zigolean_dom.zig");
 
 const PyObject = dom.PyObject;
 const Fail = dom.Fail;
+
+/// The shared key cache's short-key bound and entry points, exported hidden by
+/// the fused parser object.
+const key_cache_max_len: usize = 64;
+extern fn zigolean_keycache_begin(doc_len: u64) void;
+extern fn zigolean_keycache_lookup(p: [*]const u8, len: usize) ?*PyObject;
+extern fn zigolean_keycache_store(p: [*]const u8, len: usize, obj: *PyObject) void;
 
 /// A document of at most this many bytes is small enough for the bounded
 /// builder: its containers' children fit the fixed local slot arrays below,
@@ -52,6 +60,32 @@ inline fn isRunEnd(c: u8) bool {
 
 fn isNoncharacter(cp: u32) bool {
     return (cp >= 0xFDD0 and cp <= 0xFDEF) or (cp & 0xFFFE) == 0xFFFE;
+}
+
+/// A hex digit's value, or `0xFF` when the byte is not one.
+const hex_nibble: [256]u8 = blk: {
+    var t: [256]u8 = @splat(0xFF);
+    var c: usize = 0;
+    while (c < 256) : (c += 1) {
+        const b: u8 = @intCast(c);
+        t[c] = switch (b) {
+            '0'...'9' => b - '0',
+            'a'...'f' => b - 'a' + 10,
+            'A'...'F' => b - 'A' + 10,
+            else => 0xFF,
+        };
+    }
+    break :blk t;
+};
+
+inline fn hex4At(p: [*]const u8) ?u32 {
+    const w = @as(*align(1) const u32, @ptrCast(p)).*;
+    const h0: u32 = hex_nibble[@intCast(w & 0xFF)];
+    const h1: u32 = hex_nibble[@intCast((w >> 8) & 0xFF)];
+    const h2: u32 = hex_nibble[@intCast((w >> 16) & 0xFF)];
+    const h3: u32 = hex_nibble[@intCast(w >> 24)];
+    if ((h0 | h1 | h2 | h3) >= 16) return null;
+    return (h0 << 12) | (h1 << 8) | (h2 << 4) | h3;
 }
 
 /// The exact powers of ten a decimal's binary scaling can use, the same table
@@ -95,7 +129,7 @@ const Tiny = struct {
         return switch (self.doc[@intCast(i)]) {
             '{' => self.object(),
             '[' => self.array(),
-            '"' => self.string(),
+            '"' => self.string(false),
             '-', '0'...'9' => self.number(),
             't', 'f', 'n' => self.literal(),
             else => error.Fallback,
@@ -154,7 +188,7 @@ const Tiny = struct {
         while (true) {
             if (self.i >= self.n or self.doc[@intCast(self.i)] != '"')
                 return error.Fallback;
-            items[count] = try self.string();
+            items[count] = try self.string(true);
             count += 1;
             self.skipWs();
             if (self.i >= self.n or self.doc[@intCast(self.i)] != ':')
@@ -181,9 +215,10 @@ const Tiny = struct {
 
     /// A string body without an escape: ASCII fills the compact ASCII layout,
     /// a validated UTF-8 body fills the width its widest code point selects.
-    /// A backslash, a control byte, an invalid sequence or a raw noncharacter
+    /// An escape decodes into code points and fills the string directly.  A
+    /// control byte, an invalid sequence, a bad escape or a noncharacter
     /// sends the whole document to the single pass.
-    fn string(self: *Tiny) TinyError!*PyObject {
+    fn string(self: *Tiny, is_key: bool) TinyError!*PyObject {
         const d = self.doc;
         const n = self.n;
         const start = self.i;
@@ -198,10 +233,22 @@ const Tiny = struct {
                 const len: usize = @intCast(i - body_start);
                 const body = d + @as(usize, @intCast(body_start));
                 self.i = i + 1;
-                if (!high) return try dom.newAsciiString(body, len);
+                if (!high) {
+                    if (is_key and len <= key_cache_max_len) {
+                        if (zigolean_keycache_lookup(body, len)) |key| {
+                            dom.retainCached(key);
+                            return key;
+                        }
+                    }
+                    const obj = try dom.newAsciiString(body, len);
+                    if (is_key and len <= key_cache_max_len)
+                        zigolean_keycache_store(body, len, obj);
+                    return obj;
+                }
                 return try dom.newUnicodeKnown(body, len, nchars, maxchar);
             }
-            if (c == '\\' or c < 0x20) return error.Fallback;
+            if (c < 0x20) return error.Fallback;
+            if (c == '\\') return self.escapedString(start, i, maxchar);
             if (c < 0x80) {
                 nchars += 1;
                 i += 1;
@@ -214,6 +261,128 @@ const Tiny = struct {
             nchars += 1;
             if (step.cp > maxchar) maxchar = step.cp;
             i += step.len;
+        }
+        return error.Fallback;
+    }
+
+    /// Decode a body whose first escape is at `from`, filling the code-point
+    /// buffer from the already-scanned prefix and then decoding to the closing
+    /// quote.  The accept-only contract sends any invalid escape, unpaired
+    /// surrogate, noncharacter or control byte back to the single pass, so
+    /// every refusal keeps that parser's reason and offset.
+    fn escapedString(
+        self: *Tiny,
+        start: u64,
+        from: u64,
+        maxchar0: u32,
+    ) TinyError!*PyObject {
+        const d = self.doc;
+        const n = self.n;
+        var codes: [tiny_bound]u32 = undefined;
+        var o: usize = 0;
+        var k: usize = @intCast(start + 1);
+        while (k < from) {
+            const c = d[k];
+            if (c < 0x80) {
+                codes[o] = c;
+                o += 1;
+                k += 1;
+                continue;
+            }
+            const step = dom.utf8StepStrict(d, k, @intCast(n)) orelse
+                return error.Fallback;
+            if (isNoncharacter(step.cp)) return error.Fallback;
+            codes[o] = step.cp;
+            o += 1;
+            k += step.len;
+        }
+        var i = from;
+        var maxchar = maxchar0;
+        while (i < n) {
+            const c = d[@intCast(i)];
+            if (c == '"') {
+                self.i = i + 1;
+                return try dom.newUnicodeFromCodes(&codes, o, maxchar);
+            }
+            if (c < 0x20) return error.Fallback;
+            if (c != '\\') {
+                if (c < 0x80) {
+                    codes[o] = c;
+                    o += 1;
+                    i += 1;
+                    continue;
+                }
+                const step = dom.utf8StepStrict(d, @intCast(i), @intCast(n)) orelse
+                    return error.Fallback;
+                if (isNoncharacter(step.cp)) return error.Fallback;
+                codes[o] = step.cp;
+                o += 1;
+                if (step.cp > maxchar) maxchar = step.cp;
+                i += step.len;
+                continue;
+            }
+            i += 1;
+            if (i >= n) return error.Fallback;
+            const e = d[@intCast(i)];
+            var cp: u32 = undefined;
+            switch (e) {
+                '"' => {
+                    cp = '"';
+                    i += 1;
+                },
+                '\\' => {
+                    cp = '\\';
+                    i += 1;
+                },
+                '/' => {
+                    cp = '/';
+                    i += 1;
+                },
+                'b' => {
+                    cp = 0x08;
+                    i += 1;
+                },
+                'f' => {
+                    cp = 0x0C;
+                    i += 1;
+                },
+                'n' => {
+                    cp = '\n';
+                    i += 1;
+                },
+                'r' => {
+                    cp = '\r';
+                    i += 1;
+                },
+                't' => {
+                    cp = '\t';
+                    i += 1;
+                },
+                'u' => {
+                    if (i + 4 >= n) return error.Fallback;
+                    var u = hex4At(d + @as(usize, @intCast(i + 1))) orelse
+                        return error.Fallback;
+                    i += 5;
+                    if (u >= 0xD800 and u <= 0xDFFF) {
+                        if (u >= 0xDC00) return error.Fallback;
+                        if (i + 1 >= n) return error.Fallback;
+                        if (d[@intCast(i)] != '\\' or d[@intCast(i + 1)] != 'u')
+                            return error.Fallback;
+                        if (i + 5 >= n) return error.Fallback;
+                        const lo = hex4At(d + @as(usize, @intCast(i + 2))) orelse
+                            return error.Fallback;
+                        if (lo < 0xDC00 or lo > 0xDFFF) return error.Fallback;
+                        u = 0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00);
+                        i += 6;
+                    }
+                    if (isNoncharacter(u)) return error.Fallback;
+                    cp = u;
+                },
+                else => return error.Fallback,
+            }
+            codes[o] = cp;
+            o += 1;
+            if (cp > maxchar) maxchar = cp;
         }
         return error.Fallback;
     }
@@ -359,6 +528,7 @@ fn materializeTiny(doc: [*]const u8, n: u64) callconv(.c) ?*PyObject {
     // The exported entry owns its precondition: a wider offer from a future
     // caller must not index past the fixed slot arrays.
     if (n > tiny_bound) return null;
+    zigolean_keycache_begin(n);
     var t = Tiny{ .doc = doc, .n = n };
     return t.run() catch {
         dom.clearError();

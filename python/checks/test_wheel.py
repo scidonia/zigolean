@@ -387,6 +387,115 @@ class Refusals(unittest.TestCase):
         self.assertTrue(issubclass(DecodeError, ValueError))
 
 
+class FastPathsAndCache(unittest.TestCase):
+    def test_key_cache_cross_document_identity(self):
+        first = loads(b'{"alpha":1}')
+        second = loads(b'{"alpha":2}')
+        self.assertEqual(first, {"alpha": 1})
+        self.assertEqual(second, {"alpha": 2})
+        self.assertIs(next(iter(first)), next(iter(second)))
+        self.assertEqual(loads(b'{"x":3}'), {"x": 3})
+        self.assertEqual(loads(b'{"x":4}'), {"x": 4})
+
+        # Churn through many distinct keys, then verify correctness and that
+        # held result dicts remain valid.
+        held = [loads(b'{"alpha":5}')]
+        for i in range(3000):
+            loads(("{\"evict_%05d\":%d}" % (i, i)).encode())
+        self.assertEqual(held, [{"alpha": 5}])
+        self.assertEqual(loads(b'{"alpha":6}'), {"alpha": 6})
+        self.assertEqual(loads(b'{"x":7}'), {"x": 7})
+
+    def test_key_cache_teardown_is_clean(self):
+        # Normal interpreter exit with both caches populated must release the
+        # capsule cleanly, including the single-byte slot.
+        exit_script = r"""
+from zigolean_json import loads
+multi_doc = b'{"multi_teardown_key":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]}'
+loads(multi_doc)
+loads(b'{"x":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]}')
+for i in range(2000):
+    loads(("{\"shutdown_key_%05d\":[%d,true,null]}" % (i, i)).encode())
+print("ok")
+"""
+        result = subprocess.run([sys.executable, "-c", exit_script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip(), "ok")
+
+        # Deleting the module capsule must run keyCacheClear and drop the
+        # table's strong reference to a non-immortal key.
+        delete_script = r"""
+import sys
+from zigolean_json import loads, _zigolean_json
+
+multi_doc = b'{"multi_teardown_key":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]}'
+single_doc = b'{"x":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]}'
+assert len(multi_doc) > 64
+multi_a = loads(multi_doc)
+multi_b = loads(multi_doc)
+assert hasattr(_zigolean_json, "_zigolean_keycache")
+multi_key = next(iter(multi_a))
+assert next(iter(multi_b)) is multi_key
+single_a = loads(single_doc)
+single_key = next(iter(single_a))
+before = sys.getrefcount(multi_key)
+single_before = sys.getrefcount(single_key)
+del _zigolean_json._zigolean_keycache
+after = sys.getrefcount(multi_key)
+single_after = sys.getrefcount(single_key)
+assert after == before - 1, (before, after)
+assert single_after == single_before - 1, (single_before, single_after)
+fresh = loads(multi_doc)
+fresh2 = loads(multi_doc)
+assert fresh == multi_a
+assert next(iter(fresh)) is not multi_key
+assert next(iter(fresh)) is not next(iter(fresh2))
+assert loads(single_doc) == single_a
+for i in range(2000):
+    loads(("{\"shutdown_key_%05d\":[%d,true,null]}" % (i, i)).encode())
+print("ok")
+"""
+        result = subprocess.run([sys.executable, "-c", delete_script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip(), "ok")
+
+    def test_nested_and_escaped_fast_paths(self):
+        def nested(depth):
+            value = b'"leaf"'
+            for _ in range(depth):
+                value = b'{"k":[' + value + b']}'
+            return value
+
+        for depth in (1, 3, 30, 60):
+            node = loads(nested(depth))
+            for _ in range(depth):
+                self.assertEqual(list(node), ["k"])
+                self.assertEqual(len(node["k"]), 1)
+                node = node["k"][0]
+            self.assertEqual(node, "leaf")
+
+        body = b'["' + b"\\u00e9" * 80 + b'"]'
+        long_escaped = b'"' + b"\\u00e9" * 80 + b'"'
+        self.assertEqual(loads(long_escaped), "\u00e9" * 80)
+        mixed = b'["a\\"b\\\\c\\/d\\u00e9\\ud83d\\ude00\\u0000", "caf\xc3\xa9\\t\\u0041", "a\\u00e9\\ud83d\\ude00","caf\xc3\xa9"]'
+        self.assertEqual(
+            loads(mixed),
+            ['a"b\\c/d\u00e9\U0001f600\x00', "caf\u00e9\tA", "a\u00e9\U0001f600", "caf\u00e9"],
+        )
+        self.assertEqual(json.loads(body), ["\u00e9" * 80])
+        self.assertEqual(loads(body), ["\u00e9" * 80])
+
+        held = [loads(b'"' + b"\\u00e9" * (70 + i) + b'"') for i in range(24)]
+        for i in range(24):
+            loads(b'["' + b"\\u00e9" * (90 + i) + b'"]')
+        for i, value in enumerate(held):
+            self.assertEqual(value, "\u00e9" * (70 + i))
+
+        for bad in (b'"\\q"', b'"\\ud800"', b'"\\udc00"', b'"\\uFDD0"', b'"a\x01b"', b'"\xef\xb7\x90"'):
+            with self.assertRaises(DecodeError):
+                loads(bad)
+
+
 class MeasurementHooks(unittest.TestCase):
     def test_tape_roundtrip(self):
         from zigolean_json import _zigolean_json

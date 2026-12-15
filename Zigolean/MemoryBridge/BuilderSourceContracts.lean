@@ -205,27 +205,27 @@ theorem allocPost_multiSafe {S : Singletons} {s t : Invocation} {k : PyObject}
 texts.  The `#eval` below reads the working files and fails elaboration on any
 mismatch. -/
 def builderSourceSliceTexts : List (String × String × Nat × Nat × String) :=
-  [ ("retainCached", "python/src/zigolean_dom.zig", 91, 95,
+  [ ("retainCached", "python/src/zigolean_dom.zig", 92, 96,
       "pub inline fn retainCached(obj: *PyObject) void {\n    const split: *[2]u32 = @ptrCast(&obj.ob_refcnt);\n    const next = split[0] +% 1;\n    if (next != 0) split[0] = next;\n}")
-  , ("newNone", "python/src/zigolean_dom.zig", 969, 972,
+  , ("newNone", "python/src/zigolean_dom.zig", 970, 973,
       "pub inline fn newNone() Fail!*PyObject {\n    Py_IncRef(&_Py_NoneStruct);\n    return &_Py_NoneStruct;\n}")
-  , ("newTrue", "python/src/zigolean_dom.zig", 974, 977,
+  , ("newTrue", "python/src/zigolean_dom.zig", 975, 978,
       "pub inline fn newTrue() Fail!*PyObject {\n    Py_IncRef(&_Py_TrueStruct);\n    return &_Py_TrueStruct;\n}")
-  , ("newFalse", "python/src/zigolean_dom.zig", 979, 982,
+  , ("newFalse", "python/src/zigolean_dom.zig", 980, 983,
       "pub inline fn newFalse() Fail!*PyObject {\n    Py_IncRef(&_Py_FalseStruct);\n    return &_Py_FalseStruct;\n}")
-  , ("newUnsigned", "python/src/zigolean_dom.zig", 984, 986,
+  , ("newUnsigned", "python/src/zigolean_dom.zig", 985, 987,
       "pub inline fn newUnsigned(v: u64) Fail!*PyObject {\n    return PyLong_FromUnsignedLongLong(v) orelse error.PyError;\n}")
-  , ("newSigned", "python/src/zigolean_dom.zig", 988, 990,
+  , ("newSigned", "python/src/zigolean_dom.zig", 989, 991,
       "pub inline fn newSigned(v: i64) Fail!*PyObject {\n    return PyLong_FromLongLong(v) orelse error.PyError;\n}")
-  , ("newFloat", "python/src/zigolean_dom.zig", 992, 994,
+  , ("newFloat", "python/src/zigolean_dom.zig", 993, 995,
       "pub inline fn newFloat(d: f64) Fail!*PyObject {\n    return PyFloat_FromDouble(d) orelse error.PyError;\n}")
-  , ("newUtf8String", "python/src/zigolean_dom.zig", 1032, 1034,
+  , ("newUtf8String", "python/src/zigolean_dom.zig", 1033, 1035,
       "pub fn newUtf8String(p: [*]const u8, len: usize) Fail!*PyObject {\n    return PyUnicode_FromStringAndSize(p, @intCast(len)) orelse error.PyError;\n}")
-  , ("newEmptyList", "python/src/zigolean_dom.zig", 1105, 1107,
+  , ("newEmptyList", "python/src/zigolean_dom.zig", 1106, 1108,
       "pub inline fn newEmptyList() Fail!*PyObject {\n    return PyList_New(0) orelse error.PyError;\n}")
-  , ("newEmptyDict", "python/src/zigolean_dom.zig", 1109, 1111,
+  , ("newEmptyDict", "python/src/zigolean_dom.zig", 1110, 1112,
       "pub inline fn newEmptyDict() Fail!*PyObject {\n    return PyDict_New() orelse error.PyError;\n}")
-  , ("utf8Step", "python/src/zigolean_dom.zig", 1147, 1151,
+  , ("utf8Step", "python/src/zigolean_dom.zig", 1153, 1157,
       "inline fn utf8Step(p: [*]const u8, i: usize, len: usize) Utf8Step {\n    const sl = utf8SeqLen(p[i]);\n    if (i + sl > len) return .{ .cp = 0, .len = 1 };\n    return .{ .cp = utf8SeqCp(p + i), .len = sl };\n}")
   , ("DocView.deinit", "python/src/zigolean_json_ext.zig", 929, 931,
       "    fn deinit(self: *DocView) void {\n        if (self.buffer) |*b| PyBuffer_Release(b);\n    }")

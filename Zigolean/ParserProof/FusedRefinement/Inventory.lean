@@ -25,9 +25,9 @@ deriving Repr, DecidableEq
 
 def fusedExtFile : SourceFile :=
   { path := "python/src/zigolean_fused_ext.zig",
-    blob := "d6477fc4cb9b12cc074a230d6036dda7a8800fcd",
-    sha256 := "ff1be71d42af04018fdac3669c117f67583fee0ebbbb60d93472477c5f719ac1",
-    lines := 1197 }
+    blob := "e1a19bde3cdeeeb8989f86cb9f268977d75de35b",
+    sha256 := "5d21c53a533fc9f3fc4e4def79ed9fd5d81dc4feb1fb50001be80dc3a2aac5ae",
+    lines := 1749 }
 
 def sinkFile : SourceFile :=
   { path := "python/src/zigolean_sink.zig",
@@ -37,21 +37,21 @@ def sinkFile : SourceFile :=
 
 def domFile : SourceFile :=
   { path := "python/src/zigolean_dom.zig",
-    blob := "729b02f6216d28878e66a1fa1bd864091a0442a0",
-    sha256 := "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345",
-    lines := 1772 }
+    blob := "0c63e229576a897e8125920918f19b3522556690",
+    sha256 := "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78",
+    lines := 1812 }
 
 def tinyExtFile : SourceFile :=
   { path := "python/src/zigolean_tiny_ext.zig",
-    blob := "cded0473225da1de9ccbed4e402813e773a7becf",
-    sha256 := "a53ab79d01f5e1f3757e84e2dbed0ebe26192b285ffd8a2aca9f34a88d8ad118",
-    lines := 375 }
+    blob := "bc885c11aa6bcb5a1573cbdf54215f17276a0550",
+    sha256 := "4dd08e78fc2d7fa15baba63e8248674d65d9eb057b111c031d208a9eb4a45926",
+    lines := 545 }
 
 def jsonExtFile : SourceFile :=
   { path := "python/src/zigolean_json_ext.zig",
-    blob := "cf2e73e990871882355aeb9ecb431e0e0cb1fb71",
-    sha256 := "3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843",
-    lines := 4027 }
+    blob := "00434d8abae5c3d092f751ba6e310a1377327d75",
+    sha256 := "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade",
+    lines := 4099 }
 
 def sourceFiles : List SourceFile :=
   [fusedExtFile, sinkFile, domFile, tinyExtFile, jsonExtFile]
@@ -61,35 +61,35 @@ def sourceFile? (path : String) : Option SourceFile :=
 
 def shortUtf8Anchor : SourceAnchor :=
   { file := "python/src/zigolean_fused_ext.zig",
-    startLine := 1011, endLine := 1061, symbol := "shortUtf8" }
+    startLine := 1411, endLine := 1461, symbol := "shortUtf8" }
 
 def validUtf8Anchor : SourceAnchor :=
   { file := "python/src/zigolean_fused_ext.zig",
-    startLine := 1063, endLine := 1089, symbol := "validUtf8" }
+    startLine := 1463, endLine := 1489, symbol := "validUtf8" }
 
 def materializeInnerAnchor : SourceAnchor :=
   { file := "python/src/zigolean_fused_ext.zig",
-    startLine := 1090, endLine := 1174, symbol := "materializeInner" }
+    startLine := 1490, endLine := 1575, symbol := "materializeInner" }
 
 def materializeAnchor : SourceAnchor :=
   { file := "python/src/zigolean_fused_ext.zig",
-    startLine := 1176, endLine := 1187, symbol := "materialize" }
+    startLine := 1577, endLine := 1588, symbol := "materialize" }
 
 def tinyMaterializeAnchor : SourceAnchor :=
   { file := "python/src/zigolean_tiny_ext.zig",
-    startLine := 358, endLine := 371, symbol := "materializeTiny" }
+    startLine := 527, endLine := 537, symbol := "materializeTiny" }
 
 def fusedLoadsAnchor : SourceAnchor :=
   { file := "python/src/zigolean_json_ext.zig",
-    startLine := 1003, endLine := 1012, symbol := "fusedLoads" }
+    startLine := 1028, endLine := 1052, symbol := "fusedLoads" }
 
 def docViewAnchor : SourceAnchor :=
   { file := "python/src/zigolean_json_ext.zig",
-    startLine := 945, endLine := 995, symbol := "docView" }
+    startLine := 945, endLine := 1020, symbol := "docView" }
 
 def bitwiseAndAnchor : SourceAnchor :=
   { file := "python/src/zigolean_fused_ext.zig",
-    startLine := 103, endLine := 1050, symbol := "bitwise-and" }
+    startLine := 103, endLine := 1749, symbol := "bitwise-and" }
 
 def simdAnchor : SourceAnchor :=
   { file := "python/src/zigolean_fused_ext.zig",
@@ -97,11 +97,11 @@ def simdAnchor : SourceAnchor :=
 
 def floatAnchor : SourceAnchor :=
   { file := "python/src/zigolean_fused_ext.zig",
-    startLine := 946, endLine := 955, symbol := "parseNumber-float" }
+    startLine := 1346, endLine := 1360, symbol := "parseNumber-float" }
 
 def stdAnchor : SourceAnchor :=
   { file := "python/src/zigolean_fused_ext.zig",
-    startLine := 865, endLine := 871, symbol := "parseNumber-std-math" }
+    startLine := 1266, endLine := 1271, symbol := "parseNumber-std-math" }
 
 def importAnchor : SourceAnchor :=
   { file := "python/src/zigolean_fused_ext.zig",
@@ -133,31 +133,31 @@ def aggregateAnchor : SourceAnchor :=
 
 def SourceManifest : Prop :=
   fusedExtFile.path = "python/src/zigolean_fused_ext.zig" ∧
-  fusedExtFile.blob = "d6477fc4cb9b12cc074a230d6036dda7a8800fcd" ∧
+  fusedExtFile.blob = "e1a19bde3cdeeeb8989f86cb9f268977d75de35b" ∧
   fusedExtFile.sha256 =
-    "ff1be71d42af04018fdac3669c117f67583fee0ebbbb60d93472477c5f719ac1" ∧
-  fusedExtFile.lines = 1197 ∧
+    "5d21c53a533fc9f3fc4e4def79ed9fd5d81dc4feb1fb50001be80dc3a2aac5ae" ∧
+  fusedExtFile.lines = 1749 ∧
   sinkFile.path = "python/src/zigolean_sink.zig" ∧
   sinkFile.blob = "537ddec4fab1756635230bfcb9ab81e7fcd3f8bf" ∧
   sinkFile.sha256 =
     "496b6605ad65decbc40d9fb35c7414502ee6f94ecbf62124d155f2d562ac2e2a" ∧
   sinkFile.lines = 945 ∧
   domFile.path = "python/src/zigolean_dom.zig" ∧
-  domFile.blob = "729b02f6216d28878e66a1fa1bd864091a0442a0" ∧
+  domFile.blob = "0c63e229576a897e8125920918f19b3522556690" ∧
   domFile.sha256 =
-    "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345" ∧
-  domFile.lines = 1772 ∧
+    "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78" ∧
+  domFile.lines = 1812 ∧
   tinyExtFile.path = "python/src/zigolean_tiny_ext.zig" ∧
-  tinyExtFile.blob = "cded0473225da1de9ccbed4e402813e773a7becf" ∧
+  tinyExtFile.blob = "bc885c11aa6bcb5a1573cbdf54215f17276a0550" ∧
   tinyExtFile.sha256 =
-    "a53ab79d01f5e1f3757e84e2dbed0ebe26192b285ffd8a2aca9f34a88d8ad118" ∧
-  tinyExtFile.lines = 375 ∧
+    "4dd08e78fc2d7fa15baba63e8248674d65d9eb057b111c031d208a9eb4a45926" ∧
+  tinyExtFile.lines = 545 ∧
   jsonExtFile.path = "python/src/zigolean_json_ext.zig" ∧
-  jsonExtFile.blob = "cf2e73e990871882355aeb9ecb431e0e0cb1fb71" ∧
+  jsonExtFile.blob = "00434d8abae5c3d092f751ba6e310a1377327d75" ∧
   jsonExtFile.sha256 =
-    "3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843" ∧
-  jsonExtFile.lines = 4027 ∧
-  shortUtf8Anchor = ⟨"python/src/zigolean_fused_ext.zig", 1011, 1061, "shortUtf8"⟩
+    "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade" ∧
+  jsonExtFile.lines = 4099 ∧
+  shortUtf8Anchor = ⟨"python/src/zigolean_fused_ext.zig", 1411, 1461, "shortUtf8"⟩
 
 theorem sourceManifest_holds : SourceManifest := by
   unfold SourceManifest
@@ -169,7 +169,7 @@ def AnchorInFile (a : SourceAnchor) (f : SourceFile) : Prop :=
 theorem w_source_manifest : SourceManifest := sourceManifest_holds
 
 theorem w_shortUtf8_anchor :
-    shortUtf8Anchor.startLine = 1011 ∧ shortUtf8Anchor.endLine = 1061 ∧
+    shortUtf8Anchor.startLine = 1411 ∧ shortUtf8Anchor.endLine = 1461 ∧
       shortUtf8Anchor.endLine ≤ fusedExtFile.lines := by
   decide +kernel
 

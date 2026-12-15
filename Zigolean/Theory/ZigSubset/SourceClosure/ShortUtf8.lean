@@ -1,6 +1,6 @@
 /-
 Source denotation of the shipped `shortUtf8` slice
-(`python/src/zigolean_fused_ext.zig:1011-1055`): strict UTF-8 validity over an
+(`python/src/zigolean_fused_ext.zig:1411-1455`): strict UTF-8 validity over an
 initialized document buffer, lowering the lead-byte switch statement, the ASCII
 continue path, the bounded continuation-byte loop, and the final length check.
 -/
