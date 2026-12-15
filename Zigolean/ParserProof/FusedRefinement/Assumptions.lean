@@ -48,7 +48,7 @@ def gapShiftRight : GapEvidence :=
 def gapSimdVector : GapEvidence :=
    ⟨.simdVector, simdAnchor, "Z0 now has partial lane-wise vector types in SourceClosure for comparisons/bitwise, @splat and boolean-vector @bitCast; specialMask, sink.hasNoncharByte and sink.numGrammar are source-encoded and denoted; single-element vector pointer dereference loads for u8 lanes are modeled, while indexed vector-pointer loads, vector memory stores and vector arithmetic remain unmodeled"⟩
 def gapSimdSplat : GapEvidence :=
-  ⟨.simdSplat, simdAnchor, "Z0 now has Builtin.splat for vector @splat in SourceClosure; specialMask is source-encoded and denoted; array @splat remains unmodeled"⟩
+  ⟨.simdSplat, simdAnchor, "Z0 now has Builtin.splat for vector and fixed-array @splat in SourceClosure; specialMask is source-encoded and denoted and array @splat has a pinned evaluation witness; other SIMD forms remain unmodeled"⟩
 def gapSimdReduce : GapEvidence :=
   ⟨.simdReduce, simdAnchor, "Z0 now has unsigned lane-wise vector @reduce(.Or, …) in SourceClosure; isAscii is source-encoded and denoted; other vector reductions remain unmodeled"⟩
 def gapSimdBitCast : GapEvidence :=

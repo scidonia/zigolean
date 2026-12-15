@@ -21,6 +21,8 @@ import Zigolean.Theory.ZigSubset.SourceClosure.RejectOf
 import Zigolean.Theory.ZigSubset.SourceClosure.Utf8Tail
 import Zigolean.Theory.ZigSubset.SourceClosure.AsciiScan
 import Zigolean.Theory.ZigSubset.SourceClosure.ShortUtf8
+import Zigolean.Theory.ZigSubset.SourceClosure.WalkLeaves
+import Zigolean.Theory.ZigSubset.SourceClosure.Features
 import Zigolean.Theory.ZigSubset.SourceClosure.BuilderScalars
 
 set_option autoImplicit false
@@ -503,5 +505,15 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_shortUtf8_model_overmax
 #print axioms witness_shortUtf8_program_ascii
 #print axioms witness_shortUtf8_program_bad_lead
+#print axioms walkFile_program_wf
+#print axioms walkInvalidFile_program_denotation
+#print axioms walkLimitFile_program_denotation
+#print axioms runTask_expr_splatArray
+#print axioms witness_arraySplat_eval
+#print axioms fieldReadPtr_return
+#print axioms witness_fieldRead_compoundAssign
+#print axioms fieldInc_program_wf
+#print axioms witness_fieldRead_offset8
+#print axioms witness_fieldRead_pointerField_refused
 
 end Zigolean.Theory.ZigSubset.SourceClosure

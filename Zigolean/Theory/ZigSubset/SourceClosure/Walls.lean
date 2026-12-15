@@ -5,11 +5,14 @@ and reason. `SourceClosure.Checks` checks every anchor in the working tree and
 fails elaboration if one is absent. No wall row is a theorem assumption. The
 `specialMask`, `sink.hasNoncharByte`, `sink.numGrammar` and fused `shortUtf8`
 slices are now source-encoded and denoted (`SpecialMask.lean`,
-`HasNonchar.lean`, `NumGrammar.lean`, `ShortUtf8.lean`), and
-`@reduce(.Or, …)` on unsigned vectors is modeled
-(`ReduceOr.lean`), so the remaining SIMD walls are array `@splat` and other
-SIMD forms outside the admitted lane-wise vector subset (vector `@ctz`/`@clz`
-remain unmodeled).
+`HasNonchar.lean`, `NumGrammar.lean`, `ShortUtf8.lean`); `@reduce(.Or, …)` on
+unsigned vectors and array `@splat` are modeled (`ReduceOr.lean`,
+`Features.lean`), and scalar pointer-field reads with compound field
+assignment are modeled and witnessed (`Features.lean`). The form-level rows for
+array `@splat` and compound field assignment remain walled because their
+containing shipped slices still use other unmodeled forms; the remaining SIMD
+walls are other SIMD forms outside the admitted lane-wise vector subset (vector
+`@ctz`/`@clz` remain unmodeled).
 -/
 import Zigolean.Theory.ZigSubset.Semantics
 
@@ -89,12 +92,14 @@ def wallRows : List WallRow :=
       lineAnchor := "out.status = sink.status_ok;"
       status := "wall"
       reason := "the scalar pointer-field write form is encoded, but materializeInner also uses optionals, error unions, catch, switch, defer, and extern calls that are not modeled" },
-    -- G5: remaining SIMD forms: array @splat (vector @ctz/@clz remain unmodeled).
+    -- G5: array `@splat` is modeled and witnessed (`Features.lean`), but the
+    -- containing token_end comptime block is still unencoded; remaining SIMD
+    -- forms are other SIMD uses (vector @ctz/@clz remain unmodeled).
     { kind := .simdVector
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "var t: [256]bool = @splat(false);"
       status := "wall"
-      reason := "array @splat initialization is not modeled (Z0 admits vector @splat only)" },
+      reason := "array @splat is modeled and witnessed, but the containing token_end comptime block initializer is not executed or source-encoded" },
     -- G6: float arithmetic, formatting, and tables.
     { kind := .floatFormat
       source := "python/src/zigolean_dumps.zig"
@@ -149,12 +154,12 @@ def wallRows : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "self.len += len;"
       status := "wall"
-      reason := "compound assignment to a pointer field is not modeled" },
+      reason := "scalar pointer-field compound assignment is modeled and witnessed, but the containing Buffer method slice is not source-encoded" },
     { kind := .compoundAssignment
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "self.i += 1;"
       status := "wall"
-      reason := "compound assignment to a pointer field is not modeled" },
+      reason := "scalar pointer-field compound assignment is modeled and lowered, but the containing parser method slice is not source-encoded" },
     { kind := .labelledBlock
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "break :blk t;"
@@ -343,9 +348,9 @@ pointer/aggregate layouts, atomics, and computed table initializers. -/
 def remainingUnsupported : List String :=
   [ "f64 arithmetic, comparison, formatting and f64 literal initializers (f64 scalar globals are admitted as bit patterns)",
     "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned arithmetic and scalar-pointer addition subset",
-    "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), array @splat, @clz and vector @ctz, @intFromBool, @memcpy/@memset",
+    "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), @clz and vector @ctz, @intFromBool, @memcpy/@memset",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
-    "method receivers, pointer-field writes of aggregate fields containing aggregates or non-core field layouts, labelled blocks, slice for-loops and runtime aggregate layout",
+    "method receivers, pointer-valued field reads, pointer-field writes of aggregate fields containing aggregates or non-core field layouts, labelled blocks, slice for-loops and runtime aggregate layout",
     "atomics/volatile access, anytype/comptime type generics, and computed table initializers" ]
 
 /-- The wall manifest is non-empty. -/
@@ -354,8 +359,9 @@ theorem wallRows_nonempty : wallRows.length > 0 := by
 
 /-- The wall manifest has 52 rows after the G1/G2 closures and the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte` and
-`sink.numGrammar` source slices, and the `@reduce(.Or, …)` feature is now
-modeled. -/
+`sink.numGrammar` source slices; array `@splat` and scalar pointer-field reads
+with compound field assignment are modeled and witnessed, while the containing
+shipped slices remain walled by other unmodeled forms. -/
 theorem wallRows_length : wallRows.length = 52 := by
   decide
 

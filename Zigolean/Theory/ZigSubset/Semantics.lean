@@ -644,6 +644,34 @@ def storePtrField? (p : Program) (d : PtrDesc) (elemTy : Ty) (field : String)
       | _, _ => .error .unsupportedLayout
   | _ => .error .typeMismatch
 
+/-- Read one field of a struct through a single-item pointer: a scalar field
+at its layout-table offset through the pin model's checked little-endian byte
+read. Pointer-valued and aggregate fields carry provenance or layout the byte
+heap does not model and are refused. -/
+def readPtrField? (p : Program) (d : PtrDesc) (elemTy : Ty) (field : String)
+    (h : Heap) : Except SemFault Val :=
+  match elemTy with
+  | .strct name _ fts =>
+      match lookupPair? fts field, p.layout.lookup name with
+      | some fty, some entry =>
+          match lookupPair? entry.offsets field with
+          | some off =>
+              match fty with
+              | .bool | .int _ 8 | .int _ 32 | .int _ 64 | .f64 =>
+                  match fty.toCoreTy?, fty.byteSize? with
+                  | some core, some sz =>
+                      if off + sz ≤ entry.size then
+                        let fd : PtrDesc :=
+                          { alloc := d.alloc, offset := d.offset + off, elem := core,
+                            isConst := d.isConst, many := false }
+                        liftAccessExcept (PtrOps.readVal? fd fty h 0)
+                      else .error .unsupportedLayout
+                  | _, _ => .error .unsupportedLayout
+              | _ => .error .unsupportedLayout
+          | none => .error .unsupportedLayout
+      | _, _ => .error .unsupportedLayout
+  | _ => .error .typeMismatch
+
 /-- Pattern matching on a value. -/
 def Pat.matches (p : Pat) (v : Val) : Bool :=
   match p with
@@ -761,9 +789,15 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                 | _, _, _ => .ev (.fault .typeMismatch))))
       | .field _ _ a name =>
           evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
-            match v.field? name with
-            | some f => .ev (.ok f st')
-            | none => .ev (.fault (.badField name)))
+            match v with
+            | .singlePtr d elemTy =>
+                match readPtrField? p d elemTy name st'.heap with
+                | .ok f => .ev (.ok f st')
+                | .error f => .ev (.fault f)
+            | _ =>
+                match v.field? name with
+                | some f => .ev (.ok f st')
+                | none => .ev (.fault (.badField name)))
       | .unwrapOpt _ _ a =>
           evalThen (runTask p o fuel (.expr st a)) (fun v st' =>
             match v with
@@ -837,8 +871,14 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
                     if va.hasTy elem then
                       .ev (.ok (.vector elem (List.replicate n va)) st')
                     else .ev (.fault .typeMismatch)
+                | .array n elem, [va] =>
+                    if va.hasTy elem then
+                      .ev (.ok (.array elem (List.replicate n va)) st')
+                    else .ev (.fault .typeMismatch)
                 | .vector _ _, [] => .ev (.fault .arityMismatch)
                 | .vector _ _, _ :: _ :: _ => .ev (.fault .arityMismatch)
+                | .array _ _, [] => .ev (.fault .arityMismatch)
+                | .array _ _, _ :: _ :: _ => .ev (.fault .arityMismatch)
                 | _, _ => .ev (.fault .typeMismatch))
           | .sizeOf, [.typeRef _ t] =>
               match sizeOfTy p.layout t with
