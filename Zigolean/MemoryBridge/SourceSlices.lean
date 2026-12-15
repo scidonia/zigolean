@@ -31,57 +31,57 @@ def SourceSlice.anchoredB (s : SourceSlice) : Bool :=
     (s.fileSha256.length == 64)
 
 def sourceSlices : List SourceSlice :=
-  [ ⟨"python/src/zigolean_dom.zig", "Scratch.ensure", 198, 213,
+  [ ⟨"python/src/zigolean_dom.zig", "Scratch.ensure", 199, 214,
       "2623ee9ae7fdca4a59b82069546c8210bf3dffe092efd3a8efbd06e2007caefe",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "Sink.grow", 712, 733,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "Sink.grow", 713, 734,
       "4ca947bb3228fe606890c744607586bd92009e7815604168eee964c4fa85d19b",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newAsciiString", 1015, 1030,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newAsciiString", 1016, 1031,
       "140344166974657d96e0d6deb24db31b8c69f291f06fdbd45b490134473f7c88",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newUnicodeKnown", 1064, 1100,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newUnicodeKnown", 1065, 1101,
       "be4df633a1c6f71e709766ac8385b8e1aed8811e499728e5e0ee3cbc0ac47984",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newUnicodeFromCodes", 1113, 1139,
-      "32ca5aee64cf0f8c68d14b24b4e7bd9a57be6b2fa81ae94611fed974b1b17e38",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newDictFromRefs", 1385, 1413,
-      "02a80137eafb411a8315d1e4e3fd087d553551f8d5a95d19f822909803e57a09",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "utf8SeqLen", 1038, 1043,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newUnicodeFromCodes", 1114, 1145,
+      "bd91ca60c9bac0b2996035743885dd312776934d75599fbcbb612dec9d859ad8",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newDictFromRefs", 1402, 1430,
+      "a9e324de80893495a759ad644a54f4267286d21b8985c7630686cbbad511b6b1",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "utf8SeqLen", 1039, 1044,
       "fa200697037289cf82ce3ea1eca1c1d2da3ab579aad424415667de85641b2323",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "utf8SeqCp", 1046, 1058,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "utf8SeqCp", 1047, 1059,
       "29fca068906e093141d3a0d32457f1272a8fa2816977eb6c9bb1e52935a6beae",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "unicodeWidth", 1222, 1224,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "unicodeWidth", 1228, 1230,
       "3a072fdfe430b47a4a07659c8f31ce13785914bd94414e381e44de5a3ee7b609",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
   , ⟨"python/src/zigolean_dumps.zig", "Owner/Buffer.ensure", 76, 159,
       "e0688f5ddd8836cf5ca0e01a5fd7454509b016a18e3c9c6075f0b60ca9716b24",
       "113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4", 1322⟩
   , ⟨"python/src/zigolean_dumps.zig", "copyBytes", 965, 991,
       "ca5693b54105c94d3a381c0f35194af1d6f4485621f7a6af0362cb81bb34d92a",
       "113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4", 1322⟩
-  , ⟨"python/src/zigolean_fused_ext.zig", "validUtf8", 1063, 1085,
+  , ⟨"python/src/zigolean_fused_ext.zig", "validUtf8", 1463, 1485,
       "42244cab17422f7f2967552197eaaeef1b8309be1c372ec93fa961bca32cd3c6",
-      "ff1be71d42af04018fdac3669c117f67583fee0ebbbb60d93472477c5f719ac1", 1197⟩
-  , ⟨"python/src/zigolean_fused_ext.zig", "materializeInner", 1090, 1174,
-      "8cc8f1257bcb12cb121e34a2ae38144092ff53be6da96b464cca5ac22f8661e6",
-      "ff1be71d42af04018fdac3669c117f67583fee0ebbbb60d93472477c5f719ac1", 1197⟩
-  , ⟨"python/src/zigolean_fused_ext.zig", "materialize", 1176, 1187,
+      "5d21c53a533fc9f3fc4e4def79ed9fd5d81dc4feb1fb50001be80dc3a2aac5ae", 1749⟩
+  , ⟨"python/src/zigolean_fused_ext.zig", "materializeInner", 1490, 1575,
+      "4af80215ca452b4f6dc1e39fa174bf42cf12687ffade4d52ffa3a1982a1db18f",
+      "5d21c53a533fc9f3fc4e4def79ed9fd5d81dc4feb1fb50001be80dc3a2aac5ae", 1749⟩
+  , ⟨"python/src/zigolean_fused_ext.zig", "materialize", 1577, 1588,
       "d5da3b1dabfcc516b650c737a7444355f997780f4d1dbca0d5563c6ceb85381c",
-      "ff1be71d42af04018fdac3669c117f67583fee0ebbbb60d93472477c5f719ac1", 1197⟩
-  , ⟨"python/src/zigolean_json_ext.zig", "docView", 945, 995,
-      "ce71e1b0bce781a64d3e7579c440addf9b44aa5e0790ad3f3ae21fe629ab1b62",
-      "3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843", 4027⟩
-  , ⟨"python/src/zigolean_json_ext.zig", "fusedLoads", 1003, 1012,
-      "076640b4d61c16d66b6d8bb0ecf859778080c70bc31cecb911eec0c323a81ba2",
-      "3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843", 4027⟩
-  , ⟨"python/src/zigolean_json_ext.zig", "BytesSink", 3694, 3723,
+      "5d21c53a533fc9f3fc4e4def79ed9fd5d81dc4feb1fb50001be80dc3a2aac5ae", 1749⟩
+  , ⟨"python/src/zigolean_json_ext.zig", "docView", 945, 1020,
+      "563fcca5f74df4debc6a521a2bc8cbcb6a632ba3710d4dc08ff6ee84f6b8b575",
+      "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade", 4099⟩
+  , ⟨"python/src/zigolean_json_ext.zig", "fusedLoads", 1028, 1052,
+      "c0c2bc9696969b2e890bd7bfa24b4f0f94da4b7767fb5dd1105eedeac20fe2d7",
+      "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade", 4099⟩
+  , ⟨"python/src/zigolean_json_ext.zig", "BytesSink", 3736, 3765,
       "9c16821afc1c165d695b311ca869848c7ae6058b70133ba4b34deb31493116f3",
-      "3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843", 4027⟩
+      "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade", 4099⟩
   , ⟨"Zigolean/CPython/Api.lean", "unicodeNew", 757, 772,
       "64c836c31068a272a737df660928963b183cf11f3273e61f08ad90e2e6ab6361",
       "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
@@ -133,42 +133,42 @@ def sourceSlices : List SourceSlice :=
   , ⟨"Zigolean/CPython/Private.lean", "PyHashT/hashScalar", 515, 536,
       "f90382cf462a116a0ee325835c2b11e1cef5faf3e1f123066971507f817fc22f",
       "563a5f3a112f0bed7a6bf139b42a7da42a020040c0792ce238254eb7f778744e", 805⟩
-  , ⟨"python/src/zigolean_dom.zig", "retainCached", 91, 95,
+  , ⟨"python/src/zigolean_dom.zig", "retainCached", 92, 96,
       "7f5f0d28aac478b02387988327275f705ec2167f7ef72cf981527b01cc856876",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newNone", 969, 972,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newNone", 970, 973,
       "45716c2bb02d5f5ccb3ab8df5ff55c79ad3e92a2670dd3c84b6c4f7a4fa61e5d",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newTrue", 974, 977,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newTrue", 975, 978,
       "ccf3bdbeaa9bc33321a6346080a10e1eb1fa8ad0ae396948cc937e3b8aa189dd",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newFalse", 979, 982,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newFalse", 980, 983,
       "0e0ff718d6899df84bea8f6071431292b09b0fa1c6d1f284e95c20e9765fa3c2",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newUnsigned", 984, 986,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newUnsigned", 985, 987,
       "cf442ee3f48de501d4276e493defb0204d04ba607494102699a8c114ca2aba46",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newSigned", 988, 990,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newSigned", 989, 991,
       "0cd6ff248ee0d2c9984fdd8b9973653ba0e99d3dc6f8208cd48ab7b807fdf0ff",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newFloat", 992, 994,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newFloat", 993, 995,
       "7fa087add40e3b31f97768a4e465d24398cd4aab404b78908cb9cc2e70b4573f",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newUtf8String", 1032, 1034,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newUtf8String", 1033, 1035,
       "de2421cd714e9f46658e1d698210416c1e8d99cf54e070ee02611e90883441c0",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newEmptyList", 1105, 1107,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newEmptyList", 1106, 1108,
       "0832ce771669312fd5dc34436663f89912df9d82f5c79dbb076ee7b49daafa22",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "newEmptyDict", 1109, 1111,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newEmptyDict", 1110, 1112,
       "900b7e53d8059618929e8f31b133eaf419126289e217681fc98df7fc2ffc1593",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
-  , ⟨"python/src/zigolean_dom.zig", "utf8Step", 1147, 1151,
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "utf8Step", 1153, 1157,
       "6ba21931aa21cf2bc3bf50b05fca7130decc1f692dd65c1ec3025b4451f2aeb7",
-      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
   , ⟨"python/src/zigolean_json_ext.zig", "deinit", 929, 931,
       "31c3e160c0ba17ff127d826b00a0888890a4c1793c696290d0f7910392ad0fb0",
-      "3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843", 4027⟩ ]
+      "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade", 4099⟩ ]
 
 theorem sourceSlices_anchored :
     sourceSlices.all (fun s => s.anchoredB) = true := by decide

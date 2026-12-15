@@ -232,7 +232,7 @@ theorem shortUtf8SourceRefinement (pbytes : Nat → UInt8) (n : Nat)
   shortUtf8_program_denotation pbytes n hbound
 
 /-- The bounded direct builder's self-contained leaf slices
-(`python/src/zigolean_tiny_ext.zig:41-47,53-55`) encode to the same three Z0
+(`python/src/zigolean_tiny_ext.zig:49-55,61-63`) encode to the same three Z0
 leaf programs and denote the shared source predicates. The table-dependent
 `isRunEnd`/`token_end` slices are not claimed here because the table
 initializer is walled. -/
@@ -298,13 +298,13 @@ deriving Repr, DecidableEq
 the exact source anchor that blocks encoding or Z0 denotation. -/
 def parserSourceWalls : List ParserSourceWall :=
   [ ⟨"Parser.skipWs", "python/src/zigolean_fused_ext.zig",
-      "fn skipWs(self: *Parser) void {", "methodReceiver",
-      "method receiver, pointer-valued field reads (doc) and break are not modeled"⟩,
+      "inline fn skipWs(self: *Parser) void {", "methodReceiver",
+      "method receiver, pointer-valued field reads (doc) and short-circuit boolean are not modeled"⟩,
     ⟨"Parser.run", "python/src/zigolean_fused_ext.zig",
       "fn run(self: *Parser) ScanError!void {", "errorSetUnionSource",
       "method calls, try, error-union return and pointer-valued field reads are not modeled"⟩,
     ⟨"Parser.parseValueHere", "python/src/zigolean_fused_ext.zig",
-      "fn parseValueHere(self: *Parser, depth: u64) ScanError!void {", "methodReceiver",
+      "inline fn parseValueHere(self: *Parser, depth: u64) ScanError!void {", "methodReceiver",
       "method receiver, pointer-valued field reads, switch statement and try are not modeled"⟩,
     ⟨"Parser.parseArray", "python/src/zigolean_fused_ext.zig",
       "fn parseArray(self: *Parser, depth: u64) ScanError!void {", "methodReceiver",
@@ -325,7 +325,7 @@ def parserSourceWalls : List ParserSourceWall :=
       "fn tailClose(self: *Parser, start: u64) ScanError!u64 {", "methodReceiver",
       "method receiver, pointer-valued field reads, continue and self.fail calls are not modeled"⟩,
     ⟨"Parser.parseString", "python/src/zigolean_fused_ext.zig",
-      "noinline fn parseString(self: *Parser, comptime cache_keys: bool) ScanError!void {", "comptimeType",
+      "inline fn parseString(self: *Parser, comptime cache_keys: bool) ScanError!void {", "comptimeType",
       "comptime value parameter, switch, catch, orelse, slices and optional pointers are not modeled"⟩,
     ⟨"Parser.parseLiteral", "python/src/zigolean_fused_ext.zig",
       "inline fn parseLiteral(self: *Parser) ScanError!void {", "methodReceiver",

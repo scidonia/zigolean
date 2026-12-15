@@ -937,38 +937,63 @@ const empty_document = [1]u8{0};
 
 fn isSubtype(obj: *PyObject, t: *PyTypeObject) bool {
     const ty: *PyTypeObject = @ptrCast(@alignCast(obj.ob_type orelse return false));
-    return PyType_IsSubtype(ty, t) != 0;
+    return ty == t or PyType_IsSubtype(ty, t) != 0;
 }
 
 /// Borrow the document bytes from one argument.  On failure a Python
 /// exception is already set and `null` is returned.
-fn docView(obj: ?*PyObject) ?DocView {
+inline fn docView(obj: ?*PyObject) ?DocView {
     const o = obj orelse {
         PyErr_SetString(PyExc_TypeError, input_type_message);
         return null;
     };
-    if (isSubtype(o, &PyUnicode_Type)) {
+    const raw_type = o.ob_type orelse {
+        PyErr_SetString(PyExc_TypeError, input_type_message);
+        return null;
+    };
+    const ty: *PyTypeObject = @ptrCast(@alignCast(raw_type));
+    const kind: u8 = if (ty == &PyUnicode_Type)
+        1
+    else if (ty == &PyBytes_Type)
+        2
+    else if (ty == &PyByteArray_Type)
+        3
+    else if (ty == &PyMemoryView_Type)
+        4
+    else if (PyType_IsSubtype(ty, &PyUnicode_Type) != 0)
+        1
+    else if (PyType_IsSubtype(ty, &PyBytes_Type) != 0)
+        2
+    else if (PyType_IsSubtype(ty, &PyByteArray_Type) != 0)
+        3
+    else if (PyType_IsSubtype(ty, &PyMemoryView_Type) != 0)
+        4
+    else
+        0;
+    if (kind == 1) {
         var len: isize = 0;
         const p = PyUnicode_AsUTF8AndSize(o, &len) orelse return null;
         if (len < 0) return null;
         const n: usize = @intCast(len);
         return .{ .ptr = if (n == 0) &empty_document else p, .len = n };
     }
-    if (isSubtype(o, &PyBytes_Type)) {
-        var p: ?[*]u8 = null;
-        var len: isize = 0;
-        if (PyBytes_AsStringAndSize(o, &p, &len) != 0) return null;
+    if (kind == 2) {
+        const head: *const PyVarObject = @ptrCast(@alignCast(o));
+        const len = head.ob_size;
+        if (len < 0) return null;
         const n: usize = @intCast(len);
-        return .{ .ptr = if (n == 0) &empty_document else p.?, .len = n };
+        const base: [*]const u8 = @ptrCast(o);
+        const data: [*]const u8 = base + @sizeOf(PyVarObject) + @sizeOf(isize);
+        return .{ .ptr = if (n == 0) &empty_document else data, .len = n };
     }
-    if (isSubtype(o, &PyByteArray_Type)) {
+    if (kind == 3) {
         const p = PyByteArray_AsString(o) orelse return null;
         const len = PyByteArray_Size(o);
         if (len < 0) return null;
         const n: usize = @intCast(len);
         return .{ .ptr = if (n == 0) &empty_document else p, .len = n };
     }
-    if (isSubtype(o, &PyMemoryView_Type)) {
+    if (kind == 4) {
         var buffer = std.mem.zeroes(Py_buffer);
         if (PyObject_GetBuffer(o, &buffer, PyBUF_CONTIG_RO) != 0) {
             // A non-contiguous view is an input-shape refusal, so it takes the
@@ -1000,9 +1025,24 @@ fn docView(obj: ?*PyObject) ?DocView {
 /// tape producer's 30-bit record span, is the only document-length bound.  A
 /// short document (at most 64 bytes) is offered first to a bounded direct
 /// builder, which hands anything it cannot build back to this parser.
-fn fusedLoads(args: [*]const ?*PyObject) ?*PyObject {
+inline fn fusedLoads(args: [*]const ?*PyObject) ?*PyObject {
     var view = docView(args[0]) orelse return null;
     defer view.deinit();
+    const p = view.ptr;
+    const n = view.len;
+    if (n == 2) {
+        if (p[0] == '[' and p[1] == ']') return dom.newEmptyList() catch return null;
+        if (p[0] == '{' and p[1] == '}') return dom.newEmptyDict() catch return null;
+    } else if (n == 4) {
+        if (p[0] == 't' and p[1] == 'r' and p[2] == 'u' and p[3] == 'e')
+            return dom.newTrue() catch return null;
+        if (p[0] == 'n' and p[1] == 'u' and p[2] == 'l' and p[3] == 'l')
+            return dom.newNone() catch return null;
+    } else if (n == 5 and p[0] == 'f' and p[1] == 'a' and p[2] == 'l' and
+        p[3] == 's' and p[4] == 'e')
+    {
+        return dom.newFalse() catch return null;
+    }
 
     var out = sink.Outcome{ .status = 0, .reason = 0, .offset = 0 };
     const value = zigolean_fused_materialize(view.ptr, @intCast(view.len), &out);
@@ -1016,7 +1056,7 @@ fn fusedLoads(args: [*]const ?*PyObject) ?*PyObject {
 /// and an argument count other than one are refused here; the accepted
 /// argument is borrowed by `docView`, which raises the fixed input
 /// `TypeError` for an unsupported object.
-fn pyLoads(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*PyObject) callconv(.c) ?*PyObject {
+fn pyLoads(module: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*PyObject) callconv(.c) ?*PyObject {
     if (kwnames) |names| {
         if (PyTuple_Size(names) != 0) {
             PyErr_SetString(PyExc_TypeError, "loads() takes no keyword arguments");
@@ -1027,17 +1067,19 @@ fn pyLoads(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*Py
         _ = PyErr_Format(PyExc_TypeError, "function takes exactly 1 argument (%zd given)", nargs);
         return null;
     }
+    if (!ensureKeyCacheCapsule(module)) return null;
     return fusedLoads(args);
 }
 
 /// The measurement hook over the same fused parser.  It keeps the fixed-signature
 /// calling convention it had before the public entry changed, so the two
 /// entries are timed through the same path.
-fn pyLoadsFused(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize) callconv(.c) ?*PyObject {
+fn pyLoadsFused(module: ?*PyObject, args: [*]const ?*PyObject, nargs: isize) callconv(.c) ?*PyObject {
     if (nargs != 1) {
         _ = PyErr_Format(PyExc_TypeError, "function takes exactly 1 argument (%zd given)", nargs);
         return null;
     }
+    if (!ensureKeyCacheCapsule(module)) return null;
     return fusedLoads(args);
 }
 
@@ -3908,6 +3950,36 @@ fn pyDumps(_: ?*PyObject, args: [*]const ?*PyObject, nargs: isize, kwnames: ?*Py
     }
     if (!bytes_sink.finish(ctx.enc.buf.len)) return null;
     return bytes_sink.take();
+}
+
+extern fn zigolean_keycache_clear() void;
+extern fn PyCapsule_New(
+    pointer: ?*anyopaque,
+    name: [*:0]const u8,
+    destructor: ?*const fn (?*PyObject) callconv(.c) void,
+) ?*PyObject;
+
+var keycache_capsule_anchor: u8 = 0;
+var keycache_capsule_added: bool = false;
+fn keyCacheCapsuleFree(_: ?*PyObject) callconv(.c) void {
+    zigolean_keycache_clear();
+}
+
+/// Add the key-cache cleanup capsule on the first decode, after the
+/// single-phase module's import-time dictionary copy has been taken.  A
+/// capsule stored during module init is retained by that copy, so deleting
+/// the visible module attribute would not release the cache until shutdown.
+inline fn ensureKeyCacheCapsule(module: ?*PyObject) bool {
+    if (keycache_capsule_added) return true;
+    const m = module orelse return true;
+    const capsule = PyCapsule_New(&keycache_capsule_anchor, "zigolean_json.keycache", &keyCacheCapsuleFree) orelse return false;
+    if (PyModule_AddObjectRef(m, "_zigolean_keycache", capsule) != 0) {
+        Py_DecRef(capsule);
+        return false;
+    }
+    Py_DecRef(capsule);
+    keycache_capsule_added = true;
+    return true;
 }
 
 var methods = [_]PyMethodDef{

@@ -184,15 +184,15 @@ def failDepthFusedSourceText : String :=
   "    }\n"
 
 def skipWsFusedSourceText : String :=
-  "    fn skipWs(self: *Parser) void {\n" ++
+  "    inline fn skipWs(self: *Parser) void {\n" ++
   "        const d = self.doc;\n" ++
   "        const n = self.n;\n" ++
   "        var i = self.i;\n" ++
-  "        while (i < n) {\n" ++
-  "            if (!isWs(d[@intCast(i)])) break;\n" ++
+  "        if (i < n and isWs(d[@intCast(i)])) {\n" ++
   "            i += 1;\n" ++
+  "            while (i < n and isWs(d[@intCast(i)])) i += 1;\n" ++
+  "            self.i = i;\n" ++
   "        }\n" ++
-  "        self.i = i;\n" ++
   "    }\n"
 
 def neLitSinkSourceText : String :=
@@ -596,7 +596,7 @@ def parserFieldsFusedSha256 : String :=
 def failDepthFusedSha256 : String :=
   "ee5dd6bcb8044de8ad7cc952f0d951d691432e57fa2e3d6d466531eed0e97bf5"
 def skipWsFusedSha256 : String :=
-  "0daac0a46620256c0a5cf54f5d7155e248df6c94e590848be6cf67ffd648a0f5"
+  "190a592c207eb27b02af08f1b01b2ad25510061e53236f641a40e333a9eeebc4"
 def neLitSinkSha256 : String :=
   "95428b06bb0718a133e3e435ca7ea78b9a2320ac683ae2b30a402e21ebe4e16a"
 def hasNoncharByteSinkSha256 : String :=
@@ -778,21 +778,21 @@ def sourcePins : List SourcePin :=
       utf8TailCompleteSinkSourceText, utf8TailCompleteSinkSha256⟩,
     ⟨"sink.rejectOf", "python/src/zigolean_sink.zig", 226, 246,
       rejectOfSinkSourceText, rejectOfSinkSha256⟩,
-    ⟨"isAscii", "python/src/zigolean_fused_ext.zig", 991, 1004,
+    ⟨"isAscii", "python/src/zigolean_fused_ext.zig", 1391, 1404,
       isAsciiFusedSourceText, isAsciiFusedSha256⟩,
-    ⟨"utf8SeqLen", "python/src/zigolean_dom.zig", 1038, 1043,
+    ⟨"utf8SeqLen", "python/src/zigolean_dom.zig", 1039, 1044,
       utf8SeqLenDomSourceText, utf8SeqLenDomSha256⟩,
-    ⟨"utf8SeqCp", "python/src/zigolean_dom.zig", 1046, 1058,
+    ⟨"utf8SeqCp", "python/src/zigolean_dom.zig", 1047, 1059,
       utf8SeqCpDomSourceText, utf8SeqCpDomSha256⟩,
-    ⟨"unicodeWidth", "python/src/zigolean_dom.zig", 1222, 1224,
+    ⟨"unicodeWidth", "python/src/zigolean_dom.zig", 1228, 1230,
       unicodeWidthDomSourceText, unicodeWidthDomSha256⟩,
-    ⟨"shortUtf8", "python/src/zigolean_fused_ext.zig", 1011, 1055,
+    ⟨"shortUtf8", "python/src/zigolean_fused_ext.zig", 1411, 1455,
       shortUtf8FusedSourceText, shortUtf8FusedSha256⟩,
-    ⟨"tiny isWs", "python/src/zigolean_tiny_ext.zig", 41, 43,
+    ⟨"tiny isWs", "python/src/zigolean_tiny_ext.zig", 49, 51,
       tinyIsWsSourceText, tinyIsWsSha256⟩,
-    ⟨"tiny isDigit", "python/src/zigolean_tiny_ext.zig", 45, 47,
+    ⟨"tiny isDigit", "python/src/zigolean_tiny_ext.zig", 53, 55,
       tinyIsDigitSourceText, tinyIsDigitSha256⟩,
-    ⟨"tiny isNoncharacter", "python/src/zigolean_tiny_ext.zig", 53, 55,
+    ⟨"tiny isNoncharacter", "python/src/zigolean_tiny_ext.zig", 61, 63,
       isNoncharacterSourceText,
       "4b6ee2ae390fffdb60db8d966fc8a9587f3848d0d2537c1dba07052370e6640a"⟩,
     ⟨"walk constants", "python/src/zigolean_walk.zig", 50, 53,
@@ -1635,7 +1635,7 @@ def fusedErrorProgram : Program :=
     tables := [] }
 
 /-- The source-encoded `Parser.skipWs` slice: pointer-valued `doc` field read,
-calls to the already encoded `isWs`, a loop with an extended `break`, and the
+calls to the already encoded `isWs`, a guarded short-circuit `while`, and the
 scalar `self.i` store. -/
 def skipWsFunc : Func :=
   let s : Span := s100
@@ -1652,17 +1652,17 @@ def skipWsFunc : Func :=
   let dAt : Expr := .index s Ty.u8 dLoc
     (.cast s .intCast Ty.usize iLoc)
   let callIsWs : Expr := .call s 0 Ty.bool [dAt]
-  let notIsWs : Expr := .unop s .bool .not callIsWs
+  let condWs : Expr := .binop s .bool .and cond callIsWs
   let inc : Stmt :=
     .assign s 3 (.binop s Ty.u64 .add iLoc (.intLit s Ty.u64 1))
   let incSeq : Stmt := .seq s inc (.skip s)
-  let bodyS : Stmt :=
-    .seq s (.ite s notIsWs (.brk s) (.skip s)) incSeq
-  let whileS : Stmt := .while s cond none bodyS
+  let whileS : Stmt := .while s condWs none incSeq
   let storeSeq : Stmt :=
     .seq s (.storeField s selfE "i" iLoc) (.skip s)
-  let loopStore : Stmt := .seq s whileS storeSeq
-  let declI : Stmt := .decl s .var 3 Ty.u64 iE loopStore
+  let thenS : Stmt := .seq s inc (.seq s whileS storeSeq)
+  let ifS : Stmt :=
+    .seq s (.ite s condWs thenS (.skip s)) (.skip s)
+  let declI : Stmt := .decl s .var 3 Ty.u64 iE ifS
   let declN : Stmt := .decl s .const 2 Ty.u64 nE declI
   let declD : Stmt := .decl s .const 1 docTy docE declN
   { span := s
