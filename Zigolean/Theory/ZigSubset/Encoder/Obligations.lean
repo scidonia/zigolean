@@ -7,24 +7,24 @@ for D3 closure:
 
 * `BufferState` / `BufferWellFormed` / `BufferEnsurePost` / `BufferEnsureTarget`
   and `BufferDeinitObligation` / `BufferDeinitTarget`: `Buffer` bounds, growth,
-  and deinit lifetime (`python/src/zigolean_dumps.zig:82-216`).  The SIMD
-  `copyBytes` (`:965-992`), `malloc`/`free`, and the `Owner` vtable remain
+  and deinit lifetime (`python/src/zigolean_dumps.zig:82-213`).  The SIMD
+  `copyBytes` (`:1061-1087`), `malloc`/`free`, and the `Owner` vtable remain
   outside the repository source denotation; `BufferSource.lean` is the planned
   proof.  `BufferEnsurePost` states only the clauses it literally lists; the
   frame, release-vs-owner handoff, and byte-prefix-across-heap clauses still
   belong to `BufferSource`/`OwnerContract`.
 * `GuardView` / `guardPush` / `guardPop`: the abstract cycle/depth interface
-  contract matching `Guard.push` (`:872-931`: depth checked before cycle,
+  contract matching `Guard.push` (`:868-927`: depth checked before cycle,
   `max_depth = 1024`).  This is not a proof of the shipped bucket-chain
   implementation: `bucketOf` uses `*%` and shifts, and `prepareBuckets` uses
   `@memset`, all outside the current source denotation.
 * `OwnerContract` and `SnapshotReleaseSpec`: the `Owner.grow`/`release` vtable
   and the release half of the adapter snapshot
-  (`python/src/zigolean_json_ext.zig:2564-2588`, `:3699-3743`).
+  (`python/src/zigolean_json_ext.zig:3033-3052`, `:4474-4495`).
   `CPython.Options.ADenote.snapshot_stable` is the model side; the CPython ABI
   side waits on N4/C7.
 * `AdapterOptionObligation`: the adapter's `optionFromObject`
-  (`zigolean_json_ext.zig:1329-1360`) relation to source option bits and the
+  (`zigolean_json_ext.zig:1419-1450`) relation to source option bits and the
   `Invalid opts` refusal; the CPython argument inspection is a CPython boundary
   obligation.
 * `D3Obligations`: a parameterized register of the closure targets.  Supplying
@@ -47,7 +47,7 @@ open Zigolean.Theory.ZigSubset.MemoryModel
 
 /-! ## Buffer bounds and lifetime -/
 
-/-- The writer's `Buffer` live fields (`dumps:82-216`).  `storage` is the inline
+/-- The writer's `Buffer` live fields (`dumps:82-213`).  `storage` is the inline
 512-byte span; `heap` is the optional grown allocation; `owner` records the
 caller vtable installation; `len ≤ cap` is part of well-formedness. -/
 structure BufferState where
@@ -124,7 +124,7 @@ def BufferDeinitTarget
 
 /-- The abstract state of the open-container stack, outermost first.  The
 source `Guard` maintains this stack plus the bucket chains that make repeated
-identity checks exact (`dumps:872-931`). -/
+identity checks exact (`dumps:868-927`). -/
 structure GuardView where
   openKeys : List Nat
 
@@ -237,7 +237,7 @@ def SnapshotTarget (snapshotOp : Mem → List AllocId → Option (Mem × Mem)) :
     SnapshotSpec m m1 members ∧ SnapshotReleaseSpec m1 m2 members
 
 /-- The adapter's `optionFromObject` result vocabulary
-(`zigolean_json_ext.zig:1329-1360`): accepted bits reach `Options.fromBits`,
+(`zigolean_json_ext.zig:1419-1450`): accepted bits reach `Options.fromBits`,
 otherwise the TypeError `Invalid opts` is raised. -/
 inductive AdapterOptionResult where
   | bits (value : Nat)

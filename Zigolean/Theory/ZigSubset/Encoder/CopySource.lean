@@ -1,6 +1,6 @@
 /-
 Source-level denotation of the shipped SIMD copy helper
-(`python/src/zigolean_dumps.zig:965-991`), whose exact text and SHA-256 digest
+(`python/src/zigolean_dumps.zig:1061-1087`), whose exact text and SHA-256 digest
 are pinned in `Encoder.Externs`.
 
 The source walks `src` in ascending 32-byte vector blocks, then one block each

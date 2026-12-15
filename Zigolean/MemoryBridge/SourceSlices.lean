@@ -60,10 +60,10 @@ def sourceSlices : List SourceSlice :=
       "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
   , ⟨"python/src/zigolean_dumps.zig", "Owner/Buffer.ensure", 76, 159,
       "e0688f5ddd8836cf5ca0e01a5fd7454509b016a18e3c9c6075f0b60ca9716b24",
-      "113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4", 1322⟩
-  , ⟨"python/src/zigolean_dumps.zig", "copyBytes", 965, 991,
+      "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c", 1418⟩
+  , ⟨"python/src/zigolean_dumps.zig", "copyBytes", 1061, 1087,
       "ca5693b54105c94d3a381c0f35194af1d6f4485621f7a6af0362cb81bb34d92a",
-      "113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4", 1322⟩
+      "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c", 1418⟩
   , ⟨"python/src/zigolean_fused_ext.zig", "validUtf8", 1463, 1485,
       "42244cab17422f7f2967552197eaaeef1b8309be1c372ec93fa961bca32cd3c6",
       "5d21c53a533fc9f3fc4e4def79ed9fd5d81dc4feb1fb50001be80dc3a2aac5ae", 1749⟩
@@ -75,13 +75,13 @@ def sourceSlices : List SourceSlice :=
       "5d21c53a533fc9f3fc4e4def79ed9fd5d81dc4feb1fb50001be80dc3a2aac5ae", 1749⟩
   , ⟨"python/src/zigolean_json_ext.zig", "docView", 945, 1020,
       "563fcca5f74df4debc6a521a2bc8cbcb6a632ba3710d4dc08ff6ee84f6b8b575",
-      "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade", 4099⟩
+      "a4531b12a0c49e0e0804ba6a618641e4f33cc0b3c89829d628b4ef36fbc0bb11", 4833⟩
   , ⟨"python/src/zigolean_json_ext.zig", "fusedLoads", 1028, 1052,
       "c0c2bc9696969b2e890bd7bfa24b4f0f94da4b7767fb5dd1105eedeac20fe2d7",
-      "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade", 4099⟩
-  , ⟨"python/src/zigolean_json_ext.zig", "BytesSink", 3736, 3765,
+      "a4531b12a0c49e0e0804ba6a618641e4f33cc0b3c89829d628b4ef36fbc0bb11", 4833⟩
+  , ⟨"python/src/zigolean_json_ext.zig", "BytesSink", 4466, 4495,
       "9c16821afc1c165d695b311ca869848c7ae6058b70133ba4b34deb31493116f3",
-      "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade", 4099⟩
+      "a4531b12a0c49e0e0804ba6a618641e4f33cc0b3c89829d628b4ef36fbc0bb11", 4833⟩
   , ⟨"Zigolean/CPython/Api.lean", "unicodeNew", 757, 772,
       "64c836c31068a272a737df660928963b183cf11f3273e61f08ad90e2e6ab6361",
       "8ec7557007f5757ee5dfe85f0e441cd51e3abeeb0c907945c618f6fc404287e9", 2378⟩
@@ -168,7 +168,7 @@ def sourceSlices : List SourceSlice :=
       "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
   , ⟨"python/src/zigolean_json_ext.zig", "deinit", 929, 931,
       "31c3e160c0ba17ff127d826b00a0888890a4c1793c696290d0f7910392ad0fb0",
-      "061f0cabf69172da7128af078b2f5e116e46b088001985b0811cfd145f295ade", 4099⟩ ]
+      "a4531b12a0c49e0e0804ba6a618641e4f33cc0b3c89829d628b4ef36fbc0bb11", 4833⟩ ]
 
 theorem sourceSlices_anchored :
     sourceSlices.all (fun s => s.anchoredB) = true := by decide

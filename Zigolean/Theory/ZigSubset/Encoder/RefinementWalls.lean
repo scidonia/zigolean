@@ -37,7 +37,7 @@ Z0 source denotation or outside the repository's CPython model, with its
 working-file anchor and the reason.  `#eval` checks every anchor against the
 working files.  No row is a theorem assumption.  The modules named above each
 state the CPython, allocator and compiler boundary their abstract observations
-leave external; the row below is the form still left unrefined.
+leave external; the rows below are the forms still left unrefined.
 
 `python/src/zigolean_dumps.zig`: the float-renderer row is a statement wall,
 not a proved theorem. `Zigolean.Theory.ZigSubset.Encoder.EncoderFloatBoundary`
@@ -69,7 +69,14 @@ pinned and denoted over abstract CPython observations in
 `Zigolean.CPython.AdapterTraversalSource` and
 `Zigolean.CPython.ContainerCapabilitySource`; the CPython 3.12 x86-64 ABI,
 interpreter call semantics and Zig compiler lowering remain the external
-X3/X4 boundary stated in those modules, not a source-form row.
+X3/X4 boundary stated in those modules, not a source-form row.  The new
+encoder helpers and branches outside those abstract observations are explicit
+rows in `r8Walls`: volatile `writeSpaces`, unaligned/`@ctz` `sliceLessThan`,
+schema revalidation, slot resolver/`encodeSlotsDataclassAt`, fast refcount
+helpers, `DictPairSnapshot` and pair/sorted emitters, the indent-only dict
+fast path, the hot-type cursor path, and the indented/compact entry helpers.
+`putNewlineIndentM`/`putNewlineIndent_spec` follow the shipped one-refill
+writer; no row is a theorem assumption.
 -/
 import Zigolean.Theory.ZigSubset.SourceClosure.Walls
 import Zigolean.Theory.ZigSubset.Encoder.EncoderFloatRealization
@@ -89,7 +96,113 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "try self.appendBytes(text);"
       status := "wall"
-      reason := "statement wall (not proved): EncoderFloatBoundary.FloatRendererWall/FloatPrimitiveWall and floatRealizationGaps, refined by EncoderFloatRealization.ZigFloatRealizationWall and floatRealizationResidualGaps. Proved in EncoderFloatRealization: pinned float.zig slices, default-precision scientific spelling and 0e0/-0e0/special bytes, buffer fit, positive-vm Step-4 shortest/trailing-zero/tie control, and roundToInteger/writeShortFloat source composition over the total primitive wall. Remaining named gaps: pinned Ryu 64-bit table data lines 765-1176, interval containment/DecimalModel/shortest roundtrip, trailing-loop vm-positive invariant at lines 476-486, X3 f64 literal/operation lowering to IEEE binary64 matching Float.Model, Lean Float.round opacity at Float.lean line 525, finite bit-field decode, and the concrete integer-conversion short-form observation bridge. Source control flow and bytes remain pinned and denoted in EncoderFloatKeySource, EncoderFloatSearchSource and EncoderFloatSource" }
+      reason := "statement wall (not proved): EncoderFloatBoundary.FloatRendererWall/FloatPrimitiveWall and floatRealizationGaps, refined by EncoderFloatRealization.ZigFloatRealizationWall and floatRealizationResidualGaps. Proved in EncoderFloatRealization: pinned float.zig slices, default-precision scientific spelling and 0e0/-0e0/special bytes, buffer fit, positive-vm Step-4 shortest/trailing-zero/tie control, and roundToInteger/writeShortFloat source composition over the total primitive wall. Remaining named gaps: pinned Ryu 64-bit table data lines 765-1176, interval containment/DecimalModel/shortest roundtrip, trailing-loop vm-positive invariant at lines 476-486, X3 f64 literal/operation lowering to IEEE binary64 matching Float.Model, Lean Float.round opacity at Float.lean line 525, finite bit-field decode, and the concrete integer-conversion short-form observation bridge. Source control flow and bytes remain pinned and denoted in EncoderFloatKeySource, EncoderFloatSearchSource and EncoderFloatSource"
+    },
+    { kind := .simdVector
+      source := "python/src/zigolean_dumps.zig"
+      lineAnchor := "pub inline fn writeSpaces(p: [*]u8, count: usize) void {"
+      status := "wall"
+      reason := "wall: writeSpaces writes 16-byte volatile SIMD blocks; short branches write at most 48 bytes total and longer runs round up to a 16-byte multiple, writing at most 15 bytes beyond count; putNewlineIndent_spec models only the exact newline-plus-width byte prefix under the width+64 slack, not the padded overrun/store lowering." },
+    { kind := .builtinUnsupported
+      source := "python/src/zigolean_dumps.zig"
+      lineAnchor := "pub inline fn sliceLessThan(a: []const u8, b: []const u8) bool {"
+      status := "wall"
+      reason := "wall: sliceLessThan uses overlapping unaligned u64/u32/u16 loads and @ctz to emulate std.mem.order; byte-wise lexicographic equivalence for the unaligned/ctz lowering is not modeled in Z0." },
+    { kind := .builtinUnsupported
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "inline fn typeCacheSchemaValid(cache: *TypeCache, ty: *PyTypeObject) bool {"
+      status := "wall"
+      reason := "wall: conditional schema revalidation over CPython type/field/MRO dict versions and PyType_IsSubtype is outside the abstract AdapterTraversal/ContainerCapability observations; the source branch is pinned but not modeled." },
+    { kind := .pointerFieldWrite
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "fn resolveSlotOffset(ty: *PyTypeObject, name: *PyObject) ?usize {"
+      status := "wall"
+      reason := "wall: T_OBJECT_EX member descriptor layout resolution (exact PyMemberDescr_Type, d_type compatibility, member offset/flags at raw CPython 3.12 offsets) is outside the abstract slot/traversal model." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "fn typeMroHasAttr(ty: *PyTypeObject, name: [*:0]const u8) bool {"
+      status := "wall"
+      reason := "wall: MRO/type-dict attribute probe used by dataclass classification is outside the abstract adapter observations." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "fn encodeSlotsDataclassAt("
+      status := "wall"
+      reason := "wall: slots-dataclass capture/canonical-order encoder (direct slot reads, Py_IncRef/Py_DecRef pair ownership, indent/sort variants) is not represented in DataclassAtObs, which denotes the __dict__/temporary-dict fallback." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "return encodeSlotsDataclassAt(mode, ctx, c, obj);"
+      status := "wall"
+      reason := "wall: the leading ctx.type_cache.dataclass_slots branch in encodeDataclassAt is pinned in sourceText but outside DataclassAtObs and encodeDataclassAtSource." },
+    { kind := .externBoundary
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "inline fn incRefFast(op: *PyObject) void {"
+      status := "wall"
+      reason := "wall: incRefFast mirrors CPython 3.12 x86-64 low-32-bit saturating Py_INCREF; the abstract Heap.incRef model does not distinguish immortal/saturated count encodings." },
+    { kind := .externBoundary
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "inline fn decRefFast(op: *PyObject) void {"
+      status := "wall"
+      reason := "wall: decRefFast mirrors CPython 3.12 x86-64 immortal check and final-release delegation to Py_DecRef; the abstract Heap.decRef model does not encode the raw refcount word layout." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "const DictPairSnapshot = struct {"
+      status := "wall"
+      reason := "wall: DictPairSnapshot stack/heap pair capture, key-name ownership and finalizer-capable decrement behavior is outside the DictAtObs snapshot abstraction (which models PyDict_Copy)." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "fn encodeSortedItems("
+      status := "wall"
+      reason := "wall: sorted-item emission loop over collected key/value pairs is outside the abstract DictAt/body observations." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "inline fn encodeDictPairs("
+      status := "wall"
+      reason := "wall: pair-snapshot dict emitter is outside the abstract DictAt body-selection model." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "fn encodeDictPairsWithOptions("
+      status := "wall"
+      reason := "wall: pair-snapshot options/sort/indent dict emitter is outside the abstract DictAt body-selection model." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "var pair_snap: DictPairSnapshot = undefined;"
+      status := "wall"
+      reason := "wall: the DictPairSnapshot branch in encodeDictAt (lazy pair capture, collection fallback and decrement) is pinned in encodeDictAtSourceText but not represented in encodeDictAtSource's PyDict_Copy abstraction." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "if (ctx.enc.opts.indent_2 and !ctx.enc.opts.sort_keys and !ctx.enc.opts.non_str_keys) {"
+      status := "wall"
+      reason := "wall: the indent-only fast path in encodeDictAt is outside the abstract dictAtBody options/plain selection." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "if (t_addr == ctx.hot_ty_addr and t != null) {"
+      status := "wall"
+      reason := "wall: the hot-type/schema-validation path in writeItemCursor is pinned in writeItemCursorSourceText but omitted from WriteItemObs and writeItemCursorSource." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "fn encodeSortedUnicodeOrdered("
+      status := "wall"
+      reason := "wall: ordered-unicode sorted-dict pre-scan/emission fast path is outside the abstract DictAt options/plain body model." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "fn encodeSortedDict(ctx: *EncodeCtx, obj: *PyObject, c: *json_encode.Cursor) EncodeFailure!void {"
+      status := "wall"
+      reason := "wall: sorted-dict collection, comparator and emission dispatch is outside the abstract DictAt body model." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "fn writeIndentedList("
+      status := "wall"
+      reason := "wall: pretty/indented array body loop and writeSpaces composition is outside the abstract ArrayAt body selection (alloc/indent/close outcomes are modeled at the observation boundary)." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "inline fn encodeEntryTextCompact("
+      status := "wall"
+      reason := "wall: compact entry writer key/value dispatch and cursor writes are outside the abstract DictAt body model." },
+    { kind := .methodReceiver
+      source := "python/src/zigolean_json_ext.zig"
+      lineAnchor := "inline fn encodeEntryTextIndented("
+      status := "wall"
+      reason := "wall: indented entry writer key/value dispatch and cursor writes are outside the abstract DictAt body model." }
   ]
 
 /-- Every row has a nonempty source, anchor, status and reason. -/
@@ -97,11 +210,11 @@ theorem r8Walls_fields :
     r8Walls.all (fun r => !r.source.isEmpty && !r.lineAnchor.isEmpty &&
       !r.status.isEmpty && !r.reason.isEmpty) = true := by decide +kernel
 
-/-- The manifest carries the single remaining float-renderer wall. -/
-theorem r8Walls_length : r8Walls.length = 1 := by decide
+/-- The manifest carries the float-renderer wall and the exact new encoder/branch walls. -/
+theorem r8Walls_length : r8Walls.length = 22 := by decide
 
 def r8WallSources : List String :=
-  ["python/src/zigolean_dumps.zig"]
+  ["python/src/zigolean_dumps.zig", "python/src/zigolean_json_ext.zig"]
 
 def r8AnchorsPresent (dumps ext : String) : Bool :=
   r8Walls.all (fun r =>

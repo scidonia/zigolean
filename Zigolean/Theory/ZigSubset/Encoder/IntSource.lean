@@ -6,7 +6,7 @@ decimal spelling model and its bridge to D1's `decimalDigitList`/`decimalDigits`
 
 Source slices pinned by exact text and SHA-256 below.  Whole file
 `python/src/zigolean_dumps.zig`, sha256
-`113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4`.
+`10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c`.
 Each transcribed slice covers a whole function; the ranges are:
 
 | definition | lines | sha256 |
@@ -15,10 +15,10 @@ Each transcribed slice covers a whole function; the ranges are:
 | `writeIntText` | 244-246 | `489faea7…` |
 | `writeDigits32` | 360-388 | `6742769a…` |
 | `writeDigits` | 399-455 | `5748849a…` |
-| `dec_digits_lut` | 1034-1042 | `f16ff0e1…` |
-| `writePair` | 1045-1048 | `86f9402c…` |
-| `write4` | 1051-1068 | `137c598f…` |
-| `write4Pad` | 1071-1074 | `f03bff8f…` |
+| `dec_digits_lut` | 1130-1138 | `f16ff0e1…` |
+| `writePair` | 1141-1144 | `86f9402c…` |
+| `write4` | 1147-1164 | `137c598f…` |
+| `write4Pad` | 1167-1170 | `f03bff8f…` |
 
 Each range is the exact function extent in the working file: `writeIntText`
 ends at `:246`, `writeDigits32` ends at `:388` (its doc comment belongs to
@@ -175,7 +175,7 @@ def writeDigitsSha256 : String :=
   "5748849a3e5013919504ef7554457af31436be9c0e28d3a3a50a801707ee39b4"
 
 /-- Exact text of the `dec_digits_lut` comptime table
-(`python/src/zigolean_dumps.zig:1034-1042`), sha256
+(`python/src/zigolean_dumps.zig:1130-1138`), sha256
 `f16ff0e15b9fd285f055545b97e2aa03baa79fbc510f91890185832560fe6e01`. -/
 def decDigitsLutSourceText : String :=
   "const dec_digits_lut: [200]u8 = blk: {\n" ++
@@ -192,7 +192,7 @@ def decDigitsLutSourceText : String :=
 def decDigitsLutSha256 : String :=
   "f16ff0e15b9fd285f055545b97e2aa03baa79fbc510f91890185832560fe6e01"
 
-/-- Exact text of `writePair` (`python/src/zigolean_dumps.zig:1045-1048`),
+/-- Exact text of `writePair` (`python/src/zigolean_dumps.zig:1141-1144`),
 sha256 `86f9402cf86a59ddf4e66916ea2814645b11e997605b7ab0b78063355a939d6d`. -/
 def writePairSourceText : String :=
   "inline fn writePair(p: [*]u8, index: u32) void {\n" ++
@@ -204,7 +204,7 @@ def writePairSourceText : String :=
 def writePairSha256 : String :=
   "86f9402cf86a59ddf4e66916ea2814645b11e997605b7ab0b78063355a939d6d"
 
-/-- Exact text of `write4` (`python/src/zigolean_dumps.zig:1051-1068`),
+/-- Exact text of `write4` (`python/src/zigolean_dumps.zig:1147-1164`),
 sha256 `137c598f36d1d258d91ffa9e72c89390f4973cf149524300caf3b455d3a96cc1`. -/
 def write4SourceText : String :=
   "inline fn write4(p: [*]u8, n: u32) usize {\n" ++
@@ -230,7 +230,7 @@ def write4SourceText : String :=
 def write4Sha256 : String :=
   "137c598f36d1d258d91ffa9e72c89390f4973cf149524300caf3b455d3a96cc1"
 
-/-- Exact text of `write4Pad` (`python/src/zigolean_dumps.zig:1071-1074`),
+/-- Exact text of `write4Pad` (`python/src/zigolean_dumps.zig:1167-1170`),
 sha256 `f03bff8f11598e6906c361da451a8d68872a167bcbca56df28778ab85a7261bf`. -/
 def write4PadSourceText : String :=
   "inline fn write4Pad(p: [*]u8, n: u32) void {\n" ++
@@ -242,7 +242,7 @@ def write4PadSourceText : String :=
 def write4PadSha256 : String :=
   "f03bff8f11598e6906c361da451a8d68872a167bcbca56df28778ab85a7261bf"
 
-/-- Exact text of the `pow10` table (`python/src/zigolean_dumps.zig:1010-1031`),
+/-- Exact text of the `pow10` table (`python/src/zigolean_dumps.zig:1106-1127`),
 sha256 `d3d8772aa4015dfbbc5d5ef670c965a8803697bc2aa6aaa3d95689b33660a5e0`. -/
 def pow10SourceText : String :=
   "const pow10 = [20]u64{\n" ++
@@ -273,7 +273,7 @@ def pow10Sha256 : String :=
   "d3d8772aa4015dfbbc5d5ef670c965a8803697bc2aa6aaa3d95689b33660a5e0"
 
 /-- Exact text of `decimalDigitCount`
-(`python/src/zigolean_dumps.zig:1076-1083`),
+(`python/src/zigolean_dumps.zig:1172-1179`),
 sha256 `5c02b88ee527cd605d1242bc7b4e025061a4e44ca6f4eb6fea0a87e3aa12b3a5`. -/
 def decimalDigitCountSourceText : String :=
   "/// Decimal digit count of a `u64`: a base-2 logarithm scaled by log10(2)\n" ++
@@ -530,14 +530,14 @@ theorem intSpelling_eq_intText {negative : Bool} {magnitude : Nat}
     rw [ByteString.data_toList_cons, ByteString.data_toList_literal,
       ByteString.data_toList_literal, List.singleton_append, decSpelling_eq_decimalDigitList]
 
-/-! ## The `decimalDigitCount` estimate (`:1076-1083`) -/
+/-! ## The `decimalDigitCount` estimate (`:1172-1179`) -/
 
 /-- Leading-zero count of a 64-bit word — the source's `@clz` — written over
 `Nat.log2`: for the nonzero word `v | 1` it is `64 - (Nat.log2 (v | 1) + 1)`. -/
 def clz64 (x : Nat) : Nat :=
   if x = 0 then 64 else 64 - (Nat.log2 x + 1)
 
-/-- The source's comptime `pow10` table (`:1010-1031`): the twenty entries
+/-- The source's comptime `pow10` table (`:1106-1127`): the twenty entries
 `10 ^ 0 … 10 ^ 19`. -/
 def pow10Src : List Nat :=
   [1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000,

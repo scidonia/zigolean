@@ -4,7 +4,7 @@ text, pinning Zig 0.17.1 `lib/zig/std/fmt/float.zig` (sha256
 `f7b3a6f4d28eceb55a0f54bef14f3fcfe0881f108711839491fbde591f4c9a2c`) and the
 concrete f64 primitive obligations behind `roundToInteger` / `writeShortFloat`
 (`python/src/zigolean_dumps.zig`, sha256
-`113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4`).
+`10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c`).
 
 The module closes every part of the renderer boundary that is a pure source or
 formatting fact:
@@ -1650,7 +1650,7 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       missing := "table interval containment, the DecimalModel round trip of the Step-4 selected decimal, and that Step-4 rejects every shorter spelling (ScientificRenderSpec shortest-digit clause); the Step-4 loop/tie/trailing-zero control itself is proved" },
     { gap := "zig-f64-literal-operation-lowering"
       source := "python/src/zigolean_dumps.zig"
-      sourceSha256 := "113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4"
+      sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
       lineStart := 461
       lineEnd := 535
       lineAnchor := "inline fn roundToInteger(value: f64) f64 {"
@@ -1664,7 +1664,7 @@ def floatRealizationResidualGaps : List FloatRealizationResidualGap :=
       missing := "Lean Float.round is opaque and Float.Model has no round operation, so no model-level equation for the source @round fallback is available" },
     { gap := "zig-f64-int-conversion-short-obs"
       source := "python/src/zigolean_dumps.zig"
-      sourceSha256 := "113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4"
+      sourceSha256 := "10bb34b0e96c166e87db4cad4a962250881fd5aa1cf2e417dce6afb1fef4384c"
       lineStart := 485
       lineEnd := 535
       lineAnchor := "fn writeShortFloat(p: [*]u8, value: f64) ?usize {"

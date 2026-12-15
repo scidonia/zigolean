@@ -27,7 +27,7 @@ open Zigolean.Theory.ZigSubset.Encoder
 /-! ## Pinned source slice -/
 
 /-- Exact text of `DictWalker`
-(`python/src/zigolean_json_ext.zig:3030-3126`),
+(`python/src/zigolean_json_ext.zig:3764-3860`),
 sha256 `f38c52fe828dceb3de6ec836d06d08f30b374cb52b82b0524b7dee591bd734e4`. -/
 def dictWalkerSourceText : String :=
   "const DictWalker = struct {\n" ++

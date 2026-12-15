@@ -24,7 +24,7 @@ namespace Zigolean.CPython
 /-! ## Pinned source slices -/
 
 /-- Exact text of the `bytes_sink_ready` module-init declaration
-(`python/src/zigolean_json_ext.zig:2808`),
+(`python/src/zigolean_json_ext.zig:4437`),
 sha256 `a3930a97b5a621d21eb08905474d45eccf6d585e88b97cc0d5979d978fbb6869`. -/
 def bytesSinkReadyDeclSourceText : String :=
   "var bytes_sink_ready: bool = false;\n"
@@ -33,7 +33,7 @@ def bytesSinkReadyDeclSha256 : String :=
   "a3930a97b5a621d21eb08905474d45eccf6d585e88b97cc0d5979d978fbb6869"
 
 /-- Exact text of `verifyBytesSink`
-(`python/src/zigolean_json_ext.zig:2814-2835`),
+(`python/src/zigolean_json_ext.zig:4443-4464`),
 sha256 `307106578083f6804f21b423adb154ef813c09fb8a9eeace8201e58de74177c8`. -/
 def verifyBytesSinkSourceText : String :=
   "fn verifyBytesSink() void {\n" ++
@@ -63,7 +63,7 @@ def verifyBytesSinkSha256 : String :=
   "307106578083f6804f21b423adb154ef813c09fb8a9eeace8201e58de74177c8"
 
 /-- Exact text of the `BytesSink` struct and its four methods
-(`python/src/zigolean_json_ext.zig:2842-2886`),
+(`python/src/zigolean_json_ext.zig:4471-4515`),
 sha256 `ecba280bd867792d0d4c9774566d2057ca899fbf6553a029f94bd0bbb497b5cd`. -/
 def bytesSinkSourceText : String :=
   "const BytesSink = struct {\n" ++

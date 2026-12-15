@@ -216,7 +216,7 @@ def utf8Chars : List Nat → Bytes
 
 /-! ### The shipped escape policy
 
-The writer's table (`python/src/zigolean_dumps.zig:944-964`) applies to *bytes*:
+The writer's table (`python/src/zigolean_dumps.zig:940-954`) applies to *bytes*:
 quote and backslash are two-byte escapes, the five short escapes are two-byte,
 every other byte below `0x20` is six-byte `\u00xx` with lowercase hex, and every
 other byte is copied unchanged — including `0x7F` and all bytes `≥ 0x80`. -/
@@ -910,7 +910,7 @@ inductive PyExceptionClass where
 deriving DecidableEq, Repr
 
 /-- The class table of `raiseEncodeError` over the shipped constructors
-(`python/src/zigolean_json_ext.zig:3627-3657`): `noMemory` is CPython's `MemoryError`.
+(`python/src/zigolean_json_ext.zig:4399-4432`): `noMemory` is CPython's `MemoryError`.
 `danglingRef` is the model's internal case and has no shipped class, so it takes
 `valueError` only to keep the function total. -/
 def DumpsError.exceptionClass : DumpsError → PyExceptionClass

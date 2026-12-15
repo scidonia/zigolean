@@ -280,7 +280,7 @@ def wallRows : List WallRow :=
       reason := "@clz is not modeled" },
     { kind := .builtinUnsupported
       source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "@memset(self.p[0..chunk], ' ');"
+      lineAnchor := "@memset(self.heads[0..], no_index);"
       status := "wall"
       reason := "@memset executable semantics are not modeled" },
     -- G11/G12: module, ABI, type-generic, layout and synchronization walls.

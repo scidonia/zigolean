@@ -1,6 +1,6 @@
 /-
 Source-level denotations for the remaining non-float `Encoder` methods
-(`python/src/zigolean_dumps.zig:1200-1289`): `deinit`, `top`, `close`, the four
+(`python/src/zigolean_dumps.zig:1296-1385`): `deinit`, `top`, `close`, the four
 cursor bracket writers, `nullValue` and `boolValue`, together with the
 `Cursor.putNewlineIndent` writer used for pretty `close` and the two
 bracket-byte cursor writers: `bracketByteM` refills for the begin writers,
@@ -14,10 +14,13 @@ writers preserve the shared buffer field (`e.buf = c.buf`) and compose
 `guardPopSource`, the cursor newline/indent writer, `refill` and single-byte
 stores. Their outcomes carry receiver, cursor and memory state on both success
 and refusal (`CursorStep` / `ActionOutcome` / `CloseOutcome`): a refused
-`refill` retains the preceding sync, an indent-loop refusal keeps earlier
+`refill` retains the preceding sync, a one-refill indent refusal keeps earlier
 bytes, and a guard pop in `close` or a container open in the bracket writers
-remains visible after a later `noMemory` refusal. `floatValue` is refined over
-D1's supplied `FloatRenderers` in `EncoderFloatSource`.
+remains visible after a later `noMemory` refusal. `putNewlineIndentM` models the
+shipped one-refill writer; the standalone volatile `writeSpaces` overrun and
+`sliceLessThan` unaligned/ctz lowering are exact R8 wall rows in
+`Encoder.RefinementWalls`. `floatValue` is refined over D1's supplied
+`FloatRenderers` in `EncoderFloatSource`.
 -/
 import Zigolean.Theory.ZigSubset.Encoder.EncoderMethodsSource
 
@@ -321,174 +324,24 @@ theorem putByteTail_spec
   putByte_spec ensure hwf hc hbytes hEnsure hFrame hbw hneed
     (putByteTail_ok_putByteM ensure h)
 
-/-- Fuel-indexed transcription of `Cursor.putNewlineIndent`'s space loop: each
-iteration writes `min left room` spaces, refilling `min left 256` when the
-cursor is full.  A later refusal returns the accumulated memory/cursor state
-(the synced refill, newline, and earlier space chunks). -/
-def indentLoopFuel
-    (ensure : Mem → BufferState → Nat → Option (Mem × BufferState)) :
-    Nat → Nat → Mem → CursorState → CursorStep
-  | 0, left, m, c => if left = 0 then .ok m c else .fail m c
-  | fuel + 1, left, m, c =>
-      if left = 0 then .ok m c
-      else
-        match (if c.room = 0 then refillTail ensure m c (Nat.min left 256) else .ok m c) with
-        | .fail m1 c1 => .fail m1 c1
-        | .ok m1 c1 =>
-            if Nat.min left c1.room = 0 then .fail m1 c1
-            else
-              match setBytes m1 c1.buf c1.used
-                  (List.replicate (Nat.min left c1.room) 0x20) with
-              | none => .fail m1 c1
-              | some r2 =>
-                  indentLoopFuel ensure fuel (left - Nat.min left c1.room) r2.1
-                    { buf := r2.2, pending := c1.pending + Nat.min left c1.room }
-
+/-- Transcription of `Cursor.putNewlineIndent`: ensure `width + 64` bytes of
+room with one refill, then store the newline and `width` spaces.
+`putNewlineIndent_spec` models only the exact newline-plus-width byte prefix
+written inside the reserved `width + 64` slack; volatile `writeSpaces` padding
+beyond the prefix is the exact R8 wall row in `Encoder.RefinementWalls`.  A
+failed refill returns the synced memory/cursor state. -/
 def putNewlineIndentM
     (ensure : Mem → BufferState → Nat → Option (Mem × BufferState))
     (m : Mem) (c : CursorState) (width : Nat) : CursorStep :=
-  match putByteTail ensure m c 0x0A with
+  match (if c.room < width + 64 then refillTail ensure m c (width + 64) else .ok m c) with
   | .fail m1 c1 => .fail m1 c1
-  | .ok m1 c1 => indentLoopFuel ensure width width m1 c1
+  | .ok m1 c1 =>
+      match setBytes m1 c1.buf c1.used ([0x0A] ++ List.replicate width 0x20) with
+      | none => .fail m1 c1
+      | some r2 => .ok r2.1 { buf := r2.2, pending := c1.pending + (width + 1) }
 
-private theorem replicate_add_u8 (a b : Nat) :
-    List.replicate (a + b) (0x20 : UInt8) =
-      List.replicate a 0x20 ++ List.replicate b 0x20 := by
-  induction a with
-  | zero => simp
-  | succ a ih =>
-      rw [Nat.succ_add, List.replicate_succ, List.replicate_succ, ih]
-      simp only [List.cons_append]
 
-theorem indentLoopFuel_spec
-    (ensure : Mem → BufferState → Nat → Option (Mem × BufferState))
-    (hEnsure : BufferEnsureFullTarget ensure) (hFrame : EnsureFrame ensure) :
-    ∀ (fuel left : Nat) {m : Mem} {c : CursorState} {m' : Mem} {c' : CursorState}
-      {bs : List UInt8},
-      left ≤ fuel →
-      m.WF → CursorWellFormed m c → CursorBytes m c bs →
-      BufferHeapWritable c.buf →
-      c.used + left + 256 < 2 ^ 64 →
-      indentLoopFuel ensure fuel left m c = .ok m' c' →
-      m'.WF ∧ CursorWellFormed m' c' ∧
-        CursorBytes m' c' (bs ++ List.replicate left 0x20) ∧
-        BufferHeapWritable c'.buf ∧ c'.used = c.used + left := by
-  intro fuel
-  induction fuel with
-  | zero =>
-      intro left m c m' c' bs hle hwf hc hbytes hbw hneed h
-      have hleft0 : left = 0 := by omega
-      subst hleft0
-      simp only [indentLoopFuel] at h
-      obtain ⟨hm, hc0⟩ := cursorStep_ok_eq h
-      rw [← hm, ← hc0]
-      simp only [List.replicate_zero, List.append_nil]
-      exact ⟨hwf, hc, hbytes, hbw, by simp⟩
-  | succ fuel ih =>
-      intro left m c m' c' bs hle hwf hc hbytes hbw hneed h
-      by_cases hleft : left = 0
-      · subst hleft
-        simp only [indentLoopFuel] at h
-        obtain ⟨hm, hc0⟩ := cursorStep_ok_eq h
-        rw [← hm, ← hc0]
-        simp only [List.replicate_zero, List.append_nil]
-        exact ⟨hwf, hc, hbytes, hbw, by simp⟩
-      · have hleftpos : 0 < left := Nat.pos_of_ne_zero hleft
-        simp only [indentLoopFuel, if_neg hleft] at h
-        cases hstep : (if c.room = 0 then refillTail ensure m c (Nat.min left 256)
-            else .ok m c) with
-        | fail m1 c1 =>
-            simp only [hstep] at h
-            cases h
-        | ok m1 c1 =>
-            simp only [hstep] at h
-            have hcommon :
-                m1.WF ∧ CursorWellFormed m1 c1 ∧ CursorBytes m1 c1 bs ∧
-                  BufferHeapWritable c1.buf ∧ c1.used = c.used ∧ 0 < c1.room := by
-              by_cases hroom : c.room = 0
-              · have hs : refillTail ensure m c (Nat.min left 256) = .ok m1 c1 := by
-                  simpa [if_pos hroom] using hstep
-                have hneedRef : c.used + Nat.min left 256 < 2 ^ 64 := by
-                  have hmin : Nat.min left 256 ≤ 256 := Nat.min_le_right _ _
-                  omega
-                obtain ⟨h1wf, h1c, h1bytes, h1bw, h1pend, h1room⟩ :=
-                  refillTail_spec ensure hwf hc hbytes hEnsure hFrame hbw hneedRef hs
-                have hused1 : c1.used = c.used := by
-                  rw [← h1bytes.1, hbytes.1]
-                have hroompos : 0 < c1.room := by
-                  have hminpos : 0 < Nat.min left 256 :=
-                    Nat.lt_min.mpr ⟨hleftpos, by decide⟩
-                  omega
-                exact ⟨h1wf, h1c, h1bytes, h1bw, hused1, hroompos⟩
-              · have hs : (CursorStep.ok m c : CursorStep) = .ok m1 c1 := by
-                  simpa [if_neg hroom] using hstep
-                obtain ⟨hm, hc0⟩ := cursorStep_ok_eq hs
-                have hroompos : 0 < c1.room := by
-                  rw [← hc0]
-                  exact Nat.pos_of_ne_zero hroom
-                refine ⟨?_, ?_, ?_, ?_, ?_, hroompos⟩
-                · rw [← hm]; exact hwf
-                · rw [← hm, ← hc0]; exact hc
-                · rw [← hm, ← hc0]; exact hbytes
-                · rw [← hc0]; exact hbw
-                · rw [← hc0]
-            obtain ⟨h1wf, h1c, h1bytes, h1bw, hused1, hroompos⟩ := hcommon
-            by_cases hchunk0 : Nat.min left c1.room = 0
-            · simp only [if_pos hchunk0] at h
-              cases h
-            · simp only [if_neg hchunk0] at h
-              cases hs2 : setBytes m1 c1.buf c1.used
-                  (List.replicate (Nat.min left c1.room) 0x20) with
-              | none =>
-                  simp only [hs2] at h
-                  cases h
-              | some r2 =>
-                  obtain ⟨m2, b2⟩ := r2
-                  simp only [hs2] at h
-                  have hchunkpos : 0 < Nat.min left c1.room :=
-                    Nat.pos_of_ne_zero hchunk0
-                  have hchunkLe : Nat.min left c1.room ≤ left := Nat.min_le_left _ _
-                  have hchunkRoom : Nat.min left c1.room ≤ c1.room := Nat.min_le_right _ _
-                  have hk : ∀ i, i < Nat.min left c1.room →
-                      c1.used + i < c1.buf.cap :=
-                    fun i hi => used_add_lt_cap h1c.fits hchunkRoom hi
-                  obtain ⟨h2wf, h2c, h2bytes, h2bw, h2used⟩ :=
-                    setBytesStep (s := List.replicate (Nat.min left c1.room) 0x20)
-                      h1wf h1c.buffer h1bytes h1c.fits h1bw hused1
-                      (by simpa only [List.length_replicate] using hk) hs2
-                  simp only [List.length_replicate] at h2c h2bytes h2used
-                  have hle' : left - Nat.min left c1.room ≤ fuel := by omega
-                  have hneed' :
-                      (CursorState.used
-                          { buf := b2,
-                            pending := c1.pending + Nat.min left c1.room } : Nat) +
-                        (left - Nat.min left c1.room) + 256 < 2 ^ 64 := by
-                    rw [h2used]
-                    omega
-                  obtain ⟨h'wf, h'c, h'bytes, h'bw, h'used⟩ :=
-                    ih (left - Nat.min left c1.room) hle' h2wf h2c h2bytes h2bw hneed' h
-                  have hrep :
-                      List.replicate (Nat.min left c1.room) (0x20 : UInt8) ++
-                          List.replicate (left - Nat.min left c1.room) 0x20 =
-                        List.replicate left 0x20 := by
-                    have hsum :
-                        left = Nat.min left c1.room + (left - Nat.min left c1.room) := by
-                      omega
-                    calc
-                      List.replicate (Nat.min left c1.room) (0x20 : UInt8) ++
-                          List.replicate (left - Nat.min left c1.room) 0x20
-                          = List.replicate
-                              (Nat.min left c1.room + (left - Nat.min left c1.room))
-                              0x20 := (replicate_add_u8 _ _).symm
-                      _ = List.replicate left 0x20 := by rw [← hsum]
-                  have hbytes' : CursorBytes m' c' (bs ++ List.replicate left 0x20) := by
-                    have hb := h'bytes
-                    rw [List.append_assoc] at hb
-                    rwa [hrep] at hb
-                  have hused' : c'.used = c.used + left := by
-                    rw [h'used, h2used]
-                    omega
-                  exact ⟨h'wf, h'c, hbytes', h'bw, hused'⟩
+
 
 theorem putNewlineIndent_spec
     (ensure : Mem → BufferState → Nat → Option (Mem × BufferState))
@@ -503,25 +356,60 @@ theorem putNewlineIndent_spec
       CursorBytes m' c' (bs ++ [0x0A] ++ List.replicate width 0x20) ∧
       BufferHeapWritable c'.buf ∧ c'.used = c.used + 1 + width := by
   unfold putNewlineIndentM at h
-  cases hb : putByteTail ensure m c 0x0A with
-  | fail m1 c1 => simp only [hb] at h; cases h
+  have hneedRef : c.used + (width + 64) < 2 ^ 64 := by omega
+  cases hstep : (if c.room < width + 64 then refillTail ensure m c (width + 64) else .ok m c) with
+  | fail m1 c1 => simp only [hstep] at h; cases h
   | ok m1 c1 =>
-      simp only [hb] at h
-      have hneedByte : c.used + 16 < 2 ^ 64 := by omega
-      obtain ⟨h1wf, h1c, h1bytes, h1bw, h1used⟩ :=
-        putByteTail_spec ensure hwf hc hbytes hEnsure hFrame hbw hneedByte hb
-      have hneedLoop : c1.used + width + 256 < 2 ^ 64 := by
-        rw [h1used]
-        omega
-      obtain ⟨h2wf, h2c, h2bytes, h2bw, h2used⟩ :=
-        indentLoopFuel_spec ensure hEnsure hFrame width width
-          (Nat.le_refl width) h1wf h1c h1bytes h1bw hneedLoop h
-      refine ⟨h2wf, h2c, ?_, h2bw, ?_⟩
-      · have hlist : (bs ++ [0x0A]) ++ List.replicate width 0x20 =
-            bs ++ [0x0A] ++ List.replicate width 0x20 := by
-          simp only [List.append_assoc]
-        rwa [hlist] at h2bytes
-      · rw [h2used, h1used]
+      simp only [hstep] at h
+      have hcommon : m1.WF ∧ CursorWellFormed m1 c1 ∧ CursorBytes m1 c1 bs ∧
+          BufferHeapWritable c1.buf ∧ c1.used = c.used ∧ width + 64 ≤ c1.room := by
+        by_cases hroom : c.room < width + 64
+        · have hs : refillTail ensure m c (width + 64) = .ok m1 c1 := by
+            simpa [if_pos hroom] using hstep
+          obtain ⟨h1wf, h1c, h1bytes, h1bw, h1pend, h1room⟩ :=
+            refillTail_spec ensure hwf hc hbytes hEnsure hFrame hbw hneedRef hs
+          have hused1 : c1.used = c.used := by rw [← h1bytes.1, hbytes.1]
+          exact ⟨h1wf, h1c, h1bytes, h1bw, hused1, h1room⟩
+        · have hs : (CursorStep.ok m c : CursorStep) = .ok m1 c1 := by
+            simpa [if_neg hroom] using hstep
+          obtain ⟨hm, hc0⟩ := cursorStep_ok_eq hs
+          have hroomge : width + 64 ≤ c.room := by omega
+          refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+          · rw [← hm]; exact hwf
+          · rw [← hm, ← hc0]; exact hc
+          · rw [← hm, ← hc0]; exact hbytes
+          · rw [← hc0]; exact hbw
+          · rw [← hc0]
+          · rw [← hc0]; exact hroomge
+      obtain ⟨h1wf, h1c, h1bytes, h1bw, hused1, hroom1⟩ := hcommon
+      cases hs2 : setBytes m1 c1.buf c1.used ([0x0A] ++ List.replicate width 0x20) with
+      | none => simp only [hs2] at h; cases h
+      | some r2 =>
+          obtain ⟨m2, b2⟩ := r2
+          simp only [hs2] at h
+          obtain ⟨hm, hc0⟩ := cursorStep_ok_eq h
+          rw [← hm, ← hc0]
+          have hslen : ([0x0A] ++ List.replicate width 0x20 : List UInt8).length = width + 1 := by simp
+          have hk : ∀ i, i < ([0x0A] ++ List.replicate width 0x20 : List UInt8).length →
+              c1.used + i < c1.buf.cap := by
+            intro i hi
+            rw [hslen] at hi
+            exact used_add_lt_cap h1c.fits hroom1 (by omega)
+          obtain ⟨h2wf, h2c, h2bytes, h2bw, h2used⟩ :=
+            setBytesStep (s := [0x0A] ++ List.replicate width 0x20)
+              h1wf h1c.buffer h1bytes h1c.fits h1bw hused1 hk hs2
+          have h2c' : CursorWellFormed m2 { buf := b2, pending := c1.pending + (width + 1) } := by
+            simpa only [hslen] using h2c
+          have h2bytes' : CursorBytes m2 { buf := b2, pending := c1.pending + (width + 1) }
+              (bs ++ [0x0A] ++ List.replicate width 0x20) := by
+            simpa only [hslen, List.append_assoc] using h2bytes
+          have h2used' : (CursorState.used { buf := b2, pending := c1.pending + (width + 1) } : Nat) =
+              c.used + 1 + width := by
+            have hu := h2used
+            simp only [hslen] at hu
+            simp only [CursorState.used] at hu ⊢
+            omega
+          exact ⟨h2wf, h2c', h2bytes', h2bw, h2used'⟩
 
 /-! ## Bracket cursor byte and refill finisher -/
 
@@ -1230,7 +1118,6 @@ theorem boolValue_error_spec
 #print axioms refillTail_spec
 #print axioms putByteTail_ok_putByteM
 #print axioms putByteTail_spec
-#print axioms indentLoopFuel_spec
 #print axioms putNewlineIndent_spec
 #print axioms writeByteTail_fail_shape
 #print axioms writeByteTail_spec

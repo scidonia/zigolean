@@ -580,16 +580,12 @@ pub const Cursor = struct {
     }
 
     /// Start a pretty-printed item: a newline and `width` spaces.
-    pub fn putNewlineIndent(self: *Cursor, width: usize) EncodeError!void {
-        try self.putByte('\n');
-        var left = width;
-        while (left != 0) {
-            if (self.room() == 0) try self.refill(@min(left, 256));
-            const chunk = @min(left, self.room());
-            @memset(self.p[0..chunk], ' ');
-            self.p += chunk;
-            left -= chunk;
-        }
+    pub inline fn putNewlineIndent(self: *Cursor, width: usize) EncodeError!void {
+        const need = width + 64;
+        if (self.room() < need) try self.refill(need);
+        self.p[0] = '\n';
+        if (width != 0) writeSpaces(self.p + 1, width);
+        self.p += width + 1;
     }
 
     /// Append `s` whole.  A caller that writes one scalar after another
@@ -956,6 +952,106 @@ const escape_table: [256][8]u8 = blk: {
     table[0x0d] = .{ '\\', 'r', 0, 0, 0, 0, 0, 2 };
     break :blk table;
 };
+
+/// Write `count` ASCII spaces at `p` without naming the C library's
+/// `memset`.  Short indents use up to three volatile sixteen-byte stores
+/// (callers reserve that slack); longer runs use volatile blocks so the
+/// compiler cannot turn the loop into a library `memset` call.
+pub inline fn writeSpaces(p: [*]u8, count: usize) void {
+    const V16 = @Vector(16, u8); if (count == 0) return;
+    const spaces: V16 = @splat(' ');
+    if (count <= 16) {
+        @as(*align(1) volatile V16, @ptrCast(p)).* = spaces;
+        return;
+    }
+    if (count <= 32) {
+        @as(*align(1) volatile V16, @ptrCast(p)).* = spaces;
+        @as(*align(1) volatile V16, @ptrCast(p + 16)).* = spaces;
+        return;
+    }
+    if (count <= 48) {
+        @as(*align(1) volatile V16, @ptrCast(p)).* = spaces;
+        @as(*align(1) volatile V16, @ptrCast(p + 16)).* = spaces;
+        @as(*align(1) volatile V16, @ptrCast(p + 32)).* = spaces;
+        return;
+    }
+    var i: usize = 0;
+    while (i < count) : (i += 16) {
+        @as(*align(1) volatile V16, @ptrCast(p + i)).* = spaces;
+    }
+}
+
+/// Lexicographic byte order with eight-byte block compares, matching
+/// `std.mem.order(u8, a, b) == .lt` on little-endian targets.
+pub inline fn sliceLessThan(a: []const u8, b: []const u8) bool {
+    const n = @min(a.len, b.len);
+    if (n >= 8) {
+        const x0 = @as(*align(1) const u64, @ptrCast(a.ptr)).*;
+        const y0 = @as(*align(1) const u64, @ptrCast(b.ptr)).*;
+        if (x0 != y0) {
+            const index = @as(usize, @ctz(x0 ^ y0)) >> 3;
+            return a[index] < b[index];
+        }
+        if (n > 8 and n <= 16) {
+            const x1 = @as(*align(1) const u64, @ptrCast(a.ptr + n - 8)).*;
+            const y1 = @as(*align(1) const u64, @ptrCast(b.ptr + n - 8)).*;
+            if (x1 != y1) {
+                const index = n - 8 + (@as(usize, @ctz(x1 ^ y1)) >> 3);
+                return a[index] < b[index];
+            }
+            return a.len < b.len;
+        }
+        var i: usize = 8;
+        while (i + 8 <= n) : (i += 8) {
+            const x = @as(*align(1) const u64, @ptrCast(a.ptr + i)).*;
+            const y = @as(*align(1) const u64, @ptrCast(b.ptr + i)).*;
+            if (x != y) {
+                const index = i + (@as(usize, @ctz(x ^ y)) >> 3);
+                return a[index] < b[index];
+            }
+        }
+        while (i < n) : (i += 1) {
+            if (a[i] != b[i]) return a[i] < b[i];
+        }
+        return a.len < b.len;
+    }
+    if (n >= 4) {
+        const x = @as(*align(1) const u32, @ptrCast(a.ptr)).*;
+        const y = @as(*align(1) const u32, @ptrCast(b.ptr)).*;
+        if (x != y) {
+            const index = @as(usize, @ctz(x ^ y)) >> 3;
+            return a[index] < b[index];
+        }
+        if (n > 4) {
+            const x1 = @as(*align(1) const u32, @ptrCast(a.ptr + n - 4)).*;
+            const y1 = @as(*align(1) const u32, @ptrCast(b.ptr + n - 4)).*;
+            if (x1 != y1) {
+                const index = n - 4 + (@as(usize, @ctz(x1 ^ y1)) >> 3);
+                return a[index] < b[index];
+            }
+        }
+        return a.len < b.len;
+    }
+    if (n >= 2) {
+        const x = @as(*align(1) const u16, @ptrCast(a.ptr)).*;
+        const y = @as(*align(1) const u16, @ptrCast(b.ptr)).*;
+        if (x != y) {
+            const index = @as(usize, @ctz(@as(u32, x ^ y))) >> 3;
+            return a[index] < b[index];
+        }
+        if (n > 2) {
+            const x1 = @as(*align(1) const u16, @ptrCast(a.ptr + n - 2)).*;
+            const y1 = @as(*align(1) const u16, @ptrCast(b.ptr + n - 2)).*;
+            if (x1 != y1) {
+                const index = n - 2 + (@as(usize, @ctz(@as(u32, x1 ^ y1))) >> 3);
+                return a[index] < b[index];
+            }
+        }
+        return a.len < b.len;
+    }
+    if (n == 1 and a[0] != b[0]) return a[0] < b[0];
+    return a.len < b.len;
+}
 
 /// Copy `src` to `dst` without naming the C library's `memcpy`: the
 /// extension's dynamic surface is audited, and only `malloc` and `free` may

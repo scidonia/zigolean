@@ -41,7 +41,7 @@ def NoNeedsSnapshotContinuation {α : Type} (e : Except SourceError α) : Prop :
 /-! ## Pinned source text -/
 
 /-- Exact text of `dateTimeHasTz`
-(`python/src/zigolean_json_ext.zig:1641-1644`),
+(`python/src/zigolean_json_ext.zig:1731-1734`),
 sha256 `9918317d7696a56b888be0ac981ad141f340544123bdd9330f8e32aa79ef636c`. -/
 def dateTimeHasTzSourceText : String :=
   "inline fn dateTimeHasTz(obj: *PyObject) bool {\n" ++
@@ -53,8 +53,8 @@ def dateTimeHasTzSha256 : String :=
   "9918317d7696a56b888be0ac981ad141f340544123bdd9330f8e32aa79ef636c"
 
 /-- Exact text of `encodeUuidAt`
-(`python/src/zigolean_json_ext.zig:1916-1932`),
-sha256 `18f0a8ea52b07fd271be55459aa1a2e90c1ccd8d31eb54ef2d2d00d21f441539`. -/
+(`python/src/zigolean_json_ext.zig:2019-2037`),
+sha256 `fc5896da2337172a8bf59fdb77f34d03116eed5bb645b917aeaed317f892efaf`. -/
 def encodeUuidAtSourceText : String :=
   "fn encodeUuidAt(ctx: *EncodeCtx, c: *json_encode.Cursor, obj: *PyObject) EncodeFailure!void {\n" ++
   "    if (uuidFastValue(obj)) |value| {\n" ++
@@ -62,10 +62,12 @@ def encodeUuidAtSourceText : String :=
   "        return;\n" ++
   "    }\n" ++
   "    if (!ctx.python_capable) return error.NeedsSnapshot;\n" ++
+  "    notePython(ctx);\n" ++
   "    if (try uuidAttrValue(obj)) |value| {\n" ++
   "        writeUuidQuoted(c, value);\n" ++
   "        return;\n" ++
   "    }\n" ++
+  "    notePython(ctx);\n" ++
   "    const text = PyObject_Str(obj) orelse return error.PyFailure;\n" ++
   "    defer Py_DecRef(text);\n" ++
   "    var len: isize = 0;\n" ++
@@ -75,11 +77,11 @@ def encodeUuidAtSourceText : String :=
   "}\n"
 
 def encodeUuidAtSha256 : String :=
-  "18f0a8ea52b07fd271be55459aa1a2e90c1ccd8d31eb54ef2d2d00d21f441539"
+  "fc5896da2337172a8bf59fdb77f34d03116eed5bb645b917aeaed317f892efaf"
 
 /-- Exact text of `encodeEnumAt`
-(`python/src/zigolean_json_ext.zig:1992-2009`),
-sha256 `ea7d77f4087ecedcea2e8be09ee53fc45b249dd8104ee3d72acb13ed96efa765`. -/
+(`python/src/zigolean_json_ext.zig:2178-2196`),
+sha256 `1279755d8aa2a5ab81fce893a1bbd414d9685b94b4ac8812d07166d479fc5e91`. -/
 def encodeEnumAtSourceText : String :=
   "fn encodeEnumAt(\n" ++
   "    comptime mode: Walk,\n" ++
@@ -91,6 +93,7 @@ def encodeEnumAtSourceText : String :=
   "    if (ctx.type_cache.enum_fast) value = try enumFastValue(obj);\n" ++
   "    if (value == null) {\n" ++
   "        if (!ctx.python_capable) return error.NeedsSnapshot;\n" ++
+  "        notePython(ctx);\n" ++
   "        value = getAttrNamed(obj, name_value, \"value\") orelse return error.PyFailure;\n" ++
   "    }\n" ++
   "    const member_value = value.?;\n" ++
@@ -101,11 +104,11 @@ def encodeEnumAtSourceText : String :=
   "}\n"
 
 def encodeEnumAtSha256 : String :=
-  "ea7d77f4087ecedcea2e8be09ee53fc45b249dd8104ee3d72acb13ed96efa765"
+  "1279755d8aa2a5ab81fce893a1bbd414d9685b94b4ac8812d07166d479fc5e91"
 
 /-- Exact text of `encodeDataclassAt`
-(`python/src/zigolean_json_ext.zig:2109-2150`),
-sha256 `ea0caeefad850e1fa447448cd0e62c73fd0e956499bd4073916108151be963c8`. -/
+(`python/src/zigolean_json_ext.zig:2542-2588`),
+sha256 `318fd19b9373e3b7e16f668c344f919edc99b765e2a8cc237c9264b47b14e102`. -/
 def encodeDataclassAtSourceText : String :=
   "fn encodeDataclassAt(\n" ++
   "    comptime mode: Walk,\n" ++
@@ -114,6 +117,10 @@ def encodeDataclassAtSourceText : String :=
   "    obj: *PyObject,\n" ++
   "    fields: *PyObject,\n" ++
   ") EncodeFailure!void {\n" ++
+  "    if (ctx.type_cache.dataclass_slots) {\n" ++
+  "        return encodeSlotsDataclassAt(mode, ctx, c, obj);\n" ++
+  "    }\n" ++
+  "    notePython(ctx);\n" ++
   "    const dict_attr = getAttrNamed(obj, name_dict, \"__dict__\");\n" ++
   "    if (dict_attr) |dict| {\n" ++
   "        defer Py_DecRef(dict);\n" ++
@@ -136,6 +143,7 @@ def encodeDataclassAtSourceText : String :=
   "    var ignored: ?*PyObject = null;\n" ++
   "    while (PyDict_Next(fields, &pos, &name, &ignored) != 0) {\n" ++
   "        const field_name = name orelse return error.PyFailure;\n" ++
+  "        notePython(ctx);\n" ++
   "        const value = PyObject_GetAttr(obj, field_name) orelse {\n" ++
   "            if (PyErr_ExceptionMatches(PyExc_AttributeError) != 0) {\n" ++
   "                PyErr_Clear();\n" ++
@@ -151,10 +159,10 @@ def encodeDataclassAtSourceText : String :=
   "}\n"
 
 def encodeDataclassAtSha256 : String :=
-  "ea0caeefad850e1fa447448cd0e62c73fd0e956499bd4073916108151be963c8"
+  "318fd19b9373e3b7e16f668c344f919edc99b765e2a8cc237c9264b47b14e102"
 
 /-- Exact text of `encodeAdapter`
-(`python/src/zigolean_json_ext.zig:2193-2198`),
+(`python/src/zigolean_json_ext.zig:2631-2636`),
 sha256 `b826d6e0ec3eea06d417ef8ce4aa37401495607bab6b268b3e2452ef3bf3052a`. -/
 def encodeAdapterSourceText : String :=
   "fn encodeAdapter(comptime mode: Walk, ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {\n" ++
@@ -168,8 +176,8 @@ def encodeAdapterSha256 : String :=
   "b826d6e0ec3eea06d417ef8ce4aa37401495607bab6b268b3e2452ef3bf3052a"
 
 /-- Exact text of `encodeAdapterAt`
-(`python/src/zigolean_json_ext.zig:2204-2253`),
-sha256 `6754f6f2df2d3f16127d573411f8ef2e25d72187ce964c7c6afc9debae06ab54`. -/
+(`python/src/zigolean_json_ext.zig:2642-2694`),
+sha256 `58fdab8b3b94f07f92e7e9089ea16208c1af6e3427121bc4a82b3567ded713dc`. -/
 def encodeAdapterAtSourceText : String :=
   "fn encodeAdapterAt(\n" ++
   "    comptime mode: Walk,\n" ++
@@ -184,7 +192,9 @@ def encodeAdapterAtSourceText : String :=
   "            return;\n" ++
   "        },\n" ++
   "        .datetime => {\n" ++
-  "            if (dateTimeHasTz(obj) and !ctx.python_capable) return error.NeedsSnapshot;\n" ++
+  "            const aware = dateTimeHasTz(obj);\n" ++
+  "            if (aware and !ctx.python_capable) return error.NeedsSnapshot;\n" ++
+  "            if (aware) notePython(ctx);\n" ++
   "            try writeTemporalQuoted(c, obj, .datetime);\n" ++
   "            return;\n" ++
   "        },\n" ++
@@ -210,6 +220,7 @@ def encodeAdapterAtSourceText : String :=
   "    if (ctx.default_depth >= 255) return error.DefaultRecursionLimit;\n" ++
   "    ctx.default_depth += 1;\n" ++
   "    defer ctx.default_depth -= 1;\n" ++
+  "    notePython(ctx);\n" ++
   "    var call_args = [1]?*PyObject{obj};\n" ++
   "    const result = PyObject_Vectorcall(default, &call_args, 1, null) orelse {\n" ++
   "        // orjson swallows whatever the callback raised, including a\n" ++
@@ -223,7 +234,7 @@ def encodeAdapterAtSourceText : String :=
   "}\n"
 
 def encodeAdapterAtSha256 : String :=
-  "6754f6f2df2d3f16127d573411f8ef2e25d72187ce964c7c6afc9debae06ab54"
+  "58fdab8b3b94f07f92e7e9089ea16208c1af6e3427121bc4a82b3567ded713dc"
 
 theorem adapterTraversalSource_pin_shape :
     dateTimeHasTzSourceText.length > 0 ∧
@@ -410,6 +421,9 @@ inductive FieldAttrObs
   | present (obj : Nat)
 deriving Repr, DecidableEq
 
+/-- The `dataclass_slots` fast branch in `encodeDataclassAt` is outside this
+observation record; its exact resolver and `encodeSlotsDataclassAt` walls are
+recorded as R8 rows in `Encoder.RefinementWalls`. -/
 structure DataclassAtObs where
   offenderName : String
   dictAttr : Option Nat

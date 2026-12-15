@@ -1,12 +1,12 @@
 /-
 The first substantive N3 source-refinement proof: the shipped escape table,
-`needsEscape`, and `writeEscape` (`python/src/zigolean_dumps.zig:937-963`,
-`1182-1184`, `845-849`, with `storeWord` at `1006-1008`) against D1's
+`needsEscape`, and `writeEscape` (`python/src/zigolean_dumps.zig:933-954`,
+`1278-1280`, `841-845`, with `storeWord` at `1102-1104`) against D1's
 `Zigolean.Python.Dumps.escapeByte` and the M1 memory model.
 
-The source slice is pinned by its exact text and SHA-256 (`hex` `:937`, table
-`:944-958`, `writeEscape` `:845-849`, `storeWord` `:1006-1008`, `needsEscape`
-`:1182-1184`); the transcription below is by inspection because the
+The source slice is pinned by its exact text and SHA-256 (`hex` `:933`, table
+`:940-954`, `writeEscape` `:841-845`, `storeWord` `:1102-1104`, `needsEscape`
+`:1278-1280`); the transcription below is by inspection because the
 repository's surface parser/denotation does not cover the encoder's labeled
 comptime block, global table, aligned pointer cast, `@as`, `&`, or helper call.
 What is proved:
@@ -41,7 +41,7 @@ open Zigolean.Theory.ZigSubset.MemoryModel
 
 /-! ## Pinned source text -/
 
-/-- Exact text of `writeEscape` (`python/src/zigolean_dumps.zig:845-849`),
+/-- Exact text of `writeEscape` (`python/src/zigolean_dumps.zig:841-845`),
 sha256 `e8335e79…ebcb16`. -/
 def writeEscapeSourceText : String :=
   "    inline fn writeEscape(p: [*]u8, b: u8) usize {\n" ++

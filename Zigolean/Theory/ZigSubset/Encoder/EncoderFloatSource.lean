@@ -8,12 +8,12 @@ declaration, and the float source methods/wrappers
   table data is modeled as data; the pinned `writeShortFloat`/`roundToInteger`
   control and byte models over abstract f64 observations are in
   `EncoderFloatSearchSource`.
-* `Encoder` (`:1192-1198`) is pinned by its field declaration.  The default
+* `Encoder` (`:1288-1294`) is pinned by its field declaration.  The default
   field initializers produce the committed `EncoderState` with a zero-length
   buffer, zero-depth guard, and D1's compact options; the `undefined` storage,
   guard, and encoder arrays are unconstrained source state.
 * `Buffer.appendShortFloat` (`:90-95`), `Encoder.floatValue`
-  (`:1306-1313`) and `Cursor.putFloat` (`:645-656`, pinned in
+  (`:1402-1409`) and `Cursor.putFloat` (`:641-652`, pinned in
   `CursorSource`) are modeled over D1's supplied `FloatRenderers` and the
   committed buffer/cursor/ensure contracts (`EnsureFrame` and
   `BufferEnsureFullTarget`).  The pinned short-form control/byte models are in
@@ -53,7 +53,7 @@ def pow10F64Sha256 : String :=
   "3c269c5e20ae42f01de4527feab37bfc992593bf7bee29dc4f223a80acb8f3e1"
 
 /-- Exact text of the `Encoder` field declaration
-(`python/src/zigolean_dumps.zig:1192-1198`),
+(`python/src/zigolean_dumps.zig:1288-1294`),
 sha256 `da69a85559327e42969c51d605019d4c53c4e269ce49b956392828b55a73f2dc`. -/
 def encoderDeclSourceText : String :=
   "pub const Encoder = struct {\n" ++
@@ -81,7 +81,7 @@ def bufferDefaultsSha256 : String :=
   "dde5d67ab4d2f73a5f40dcedd8b191d330fb1288f6b8c945b393db34f7e9dacf"
 
 /-- Exact text of the `Guard` default field declarations
-(`python/src/zigolean_dumps.zig:876-882`),
+(`python/src/zigolean_dumps.zig:872-878`),
 sha256 `60bc73d67bd3188bcf2be1885f636eb2b69dda030c3fc160852b3a35906602bd`. -/
 def guardDefaultsSourceText : String :=
   "    ids: [max_depth]usize = undefined,\n" ++
@@ -109,7 +109,7 @@ def appendShortFloatSha256 : String :=
   "045ce09f6386e17178cff02141b938f39ebcbaa26aa51d601b4575810d140cd4"
 
 /-- Exact text of `Encoder.floatValue`
-(`python/src/zigolean_dumps.zig:1306-1313`),
+(`python/src/zigolean_dumps.zig:1402-1409`),
 sha256 `9055456eef5625bc4117e6114c576d6748396c9d3865a05c925576bd71947102`. -/
 def floatValueSourceText : String :=
   "    pub fn floatValue(self: *Encoder, value: f64) EncodeError!void {\n" ++
@@ -166,7 +166,7 @@ def bufferStateInit (storage : Nat → UInt8) : BufferState :=
     cap := bufferInlineCap }
 
 /-- The source `Guard{}` default from the pinned `Guard` field declarations
-(`:876-882`): unconstrained stack arrays and bucket heads, zero depth. -/
+(`:872-878`): unconstrained stack arrays and bucket heads, zero depth. -/
 def guardStateInit (ids links : Nat → Nat) (heads : Nat → Option Nat) :
     GuardState :=
   { ids := ids
@@ -186,8 +186,8 @@ def encoderInitSource
     hasItems := hasItems
     opts := {} }
 
-/-- The source default field initializers (`:1192-1198`), together with the
-pinned `Buffer` and `Guard` default field declarations (`:97-101`, `:876-882`),
+/-- The source default field initializers (`:1288-1294`), together with the
+pinned `Buffer` and `Guard` default field declarations (`:97-101`, `:872-878`),
 produce the receiver state with the fixed scalar defaults and every
 `undefined` array unconstrained. -/
 theorem encoderDecl_denotation

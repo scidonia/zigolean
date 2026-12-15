@@ -1,6 +1,6 @@
 /-
 Source-level denotations for the shipped CPython layout helpers used by the
-adapter (`python/src/zigolean_json_ext.zig:2429-2470`): `unicodeSpan`,
+adapter (`python/src/zigolean_json_ext.zig:2870-2911`): `unicodeSpan`,
 `longTag` and `longDigits`.
 
 Each helper is pinned by its exact source slice and SHA-256 digest. The
@@ -23,7 +23,7 @@ namespace Zigolean.CPython
 
 /-! ## Pinned source text -/
 
-/-- Exact text of `unicodeSpan` (`zigolean_json_ext.zig:2429-2451`),
+/-- Exact text of `unicodeSpan` (`zigolean_json_ext.zig:2870-2892`),
 sha256 `22bcc267166f8e07eab576f04b18df108eb2e20c1c4d22491cd19daa83c3b31d`. -/
 def unicodeSpanSourceText : String :=
   "inline fn unicodeSpan(obj: *PyObject) ?[]const u8 {\n" ++
@@ -53,7 +53,7 @@ def unicodeSpanSourceText : String :=
 def unicodeSpanSha256 : String :=
   "22bcc267166f8e07eab576f04b18df108eb2e20c1c4d22491cd19daa83c3b31d"
 
-/-- Exact text of `longTag` (`zigolean_json_ext.zig:2462-2465`),
+/-- Exact text of `longTag` (`zigolean_json_ext.zig:2903-2906`),
 sha256 `5434301435f1a7439796c9a894e28e2d83171325a389902dfc960af8cdac3915`. -/
 def longTagSourceText : String :=
   "inline fn longTag(obj: *PyObject) usize {\n" ++
@@ -64,7 +64,7 @@ def longTagSourceText : String :=
 def longTagSha256 : String :=
   "5434301435f1a7439796c9a894e28e2d83171325a389902dfc960af8cdac3915"
 
-/-- Exact text of `longDigits` (`zigolean_json_ext.zig:2467-2470`),
+/-- Exact text of `longDigits` (`zigolean_json_ext.zig:2908-2911`),
 sha256 `7e2171f8113f1a080410f4afbfa6903b8b37267f559b9f4059f7457e629f7b7b`. -/
 def longDigitsSourceText : String :=
   "fn longDigits(obj: *PyObject) [*]const u32 {\n" ++
