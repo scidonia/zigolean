@@ -39,12 +39,19 @@ working files.  No row is a theorem assumption.  The modules named above each
 state the CPython, allocator and compiler boundary their abstract observations
 leave external; the row below is the form still left unrefined.
 
-`python/src/zigolean_dumps.zig`: the concrete `std.fmt.float.render`
-scientific renderer and the abstract f64 IEEE binary64
-arithmetic/comparison/conversion primitives behind the supplied
-`FloatRenderers`/`roundToInteger`/`writeShortFloat` observations remain the
-float realization boundary; source control flow and byte output are pinned
-and denoted in `EncoderFloatKeySource` and `EncoderFloatSearchSource`.
+`python/src/zigolean_dumps.zig`: the float-renderer row is a statement wall,
+not a proved theorem. `Zigolean.Theory.ZigSubset.Encoder.EncoderFloatBoundary`
+states the unproved `FloatRendererWall` over `ZigFloatSourceFunctions` and
+`FloatPrimitiveWall` over `FloatPrimitiveOps`, and its `floatRealizationGaps`
+names the missing facts and sources: the Zig 0.17.1
+`lib/zig/std/fmt/float.zig` (sha256
+`f7b3a6f4d28eceb55a0f54bef14f3fcfe0881f108711839491fbde591f4c9a2c`) `render`
+lines 55-80, `formatScientific` lines 195-259 and `binaryToDecimal` lines
+361-496, and the concrete IEEE-754 f64 primitives behind `roundToInteger` and
+`writeShortFloat` (Lean `Float.round` is opaque, `Float.Model` has no
+operation lemmas, and `FloatGlue` supplies only its five facts). Source
+control flow and byte output remain pinned and denoted in
+`EncoderFloatKeySource`, `EncoderFloatSearchSource` and `EncoderFloatSource`.
 The adapter traversal branch tree and container-copy capability branch are
 pinned and denoted over abstract CPython observations in
 `Zigolean.CPython.AdapterTraversalSource` and
@@ -69,7 +76,7 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "try self.appendBytes(text);"
       status := "wall"
-      reason := "Cursor.putFloat's appendBytes fallback uses the concrete std.fmt.float.render scientific renderer and the abstract f64 IEEE binary64 arithmetic/comparison/conversion primitives behind the FloatRenderers/roundToInteger/writeShortFloat observations; source control flow and byte output are pinned and denoted in EncoderFloatKeySource and EncoderFloatSearchSource" }
+      reason := "statement wall (not proved): EncoderFloatBoundary.FloatRendererWall/FloatPrimitiveWall and floatRealizationGaps name the missing facts and sources: Zig 0.17.1 lib/zig/std/fmt/float.zig sha256 f7b3a6f4d28eceb55a0f54bef14f3fcfe0881f108711839491fbde591f4c9a2c render lines 55-80, formatScientific 195-259, binaryToDecimal 361-496, and the concrete IEEE-754 f64 primitives behind roundToInteger/writeShortFloat (Lean Float.round opaque, Float.Model has no operation lemmas, FloatGlue only five facts); source control flow and bytes remain pinned and denoted in EncoderFloatKeySource, EncoderFloatSearchSource and EncoderFloatSource" }
   ]
 
 /-- Every row has a nonempty source, anchor, status and reason. -/

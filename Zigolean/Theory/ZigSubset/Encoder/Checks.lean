@@ -35,6 +35,7 @@ import Zigolean.CPython.DictWalkSource
 import Zigolean.CPython.KeyBodySource
 import Zigolean.Theory.ZigSubset.Encoder.EncoderFloatKeySource
 import Zigolean.Theory.ZigSubset.Encoder.EncoderFloatSearchSource
+import Zigolean.Theory.ZigSubset.Encoder.EncoderFloatBoundary
 import Zigolean.CPython.AdapterEntryClosure
 import Zigolean.CPython.AdapterTraversalSource
 import Zigolean.CPython.ContainerCapabilitySource
@@ -343,7 +344,8 @@ def encoderSliceDigests : List String :=
     snapshotNeededArraySha256, snapshotNeededDictSha256,
     encodeArrayAtSha256, encodeDictAtSha256, encodeArrayNestedSha256,
     encodeDictNestedSha256, writeValueCursorSha256, writeItemCursorSha256,
-    encodeValueSha256, uuidKeyBodySha256, enumKeyBodySha256 ]
+    encodeValueSha256, uuidKeyBodySha256, enumKeyBodySha256,
+    zigFloatSourceSha256 ]
 
 def digestShapeOk (s : String) : Bool :=
   s.length == 64 && s.all (fun c => ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f'))
