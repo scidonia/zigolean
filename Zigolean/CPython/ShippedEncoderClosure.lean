@@ -15,11 +15,19 @@ Explicit boundaries and non-claims:
   interpreter attribute/call/exception/copy semantics, allocator behavior, and
   the Zig compiler lowering remain external observations; this module does not
   prove them.
-* Row 1 remains an explicit wall in `Encoder.RefinementWalls`: the concrete
-  `std.fmt.float.render` scientific renderer and the abstract f64 IEEE binary64
-  arithmetic/comparison/conversion primitives behind the supplied
-  `FloatRenderers`/`roundToInteger`/`writeShortFloat` observations are not
-  closed here.
+* Row 1 remains an explicit statement wall, not a proved theorem, in
+  `Encoder.RefinementWalls`: `EncoderFloatBoundary.FloatRendererWall` over
+  `ZigFloatSourceFunctions` and `EncoderFloatBoundary.FloatPrimitiveWall` over
+  `FloatPrimitiveOps`, together with `EncoderFloatBoundary.floatRealizationGaps`,
+  name the missing facts and sources: the Zig 0.17.1
+  `lib/zig/std/fmt/float.zig` (sha256
+  `f7b3a6f4d28eceb55a0f54bef14f3fcfe0881f108711839491fbde591f4c9a2c`) `render`
+  lines 55-80, `formatScientific` lines 195-259 and `binaryToDecimal` lines
+  361-496, and the concrete IEEE-754 f64 primitives behind `roundToInteger`
+  and `writeShortFloat` (Lean `Float.round` is opaque, `Float.Model` has no
+  operation lemmas, and `FloatGlue` supplies only its five facts).  No wall
+  fact is added as a field of `ShippedEncoderSourceClosure`, and
+  `shippedEncoder_source_closure` does not assume any of them.
 * This is not a `RefinesSource` instance for the whole recursive walk or the
   CPython ABI calls; it composes the pinned branch and snapshot denotations.
 * Capability-gate claims follow the `NoNeedsSnapshotContinuation` discipline:
@@ -41,6 +49,7 @@ import Zigolean.CPython.Refcount
 import Zigolean.Theory.ZigSubset.Encoder.OptionsSource
 import Zigolean.Theory.ZigSubset.Encoder.Relation
 import Zigolean.Theory.ZigSubset.Encoder.Obligations
+import Zigolean.Theory.ZigSubset.Encoder.EncoderFloatBoundary
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -77,7 +86,14 @@ source branch denotations, the D1 option-bit reader, the CPython option-read
 trace, snapshot retain/release semantics, adapter dispatch mapping and retry
 linkage.  The CPython 3.12 x86-64 ABI, interpreter call semantics and Zig
 compiler lowering are external (X3/X4/X5); the float renderer row remains an
-explicit wall in `Encoder.RefinementWalls`.  No `RefinesSource` instance for
+explicit statement wall in `Encoder.RefinementWalls`, stated unproved as
+`EncoderFloatBoundary.FloatRendererWall`/`FloatPrimitiveWall` with the missing
+Zig 0.17.1 `lib/zig/std/fmt/float.zig` sha256
+`f7b3a6f4d28eceb55a0f54bef14f3fcfe0881f108711839491fbde591f4c9a2c` scientific
+slices and the concrete IEEE-754 f64 primitives named in
+`EncoderFloatBoundary.floatRealizationGaps`.  No wall fact is added as a field
+of `ShippedEncoderSourceClosure`, and `shippedEncoder_source_closure` does not
+assume it.  No `RefinesSource` instance for
 the whole recursive walk is claimed. -/
 structure ShippedEncoderSourceClosure : Prop where
   optionBits : ∀ bits : Nat,
