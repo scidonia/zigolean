@@ -164,4 +164,7 @@ set_option autoImplicit false
 #print axioms Zigolean.ParserProof.FusedRefinement.isAsciiSourceRefinement
 #print axioms Zigolean.ParserProof.FusedRefinement.shortUtf8SourceRefinement
 #print axioms Zigolean.ParserProof.FusedRefinement.tinyParserLeafSourceRefinement
+#print axioms Zigolean.ParserProof.FusedRefinement.skipWsSourceRefinement
+#print axioms Zigolean.ParserProof.FusedRefinement.tailCloseSourceRefinement
+#print axioms Zigolean.ParserProof.FusedRefinement.tinySkipWsSourceRefinement
 #print axioms Zigolean.ParserProof.FusedRefinement.walkLeafSourceRefinement

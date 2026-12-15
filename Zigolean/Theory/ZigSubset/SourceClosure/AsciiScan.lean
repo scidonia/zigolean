@@ -806,6 +806,211 @@ private def evalAscExpr (p : Program) (st : State) :
       | _, _ => none
   | _ => none
 
+private def evalAscExpr_state_aux (p : Program) (e : Expr) :
+    ∀ (st : State) (v : Val) (st' : State),
+      evalAscExpr p st e = some (v, st') → st' = st :=
+  match e with
+  | .unitLit _ => by
+      intro st v st' h
+      simp only [evalAscExpr, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      rfl
+  | .boolLit _ _ => by
+      intro st v st' h
+      simp only [evalAscExpr, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      rfl
+  | .intLit _ t n => by
+      intro st v st' h
+      simp only [evalAscExpr] at h
+      cases hv : Val.ofIntAt? t n with
+      | none => simp [hv] at h
+      | some x =>
+          simp only [hv, Option.map_some, Option.some.injEq,
+            Prod.mk.injEq] at h
+          obtain ⟨_, rfl⟩ := h
+          rfl
+  | .local _ x _ => by
+      intro st v st' h
+      simp only [evalAscExpr] at h
+      cases hl : Env.lookup st.env x with
+      | none => simp [hl] at h
+      | some b =>
+          simp only [hl, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨_, rfl⟩ := h
+          rfl
+  | .binop _ _ op a b => by
+      intro st v st' h
+      simp only [evalAscExpr] at h
+      cases ha : evalAscExpr p st a with
+      | none => simp [ha] at h
+      | some ra =>
+          obtain ⟨va, st1⟩ := ra
+          simp only [ha] at h
+          cases hb : evalAscExpr p st1 b with
+          | none => simp [hb] at h
+          | some rb =>
+              obtain ⟨vb, st2⟩ := rb
+              simp only [hb] at h
+              cases ho : evalBin op va vb with
+              | error f => simp [ho] at h
+              | ok v0 =>
+                  simp only [ho, Option.some.injEq, Prod.mk.injEq] at h
+                  obtain ⟨_, rfl⟩ := h
+                  exact (evalAscExpr_state_aux p b st1 vb st2 hb).trans
+                    (evalAscExpr_state_aux p a st va st1 ha)
+  | .cast _ k t a => by
+      intro st v st' h
+      simp only [evalAscExpr] at h
+      cases ha : evalAscExpr p st a with
+      | none => simp [ha] at h
+      | some ra =>
+          obtain ⟨va, st1⟩ := ra
+          simp only [ha] at h
+          cases hc : evalCast k t va with
+          | error f => simp [hc] at h
+          | ok v0 =>
+              simp only [hc, Option.some.injEq, Prod.mk.injEq] at h
+              obtain ⟨_, rfl⟩ := h
+              exact evalAscExpr_state_aux p a st va st1 ha
+  | .index _ _ base idx => by
+      intro st v st' h
+      simp only [evalAscExpr] at h
+      cases hbase : evalAscExpr p st base with
+      | none => simp [hbase] at h
+      | some rb =>
+          obtain ⟨vb, st1⟩ := rb
+          simp only [hbase] at h
+          cases hidx : evalAscExpr p st1 idx with
+          | none => simp [hidx] at h
+          | some ri =>
+              obtain ⟨vi, st2⟩ := ri
+              simp only [hidx] at h
+              cases hev : evalIndex st2.heap vb vi with
+              | error f => simp [hev] at h
+              | ok v0 =>
+                  simp only [hev, Option.some.injEq, Prod.mk.injEq] at h
+                  obtain ⟨_, rfl⟩ := h
+                  exact (evalAscExpr_state_aux p idx st1 vi st2 hidx).trans
+                    (evalAscExpr_state_aux p base st vb st1 hbase)
+  | .deref _ _ a => by
+      intro st v st' h
+      simp only [evalAscExpr] at h
+      cases ha : evalAscExpr p st a with
+      | none => simp [ha] at h
+      | some ra =>
+          obtain ⟨va, st1⟩ := ra
+          simp only [ha] at h
+          cases va with
+          | singlePtr d elem =>
+              cases hr : PtrOps.readElem? d elem st1.heap with
+              | error f => simp [evalAscExpr, ha, hr] at h
+              | ok v0 =>
+                  simp only [evalAscExpr, ha, hr, Option.some.injEq,
+                    Prod.mk.injEq] at h
+                  obtain ⟨_, rfl⟩ := h
+                  exact evalAscExpr_state_aux p a st (.singlePtr d elem) st1 ha
+          | manyPtr d elem =>
+              cases hr : PtrOps.readElem? d elem st1.heap with
+              | error f => simp [evalAscExpr, ha, hr] at h
+              | ok v0 =>
+                  simp only [evalAscExpr, ha, hr, Option.some.injEq,
+                    Prod.mk.injEq] at h
+                  obtain ⟨_, rfl⟩ := h
+                  exact evalAscExpr_state_aux p a st (.manyPtr d elem) st1 ha
+          | _ => simp [evalAscExpr, ha] at h
+  | .builtin _ ty b args => by
+      intro st v st' h
+      cases b with
+      | splat =>
+          cases args with
+          | nil => simp [evalAscExpr] at h
+          | cons arg rest =>
+              cases rest with
+              | cons _ _ => simp [evalAscExpr] at h
+              | nil =>
+                  simp only [evalAscExpr] at h
+                  cases ha : evalAscExpr p st arg with
+                  | none => simp [ha] at h
+                  | some ra =>
+                      obtain ⟨va, st1⟩ := ra
+                      simp only [ha] at h
+                      cases ty with
+                      | vector n elem =>
+                          by_cases hty : va.hasTy elem = true
+                          · simp only [evalAscExpr, ha, hty, if_true,
+                              Option.some.injEq, Prod.mk.injEq] at h
+                            obtain ⟨_, rfl⟩ := h
+                            exact evalAscExpr_state_aux p arg st va st1 ha
+                          · have hty' : va.hasTy elem = false := by
+                              cases hh : va.hasTy elem <;> simp_all
+                            simp [evalAscExpr, ha, hty'] at h
+                      | _ => simp [evalAscExpr, ha] at h
+      | reduceOr =>
+          cases args with
+          | nil => simp [evalAscExpr] at h
+          | cons arg rest =>
+              cases rest with
+              | cons _ _ => simp [evalAscExpr] at h
+              | nil =>
+                  simp only [evalAscExpr] at h
+                  cases ha : evalAscExpr p st arg with
+                  | none => simp [ha] at h
+                  | some ra =>
+                      obtain ⟨va, st1⟩ := ra
+                      simp only [ha] at h
+                      cases ty with
+                      | int s w =>
+                          cases s with
+                          | true => simp [evalAscExpr, ha] at h
+                          | false =>
+                              cases va with
+                              | vector e xs =>
+                                  by_cases heq : (e == .int false w) = true
+                                  · cases hv : vectorOrNat w xs with
+                                    | none => simp [evalAscExpr, ha, heq, hv] at h
+                                    | some m =>
+                                        simp only [evalAscExpr, ha, heq, hv,
+                                          if_true, Option.some.injEq,
+                                          Prod.mk.injEq] at h
+                                        obtain ⟨_, rfl⟩ := h
+                                        exact evalAscExpr_state_aux p arg st
+                                          (.vector e xs) st1 ha
+                                  · have heq' : (e == .int false w) = false := by
+                                      cases hh : (e == .int false w) <;> simp_all
+                                    simp [evalAscExpr, ha, heq'] at h
+                              | _ => simp [evalAscExpr, ha] at h
+                      | _ => simp [evalAscExpr, ha] at h
+      | _ => simp [evalAscExpr] at h
+  | .f64Lit _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .strLit _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .errLit _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .nullLit _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .undefinedLit _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .unop _ _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .len _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .subslice _ _ _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .field _ _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .unwrapOpt _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .orelseE _ _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .catchE _ _ _ _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .tryE _ _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .switchE _ _ _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .ifE _ _ _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .call _ _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .callExtern _ _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .callIndirect _ _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .typeRef _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .structLit _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .arrayLit _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .addrOf _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .comptimeConst _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+  | .tableConst _ _ _ => by intro st v st' h; simp [evalAscExpr] at h
+
+private theorem evalAscExpr_state (p : Program) (st st' : State) (e : Expr) (v : Val)
+    (h : evalAscExpr p st e = some (v, st')) : st' = st :=
+  evalAscExpr_state_aux p e st v st' h
+
 private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
     ∀ (fuel : Nat) (e : Expr) (st : State) (v : Val) (st' : State),
       ascExprDepth e ≤ fuel →
@@ -873,10 +1078,14 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
                           simp only [ho, Option.some.injEq,
                             Prod.mk.injEq] at he
                           obtain ⟨rfl, rfl⟩ := he
-                          have hRa := ih K (Nat.lt_succ_self K) a st va st1 hda ha
-                          have hRb := ih K (Nat.lt_succ_self K) b st1 vb st2 hdb hb
-                          rw [runTask.eq_def]
-                          simp [evalThen, TaskRes.asEval, hRa, hRb, ho]
+                          have hst1 : st1 = st := evalAscExpr_state p st st1 a va ha
+                          have hst2 : st2 = st1 := evalAscExpr_state p st1 st2 b vb hb
+                          subst st1
+                          subst st2
+                          have hRa := ih K (Nat.lt_succ_self K) a st va st hda ha
+                          have hRb := ih K (Nat.lt_succ_self K) b st vb st hdb hb
+                          exact runTask_expr_binop p o K st s ty op a b va vb v0
+                            hRa hRb ho
           | cast s k t a =>
               simp only [ascExprDepth] at hd
               have hda : ascExprDepth a ≤ K := by omega

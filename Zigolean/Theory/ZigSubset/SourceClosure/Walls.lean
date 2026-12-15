@@ -81,7 +81,7 @@ def wallRows : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "self.ensure(max_short_float);"
       status := "wall"
-      reason := "method-call receiver resolution is not modeled" },
+      reason := "the dumps Buffer method slice is not source-encoded; supplied-signature method-call lowering is modeled, but the slice also uses buffer/float forms outside the source subset" },
     { kind := .methodReceiver
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "owner.grow(owner.ctx, self.heap, self.len, new_cap) orelse"
@@ -350,7 +350,7 @@ def remainingUnsupported : List String :=
     "signed bitwise operators, division/remainder, and arithmetic forms outside the admitted unsigned arithmetic and scalar-pointer addition subset",
     "SIMD forms beyond the admitted lane-wise vector subset (indexed vector-pointer loads, vector memory stores, vector reductions other than @reduce(.Or, …) on unsigned vectors, vector arithmetic, and bitCast other than boolean-vector to same-width unsigned integer), @clz and vector @ctz, @intFromBool, @memcpy/@memset",
     "std.* library semantics, @import/@export, variadic externs and C calling conventions",
-    "method receivers, nested-aggregate or non-core pointer field reads/writes and layouts, labelled blocks, slice for-loops and runtime aggregate layout",
+    "function-pointer owner method calls and method dispatch beyond supplied-signature receiver-first lowering, nested-aggregate or non-core pointer field reads/writes and layouts, labelled blocks, slice for-loops and runtime aggregate layout",
     "atomics/volatile access, anytype/comptime type generics, and computed table initializers" ]
 
 /-- The wall manifest is non-empty. -/

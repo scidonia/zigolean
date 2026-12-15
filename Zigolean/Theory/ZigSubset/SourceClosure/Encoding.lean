@@ -258,6 +258,10 @@ partial def inferEncTy (ctx : EncCtx)
           match ctx.funcSigs.find? (fun p => p.1 == n) with
           | some (_, _, _, ret) => some ret
           | none => none
+      | .field _ _ name =>
+          match ctx.funcSigs.find? (fun p => p.1 == name) with
+          | some (_, _, (_ :: _), ret) => some ret
+          | _ => none
       | _ => none
   | .orelseExpr _ e _ =>
       match inferEncTy ctx e with
@@ -335,6 +339,25 @@ private def encSwitchPat? (ctx : EncCtx) (scrutTy : Ty)
       | some v => some (.intExact v)
       | none => none
 
+private def encCallResult (sp : Span) (fid : Nat) (ret : Ty)
+    (aes : List Expr) (expected : Option Ty) : Except String (Expr × Ty) :=
+  let res : Expr := .call sp fid ret aes
+  match expected with
+  | none => .ok (res, ret)
+  | some t =>
+      if ret == t then .ok (res, ret)
+      else if castOK .ascribe ret t then
+        .ok (.cast sp .ascribe t res, t)
+      else .error s!"call result {reprStr ret} where {reprStr t} expected"
+
+private def callSig? (ctx : EncCtx)
+    (callee : Zigolean.JsonSurface.Syntax.Expr) :
+    Option (String × Nat × List Ty × Ty) :=
+  match callee with
+  | .ident _ n => ctx.funcSigs.find? (fun p => p.1 == n)
+  | .field _ _ n => ctx.funcSigs.find? (fun p => p.1 == n)
+  | _ => none
+
 partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
     (e : Zigolean.JsonSurface.Syntax.Expr) : Except String (Expr × Ty) :=
   let sp := if top then ctx.spans.topExprSpan else ctx.spans.exprSpan
@@ -390,37 +413,43 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
           | .error msg, _ => .error msg
           | _, .error msg => .error msg
   | .call _ callee args =>
-      let target : Option (String × Nat × List Ty × Ty × List Zigolean.JsonSurface.Syntax.Expr) :=
-        match callee with
-        | .ident _ n =>
-            match ctx.funcSigs.find? (fun p => p.1 == n) with
-            | some (_, fid, ps, ret) => some (n, fid, ps, ret, args.toList)
-            | none => none
-        | _ => none
-      match target with
-      | none => .error "unsupported call target in Z0 source encoder"
-      | some (name, fid, ps, ret, argExprs) =>
-          if argExprs.length ≠ ps.length then
-            .error s!"call {name} arity mismatch"
-          else
-            let step : Zigolean.JsonSurface.Syntax.Expr × Ty → Except String Expr :=
-              fun xt =>
-                match encodeEncExpr ctx false (some xt.2) xt.1 with
+      let step : Zigolean.JsonSurface.Syntax.Expr × Ty → Except String Expr :=
+        fun xt =>
+          match encodeEncExpr ctx false (some xt.2) xt.1 with
+          | .error msg => .error msg
+          | .ok (xe, xety) =>
+              if xety == xt.2 then .ok xe
+              else .error "call argument type mismatch in Z0 source encoder"
+      match callee with
+      | .ident _ n =>
+          match ctx.funcSigs.find? (fun p => p.1 == n) with
+          | none => .error "unsupported call target in Z0 source encoder"
+          | some (_, fid, ps, ret) =>
+              if args.size ≠ ps.length then
+                .error s!"call {n} arity mismatch"
+              else
+                match (args.toList.zip ps).mapM step with
                 | .error msg => .error msg
-                | .ok (xe, xety) =>
-                    if xety == xt.2 then .ok xe
-                    else .error "call argument type mismatch in Z0 source encoder"
-            match (argExprs.zip ps).mapM step with
-            | .error msg => .error msg
-            | .ok aes =>
-                let res : Expr := .call sp fid ret aes
-                match expected with
-                | none => .ok (res, ret)
-                | some t =>
-                    if ret == t then .ok (res, ret)
-                    else if castOK .ascribe ret t then
-                      .ok (.cast sp .ascribe t res, t)
-                    else .error s!"call result {reprStr ret} where {reprStr t} expected"
+                | .ok aes => encCallResult sp fid ret aes expected
+      | .field _ recv name =>
+          match ctx.funcSigs.find? (fun p => p.1 == name) with
+          | none => .error "unsupported call target in Z0 source encoder"
+          | some (_, fid, (rty :: rest), ret) =>
+              if args.size ≠ rest.length then
+                .error s!"call {name} arity mismatch"
+              else
+                match encodeEncExpr ctx false (some rty) recv with
+                | .error msg => .error msg
+                | .ok (recvE, recvTy) =>
+                    if recvTy == rty then
+                      match (args.toList.zip rest).mapM step with
+                      | .error msg => .error msg
+                      | .ok argEs =>
+                          encCallResult sp fid ret (recvE :: argEs) expected
+                    else .error "method receiver type mismatch in Z0 source encoder"
+          | some (_, _, [], _) =>
+              .error "method call on function with no receiver parameter"
+      | _ => .error "unsupported call target in Z0 source encoder"
   | .ident _ n =>
       match lookupLocal ctx n with
       | some p =>
@@ -982,7 +1011,21 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
             | .ok r => .ok r
             | .error msg =>
                 match ctx.retTy with
-                | .errorUnion _ ok => encodeEncExpr ctx true (some ok) e
+                | .errorUnion retErrs ok =>
+                    match encodeEncExpr ctx true (some ok) e with
+                    | .ok r => .ok r
+                    | .error msgOk =>
+                        match e with
+                        | .call _ callee _ =>
+                            match callSig? ctx callee with
+                            | some (_, _, _, .errorUnion errs' .unit) =>
+                                if errs'.subset retErrs then
+                                  match encodeEncExpr ctx true none e with
+                                  | .ok r => .ok r
+                                  | .error msgCall => .error msgCall
+                                else .error msgOk
+                            | _ => .error msgOk
+                        | _ => .error msgOk
                 | _ => .error msg
           match enc with
           | .error msg => .error msg

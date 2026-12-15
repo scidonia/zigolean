@@ -793,11 +793,33 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
           | some b => .ev (.ok b.val st)
           | none => .ev (.fault (.unboundLocal x))
       | .binop _ _ op a b =>
-          evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
-            evalThen (runTask p o fuel (.expr st' b)) (fun vb st'' =>
-              match evalBin op va vb with
-              | .ok v => .ev (.ok v st'')
-              | .error f => .ev (.fault f)))
+          match op with
+          | .and =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                match va.asBool? with
+                | some false => .ev (.ok (.scalar (.bool false)) st')
+                | some true =>
+                    evalThen (runTask p o fuel (.expr st' b)) (fun vb st'' =>
+                      match vb.asBool? with
+                      | some y => .ev (.ok (.scalar (.bool y)) st'')
+                      | none => .ev (.fault .typeMismatch))
+                | none => .ev (.fault .typeMismatch))
+          | .or =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                match va.asBool? with
+                | some true => .ev (.ok (.scalar (.bool true)) st')
+                | some false =>
+                    evalThen (runTask p o fuel (.expr st' b)) (fun vb st'' =>
+                      match vb.asBool? with
+                      | some y => .ev (.ok (.scalar (.bool y)) st'')
+                      | none => .ev (.fault .typeMismatch))
+                | none => .ev (.fault .typeMismatch))
+          | _ =>
+              evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
+                evalThen (runTask p o fuel (.expr st' b)) (fun vb st'' =>
+                  match evalBin op va vb with
+                  | .ok v => .ev (.ok v st'')
+                  | .error f => .ev (.fault f)))
       | .unop _ _ op a =>
           evalThen (runTask p o fuel (.expr st a)) (fun va st' =>
             match evalUn op va with
@@ -1304,6 +1326,54 @@ private theorem vectorBoolNatAux_bound (i : Nat) (xs : List Val) (m : Nat)
       | enum _ _ _ => simp [vectorBoolNatAux] at h
       | strct _ _ => simp [vectorBoolNatAux] at h
       | fnPtr _ _ => simp [vectorBoolNatAux] at h
+
+/-- A lazy logical `and` whose left operand evaluates to `false` returns `false`
+without evaluating the right operand. -/
+theorem runTask_binop_and_false (p : Program) (o : ExternOracle) (fuel : Nat)
+    (st st' : State) (s : Span) (ty : Ty) (a b : Expr)
+    (ha : runTask p o fuel (.expr st a) =
+      .ev (.ok (.scalar (.bool false)) st')) :
+    runTask p o (fuel + 1) (.expr st (.binop s ty .and a b)) =
+      .ev (.ok (.scalar (.bool false)) st') := by
+  rw [runTask.eq_def]
+  simp [evalThen, TaskRes.asEval, ha, Val.asBool?]
+
+/-- A lazy logical `and` whose left operand evaluates to `true` evaluates the
+right operand at the same fuel and returns its boolean value. -/
+theorem runTask_binop_and_true (p : Program) (o : ExternOracle) (fuel : Nat)
+    (st st' st'' : State) (s : Span) (ty : Ty) (a b : Expr) (y : Bool)
+    (ha : runTask p o fuel (.expr st a) =
+      .ev (.ok (.scalar (.bool true)) st'))
+    (hb : runTask p o fuel (.expr st' b) =
+      .ev (.ok (.scalar (.bool y)) st'')) :
+    runTask p o (fuel + 1) (.expr st (.binop s ty .and a b)) =
+      .ev (.ok (.scalar (.bool y)) st'') := by
+  rw [runTask.eq_def]
+  simp [evalThen, TaskRes.asEval, ha, Val.asBool?, hb]
+
+/-- A lazy logical `or` whose left operand evaluates to `true` returns `true`
+without evaluating the right operand. -/
+theorem runTask_binop_or_true (p : Program) (o : ExternOracle) (fuel : Nat)
+    (st st' : State) (s : Span) (ty : Ty) (a b : Expr)
+    (ha : runTask p o fuel (.expr st a) =
+      .ev (.ok (.scalar (.bool true)) st')) :
+    runTask p o (fuel + 1) (.expr st (.binop s ty .or a b)) =
+      .ev (.ok (.scalar (.bool true)) st') := by
+  rw [runTask.eq_def]
+  simp [evalThen, TaskRes.asEval, ha, Val.asBool?]
+
+/-- A lazy logical `or` whose left operand evaluates to `false` evaluates the
+right operand at the same fuel and returns its boolean value. -/
+theorem runTask_binop_or_false (p : Program) (o : ExternOracle) (fuel : Nat)
+    (st st' st'' : State) (s : Span) (ty : Ty) (a b : Expr) (y : Bool)
+    (ha : runTask p o fuel (.expr st a) =
+      .ev (.ok (.scalar (.bool false)) st'))
+    (hb : runTask p o fuel (.expr st' b) =
+      .ev (.ok (.scalar (.bool y)) st'')) :
+    runTask p o (fuel + 1) (.expr st (.binop s ty .or a b)) =
+      .ev (.ok (.scalar (.bool y)) st'') := by
+  rw [runTask.eq_def]
+  simp [evalThen, TaskRes.asEval, ha, Val.asBool?, hb]
 
 theorem vectorBoolNat_lt (xs : List Val) (w m : Nat)
     (h : vectorBoolNat xs = some m) (hlen : xs.length ≤ w) :

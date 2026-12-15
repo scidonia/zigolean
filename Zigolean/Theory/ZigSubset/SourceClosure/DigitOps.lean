@@ -238,6 +238,149 @@ private def evalDExpr (p : Program) (st : State) : Expr → Option (Val × State
           | none => none
   | _ => none
 
+private def evalDExpr_state_aux (p : Program) (e : Expr) :
+    ∀ (st : State) (v : Val) (st' : State),
+      evalDExpr p st e = some (v, st') → st' = st :=
+  match e with
+  | .unitLit _ => by
+      intro st v st' h
+      simp only [evalDExpr, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      rfl
+  | .boolLit _ _ => by
+      intro st v st' h
+      simp only [evalDExpr, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      rfl
+  | .intLit _ t n => by
+      intro st v st' h
+      simp only [evalDExpr] at h
+      cases hv : Val.ofIntAt? t n with
+      | none => simp [hv] at h
+      | some x =>
+          simp only [hv, Option.map_some, Option.some.injEq,
+            Prod.mk.injEq] at h
+          obtain ⟨_, rfl⟩ := h
+          rfl
+  | .local _ x _ => by
+      intro st v st' h
+      simp only [evalDExpr] at h
+      cases hl : Env.lookup st.env x with
+      | none => simp [hl] at h
+      | some b =>
+          simp only [hl, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨_, rfl⟩ := h
+          rfl
+  | .binop _ _ op a b => by
+      intro st v st' h
+      simp only [evalDExpr] at h
+      cases ha : evalDExpr p st a with
+      | none => simp [ha] at h
+      | some ra =>
+          obtain ⟨va, st1⟩ := ra
+          simp only [ha] at h
+          cases hb : evalDExpr p st1 b with
+          | none => simp [hb] at h
+          | some rb =>
+              obtain ⟨vb, st2⟩ := rb
+              simp only [hb] at h
+              cases ho : evalBin op va vb with
+              | error f => simp [ho] at h
+              | ok v0 =>
+                  simp only [ho, Option.some.injEq, Prod.mk.injEq] at h
+                  obtain ⟨_, rfl⟩ := h
+                  exact (evalDExpr_state_aux p b st1 vb st2 hb).trans
+                    (evalDExpr_state_aux p a st va st1 ha)
+  | .unop _ _ op a => by
+      intro st v st' h
+      simp only [evalDExpr] at h
+      cases ha : evalDExpr p st a with
+      | none => simp [ha] at h
+      | some ra =>
+          obtain ⟨va, st1⟩ := ra
+          simp only [ha] at h
+          cases hu : evalUn op va with
+          | error f => simp [hu] at h
+          | ok v0 =>
+              simp only [hu, Option.some.injEq, Prod.mk.injEq] at h
+              obtain ⟨_, rfl⟩ := h
+              exact evalDExpr_state_aux p a st va st1 ha
+  | .cast _ k t a => by
+      intro st v st' h
+      simp only [evalDExpr] at h
+      cases ha : evalDExpr p st a with
+      | none => simp [ha] at h
+      | some ra =>
+          obtain ⟨va, st1⟩ := ra
+          simp only [ha] at h
+          cases hc : evalCast k t va with
+          | error f => simp [hc] at h
+          | ok v0 =>
+              simp only [hc, Option.some.injEq, Prod.mk.injEq] at h
+              obtain ⟨_, rfl⟩ := h
+              exact evalDExpr_state_aux p a st va st1 ha
+  | .ifE _ _ c a b => by
+      intro st v st' h
+      simp only [evalDExpr] at h
+      cases hc : evalDExpr p st c with
+      | none => simp [hc] at h
+      | some rc =>
+          obtain ⟨vc, st1⟩ := rc
+          simp only [hc] at h
+          cases hb : vc.asBool? with
+          | none => simp [hb] at h
+          | some bv =>
+              cases bv with
+              | true =>
+                  simp only [hb] at h
+                  cases ha : evalDExpr p st1 a with
+                  | none => simp [ha] at h
+                  | some ra =>
+                      obtain ⟨va, st2⟩ := ra
+                      simp only [ha, Option.some.injEq, Prod.mk.injEq] at h
+                      obtain ⟨_, rfl⟩ := h
+                      exact (evalDExpr_state_aux p a st1 va st2 ha).trans
+                        (evalDExpr_state_aux p c st vc st1 hc)
+              | false =>
+                  simp only [hb] at h
+                  cases hb' : evalDExpr p st1 b with
+                  | none => simp [hb'] at h
+                  | some rb =>
+                      obtain ⟨vb, st2⟩ := rb
+                      simp only [hb', Option.some.injEq, Prod.mk.injEq] at h
+                      obtain ⟨_, rfl⟩ := h
+                      exact (evalDExpr_state_aux p b st1 vb st2 hb').trans
+                        (evalDExpr_state_aux p c st vc st1 hc)
+  | .f64Lit _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .strLit _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .errLit _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .nullLit _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .undefinedLit _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .index _ _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .len _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .subslice _ _ _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .field _ _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .unwrapOpt _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .orelseE _ _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .catchE _ _ _ _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .tryE _ _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .switchE _ _ _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .call _ _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .callExtern _ _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .callIndirect _ _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .builtin _ _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .typeRef _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .structLit _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .arrayLit _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .addrOf _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .deref _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .comptimeConst _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+  | .tableConst _ _ _ => by intro st v st' h; simp [evalDExpr] at h
+
+private theorem evalDExpr_state (p : Program) (st st' : State) (e : Expr) (v : Val)
+    (h : evalDExpr p st e = some (v, st')) : st' = st :=
+  evalDExpr_state_aux p e st v st' h
+
 private theorem evalDExpr_local (p : Program) (st : State) (x : LocalId) (ty : Ty)
     (b : Binding) (h : Env.lookup st.env x = some b) :
     evalDExpr p st (.local s100 x ty) = some (b.val, st) := by
@@ -353,10 +496,14 @@ private theorem runTask_expr_evalD (p : Program) (o : ExternOracle) :
                       simp only [ha, hb, ho, Option.some.injEq,
                         Prod.mk.injEq] at he
                       obtain ⟨rfl, rfl⟩ := he
-                      have hRa := ih a st va st1 hda ha
-                      have hRb := ih b st1 vb st2 hdb hb
-                      rw [runTask.eq_def]
-                      simp [evalThen, TaskRes.asEval, hRa, hRb, ho]
+                      have hst1 : st1 = st := evalDExpr_state p st st1 a va ha
+                      have hst2 : st2 = st1 := evalDExpr_state p st1 st2 b vb hb
+                      subst st1
+                      subst st2
+                      have hRa := ih a st va st hda ha
+                      have hRb := ih b st vb st hdb hb
+                      exact runTask_expr_binop p o F st s ty op a b va vb v0
+                        hRa hRb ho
       | unop s ty op a =>
           simp only [exprDepthD] at hd
           have hda : exprDepthD a ≤ F := by omega
