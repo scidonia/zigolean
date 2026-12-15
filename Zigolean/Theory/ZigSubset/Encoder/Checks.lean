@@ -36,6 +36,9 @@ import Zigolean.CPython.KeyBodySource
 import Zigolean.Theory.ZigSubset.Encoder.EncoderFloatKeySource
 import Zigolean.Theory.ZigSubset.Encoder.EncoderFloatSearchSource
 import Zigolean.CPython.AdapterEntryClosure
+import Zigolean.CPython.AdapterTraversalSource
+import Zigolean.CPython.ContainerCapabilitySource
+import Zigolean.CPython.ShippedEncoderClosure
 
 open Zigolean.Theory.ZigSubset.Encoder
 open Zigolean.CPython
@@ -81,6 +84,8 @@ def encoderDumpsAnchors : List String :=
     "extern fn malloc(n: usize) ?*anyopaque;",
     "extern fn free(p: ?*anyopaque) void;",
     "pub const scalar_room = 64;",
+    "pub const max_depth: usize = 1024;",
+    "pub const key_text_cap = 40;",
     "const max_u32: u64 = 0xFFFF_FFFF;",
     "const max_short_float = 32;",
     -- Buffer, growth, and the single-byte/append writers.
@@ -259,6 +264,30 @@ def adapterAnchors : List String :=
     bytesSinkSourceText,
     dictWalkerSourceText,
     keyBodySourceText,
+    "const reserve_per_array_item: usize = 16;",
+    "const reserve_per_map_entry: usize = 40;",
+    "const reserve_per_int_item: usize = 6;",
+    "const local_cursor_min: usize = 32;",
+    "const reserve_min_members: usize = 64;",
+    dateTimeHasTzSourceText,
+    encodeUuidAtSourceText,
+    encodeEnumAtSourceText,
+    encodeDataclassAtSourceText,
+    encodeAdapterSourceText,
+    encodeAdapterAtSourceText,
+    encodeDataclassMembersAtSourceText,
+    valueMayRunPythonSourceText,
+    snapshotNeededArraySourceText,
+    snapshotNeededDictSourceText,
+    encodeArrayAtSourceText,
+    encodeDictAtSourceText,
+    encodeArrayNestedSourceText,
+    encodeDictNestedSourceText,
+    writeValueCursorSourceText,
+    writeItemCursorSourceText,
+    encodeValueSourceText,
+    uuidKeyBodySourceText,
+    enumKeyBodySourceText,
     typeNameSourceText,
     pyDumpsSourceText ]
 
@@ -307,7 +336,14 @@ def encoderSliceDigests : List String :=
     bytesSinkReadyDeclSha256, verifyBytesSinkSha256, bytesSinkSha256,
     dictWalkerSha256, keyBodySha256,
     keyFloatTextSha256, roundToIntegerSha256, writeShortFloatSha256,
-    typeNameSha256, pyDumpsSha256 ]
+    typeNameSha256, pyDumpsSha256,
+    dateTimeHasTzSha256, encodeUuidAtSha256, encodeEnumAtSha256,
+    encodeDataclassAtSha256, encodeAdapterSha256, encodeAdapterAtSha256,
+    encodeDataclassMembersAtSha256, valueMayRunPythonSha256,
+    snapshotNeededArraySha256, snapshotNeededDictSha256,
+    encodeArrayAtSha256, encodeDictAtSha256, encodeArrayNestedSha256,
+    encodeDictNestedSha256, writeValueCursorSha256, writeItemCursorSha256,
+    encodeValueSha256, uuidKeyBodySha256, enumKeyBodySha256 ]
 
 def digestShapeOk (s : String) : Bool :=
   s.length == 64 && s.all (fun c => ('0' ≤ c && c ≤ '9') || ('a' ≤ c && c ≤ 'f'))
