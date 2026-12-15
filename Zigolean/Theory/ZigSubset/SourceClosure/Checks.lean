@@ -22,6 +22,10 @@ import Zigolean.Theory.ZigSubset.SourceClosure.Utf8Tail
 import Zigolean.Theory.ZigSubset.SourceClosure.AsciiScan
 import Zigolean.Theory.ZigSubset.SourceClosure.ShortUtf8
 import Zigolean.Theory.ZigSubset.SourceClosure.WalkLeaves
+import Zigolean.Theory.ZigSubset.SourceClosure.ParserHeap
+import Zigolean.Theory.ZigSubset.SourceClosure.SkipWs
+import Zigolean.Theory.ZigSubset.SourceClosure.TailClose
+import Zigolean.Theory.ZigSubset.SourceClosure.TinyParser
 import Zigolean.Theory.ZigSubset.SourceClosure.Features
 import Zigolean.Theory.ZigSubset.SourceClosure.FeatureForms
 import Zigolean.Theory.ZigSubset.SourceClosure.BuilderScalars
@@ -516,5 +520,12 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms fieldInc_program_wf
 #print axioms witness_fieldRead_offset8
 #print axioms witness_fieldRead_pointerField_zero
+#print axioms skipWs_program_wf
+#print axioms skipWs_program_denotation
+#print axioms tailClose_program_wf
+#print axioms tailClose_program_denotation
+#print axioms tinyIsRunEnd_program_denotation
+#print axioms tinySkipWs_program_wf
+#print axioms tinySkipWs_program_denotation
 
 end Zigolean.Theory.ZigSubset.SourceClosure

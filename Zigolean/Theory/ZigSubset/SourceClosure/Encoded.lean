@@ -9,9 +9,10 @@ range, source text, and SHA-256) and a Z0 `Func` produced at build time by
 the recorded Z0 program; `Checks.lean` checks each slice text at its recorded
 line range, and the recorded SHA-256 digests are verified out of band
 (`sed -n 'start,endp' file | sha256sum`); the denotation theorems below prove
-what those programs compute where present. The `Parser.skipWs` pin currently
-has an encoding guard and an `isWs` callee theorem only; its own denotation is
-open. The parser/encoder is not a verified Zig compiler; it establishes the
+what those programs compute where present. The `Parser.skipWs`,
+`Parser.tailClose`, and `tiny_ext` `skipWs`/`isRunEnd` pins have encoding
+guards and source denotations in `SkipWs`, `TailClose`, and `TinyParser`. The
+parser/encoder is not a verified Zig compiler; it establishes the
 source-AST-to-Z0 link for these slices only.
 -/
 import Zigolean.Theory.ZigSubset.SourceClosure.Encoding
@@ -194,6 +195,26 @@ def skipWsFusedSourceText : String :=
   "            self.i = i;\n" ++
   "        }\n" ++
   "    }\n"
+
+def tailCloseFusedSourceText : String :=
+  "    fn tailClose(self: *Parser, start: u64) ScanError!u64 {\n" ++
+  "        const d = self.doc;\n" ++
+  "        const n = self.n;\n" ++
+  "        var j = start;\n" ++
+  "        while (j < n) {\n" ++
+  "            const c = d[@intCast(j)];\n" ++
+  "            if (c == '\"') return j;\n" ++
+  "            if (c == '\\\\') {\n" ++
+  "                j += 2;\n" ++
+  "                continue;\n" ++
+  "            }\n" ++
+  "            j += 1;\n" ++
+  "        }\n" ++
+  "        return self.fail(sink.reason_unexpected_end, self.i);\n" ++
+  "    }\n"
+
+def sinkReasonUnexpectedEndSourceText : String :=
+  "pub const reason_unexpected_end: c_int = 1;\n"
 
 def neLitSinkSourceText : String :=
   "inline fn neLit(q: [*]const u8, n: u64, lit: u64, ln: u32, ei: *u64) bool {\n" ++
@@ -481,6 +502,24 @@ def tinyIsDigitSourceText : String :=
   "    return c >= '0' and c <= '9';\n" ++
   "}\n"
 
+def tinyFieldsSourceText : String :=
+  "const Tiny = struct {\n" ++
+  "    doc: [*]const u8,\n" ++
+  "    n: u64,\n" ++
+  "    i: u64 = 0,\n"
+
+def tinySkipWsSourceText : String :=
+  "    fn skipWs(self: *Tiny) void {\n" ++
+  "        const d = self.doc;\n" ++
+  "        const n = self.n;\n" ++
+  "        var i = self.i;\n" ++
+  "        while (i < n) {\n" ++
+  "            if (!isWs(d[@intCast(i)])) break;\n" ++
+  "            i += 1;\n" ++
+  "        }\n" ++
+  "        self.i = i;\n" ++
+  "    }\n"
+
 def walkLoadsErrorSourceText : String :=
   "const loads_error = extern struct {\n" ++
   "    result: c_int,\n" ++
@@ -597,6 +636,10 @@ def failDepthFusedSha256 : String :=
   "ee5dd6bcb8044de8ad7cc952f0d951d691432e57fa2e3d6d466531eed0e97bf5"
 def skipWsFusedSha256 : String :=
   "190a592c207eb27b02af08f1b01b2ad25510061e53236f641a40e333a9eeebc4"
+def tailCloseFusedSha256 : String :=
+  "ce217357b6740666355ff511322780e1de73e6409d08dbca0ba974ebb851d4be"
+def sinkReasonUnexpectedEndSha256 : String :=
+  "1f282e2043eb73106fd2213c3af99104254a4cc3f0f3ea7985afc7530d9e590c"
 def neLitSinkSha256 : String :=
   "95428b06bb0718a133e3e435ca7ea78b9a2320ac683ae2b30a402e21ebe4e16a"
 def hasNoncharByteSinkSha256 : String :=
@@ -637,6 +680,10 @@ def tinyIsWsSha256 : String :=
   "2766070736146b3e7136a596059b7dfbf69ab4a9ec7617ddd1b21de0b924f96c"
 def tinyIsDigitSha256 : String :=
   "04a10726b3b14399830b39be6dd19127583ba07d6fe20a372fdf37c461c79f9e"
+def tinyFieldsSha256 : String :=
+  "4fe0d8918fbd0a2d781f44d2452e7cc22fbf71738dfa5b4a0588344e03342e62"
+def tinySkipWsSha256 : String :=
+  "d203c9398c369c9e9bd5d61e4fbc280f6b65b0d06941fd69285d01e03a267bb4"
 def walkConstantsSha256 : String :=
   "ae9065a08426722f8ae1c3ad7b891b1642afc33c3ffcaa92ffeba2a2151b46f9"
 def walkLoadsErrorSha256 : String :=
@@ -756,8 +803,12 @@ def sourcePins : List SourcePin :=
       failDepthFusedSourceText, failDepthFusedSha256⟩,
     ⟨"Parser.skipWs", "python/src/zigolean_fused_ext.zig", 222, 231,
       skipWsFusedSourceText, skipWsFusedSha256⟩,
+    ⟨"Parser.tailClose", "python/src/zigolean_fused_ext.zig", 524, 538,
+      tailCloseFusedSourceText, tailCloseFusedSha256⟩,
     ⟨"sink.reason_depth_exceeded", "python/src/zigolean_sink.zig", 103, 103,
       sinkReasonDepthSourceText, sinkReasonDepthSha256⟩,
+    ⟨"sink.reason_unexpected_end", "python/src/zigolean_sink.zig", 87, 87,
+      sinkReasonUnexpectedEndSourceText, sinkReasonUnexpectedEndSha256⟩,
     ⟨"sink.neLit", "python/src/zigolean_sink.zig", 362, 384,
       neLitSinkSourceText, neLitSinkSha256⟩,
     ⟨"sink.hasNoncharByte", "python/src/zigolean_sink.zig", 210, 223,
@@ -788,13 +839,21 @@ def sourcePins : List SourcePin :=
       unicodeWidthDomSourceText, unicodeWidthDomSha256⟩,
     ⟨"shortUtf8", "python/src/zigolean_fused_ext.zig", 1411, 1455,
       shortUtf8FusedSourceText, shortUtf8FusedSha256⟩,
+    ⟨"tiny token_end", "python/src/zigolean_tiny_ext.zig", 43, 47,
+      tokenEndFusedSourceText, tokenEndFusedSha256⟩,
     ⟨"tiny isWs", "python/src/zigolean_tiny_ext.zig", 49, 51,
       tinyIsWsSourceText, tinyIsWsSha256⟩,
     ⟨"tiny isDigit", "python/src/zigolean_tiny_ext.zig", 53, 55,
       tinyIsDigitSourceText, tinyIsDigitSha256⟩,
+    ⟨"tiny isRunEnd", "python/src/zigolean_tiny_ext.zig", 57, 59,
+      isRunEndFusedSourceText, isRunEndFusedSha256⟩,
     ⟨"tiny isNoncharacter", "python/src/zigolean_tiny_ext.zig", 61, 63,
       isNoncharacterSourceText,
       "4b6ee2ae390fffdb60db8d966fc8a9587f3848d0d2537c1dba07052370e6640a"⟩,
+    ⟨"tiny fields", "python/src/zigolean_tiny_ext.zig", 99, 102,
+      tinyFieldsSourceText, tinyFieldsSha256⟩,
+    ⟨"tiny skipWs", "python/src/zigolean_tiny_ext.zig", 104, 113,
+      tinySkipWsSourceText, tinySkipWsSha256⟩,
     ⟨"walk constants", "python/src/zigolean_walk.zig", 50, 53,
       walkConstantsSourceText, walkConstantsSha256⟩,
     ⟨"walk loads_error", "python/src/zigolean_walk.zig", 103, 107,
@@ -811,7 +870,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 41 := by decide
+theorem sourcePins_count : sourcePins.length = 47 := by decide
 
 
 theorem sourcePins_digests :
@@ -1581,6 +1640,21 @@ def parserLayoutEntry : LayoutEntry :=
 def parserErrorLayout : LayoutTable :=
   [("Refusal", refusalLayoutEntry), ("Parser", parserLayoutEntry)]
 
+/-- The `Tiny` record type whose field block is pinned verbatim at
+`tiny_ext:99-102`. -/
+def tinyTy : Ty :=
+  .strct "Tiny" false
+    [("doc", .manyPtr true Ty.u8), ("n", Ty.u64), ("i", Ty.u64)]
+
+/-- The externally supplied plain-struct field layout of `Tiny`: document
+pointer at 0, `n` at 8, `i` at 16, size 24. -/
+def tinyLayoutEntry : LayoutEntry :=
+  ⟨24, [("doc", 0), ("n", 8), ("i", 16)]⟩
+
+def tinyLayout : LayoutTable := [("Tiny", tinyLayoutEntry)]
+
+def tinyPtrTy : Ty := .ptr false tinyTy
+
 /-- `ScanError = Fail || error{Refused}` with `dom.Fail = error{PyError,
 NoMemory, BadTape}`. Z0 carries a finite error set inside an error-union type;
 the unit payload stands for the function's error-only result. -/
@@ -1676,6 +1750,111 @@ def skipWsProgram : Program :=
     externs := [], asserts := [], entry := 1,
     layout := parserErrorLayout,
     globals := [], tables := [] }
+
+/-- The source-encoded `Tiny.skipWs` slice. `Tiny` is the 24-byte record whose
+field block is pinned at `tiny_ext:99-102`; `i` starts at the parsed offset and
+the slice writes the post-whitespace index back through the pointer. -/
+def tinySkipWsFunc : Func :=
+  let s : Span := s100
+  let selfTy : Ty := tinyPtrTy
+  let docTy : Ty := .manyPtr true Ty.u8
+  let selfE : Expr := .local s 0 selfTy
+  let docE : Expr := .field s docTy selfE "doc"
+  let nE : Expr := .field s Ty.u64 selfE "n"
+  let iE : Expr := .field s Ty.u64 selfE "i"
+  let dLoc : Expr := .local s 1 docTy
+  let nLoc : Expr := .local s 2 Ty.u64
+  let iLoc : Expr := .local s 3 Ty.u64
+  let dAt : Expr := .index s Ty.u8 dLoc
+    (.cast s .intCast Ty.usize iLoc)
+  let callIsWs : Expr := .call s 0 Ty.bool [dAt]
+  let notIsWs : Expr := .unop s Ty.bool .not callIsWs
+  let cond : Expr := .binop s Ty.bool .lt iLoc nLoc
+  let assignS : Stmt :=
+    .seq s
+      (.assign s 3 (.binop s Ty.u64 .add iLoc (.intLit s Ty.u64 1)))
+      (.skip s)
+  let whileBody : Stmt :=
+    .seq s (.ite s notIsWs (.brk s) (.skip s)) assignS
+  let storeSeq : Stmt :=
+    .seq s (.storeField s selfE "i" iLoc) (.skip s)
+  let whileRet : Stmt :=
+    .seq s (.while s cond none whileBody) storeSeq
+  let declI : Stmt := .decl s .var 3 Ty.u64 iE whileRet
+  let declN : Stmt := .decl s .const 2 Ty.u64 nE declI
+  let declD : Stmt := .decl s .const 1 docTy docE declN
+  { span := s
+    id := 1
+    params := [⟨s, 0, selfTy⟩]
+    ret := .unit
+    body := declD }
+
+def tinySkipWsProgram : Program :=
+  { funcs := [isWsFunc, tinySkipWsFunc],
+    externs := [], asserts := [], entry := 1,
+    layout := tinyLayout,
+    globals := [], tables := [] }
+
+def tailCloseRetTy : Ty := .errorUnion scanErrorCodes Ty.u64
+
+def tailCloseGlobals : List GlobalDecl :=
+  [⟨"reason_unexpected_end", Ty.cInt, 1⟩]
+
+/-- The source-encoded `Parser.tailClose` slice: the bounded tail scan that
+returns at the closing quote, skips an escaped byte by `j += 2`, and refuses
+with `sink.reason_unexpected_end` and `self.i` on falling past the document. -/
+def tailCloseFunc : Func :=
+  let s : Span := s100
+  let selfTy : Ty := parserPtrTy
+  let docTy : Ty := .manyPtr true Ty.u8
+  let selfE : Expr := .local s 0 selfTy
+  let docE : Expr := .field s docTy selfE "doc"
+  let nE : Expr := .field s Ty.u64 selfE "n"
+  let dLoc : Expr := .local s 2 docTy
+  let nLoc : Expr := .local s 3 Ty.u64
+  let jLoc : Expr := .local s 4 Ty.u64
+  let cLoc : Expr := .local s 5 Ty.u8
+  let cE : Expr := .index s Ty.u8 dLoc
+    (.cast s .intCast Ty.usize jLoc)
+  let condJ : Expr := .binop s .bool .lt jLoc nLoc
+  let condQuote : Expr := .binop s .bool .eq cLoc (.intLit s Ty.u8 0x22)
+  let condBack : Expr := .binop s .bool .eq cLoc (.intLit s Ty.u8 0x5C)
+  let backAssign : Stmt :=
+    .assign s 4 (.binop s Ty.u64 .add jLoc (.intLit s Ty.u64 2))
+  let backBranch : Stmt := .seq s backAssign (.cont s)
+  let incJ : Stmt :=
+    .seq s
+      (.assign s 4 (.binop s Ty.u64 .add jLoc (.intLit s Ty.u64 1)))
+      (.skip s)
+  let afterQuote : Stmt :=
+    .seq s (.ite s condQuote (.ret s jLoc) (.skip s))
+      (.seq s (.ite s condBack backBranch (.skip s)) incJ)
+  let whileBody : Stmt :=
+    .decl s .const 5 Ty.u8 cE afterQuote
+  let whileS : Stmt := .while s condJ none whileBody
+  let failCall : Expr :=
+    .call s 0 scanErrorTy
+      [.local s 0 selfTy,
+       .comptimeConst s Ty.cInt "reason_unexpected_end",
+       .field s Ty.u64 selfE "i"]
+  let failRet : Stmt := .ret s failCall
+  let whileRet : Stmt := .seq s whileS failRet
+  let jInit : Expr := .local s 1 Ty.u64
+  let declJ : Stmt := .decl s .var 4 Ty.u64 jInit whileRet
+  let declN : Stmt := .decl s .const 3 Ty.u64 nE declJ
+  let declD : Stmt := .decl s .const 2 docTy docE declN
+  { span := s
+    id := 1
+    params := [⟨s, 0, selfTy⟩, ⟨s, 1, Ty.u64⟩]
+    ret := tailCloseRetTy
+    body := declD }
+
+def tailCloseProgram : Program :=
+  { funcs := [failFunc, tailCloseFunc],
+    externs := [], asserts := [], entry := 1,
+    layout := parserErrorLayout,
+    globals := tailCloseGlobals,
+    tables := [] }
 
 /-! ## Extension slice programs -/
 
@@ -2304,6 +2483,29 @@ private def skipWsCtx : EncCtx :=
     layout := parserErrorLayout,
     spans := uniformSpans }
 
+private def tailCloseCtx : EncCtx :=
+  { tables := [],
+    types := [("Parser", parserTy), ("Refusal", refusalTy),
+      ("ScanError", scanErrorTy)],
+    globals := tailCloseGlobals,
+    errorNames := errorNameTable,
+    layout := parserErrorLayout,
+    baseFuncs := [failFunc],
+    funcSigs := [("fail", 0, [parserPtrTy, Ty.cInt, Ty.u64], scanErrorTy)],
+    spans := uniformSpans }
+
+#guard (match encodeSourceCtx? (plainCtx uniformSpans)
+    sinkReasonUnexpectedEndSourceText with
+  | some c => c.globals == tailCloseGlobals
+  | none => false)
+
+#guard (match encodeSourceExt? tailCloseCtx tailCloseFusedSourceText with
+  | some p => p.funcs == [failFunc, tailCloseFunc] &&
+      p.globals == tailCloseGlobals &&
+      p.layout == parserErrorLayout &&
+      p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 1
+  | none => false)
+
 #guard (match encodeSourceCtx? (plainCtx uniformSpans) refusalFusedSourceText with
   | some c =>
       c.types.find? (fun p => p.1 == "Refusal") == some ("Refusal", refusalTy) &&
@@ -2323,8 +2525,22 @@ private def skipWsCtx : EncCtx :=
 
 #guard (match encodeSourceExt? skipWsCtx skipWsFusedSourceText with
   | some p => p.funcs == [isWsFunc, skipWsFunc] &&
-    p.globals.isEmpty && p.layout == parserErrorLayout &&
-    p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 1
+      p.globals.isEmpty && p.layout == parserErrorLayout &&
+      p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 1
+  | none => false)
+
+private def tinySkipWsCtx : EncCtx :=
+  { tables := [],
+    types := [("Tiny", tinyTy)],
+    baseFuncs := [isWsFunc],
+    funcSigs := [("isWs", 0, [Ty.u8], .bool)],
+    layout := tinyLayout,
+    spans := uniformSpans }
+
+#guard (match encodeSourceExt? tinySkipWsCtx tinySkipWsSourceText with
+  | some p => p.funcs == [isWsFunc, tinySkipWsFunc] &&
+      p.globals.isEmpty && p.layout == tinyLayout &&
+      p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 1
   | none => false)
 
 private def rejectConstantsCtx? : Option EncCtx :=
@@ -2452,6 +2668,125 @@ private def evalPureExpr (p : Program) (st : State) : Expr → Option (Val × St
               | .error _ => none
   | _ => none
 
+private def evalPureExpr_state_aux (p : Program) (e : Expr) :
+    ∀ (st : State) (v : Val) (st' : State),
+      evalPureExpr p st e = some (v, st') → st' = st :=
+  match e with
+  | .unitLit _ => by
+      intro st v st' h
+      simp only [evalPureExpr, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      rfl
+  | .boolLit _ _ => by
+      intro st v st' h
+      simp only [evalPureExpr, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      rfl
+  | .intLit _ t n => by
+      intro st v st' h
+      simp only [evalPureExpr] at h
+      cases hv : Val.ofIntAt? t n with
+      | none => simp [hv] at h
+      | some x =>
+          simp only [hv, Option.map_some, Option.some.injEq,
+            Prod.mk.injEq] at h
+          obtain ⟨_, rfl⟩ := h
+          rfl
+  | .local _ x _ => by
+      intro st v st' h
+      simp only [evalPureExpr] at h
+      cases hl : Env.lookup st.env x with
+      | none => simp [hl] at h
+      | some b =>
+          simp only [hl, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨_, rfl⟩ := h
+          rfl
+  | .binop _ _ op a b => by
+      intro st v st' h
+      simp only [evalPureExpr] at h
+      cases ha : evalPureExpr p st a with
+      | none => simp [ha] at h
+      | some ra =>
+          obtain ⟨va, st1⟩ := ra
+          simp only [ha] at h
+          cases hb : evalPureExpr p st1 b with
+          | none => simp [hb] at h
+          | some rb =>
+              obtain ⟨vb, st2⟩ := rb
+              simp only [hb] at h
+              cases ho : evalBin op va vb with
+              | error f => simp [ho] at h
+              | ok v0 =>
+                  simp only [ho, Option.some.injEq, Prod.mk.injEq] at h
+                  obtain ⟨_, rfl⟩ := h
+                  exact (evalPureExpr_state_aux p b st1 vb st2 hb).trans
+                    (evalPureExpr_state_aux p a st va st1 ha)
+  | .tableConst _ ty name => by
+      intro st v st' h
+      simp only [evalPureExpr] at h
+      cases ht : p.tables.find? (fun d => d.name == name) with
+      | none => simp [ht] at h
+      | some d =>
+          by_cases hty : d.ty == ty
+          · cases hv : d.value.toVal? ty with
+            | none => simp [ht, hty, hv] at h
+            | some v0 =>
+                simp only [ht, hty, hv, if_true, Option.map_some,
+                  Option.some.injEq, Prod.mk.injEq] at h
+                obtain ⟨_, rfl⟩ := h
+                rfl
+          · simp [ht, hty] at h
+  | .index _ _ base idx => by
+      intro st v st' h
+      simp only [evalPureExpr] at h
+      cases hbase : evalPureExpr p st base with
+      | none => simp [hbase] at h
+      | some rb =>
+          obtain ⟨vb, st1⟩ := rb
+          simp only [hbase] at h
+          cases hidx : evalPureExpr p st1 idx with
+          | none => simp [hidx] at h
+          | some ri =>
+              obtain ⟨vi, st2⟩ := ri
+              simp only [hidx] at h
+              cases hev : evalIndex st2.heap vb vi with
+              | error f => simp [hev] at h
+              | ok v0 =>
+                  simp only [hev, Option.some.injEq, Prod.mk.injEq] at h
+                  obtain ⟨_, rfl⟩ := h
+                  exact (evalPureExpr_state_aux p idx st1 vi st2 hidx).trans
+                    (evalPureExpr_state_aux p base st vb st1 hbase)
+  | .f64Lit _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .strLit _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .errLit _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .nullLit _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .undefinedLit _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .cast _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .unop _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .len _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .subslice _ _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .field _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .unwrapOpt _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .orelseE _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .catchE _ _ _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .tryE _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .switchE _ _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .ifE _ _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .call _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .callExtern _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .callIndirect _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .builtin _ _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .typeRef _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .structLit _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .arrayLit _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .addrOf _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .deref _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+  | .comptimeConst _ _ _ => by intro st v st' h; simp [evalPureExpr] at h
+
+private theorem evalPureExpr_state (p : Program) (st st' : State) (e : Expr) (v : Val)
+    (h : evalPureExpr p st e = some (v, st')) : st' = st :=
+  evalPureExpr_state_aux p e st v st' h
+
 private theorem runTask_expr_pure (p : Program) (o : ExternOracle) :
     ∀ (fuel : Nat) (e : Expr) (st : State) (v : Val) (st' : State),
       exprDepth e ≤ fuel →
@@ -2514,10 +2849,14 @@ private theorem runTask_expr_pure (p : Program) (o : ExternOracle) :
                   | ok v0 =>
                       simp only [ha, hb, ho, Option.some.injEq, Prod.mk.injEq] at he
                       obtain ⟨rfl, rfl⟩ := he
-                      have hRa := ih a st va st1 hda ha
-                      have hRb := ih b st1 vb st2 hdb hb
-                      rw [runTask.eq_def]
-                      simp [evalThen, TaskRes.asEval, hRa, hRb, ho]
+                      have hst1 : st1 = st := evalPureExpr_state p st st1 a va ha
+                      have hst2 : st2 = st1 := evalPureExpr_state p st1 st2 b vb hb
+                      subst st1
+                      subst st2
+                      have hRa := ih a st va st hda ha
+                      have hRb := ih b st vb st hdb hb
+                      exact runTask_expr_binop p o F st s ty op a b va vb v0
+                        hRa hRb ho
       | tableConst s ty name =>
           simp only [evalPureExpr] at he
           cases ht : p.tables.find? (fun d => d.name == name) with

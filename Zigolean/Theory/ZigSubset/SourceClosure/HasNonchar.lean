@@ -245,6 +245,176 @@ private def evalHovExpr (p : Program) (st : State) :
       | _, _ => none
   | _ => none
 
+private def evalHovExpr_state_aux (p : Program) (e : Expr) :
+    ∀ (st : State) (v : Val) (st' : State),
+      evalHovExpr p st e = some (v, st') → st' = st :=
+  match e with
+  | .unitLit _ => by
+      intro st v st' h
+      simp only [evalHovExpr, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      rfl
+  | .boolLit _ _ => by
+      intro st v st' h
+      simp only [evalHovExpr, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨_, rfl⟩ := h
+      rfl
+  | .intLit _ t n => by
+      intro st v st' h
+      simp only [evalHovExpr] at h
+      cases hv : Val.ofIntAt? t n with
+      | none => simp [hv] at h
+      | some x =>
+          simp only [hv, Option.map_some, Option.some.injEq,
+            Prod.mk.injEq] at h
+          obtain ⟨_, rfl⟩ := h
+          rfl
+  | .local _ x _ => by
+      intro st v st' h
+      simp only [evalHovExpr] at h
+      cases hl : Env.lookup st.env x with
+      | none => simp [hl] at h
+      | some b =>
+          simp only [hl, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨_, rfl⟩ := h
+          rfl
+  | .binop _ _ op a b => by
+      intro st v st' h
+      simp only [evalHovExpr] at h
+      cases ha : evalHovExpr p st a with
+      | none => simp [ha] at h
+      | some ra =>
+          obtain ⟨va, st1⟩ := ra
+          simp only [ha] at h
+          cases hb : evalHovExpr p st1 b with
+          | none => simp [hb] at h
+          | some rb =>
+              obtain ⟨vb, st2⟩ := rb
+              simp only [hb] at h
+              cases ho : evalBin op va vb with
+              | error f => simp [ho] at h
+              | ok v0 =>
+                  simp only [ho, Option.some.injEq, Prod.mk.injEq] at h
+                  obtain ⟨_, rfl⟩ := h
+                  exact (evalHovExpr_state_aux p b st1 vb st2 hb).trans
+                    (evalHovExpr_state_aux p a st va st1 ha)
+  | .cast _ k t a => by
+      intro st v st' h
+      simp only [evalHovExpr] at h
+      cases ha : evalHovExpr p st a with
+      | none => simp [ha] at h
+      | some ra =>
+          obtain ⟨va, st1⟩ := ra
+          simp only [ha] at h
+          cases hc : evalCast k t va with
+          | error f => simp [hc] at h
+          | ok v0 =>
+              simp only [hc, Option.some.injEq, Prod.mk.injEq] at h
+              obtain ⟨_, rfl⟩ := h
+              exact evalHovExpr_state_aux p a st va st1 ha
+  | .index _ _ base idx => by
+      intro st v st' h
+      simp only [evalHovExpr] at h
+      cases hbase : evalHovExpr p st base with
+      | none => simp [hbase] at h
+      | some rb =>
+          obtain ⟨vb, st1⟩ := rb
+          simp only [hbase] at h
+          cases hidx : evalHovExpr p st1 idx with
+          | none => simp [hidx] at h
+          | some ri =>
+              obtain ⟨vi, st2⟩ := ri
+              simp only [hidx] at h
+              cases hev : evalIndex st2.heap vb vi with
+              | error f => simp [hev] at h
+              | ok v0 =>
+                  simp only [hev, Option.some.injEq, Prod.mk.injEq] at h
+                  obtain ⟨_, rfl⟩ := h
+                  exact (evalHovExpr_state_aux p idx st1 vi st2 hidx).trans
+                    (evalHovExpr_state_aux p base st vb st1 hbase)
+  | .deref _ _ a => by
+      intro st v st' h
+      simp only [evalHovExpr] at h
+      cases ha : evalHovExpr p st a with
+      | none => simp [ha] at h
+      | some ra =>
+          obtain ⟨va, st1⟩ := ra
+          simp only [ha] at h
+          cases va with
+          | singlePtr d elem =>
+              cases hr : PtrOps.readElem? d elem st1.heap with
+              | error f => simp [evalHovExpr, ha, hr] at h
+              | ok v0 =>
+                  simp only [evalHovExpr, ha, hr, Option.some.injEq,
+                    Prod.mk.injEq] at h
+                  obtain ⟨_, rfl⟩ := h
+                  exact evalHovExpr_state_aux p a st (.singlePtr d elem) st1 ha
+          | manyPtr d elem =>
+              cases hr : PtrOps.readElem? d elem st1.heap with
+              | error f => simp [evalHovExpr, ha, hr] at h
+              | ok v0 =>
+                  simp only [evalHovExpr, ha, hr, Option.some.injEq,
+                    Prod.mk.injEq] at h
+                  obtain ⟨_, rfl⟩ := h
+                  exact evalHovExpr_state_aux p a st (.manyPtr d elem) st1 ha
+          | _ => simp [evalHovExpr, ha] at h
+  | .builtin _ ty b args => by
+      intro st v st' h
+      cases b with
+      | splat =>
+          cases args with
+          | nil => simp [evalHovExpr] at h
+          | cons arg rest =>
+              cases rest with
+              | cons _ _ => simp [evalHovExpr] at h
+              | nil =>
+                  simp only [evalHovExpr] at h
+                  cases ha : evalHovExpr p st arg with
+                  | none => simp [ha] at h
+                  | some ra =>
+                      obtain ⟨va, st1⟩ := ra
+                      simp only [ha] at h
+                      cases ty with
+                      | vector n elem =>
+                          by_cases hty : va.hasTy elem = true
+                          · simp only [evalHovExpr, ha, hty, if_true,
+                              Option.some.injEq, Prod.mk.injEq] at h
+                            obtain ⟨_, rfl⟩ := h
+                            exact evalHovExpr_state_aux p arg st va st1 ha
+                          · have hty' : va.hasTy elem = false := by
+                              cases hh : va.hasTy elem <;> simp_all
+                            simp [evalHovExpr, ha, hty'] at h
+                      | _ => simp [evalHovExpr, ha] at h
+      | _ => simp [evalHovExpr] at h
+  | .f64Lit _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .strLit _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .errLit _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .nullLit _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .undefinedLit _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .unop _ _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .len _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .subslice _ _ _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .field _ _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .unwrapOpt _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .orelseE _ _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .catchE _ _ _ _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .tryE _ _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .switchE _ _ _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .ifE _ _ _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .call _ _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .callExtern _ _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .callIndirect _ _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .typeRef _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .structLit _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .arrayLit _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .addrOf _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .comptimeConst _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+  | .tableConst _ _ _ => by intro st v st' h; simp [evalHovExpr] at h
+
+private theorem evalHovExpr_state (p : Program) (st st' : State) (e : Expr) (v : Val)
+    (h : evalHovExpr p st e = some (v, st')) : st' = st :=
+  evalHovExpr_state_aux p e st v st' h
+
 private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
     ∀ (fuel : Nat) (e : Expr) (st : State) (v : Val) (st' : State),
       hovExprDepth e ≤ fuel →
@@ -312,10 +482,14 @@ private theorem runTask_expr_eval (p : Program) (o : ExternOracle) :
                           simp only [ho, Option.some.injEq,
                             Prod.mk.injEq] at he
                           obtain ⟨rfl, rfl⟩ := he
-                          have hRa := ih K (Nat.lt_succ_self K) a st va st1 hda ha
-                          have hRb := ih K (Nat.lt_succ_self K) b st1 vb st2 hdb hb
-                          rw [runTask.eq_def]
-                          simp [evalThen, TaskRes.asEval, hRa, hRb, ho]
+                          have hst1 : st1 = st := evalHovExpr_state p st st1 a va ha
+                          have hst2 : st2 = st1 := evalHovExpr_state p st1 st2 b vb hb
+                          subst st1
+                          subst st2
+                          have hRa := ih K (Nat.lt_succ_self K) a st va st hda ha
+                          have hRb := ih K (Nat.lt_succ_self K) b st vb st hdb hb
+                          exact runTask_expr_binop p o K st s ty op a b va vb v0
+                            hRa hRb ho
           | cast s k t a =>
               simp only [hovExprDepth] at hd
               have hda : hovExprDepth a ≤ K := by omega

@@ -1,15 +1,17 @@
 /-
 Z0 source-encoder and semantics support for parser feature families:
-function calls, optional/error-union values and `orelse`, pointer-valued field
-reads, plain-struct field reads, and pointer aliasing.
+short-circuit logical operators, first-argument method-call lowering,
+error-union error-value return coercion, function calls, optional/error-union
+values and `orelse`, pointer-valued field reads, plain-struct field reads, and
+pointer aliasing.
 
 The optional/orelse, error-union, pointer-alias, and struct-field-read fixtures
 each have a source-text encoding guard against the repository's JsonSurface
 parser and encoder, a Z0 operational denotation, a well-formedness check, and a
 non-vacuous concrete witness. Direct function-call semantics are witnessed by
 `isWs_call_task` in `Encoded.lean`. The shipped `Parser.skipWs` slice is
-source-encoded and pinned in `Encoded.lean` with an encoding guard; its
-denotation and wall-row removal remain open.
+source-encoded and pinned in `Encoded.lean`, with its operational denotation
+and source refinement in `SkipWs` and `SourceParser`.
 -/
 import Zigolean.Theory.ZigSubset.SourceClosure.Encoded
 import Zigolean.Theory.ZigSubset.SourceClosure.PointerFields
@@ -42,6 +44,16 @@ private theorem runTask_expr_orelse_some (p : Program) (o : ExternOracle)
       .ev (.ok v st') := by
   rw [runTask.eq_def]
   simp [evalThen, TaskRes.asEval, h]
+
+private theorem runTask_expr_call (p : Program) (o : ExternOracle) (fuel : Nat)
+    (st : State) (s : Span) (fid : Nat) (ty : Ty) (args : List Expr)
+    (vs : List Val) (st1 : State) (v : Val) (st2 : State)
+    (hargs : runTask p o fuel (.args st args) = .evArgs (.ok vs st1))
+    (hcall : (runTask p o fuel (.call fid vs st1)).asRun = .ok v st2) :
+    runTask p o (fuel + 1) (.expr st (.call s fid ty args)) =
+      .ev (.ok v st2) := by
+  rw [runTask.eq_def]
+  simp [argsThen, TaskRes.asArgs, TaskRes.asEval, hargs, hcall]
 
 private theorem runTask_expr_orelse_none (p : Program) (o : ExternOracle)
     (fuel : Nat) (st st' : State) (s : Span) (t : Ty) (e d : Expr)
@@ -88,6 +100,27 @@ private theorem runTask_stmt_storeField_ptr (p : Program) (o : ExternOracle)
       .ex (.normal { st2 with heap := h' }) := by
   rw [runTask.eq_def]
   simp [evalThenExitVal, TaskRes.asEval, hbase, hrhs, hlook, hstore]
+
+private theorem runTask_call_returned_errorUnion_err
+    (p : Program) (o : ExternOracle) (fuel : Nat)
+    (fid : Nat) (args : List Val) (st : State) (f : Func)
+    (errs : ErrorSet) (ok vty : Ty) (n : Nat) (st' : State)
+    (hfunc : p.func? fid = some f)
+    (hlen : args.length = f.params.length)
+    (hret : f.ret = .errorUnion errs ok)
+    (hnotret : (.err vty n : Val).hasTy f.ret = false)
+    (hnotok : (.err vty n : Val).hasTy ok = false)
+    (hcontains : errs.contains n = true)
+    (hbody : runTask p o fuel
+        (.stmt { st with env := Env.ofParams f.params args, defers := [] }
+          (Stmt.block f.span f.body)) = .ex (.returned (.err vty n) st')) :
+    runTask p o (fuel + 1) (.call fid args st) =
+      .run (.ok (.err f.ret n)
+        { st' with env := st.env, defers := st.defers }) := by
+  have hnret : (.err vty n : Val).hasTy (.errorUnion errs ok) = false := by
+    simpa [hret] using hnotret
+  rw [runTask.eq_def]
+  simp [hfunc, hlen, TaskRes.asExit, hbody, hret, hnret, hnotok, hcontains]
 
 private theorem runTask_call_returned_errorUnion_ok
     (p : Program) (o : ExternOracle) (fuel : Nat)
@@ -973,6 +1006,576 @@ theorem structRead_program_denotation :
     simp [TaskRes.asRun, p, o, st0, stEntry, result, outerVal, initialState]
   simpa [p, o, result, outerVal, st0] using hcall
 
+/-! ## Short-circuit logical evaluation -/
+
+/-- A lazy `and` does not evaluate its right operand when the left is `false`. -/
+theorem witness_shortCircuit_and_false (p : Program) (o : ExternOracle)
+    (st : State) (s : Span) (b : Expr) :
+    runTask p o 2 (.expr st (.binop s .bool .and (.boolLit s false) b)) =
+      .ev (.ok (.scalar (.bool false)) st) := by
+  have ha : runTask p o 1 (.expr st (.boolLit s false)) =
+      .ev (.ok (.scalar (.bool false)) st) := by
+    rw [runTask.eq_def]
+  exact runTask_binop_and_false p o 1 st st s .bool (.boolLit s false) b ha
+
+private def scZeroDesc : PtrDesc :=
+  { alloc := 0, offset := 0, elem := .u8, isConst := true, many := true }
+
+private def scZeroAlloc : Alloc := Alloc.empty 0
+
+private def scZeroHeap : Heap := Heap.empty.setAlloc 0 scZeroAlloc
+
+private def scZeroState : State :=
+  { initialState with
+    env := [⟨0, .manyPtr scZeroDesc Ty.u8, .const⟩]
+    heap := scZeroHeap }
+
+private def scZeroExpr : Expr :=
+  .binop s100 .bool .and (.boolLit s100 false)
+    (.binop s100 .bool .eq
+      (.index s100 Ty.u8
+        (.local s100 0 (.manyPtr true Ty.u8))
+        (.intLit s100 Ty.u64 0))
+      (.intLit s100 Ty.u8 0))
+
+/-- `false and (p[0] == 0)` returns `false` over a zero-extent pointer without
+evaluating the indexing right operand. -/
+theorem witness_shortCircuit_zeroExtent :
+    runTask optProgram ExternOracle.never 2 (.expr scZeroState scZeroExpr) =
+      .ev (.ok (.scalar (.bool false)) scZeroState) := by
+  have ha : runTask optProgram ExternOracle.never 1
+      (.expr scZeroState (.boolLit s100 false)) =
+      .ev (.ok (.scalar (.bool false)) scZeroState) := by
+    rw [runTask.eq_def]
+  exact runTask_binop_and_false optProgram ExternOracle.never 1 scZeroState
+    scZeroState s100 .bool (.boolLit s100 false) _ ha
+
+/-! ## Source method-call lowering -/
+
+def mcBoxTy : Ty := .strct "Box" false [("i", Ty.u32)]
+
+def methodCall_boxLayout : LayoutTable := [("Box", ⟨4, [("i", 0)]⟩)]
+
+def methodCall_plusFunc : Func :=
+  let s := s100
+  { span := s
+    id := 0
+    params := [⟨s, 0, .ptr false mcBoxTy⟩, ⟨s, 1, Ty.u32⟩]
+    ret := Ty.u32
+    body := .ret s
+      (.binop s Ty.u32 .add
+        (.field s Ty.u32
+          (.local s 0 (.ptr false mcBoxTy)) "i")
+        (.local s 1 Ty.u32)) }
+
+def methodCall_useFunc : Func :=
+  let s := s100
+  { span := s
+    id := 1
+    params := [⟨s, 0, .ptr false mcBoxTy⟩]
+    ret := Ty.u32
+    body := .ret s
+      (.call s 0 Ty.u32
+        [.local s 0 (.ptr false mcBoxTy), .intLit s Ty.u32 7]) }
+
+def methodCall_use_program : Program :=
+  { funcs := [methodCall_plusFunc, methodCall_useFunc],
+    externs := [], asserts := [], entry := 0,
+    layout := methodCall_boxLayout, globals := [], tables := [] }
+
+private def methodCall_ctx : EncCtx :=
+  { tables := [], layout := methodCall_boxLayout, spans := featureSpans }
+
+private def methodCall_source : String :=
+  "const Box = struct {\n" ++
+  "    i: u32,\n" ++
+  "    fn plus(self: *Box, k: u32) u32 {\n" ++
+  "        return self.i + k;\n" ++
+  "    }\n" ++
+  "};\n" ++
+  "fn use(b: *Box) u32 {\n" ++
+  "    return b.plus(7);\n" ++
+  "}\n"
+
+#guard (match encodeSource? methodCall_ctx methodCall_source with
+  | some p => p.funcs == [methodCall_plusFunc, methodCall_useFunc] &&
+      p.layout == methodCall_boxLayout && p.globals.isEmpty &&
+      p.tables.isEmpty && p.externs.isEmpty && p.asserts.isEmpty &&
+      p.entry == 0
+  | none => false)
+
+#guard (match encodeSource? methodCall_ctx methodCall_source with
+  | some p =>
+      p.funcs.any (fun f =>
+        f.body == .ret s100
+          (.call s100 0 Ty.u32
+            [.local s100 0 (.ptr false mcBoxTy),
+              .intLit s100 Ty.u32 7]))
+  | none => false)
+
+/-- The `*Box` argument descriptor: a writable single pointer at byte offset 0
+of allocation 0, carrying the logical element type `Box`. -/
+def mcBoxPtr : PtrDesc :=
+  { alloc := 0, offset := 0, elem := .u8, isConst := false, many := false }
+
+private def mcBoxAlloc (i : Nat) : Alloc :=
+  { extent := 4
+    bytes := fun j =>
+      if j < 4 then UInt8.ofNat (Nat.shiftRight i (8 * j)) else 0
+    init := fun j => decide (j < 4) }
+
+/-- A `Box` heap whose `i` field holds `i` little-endian at offset 0. -/
+def mcBoxHeap (i : Nat) : Heap := Heap.empty.setAlloc 0 (mcBoxAlloc i)
+
+theorem methodCall_use_program_wf : methodCall_use_program.wf = true := by decide
+
+private theorem mcBoxHeap_lookup (i : Nat) :
+    (mcBoxHeap i).lookup 0 = some (mcBoxAlloc i) := by
+  simp [mcBoxHeap, Heap.setAlloc, Heap.lookup, Heap.empty]
+
+private theorem mcBoxAlloc_readable (i : Nat) (j : Nat) (hj : j < 4) :
+    (mcBoxAlloc i).readable j = true := by
+  simp [mcBoxAlloc, Alloc.readable, Alloc.inBounds, hj]
+
+private theorem mcBoxAlloc_uninit (i : Nat) (base n : Nat) (hn : base + n ≤ 4) :
+    Ptr.uninit? (mcBoxAlloc i) base n = none := by
+  induction n generalizing base with
+  | zero => rfl
+  | succ k ih =>
+      have hk : base + k < 4 := by omega
+      simp [Ptr.uninit?, mcBoxAlloc_readable i (base + k) hk, ih base (by omega)]
+
+private theorem mcBoxAlloc_bytesNat (i : Nat) (hi : i < 2 ^ 32) :
+    Ptr.bytesNat (mcBoxAlloc i) 0 4 = i := by
+  simp [Ptr.bytesNat, mcBoxAlloc, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
+  omega
+
+private abbrev mcBoxReadDesc : PtrDesc :=
+  { alloc := 0, offset := 0, elem := .u32, isConst := false, many := false }
+
+private theorem mcBoxPtr_read (i : Nat) (hi : i < 2 ^ 32) :
+    Ptr.read? mcBoxReadDesc (mcBoxHeap i) 0 = .ok i := by
+  have hlook := mcBoxHeap_lookup i
+  have hfault : Ptr.readFault? mcBoxReadDesc (mcBoxHeap i) 0 = none := by
+    unfold Ptr.readFault?
+    rw [hlook]
+    have hle : 0 + 0 * 4 + 4 ≤ (mcBoxAlloc i).extent := by
+      simp [mcBoxAlloc]
+    simp only [mcBoxReadDesc, Zigolean.Core.Ty.bytes_u32, Nat.zero_add,
+      Nat.zero_mul, hle, decide_true, if_true,
+      mcBoxAlloc_uninit i 0 4 (by omega)]
+  unfold Ptr.read?
+  rw [hfault]
+  simp only [hlook]
+  simp [mcBoxAlloc_bytesNat i hi]
+
+private theorem mcBoxRead_i (i : Nat) (hi : i < 2 ^ 32) :
+    PtrOps.readVal? mcBoxReadDesc Ty.u32 (mcBoxHeap i) 0 =
+      .ok (.scalar (.int false 32 i)) := by
+  have hread := mcBoxPtr_read i hi
+  have hof : Val.ofIntAt? Ty.u32 i = some (.scalar (.int false 32 i)) := by
+    unfold Val.ofIntAt? SVal.ofIntAt?
+    dsimp only [Ty.u32]
+    rw [if_pos hi]
+    rfl
+  unfold PtrOps.readVal?
+  rw [show Ty.u32.byteSize? = some 4 from rfl]
+  change (if (4 : Nat) = (Zigolean.Core.Ty.u32).bytes then
+    (match Ptr.read? mcBoxReadDesc (mcBoxHeap i) 0 with
+      | Except.ok n =>
+          match Val.ofIntAt? Ty.u32 n with
+          | some v => Except.ok v
+          | none => Except.error AccessFault.unsupportedLayout
+      | Except.error f => Except.error (.mem f))
+    else Except.error AccessFault.unsupportedLayout) =
+    Except.ok (.scalar (.int false 32 i))
+  rw [show (4 : Nat) = (Zigolean.Core.Ty.u32).bytes from rfl, hread]
+  simp [hof]
+
+private theorem mcBoxField_read (i : Nat) (hi : i < 2 ^ 32) :
+    readPtrField? methodCall_use_program mcBoxPtr mcBoxTy "i"
+        (mcBoxHeap i) =
+      .ok (.scalar (.int false 32 i)) := by
+  have hval := mcBoxRead_i i hi
+  unfold readPtrField?
+  simp [methodCall_use_program, methodCall_boxLayout, mcBoxTy,
+    mcBoxPtr, LayoutTable.lookup, lookupPair?, Ty.u32, Ty.toCoreTy?,
+    Ty.byteSize?, liftAccessExcept, hval]
+
+private theorem methodCall_plus_call (i : Nat) (hi : i + 7 < 2 ^ 32)
+    (st : State) (hheap : st.heap = mcBoxHeap i) :
+    call methodCall_use_program ExternOracle.never 28 0
+        [.singlePtr mcBoxPtr mcBoxTy,
+          .scalar (.int false 32 7)] st =
+      .ok (.scalar (.int false 32 (i + 7))) st := by
+  let p := methodCall_use_program
+  let o := ExternOracle.never
+  let argVal : Val := .singlePtr mcBoxPtr mcBoxTy
+  let kVal : Val := .scalar (.int false 32 7)
+  let result : Val := .scalar (.int false 32 (i + 7))
+  let penv := Env.ofParams methodCall_plusFunc.params [argVal, kVal]
+  let stEntry : State := { st with env := penv, defers := [] }
+  let selfBinding : Binding := ⟨0, argVal, .const⟩
+  let kBinding : Binding := ⟨1, kVal, .const⟩
+  have hpenv : penv = [selfBinding, kBinding] := by
+    simp [penv, methodCall_plusFunc, Env.ofParams, selfBinding, kBinding,
+      argVal, kVal]
+  have hlookSelf : Env.lookup stEntry.env 0 = some selfBinding := by
+    simp [stEntry, hpenv, Env.lookup, selfBinding]
+  have hlookK : Env.lookup stEntry.env 1 = some kBinding := by
+    simp [stEntry, hpenv, Env.lookup, kBinding, selfBinding]
+  have hi32 : i < 2 ^ 32 := by omega
+  have hbase : runTask p o 23
+      (.expr stEntry (.local s100 0 (.ptr false mcBoxTy))) =
+      .ev (.ok argVal stEntry) :=
+    runTask_expr_local p o 22 stEntry s100 0 (.ptr false mcBoxTy)
+      selfBinding hlookSelf
+  have hfield : runTask p o 24
+      (.expr stEntry
+        (.field s100 Ty.u32
+          (.local s100 0 (.ptr false mcBoxTy)) "i")) =
+      .ev (.ok (.scalar (.int false 32 i)) stEntry) := by
+    have hread : readPtrField? p mcBoxPtr mcBoxTy "i" stEntry.heap =
+        .ok (.scalar (.int false 32 i)) := by
+      simpa [p, stEntry, hheap] using mcBoxField_read i hi32
+    exact runTask_expr_field_ptr p o 23 stEntry s100 Ty.u32 0
+      (.ptr false mcBoxTy) "i" mcBoxPtr mcBoxTy
+      (.scalar (.int false 32 i)) hbase hread
+  have hk : runTask p o 24
+      (.expr stEntry (.local s100 1 Ty.u32)) =
+      .ev (.ok kVal stEntry) :=
+    runTask_expr_local p o 23 stEntry s100 1 Ty.u32 kBinding hlookK
+  have hadd : evalBin .add (.scalar (.int false 32 i)) kVal =
+      .ok result := by
+    simp [evalBin, kVal, result, Val.ty?, Val.asNat?, Val.ofIntAt?,
+      SVal.ofIntAt?, Ty.u32, hi]
+  have hbin : runTask p o 25
+      (.expr stEntry
+        (.binop s100 Ty.u32 .add
+          (.field s100 Ty.u32
+            (.local s100 0 (.ptr false mcBoxTy)) "i")
+          (.local s100 1 Ty.u32))) =
+      .ev (.ok result stEntry) :=
+    runTask_expr_binop p o 24 stEntry s100 Ty.u32 .add _ _
+      (.scalar (.int false 32 i)) kVal result hfield hk hadd
+  have hret : runTask p o 26
+      (.stmt stEntry methodCall_plusFunc.body) =
+      .ex (.returned result stEntry) := by
+    simpa [methodCall_plusFunc, result] using
+      runTask_stmt_ret p o 25 stEntry s100 _ result stEntry hbin
+  have hblock : runTask p o 27
+      (.stmt stEntry
+        (Stmt.block methodCall_plusFunc.span methodCall_plusFunc.body)) =
+      .ex (.returned result stEntry) := by
+    have hb : runTask p o 26
+        (.stmt { stEntry with defers := [] } methodCall_plusFunc.body) =
+        .ex (.returned result stEntry) := by
+      simpa [methodCall_plusFunc, stEntry] using hret
+    have hblk := runTask_stmt_block_returned p o 25 stEntry
+      methodCall_plusFunc.span methodCall_plusFunc.body result stEntry hb rfl
+    simpa [stEntry] using hblk
+  have hfunc : p.func? 0 = some methodCall_plusFunc := by
+    simp [p, methodCall_use_program, Program.func?, methodCall_plusFunc]
+  have hlen : ([argVal, kVal] : List Val).length =
+      methodCall_plusFunc.params.length := rfl
+  have hty : result.hasTy methodCall_plusFunc.ret = true := by
+    simp [result, methodCall_plusFunc, Val.hasTy, Val.ty?, ty_beq_self]
+  have hcallTask : runTask p o 28
+      (.call 0 [argVal, kVal] st) =
+      .run (.ok result
+        { stEntry with env := st.env, defers := st.defers }) := by
+    exact runTask_call_returned p o 27 0 [argVal, kVal] st
+      methodCall_plusFunc result stEntry hfunc hlen
+      (by simpa [stEntry, penv, p, methodCall_plusFunc, Env.ofParams,
+          argVal, kVal] using hblock) hty
+  have hcall : call p o 28 0 [argVal, kVal] st =
+      .ok result st := by
+    simp only [call]
+    rw [hcallTask]
+    simp [TaskRes.asRun, stEntry]
+  exact hcall
+
+theorem methodCall_use_program_denotation
+    (i : Nat) (hi : i + 7 < 2 ^ 32) :
+    ∃ (v : Val) (st : State),
+      call methodCall_use_program ExternOracle.never 32 1
+        [.singlePtr mcBoxPtr mcBoxTy]
+        { initialState with heap := mcBoxHeap i } =
+      .ok (.scalar (.int false 32 (i + 7))) st ∧
+      st = { initialState with heap := mcBoxHeap i } := by
+  let p := methodCall_use_program
+  let o := ExternOracle.never
+  let argVal : Val := .singlePtr mcBoxPtr mcBoxTy
+  let lit7 : Val := .scalar (.int false 32 7)
+  let result : Val := .scalar (.int false 32 (i + 7))
+  let st0 : State := { initialState with heap := mcBoxHeap i }
+  let bBinding : Binding := ⟨0, argVal, .const⟩
+  let useEnv := Env.ofParams methodCall_useFunc.params [argVal]
+  let stEntry : State := { st0 with env := useEnv, defers := [] }
+  have huseEnv : useEnv = [bBinding] := by
+    simp [useEnv, methodCall_useFunc, Env.ofParams, bBinding, argVal]
+  have hlookB : Env.lookup stEntry.env 0 = some bBinding := by
+    simp [stEntry, huseEnv, Env.lookup, bBinding]
+  have hof7 : Val.ofIntAt? Ty.u32 7 = some lit7 := by
+    simp [lit7, Val.ofIntAt?, SVal.ofIntAt?, Ty.u32]
+  have hlocalB : runTask p o 27
+      (.expr stEntry (.local s100 0 (.ptr false mcBoxTy))) =
+      .ev (.ok argVal stEntry) :=
+    runTask_expr_local p o 26 stEntry s100 0
+      (.ptr false mcBoxTy) bBinding hlookB
+  have hlit7 : runTask p o 26
+      (.expr stEntry (.intLit s100 Ty.u32 7)) =
+      .ev (.ok lit7 stEntry) :=
+    runTask_expr_intLit p o 25 stEntry s100 Ty.u32 7 lit7 hof7
+  have hargsNil : runTask p o 26 (.args stEntry []) =
+      .evArgs (.ok [] stEntry) :=
+    runTask_args_nil p o 25 stEntry
+  have hargsTail : runTask p o 27
+      (.args stEntry [.intLit s100 Ty.u32 7]) =
+      .evArgs (.ok [lit7] stEntry) :=
+    runTask_args_cons p o 26 stEntry (.intLit s100 Ty.u32 7) []
+      lit7 stEntry [] stEntry hlit7 hargsNil
+  have hargs : runTask p o 28
+      (.args stEntry
+        [.local s100 0 (.ptr false mcBoxTy),
+          .intLit s100 Ty.u32 7]) =
+      .evArgs (.ok [argVal, lit7] stEntry) :=
+    runTask_args_cons p o 27 stEntry
+      (.local s100 0 (.ptr false mcBoxTy))
+      [.intLit s100 Ty.u32 7] argVal stEntry [lit7] stEntry
+      hlocalB hargsTail
+  have hplusCall : call p o 28 0 [argVal, lit7] stEntry =
+      .ok result stEntry :=
+    methodCall_plus_call i hi stEntry (by simp [stEntry, st0])
+  have hplusRun : (runTask p o 28 (.call 0 [argVal, lit7] stEntry)).asRun =
+      .ok result stEntry := by
+    simpa [call] using hplusCall
+  have hcallExpr : runTask p o 29
+      (.expr stEntry
+        (.call s100 0 Ty.u32
+          [.local s100 0 (.ptr false mcBoxTy),
+            .intLit s100 Ty.u32 7])) =
+      .ev (.ok result stEntry) :=
+    runTask_expr_call p o 28 stEntry s100 0 Ty.u32
+      [.local s100 0 (.ptr false mcBoxTy),
+        .intLit s100 Ty.u32 7]
+      [argVal, lit7] stEntry result stEntry hargs hplusRun
+  have hret : runTask p o 30
+      (.stmt stEntry methodCall_useFunc.body) =
+      .ex (.returned result stEntry) := by
+    simpa [methodCall_useFunc, result] using
+      runTask_stmt_ret p o 29 stEntry s100 _ result stEntry hcallExpr
+  have hblock : runTask p o 31
+      (.stmt stEntry
+        (Stmt.block methodCall_useFunc.span methodCall_useFunc.body)) =
+      .ex (.returned result stEntry) := by
+    have hb : runTask p o 30
+        (.stmt { stEntry with defers := [] } methodCall_useFunc.body) =
+        .ex (.returned result stEntry) := by
+      simpa [methodCall_useFunc, stEntry] using hret
+    have hblk := runTask_stmt_block_returned p o 29 stEntry
+      methodCall_useFunc.span methodCall_useFunc.body result stEntry hb rfl
+    simpa [stEntry] using hblk
+  have hfunc : p.func? 1 = some methodCall_useFunc := by
+    simp [p, methodCall_use_program, Program.func?, methodCall_plusFunc,
+      methodCall_useFunc]
+  have hlen : ([argVal] : List Val).length =
+      methodCall_useFunc.params.length := rfl
+  have hty : result.hasTy methodCall_useFunc.ret = true := by
+    simp [result, methodCall_useFunc, Val.hasTy, Val.ty?, ty_beq_self]
+  have hcallTask : runTask p o 32 (.call 1 [argVal] st0) =
+      .run (.ok result
+        { stEntry with env := st0.env, defers := st0.defers }) := by
+    exact runTask_call_returned p o 31 1 [argVal] st0 methodCall_useFunc
+      result stEntry hfunc hlen
+      (by simpa [stEntry, useEnv, p, methodCall_useFunc, Env.ofParams,
+          argVal, bBinding] using hblock) hty
+  have hcall : call p o 32 1 [argVal] st0 = .ok result st0 := by
+    simp only [call]
+    rw [hcallTask]
+    simp [TaskRes.asRun, stEntry, st0, initialState]
+  exact ⟨result, st0, by simpa [p, o, argVal, result, st0] using hcall, rfl⟩
+
+/-! ## Error-union error-value return coercion -/
+
+def errorReturnCoercion_retTy : Ty := .errorUnion [0, 1] Ty.u32
+
+private def errorReturnCoercion_failTy : Ty := .errorUnion [0, 1] .unit
+
+private def errorReturnCoercion_failFunc : Func :=
+  { span := s100
+    id := 0
+    params := []
+    ret := errorReturnCoercion_failTy
+    body := .ret s100 (.errLit s100 errorReturnCoercion_failTy 1) }
+
+private def errorReturnCoercion_wrapFunc : Func :=
+  { span := s100
+    id := 1
+    params := []
+    ret := errorReturnCoercion_retTy
+    body := .ret s100
+      (.call s100 0 errorReturnCoercion_failTy []) }
+
+def errorReturnCoercion_program : Program :=
+  { funcs := [errorReturnCoercion_failFunc, errorReturnCoercion_wrapFunc],
+    externs := [], asserts := [], entry := 1,
+    layout := [], globals := [], tables := [] }
+
+private def errorReturnCoercion_ctx : EncCtx :=
+  { tables := []
+    types := [("Fail", errorReturnCoercion_failTy)]
+    errorNames := [("Bad", 1)]
+    baseFuncs := [errorReturnCoercion_failFunc]
+    funcSigs := [("failOnly", 0, [], errorReturnCoercion_failTy)]
+    spans := featureSpans }
+
+private def errorReturnCoercion_source : String :=
+  "fn wrap() Fail!u32 {\n" ++
+  "    return failOnly();\n" ++
+  "}\n"
+
+private def errorReturnCoercion_badCtx : EncCtx :=
+  { tables := []
+    types := [("Fail", errorReturnCoercion_failTy)]
+    errorNames := [("Bad", 1)]
+    funcSigs := [("other", 0, [], .errorUnion [2] .unit)]
+    spans := featureSpans }
+
+private def errorReturnCoercion_badSource : String :=
+  "fn wrap() Fail!u32 {\n" ++
+  "    return other();\n" ++
+  "}\n"
+
+#guard (match encodeSourceExt? errorReturnCoercion_ctx errorReturnCoercion_source with
+  | some p => p.funcs == [errorReturnCoercion_failFunc,
+        errorReturnCoercion_wrapFunc] &&
+      p.entry == 1 && p.layout.isEmpty && p.globals.isEmpty &&
+      p.tables.isEmpty && p.externs.isEmpty && p.asserts.isEmpty
+  | none => false)
+
+#guard (encodeSourceExt? errorReturnCoercion_badCtx
+    errorReturnCoercion_badSource = none)
+
+theorem errorReturnCoercion_program_wf :
+    errorReturnCoercion_program.wf = true := by decide
+
+theorem errorReturnCoercion_program_denotation :
+    ∃ st, call errorReturnCoercion_program ExternOracle.never 16 1 [] initialState =
+      .ok (.err errorReturnCoercion_retTy 1) st ∧ st = initialState := by
+  let p := errorReturnCoercion_program
+  let o := ExternOracle.never
+  let v : Val := .err errorReturnCoercion_failTy 1
+  let st0 : State := initialState
+  let failEnv : Env := []
+  let stFailEntry : State := { st0 with env := failEnv, defers := [] }
+  -- `failOnly` evaluates its `error.Bad` literal and returns the error value.
+  have herrExpr : runTask p o 9
+      (.expr stFailEntry
+        (.errLit s100 errorReturnCoercion_failTy 1)) =
+      .ev (.ok v stFailEntry) :=
+    runTask_expr_errLit p o 8 stFailEntry s100 errorReturnCoercion_failTy 1
+  have hfailRet : runTask p o 10
+      (.stmt stFailEntry
+        (.ret s100 (.errLit s100 errorReturnCoercion_failTy 1))) =
+      .ex (.returned v stFailEntry) :=
+    runTask_stmt_ret p o 9 stFailEntry s100 _ v stFailEntry herrExpr
+  have hfailBlock : runTask p o 11
+      (.stmt stFailEntry
+        (Stmt.block errorReturnCoercion_failFunc.span
+          errorReturnCoercion_failFunc.body)) =
+      .ex (.returned v stFailEntry) := by
+    have hb : runTask p o 10
+        (.stmt { stFailEntry with defers := [] }
+          errorReturnCoercion_failFunc.body) =
+        .ex (.returned v stFailEntry) := by
+      simpa [errorReturnCoercion_failFunc, v] using hfailRet
+    have hblk := runTask_stmt_block_returned p o 9 stFailEntry
+      errorReturnCoercion_failFunc.span errorReturnCoercion_failFunc.body
+      v stFailEntry hb rfl
+    simpa [stFailEntry] using hblk
+  have hfuncFail : p.func? 0 = some errorReturnCoercion_failFunc := by
+    simp [p, errorReturnCoercion_program, Program.func?,
+      errorReturnCoercion_failFunc]
+  have hlenFail : ([] : List Val).length =
+      errorReturnCoercion_failFunc.params.length := rfl
+  have htyFail : v.hasTy errorReturnCoercion_failFunc.ret = true := by
+    simp [v, errorReturnCoercion_failFunc, Val.hasTy, Val.ty?, ty_beq_self]
+  have hfailCallTask : runTask p o 12 (.call 0 [] st0) =
+      .run (.ok v st0) := by
+    have hraw := runTask_call_returned p o 11 0 [] st0
+      errorReturnCoercion_failFunc v stFailEntry hfuncFail hlenFail
+      (by simpa [stFailEntry, st0, errorReturnCoercion_failFunc,
+          Env.ofParams] using hfailBlock) htyFail
+    simpa [stFailEntry, st0, initialState, TaskRes.asRun] using hraw
+  let wrapEnv : Env := []
+  let stWrapEntry : State := { st0 with env := wrapEnv, defers := [] }
+  have hfailRun : (runTask p o 12 (.call 0 [] stWrapEntry)).asRun =
+      .ok v stWrapEntry := by
+    have h' : runTask p o 12 (.call 0 [] stWrapEntry) =
+        .run (.ok v stWrapEntry) := by
+      simpa [stWrapEntry, st0, initialState] using hfailCallTask
+    rw [h']
+    rfl
+  have hargsNil : runTask p o 12 (.args stWrapEntry []) =
+      .evArgs (.ok [] stWrapEntry) :=
+    runTask_args_nil p o 11 stWrapEntry
+  have hcallExpr : runTask p o 13
+      (.expr stWrapEntry
+        (.call s100 0 errorReturnCoercion_failTy [])) =
+      .ev (.ok v stWrapEntry) :=
+    runTask_expr_call p o 12 stWrapEntry s100 0
+      errorReturnCoercion_failTy [] [] stWrapEntry v stWrapEntry
+      hargsNil hfailRun
+  have hwrapRet : runTask p o 14
+      (.stmt stWrapEntry
+        (.ret s100 (.call s100 0 errorReturnCoercion_failTy []))) =
+      .ex (.returned v stWrapEntry) :=
+    runTask_stmt_ret p o 13 stWrapEntry s100 _ v stWrapEntry hcallExpr
+  have hwrapBlock : runTask p o 15
+      (.stmt stWrapEntry
+        (Stmt.block errorReturnCoercion_wrapFunc.span
+          errorReturnCoercion_wrapFunc.body)) =
+      .ex (.returned v stWrapEntry) := by
+    have hb : runTask p o 14
+        (.stmt { stWrapEntry with defers := [] }
+          errorReturnCoercion_wrapFunc.body) =
+        .ex (.returned v stWrapEntry) := by
+      simpa [errorReturnCoercion_wrapFunc, stWrapEntry] using hwrapRet
+    have hblk := runTask_stmt_block_returned p o 13 stWrapEntry
+      errorReturnCoercion_wrapFunc.span errorReturnCoercion_wrapFunc.body
+      v stWrapEntry hb rfl
+    simpa [stWrapEntry] using hblk
+  have hfuncWrap : p.func? 1 = some errorReturnCoercion_wrapFunc := by
+    simp [p, errorReturnCoercion_program, Program.func?,
+      errorReturnCoercion_failFunc, errorReturnCoercion_wrapFunc]
+  have hlenWrap : ([] : List Val).length =
+      errorReturnCoercion_wrapFunc.params.length := rfl
+  have hnotret : v.hasTy errorReturnCoercion_wrapFunc.ret = false := by
+    change tyEqD errorReturnCoercion_failTy errorReturnCoercion_retTy = false
+    decide
+  have hnotok : v.hasTy Ty.u32 = false := by
+    change tyEqD errorReturnCoercion_failTy Ty.u32 = false
+    decide
+  have hcontains : ([0, 1] : ErrorSet).contains 1 = true := by decide
+  have hwrapCallTask : runTask p o 16 (.call 1 [] st0) =
+      .run (.ok (.err errorReturnCoercion_retTy 1) st0) := by
+    have hraw := runTask_call_returned_errorUnion_err p o 15 1 [] st0
+      errorReturnCoercion_wrapFunc [0, 1] Ty.u32
+      errorReturnCoercion_failTy 1 stWrapEntry hfuncWrap hlenWrap rfl
+      hnotret hnotok hcontains
+      (by
+        simpa [stWrapEntry, st0, wrapEnv, v, errorReturnCoercion_wrapFunc,
+          Env.ofParams] using hwrapBlock)
+    simpa [stWrapEntry, st0, wrapEnv, v, initialState, TaskRes.asRun,
+      errorReturnCoercion_wrapFunc] using hraw
+  have hcall : call p o 16 1 [] initialState =
+      .ok (.err errorReturnCoercion_retTy 1) initialState := by
+    simp only [call]
+    rw [hwrapCallTask]
+    simp [TaskRes.asRun, st0, initialState]
+  exact ⟨initialState, by simpa [p, o] using hcall, rfl⟩
+
 #print axioms opt_program_wf
 #print axioms opt_program_denotation_some
 #print axioms opt_program_denotation_none
@@ -986,5 +1589,11 @@ theorem structRead_program_denotation :
 #print axioms structRead_program_wf
 #print axioms structField_read_heap
 #print axioms structRead_program_denotation
+#print axioms witness_shortCircuit_and_false
+#print axioms witness_shortCircuit_zeroExtent
+#print axioms methodCall_use_program_wf
+#print axioms methodCall_use_program_denotation
+#print axioms errorReturnCoercion_program_wf
+#print axioms errorReturnCoercion_program_denotation
 
 end Zigolean.Theory.ZigSubset.SourceClosure

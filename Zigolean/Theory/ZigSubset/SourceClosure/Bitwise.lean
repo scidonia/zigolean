@@ -197,6 +197,12 @@ theorem runTask_expr_intLit (p : Program) (o : ExternOracle) (fuel : Nat)
   rw [runTask.eq_def]
   simp [h]
 
+private theorem val_asBool?_some (v : Val) (b : Bool)
+    (h : v.asBool? = some b) : v = .scalar (.bool b) := by
+  cases v with
+  | scalar sv => cases sv <;> simp_all [Val.asBool?]
+  | _ => simp [Val.asBool?] at h
+
 theorem runTask_expr_binop (p : Program) (o : ExternOracle) (fuel : Nat)
     (st : State) (s : Span) (ty : Ty) (op : BinOp) (a b : Expr)
     (va vb r : Val)
@@ -205,8 +211,108 @@ theorem runTask_expr_binop (p : Program) (o : ExternOracle) (fuel : Nat)
     (hr : evalBin op va vb = .ok r) :
     runTask p o (fuel + 1) (.expr st (.binop s ty op a b)) =
       .ev (.ok r st) := by
-  rw [runTask.eq_def]
-  simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  cases op with
+  | and =>
+      cases hv : va.asBool? with
+      | none => simp [evalBin, hv] at hr
+      | some x =>
+          cases hw : vb.asBool? with
+          | none => simp [evalBin, hv, hw] at hr
+          | some y =>
+              have hva := val_asBool?_some va x hv
+              have hvb := val_asBool?_some vb y hw
+              simp only [evalBin, hv, hw, Except.ok.injEq] at hr
+              subst hva
+              subst hvb
+              cases x with
+              | false =>
+                  have hr' : r = .scalar (.bool false) := by
+                    simpa using hr.symm
+                  rw [hr']
+                  exact runTask_binop_and_false p o fuel st st s ty a b
+                    (by simpa using ha)
+              | true =>
+                  have hr' : r = .scalar (.bool y) := by
+                    simpa using hr.symm
+                  rw [hr']
+                  exact runTask_binop_and_true p o fuel st st st s ty a b y
+                    (by simpa using ha) (by simpa using hb)
+  | or =>
+      cases hv : va.asBool? with
+      | none => simp [evalBin, hv] at hr
+      | some x =>
+          cases hw : vb.asBool? with
+          | none => simp [evalBin, hv, hw] at hr
+          | some y =>
+              have hva := val_asBool?_some va x hv
+              have hvb := val_asBool?_some vb y hw
+              simp only [evalBin, hv, hw, Except.ok.injEq] at hr
+              subst hva
+              subst hvb
+              cases x with
+              | true =>
+                  have hr' : r = .scalar (.bool true) := by
+                    simpa using hr.symm
+                  rw [hr']
+                  exact runTask_binop_or_true p o fuel st st s ty a b
+                    (by simpa using ha)
+              | false =>
+                  have hr' : r = .scalar (.bool y) := by
+                    simpa using hr.symm
+                  rw [hr']
+                  exact runTask_binop_or_false p o fuel st st st s ty a b y
+                    (by simpa using ha) (by simpa using hb)
+  | add =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | sub =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | addWrap =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | subWrap =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | mul =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | mulWrap =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | eq =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | ne =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | lt =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | le =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | gt =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | ge =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | bitAnd =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | bitOr =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | bitXor =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | shl =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
+  | shr =>
+      rw [runTask.eq_def]
+      simp [evalThen, TaskRes.asEval, ha, hb, hr]
 
 theorem runTask_args_nil (p : Program) (o : ExternOracle) (fuel : Nat)
     (st : State) :
