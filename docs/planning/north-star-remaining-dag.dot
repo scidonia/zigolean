@@ -1,0 +1,41 @@
+digraph NorthStarDAG {
+  graph [rankdir=LR, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.45, nodesep=0.34, ranksep=0.55, splines=ortho];
+  node [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#8b949e", penwidth=1.4, margin="0.16,0.09", width=2.8];
+  edge [color="#8b949e", arrowsize=0.7, penwidth=1.1];
+
+  subgraph cluster_base {
+    label="Foundation - proved";
+    fontcolor="#9fb3c8"; color="#30363d"; style="rounded,dashed";
+    E [label="E1-E4 JSON codec", fillcolor="#163b2a", color="#4ade80", fontcolor="#d1fae5"];
+    C [label="C1-C7 CPython model + API contracts", fillcolor="#163b2a", color="#4ade80", fontcolor="#d1fae5"];
+    D [label="D1-D2 encoder model + float glue", fillcolor="#163b2a", color="#4ade80", fontcolor="#d1fae5"];
+    L [label="L1-L2 parser model + refusal classification", fillcolor="#163b2a", color="#4ade80", fontcolor="#d1fae5"];
+    M [label="M1 memory model", fillcolor="#163b2a", color="#4ade80", fontcolor="#d1fae5"];
+    Z [label="Z0 Zig subset semantics", fillcolor="#163b2a", color="#4ade80", fontcolor="#d1fae5"];
+  }
+
+  R1 [label="R1/R1b C5 completion\n+ relation", fillcolor="#163b2a", color="#4ade80", fontcolor="#d1fae5"];
+  R2 [label="R2 parser refinement\n38 wall rows remain", fillcolor="#4a3500", color="#fbbf24", fontcolor="#fff3c4"];
+  R2g [label="R2g next parser walls", fillcolor="#4a3500", color="#fbbf24", fontcolor="#fff3c4"];
+  R3 [label="R3 encoder pinned gaps", fillcolor="#163b2a", color="#4ade80", fontcolor="#d1fae5"];
+  R4 [label="R4 memory closure\nadmissibility walls remain", fillcolor="#4a3500", color="#fbbf24", fontcolor="#fff3c4"];
+  R4b [label="R4b memory/admissibility bridge", fillcolor="#4a3500", color="#fbbf24", fontcolor="#fff3c4"];
+  R5 [label="R5 Zig source encoding\n57 feature walls", fillcolor="#4a3500", color="#fbbf24", fontcolor="#fff3c4"];
+  R8 [label="R8 encoder/CPython refinement\n20 wall rows remain", fillcolor="#4a3500", color="#fbbf24", fontcolor="#fff3c4"];
+  R8f [label="R8f next encoder/CPython walls", fillcolor="#4a3500", color="#fbbf24", fontcolor="#fff3c4"];
+  NP [label="NP1 dumps adapter speed", fillcolor="#4a3500", color="#fbbf24", fontcolor="#fff3c4"];
+  R11 [label="R11 performance parity gate", fillcolor="#21262d", color="#6e7681", fontcolor="#c9d1d9", style="rounded,filled,dashed"];
+  R6 [label="R6 parser algorithm/model refinement", fillcolor="#21262d", color="#6e7681", fontcolor="#c9d1d9", style="rounded,filled,dashed"];
+  R7 [label="R7 CPython builder refinement", fillcolor="#21262d", color="#6e7681", fontcolor="#c9d1d9", style="rounded,filled,dashed"];
+  R9 [label="R9 memory-safety theorem", fillcolor="#21262d", color="#6e7681", fontcolor="#c9d1d9", style="rounded,filled,dashed"];
+  R10 [label="R10 end-to-end integration theorem", fillcolor="#21262d", color="#6e7681", fontcolor="#c9d1d9", style="rounded,filled,dashed"];
+  X [label="X3 Zig compiler\nX4 CPython\nX5 libc/allocator", fillcolor="#2a1f3d", color="#c792ea", fontcolor="#f0d9ff", style="rounded,filled,dashed"];
+
+  E -> R6; C -> R7; C -> R9; D -> R8; L -> R6; M -> R9; Z -> R2; Z -> R5;
+  R1 -> R2; R2 -> R2g; R2g -> R6; R5 -> R2; R5 -> R8; R3 -> R8;
+  R4 -> R7; R4 -> R4b; R4b -> R9; R8 -> R8f; R8f -> R7;
+  R6 -> R7; R6 -> R9; R8 -> R9; R7 -> R10; R9 -> R10;
+  R10 -> X [style=dashed]; R9 -> R11; NP -> R11;
+
+  {rank=same; E; C; D; L; M; Z;}
+}

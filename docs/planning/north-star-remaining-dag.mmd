@@ -1,0 +1,62 @@
+%%{init: {"theme":"dark","themeVariables":{"background":"#0b0e13","primaryColor":"#161b22","primaryTextColor":"#e6edf5","lineColor":"#8b949e","fontFamily":"Inter"}}}%%
+flowchart LR
+  subgraph BASE["Foundation - proved"]
+    direction TB
+    E["E1-E4 JSON codec"]:::done
+    C["C1-C7 CPython model + API contracts"]:::done
+    D["D1-D2 encoder model + float glue"]:::done
+    L["L1-L2 parser model + refusal classification"]:::done
+    M["M1 memory model"]:::done
+    Z["Z0-Zig subset semantics"]:::done
+  end
+
+  R1["R1/R1b C5 completion + relation"]:::done
+  R2["R2 parser refinement<br/>38 wall rows remain"]:::active
+  R2g["R2g next parser walls"]:::active
+  R3["R3 encoder pinned gaps"]:::done
+  R4["R4 memory closure<br/>admissibility walls remain"]:::active
+  R4b["R4b memory/admissibility bridge"]:::active
+  R5["R5 Zig source encoding<br/>57 feature walls"]:::active
+  R8["R8 encoder/CPython refinement<br/>20 wall rows remain"]:::active
+  R8f["R8f next encoder/CPython walls"]:::active
+  NP["NP1 dumps adapter speed"]:::active
+  R11["R11 performance parity gate"]:::blocked
+  R6["R6 parser algorithm/model refinement"]:::blocked
+  R7["R7 CPython builder refinement"]:::blocked
+  R9["R9 memory-safety theorem"]:::blocked
+  R10["R10 end-to-end integration theorem"]:::blocked
+  X["X3 Zig compiler / X4 CPython / X5 libc"]:::external
+
+  E --> R6
+  C --> R7
+  C --> R9
+  D --> R8
+  L --> R6
+  M --> R9
+  Z --> R2
+  Z --> R5
+  R1 --> R2
+  R2 --> R2g
+  R2g --> R6
+  R5 --> R2
+  R5 --> R8
+  R3 --> R8
+  R4 --> R7
+  R4 --> R4b
+  R4b --> R9
+  R8 --> R8f
+  R8f --> R7
+  R6 --> R7
+  R6 --> R9
+  R8 --> R9
+  R7 --> R10
+  R9 --> R10
+  R10 --> X
+  R9 --> R11
+  NP --> R11
+  X -. external .-> R10
+
+  classDef done fill:#163b2a,stroke:#4ade80,color:#d1fae5,stroke-width:1.5px;
+  classDef active fill:#4a3500,stroke:#fbbf24,color:#fff3c4,stroke-width:1.5px;
+  classDef blocked fill:#21262d,stroke:#6e7681,color:#c9d1d9,stroke-dasharray:4 3;
+  classDef external fill:#2a1f3d,stroke:#c792ea,color:#f0d9ff,stroke-dasharray:6 3;
