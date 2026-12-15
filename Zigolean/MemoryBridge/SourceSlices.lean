@@ -49,6 +49,15 @@ def sourceSlices : List SourceSlice :=
   , ⟨"python/src/zigolean_dom.zig", "newDictFromRefs", 1385, 1413,
       "02a80137eafb411a8315d1e4e3fd087d553551f8d5a95d19f822909803e57a09",
       "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "utf8SeqLen", 1038, 1043,
+      "fa200697037289cf82ce3ea1eca1c1d2da3ab579aad424415667de85641b2323",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "utf8SeqCp", 1046, 1058,
+      "29fca068906e093141d3a0d32457f1272a8fa2816977eb6c9bb1e52935a6beae",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "unicodeWidth", 1222, 1224,
+      "3a072fdfe430b47a4a07659c8f31ce13785914bd94414e381e44de5a3ee7b609",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
   , ⟨"python/src/zigolean_dumps.zig", "Owner/Buffer.ensure", 76, 159,
       "e0688f5ddd8836cf5ca0e01a5fd7454509b016a18e3c9c6075f0b60ca9716b24",
       "113ba1698843616d5ba54f739a83f26ca2895cd036c8a448fcd90a2ed9fee4b4", 1322⟩
@@ -128,6 +137,6 @@ def sourceSlices : List SourceSlice :=
 theorem sourceSlices_anchored :
     sourceSlices.all (fun s => s.anchoredB) = true := by decide
 
-theorem sourceSlices_nonempty : sourceSlices.length = 31 := by decide
+theorem sourceSlices_nonempty : sourceSlices.length = 34 := by decide
 
 end Zigolean.MemoryBridge
