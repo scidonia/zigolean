@@ -10,6 +10,8 @@ recorded explicitly in the ledger below.
 import Zigolean.MemoryBridge.R4bChecks
 import Zigolean.MemoryBridge.DictMultiplicity
 import Zigolean.MemoryBridge.RawPayloadBridge
+import Zigolean.MemoryBridge.BuilderSourceContracts
+import Zigolean.CPython.ApiChecks
 import Zigolean.Theory.ZigSubset.SourceClosure.BuilderScalars
 import Zigolean.Theory.ZigSubset.SourceClosure.Checks
 
@@ -18,6 +20,7 @@ set_option linter.unusedVariables false
 
 namespace Zigolean.MemoryBridge
 open Zigolean.CPython
+open Zigolean.Theory.ZigSubset.MemoryModel
 
 def r4cObligations : List R4bObligation :=
   [ ⟨"R4c-SRC-1", "sourceClosure", "proved",
@@ -28,14 +31,18 @@ def r4cObligations : List R4bObligation :=
       "DictMultiplicity.dictInsert_multiSafe / knownHashSetItem_contract_multiSafe / knownHash_err_multiSafe"⟩
   , ⟨"R4c-DICT-2", "refcounts", "proved",
       "DictMultiplicity.dictSource_pair_success_multiSafe / dictSource_pair_failure_multiSafe use decRefOne/releaseOne occurrence counts"⟩
+  , ⟨"R4c-DICT-3", "dictOwnership", "proved",
+      "DictMultiplicity.dictReplace_multiSafe / knownHashSetItem_replace_multiSafe / dictSource_pair_replace_multiSafe / DictMultiPairSuccess / DictMultiPairFailure / dictSourceLoop_ok_multiSafe / dictSourceLoop_fail_multiSafe: duplicate-key replace and frame-based pair-loop composition under Invocation.MultiSafe"⟩
+  , ⟨"R4c-SRC-3", "sourceClosure", "proved",
+      "BuilderSourceContracts: 12 exact source pins and source-level denotations/memory-safety contracts for retainCached, newNone/newTrue/newFalse, newUnsigned/newSigned/newFloat, newUtf8String, newEmptyList/newEmptyDict, utf8Step, DocView.deinit; BuilderSourceWalls.builderInputWallZ0Features records all 47 residual Z0 feature walls"⟩
   , ⟨"R4c-PAYLOAD-1", "inputBuffer", "proved",
       "RawPayloadBridge: PayloadSource, Mem.ofRawPayload, WF, bytearray query contracts, getBuffer acquisition, one-borrow release"⟩
-  , ⟨"R4c-WALL-1", "dictOwnership", "wall",
-      "Heap.dictReplace under multiplicity ownership remains unproved; duplicate-key replace and pair loop stay under DictRefs Safe"⟩
+  , ⟨"R4c-WALL-1", "dictOwnership", "proved",
+      "closed by R4c-DICT-3: dictReplace, duplicate-key pair and the MultiSafe loop frame composition are proved; concrete iteration-to-frame instantiation remains caller-supplied exactly as in DictRefs Safe and is not asserted for a concrete heap-content loop"⟩
   , ⟨"R4c-WALL-2", "inputBuffer", "external",
-      "RawPayloadBridge.rawPayloadResidualWalls (5): PyObject has no bytearray/memoryview payload constructor, BufferLength exactness is not extended, last-reference release still erases the cell (C3Model.releaseOne_erases_cell_wall), C3 raw-pointer posts and arbitrary owned-token posts remain open; rawPayload_release_contract is a parallel conjunction with no image-to-invocation heap correspondence"⟩
+      "RawPayloadBridge.rawPayloadResidualWalls (5) remain exact: pyObject_payloadExtent_source_shape (no bytearray/memoryview constructor), bufferLength_nonExact_wall (BufferLength admits 0 and 7 on the same dict cell), C3Model.releaseOne_erases_cell_wall contrasted with rawPayload_release_preserves_cell, C3Walls.byteArrayAsString_raw_arbitrary / objectGetBuffer_raw_len_arbitrary and C3Walls.objectGetBuffer_release_can_target_other; rawPayload_release_contract remains a parallel conjunction with no image-to-invocation heap correspondence"⟩
   , ⟨"R4c-WALL-3", "sourceWalls", "wall",
-      "BuilderSourceWalls.builderInputWalls 47 residual rows: 39 zigolean_dom.zig builder/utf8/aggregate/KeyCache rows, 7 zigolean_json_ext.zig input/parser helper/extern rows and 1 zigolean_fused_ext.zig extern boundary row remain anchored"⟩ ]
+      "BuilderSourceWalls.builderInputWalls 47 residual Z0 source rows unchanged; BuilderSourceWalls.builderInputWallZ0Features records exact required Z0 features per row (calls, error-union/optional types, orelse, extern fn/global, pointer field address/alias, method receivers, aggregate layout, std/memcpy/defer); source-level contracts provided for 9 builder constructors + retainCached + utf8Step + DocView.deinit (12 pinned slices)"⟩ ]
 
 theorem r4cObligation_ids_distinct :
     (r4cObligations.map (fun o => o.id)).Nodup := by decide
@@ -52,6 +59,49 @@ theorem witness_dict_insert_duplicate :
       Invocation.MultiSafe sampleSingletons (s.dictInsert 7 3 6) :=
   witness_dictInsert_multiSafe_duplicate
 
+@[reducible] def dictReplaceWitnessHeap : Heap :=
+  [ (0, { obj := .none, refcnt := 1, immortal := true }),
+    (1, { obj := .bool true, refcnt := 1, immortal := true }),
+    (2, { obj := .bool false, refcnt := 1, immortal := true }),
+    (3, { obj := .dict [(4, 6)], refcnt := 1, immortal := false }),
+    (4, { obj := .str { kind := .ascii, codePoints := [0x61] }, refcnt := 1, immortal := false }),
+    (5, { obj := .str { kind := .ascii, codePoints := [0x62] }, refcnt := 1, immortal := false }),
+    (6, { obj := .str { kind := .ascii, codePoints := [0x76] }, refcnt := 2, immortal := false }) ]
+
+@[reducible] def dictReplaceWitness : Invocation :=
+  { heap := dictReplaceWitnessHeap, owned := [3], borrowed := [], err := none }
+
+theorem witness_dictReplace_base :
+    Invocation.MultiSafe sampleSingletons dictReplaceWitness := by decide
+
+theorem witness_dict_replace_multiSafe :
+    Invocation.MultiSafe sampleSingletons
+      (dictReplaceWitness.dictReplace 3 4 5) := by
+  have hd : dictReplaceWitness.heap.lookup 3 =
+      some { obj := .dict [(4, 6)], refcnt := 1, immortal := false } := by
+    simp [dictReplaceWitness, dictReplaceWitnessHeap, Heap.lookup]
+  have hc : ({ obj := .dict [(4, 6)], refcnt := 1, immortal := false } : HeapObject).obj =
+      .dict [(4, 6)] := rfl
+  have hv : dictReplaceWitness.heap.live 5 = true := by
+    simp [dictReplaceWitness, dictReplaceWitnessHeap, Heap.live, Heap.lookup]
+  have hnot : (6 : ObjId) ≠ 3 := by decide
+  have hbor : (6 : ObjId) ∉ dictReplaceWitness.borrowed := by
+    simp [dictReplaceWitness]
+  have herr : (6 : ObjId) ∉ dictReplaceWitness.errRefs := by
+    simp [dictReplaceWitness, Invocation.errRefs]
+  exact dictReplace_multiSafe (S := sampleSingletons) (s := dictReplaceWitness)
+    (d := 3) (k := 4) (v := 5) (es := [(4, 6)]) (es' := [(4, 5)]) (old := 6)
+    (c := { obj := .dict [(4, 6)], refcnt := 1, immortal := false })
+    witness_dictReplace_base hd hc (by decide) hv hnot hbor herr
+
+theorem witness_builder_source_contracts :
+    builderSourceSliceTexts.length = 12 ∧
+      builderInputWallZ0Features.length = 47 ∧
+      (builderInputWallZ0Features.map Prod.fst) =
+        builderInputWalls.map (fun w => w.symbol) := by
+  refine ⟨by decide, builderInputWallZ0Features_count, ?_⟩
+  exact builderInputWallZ0Features_cover
+
 theorem witness_raw_payload_bridge :
     rawPayloadResidualWalls.length = 5 ∧
       (Mem.ofRawPayload 9 witnessRawPayloadSource 1 1).WF ∧
@@ -64,11 +114,427 @@ theorem witness_raw_payload_bridge :
   have h := witness_rawPayload_four
   exact ⟨h.1, h.2.2.1, h.2.2.2.2⟩
 
+/-! ## Closed non-vacuity witnesses for the multiplicity and source contracts -/
+
+theorem sampleInvocation_multiSafe :
+    Invocation.MultiSafe sampleSingletons sampleInvocation :=
+  (by decide : Invocation.Safe sampleSingletons sampleInvocation).toMultiSafe
+
+theorem witness_allocPost_multiSafe_closed :
+    Invocation.MultiSafe sampleSingletons (sampleInvocation.alloc 9 (.list [])) := by
+  have hpost : AllocPost sampleInvocation (.list []) (.newRef 9)
+      (sampleInvocation.alloc 9 (.list [])) :=
+    ⟨9, rfl, by decide, by decide, by decide, rfl⟩
+  exact allocPost_multiSafe sampleInvocation_multiSafe hpost
+    (by decide) rfl rfl (by decide) (by decide) (by decide)
+
+theorem witness_raise_multiSafe_closed :
+    Invocation.MultiSafe sampleSingletons
+      (sampleInvocation.raise ⟨.value, "x", some 6, none⟩) := by
+  refine Invocation.raise_multiSafe sampleInvocation_multiSafe ?_
+  intro o ho
+  have ho' : o ∈ ([6] : List ObjId) := by simpa using ho
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at ho'
+  rcases ho' with rfl
+  decide
+
+theorem witness_retainCached_denotation_closed :
+    Invocation.MultiSafe sampleSingletons (retainCachedDenotes sampleInvocation 3) ∧
+      (retainCachedDenotes sampleInvocation 3).owned.occurs 3 =
+        sampleInvocation.owned.occurs 3 + 1 := by
+  refine retainCached_denotation_multiSafe sampleInvocation_multiSafe ?_
+  decide
+
+theorem witness_newTrue_denotation_closed :
+    Invocation.MultiSafe sampleSingletons
+        (newTrueDenotes sampleSingletons sampleInvocation).2 ∧
+      (newTrueDenotes sampleSingletons sampleInvocation).1 = sampleSingletons.true ∧
+      (newTrueDenotes sampleSingletons sampleInvocation).2.owned.occurs
+          sampleSingletons.true =
+        sampleInvocation.owned.occurs sampleSingletons.true + 1 := by
+  refine newTrue_denotation_multiSafe sampleInvocation_multiSafe ?_
+  decide
+
+theorem witness_newFalse_denotation_closed :
+    Invocation.MultiSafe sampleSingletons
+        (newFalseDenotes sampleSingletons sampleInvocation).2 ∧
+      (newFalseDenotes sampleSingletons sampleInvocation).1 = sampleSingletons.false ∧
+      (newFalseDenotes sampleSingletons sampleInvocation).2.owned.occurs
+          sampleSingletons.false =
+        sampleInvocation.owned.occurs sampleSingletons.false + 1 := by
+  refine newFalse_denotation_multiSafe sampleInvocation_multiSafe ?_
+  decide
+
+theorem witness_newEmptyList_denotation_closed :
+    Invocation.MultiSafe sampleSingletons (sampleInvocation.alloc 9 (.list [])) ∧
+      ∃ o, (ApiResult.newRef 9) = .newRef o ∧
+        CellIs (sampleInvocation.alloc 9 (.list [])) o (.list []) ∧
+        (sampleInvocation.alloc 9 (.list [])).owned = o :: sampleInvocation.owned :=
+  witness_newEmptyList_denotation (S := sampleSingletons) (E := pinnedEnv)
+    sampleInvocation_multiSafe
+
+theorem witness_newEmptyDict_denotation_closed :
+    Invocation.MultiSafe sampleSingletons (sampleInvocation.alloc 9 (.dict [])) ∧
+      ∃ o, (ApiResult.newRef 9) = .newRef o ∧
+        CellIs (sampleInvocation.alloc 9 (.dict [])) o (.dict []) ∧
+        (sampleInvocation.alloc 9 (.dict [])).owned = o :: sampleInvocation.owned := by
+  have h := newEmptyDict_denotation_multiSafe sampleInvocation_multiSafe
+    (witness_newEmptyDict_post pinnedEnv)
+  rcases h.2 with hok | hfail
+  · exact ⟨h.1, hok⟩
+  · rcases hfail with ⟨hr, e, he, _⟩
+    cases hr
+
+theorem witness_newUnsigned_denotation_closed :
+    Invocation.MultiSafe sampleSingletons (sampleInvocation.alloc 9 (.int (PyLong.ofNat 0))) ∧
+      ∃ o, (ApiResult.newRef 9) = .newRef o ∧
+        CellIs (sampleInvocation.alloc 9 (.int (PyLong.ofNat 0))) o
+          (.int (PyLong.ofNat 0)) ∧
+        (sampleInvocation.alloc 9 (.int (PyLong.ofNat 0))).owned =
+          o :: sampleInvocation.owned :=
+  witness_newUnsigned_denotation (S := sampleSingletons) (E := pinnedEnv)
+    sampleInvocation_multiSafe
+
+theorem witness_newSigned_denotation_closed :
+    Invocation.MultiSafe sampleSingletons (sampleInvocation.alloc 9 (.int (PyLong.ofInt 0))) ∧
+      ∃ o, (ApiResult.newRef 9) = .newRef o ∧
+        CellIs (sampleInvocation.alloc 9 (.int (PyLong.ofInt 0))) o
+          (.int (PyLong.ofInt 0)) ∧
+        (sampleInvocation.alloc 9 (.int (PyLong.ofInt 0))).owned =
+          o :: sampleInvocation.owned :=
+  witness_newSigned_denotation (S := sampleSingletons) (E := pinnedEnv)
+    sampleInvocation_multiSafe
+
+theorem witness_newFloat_denotation_closed :
+    Invocation.MultiSafe sampleSingletons
+        (sampleInvocation.alloc 9 (.float (Float.ofBits (UInt64.ofNat 0)))) ∧
+      ∃ o, (ApiResult.newRef 9) = .newRef o ∧
+        CellIs (sampleInvocation.alloc 9 (.float (Float.ofBits (UInt64.ofNat 0)))) o
+          (.float (Float.ofBits (UInt64.ofNat 0))) ∧
+        (sampleInvocation.alloc 9 (.float (Float.ofBits (UInt64.ofNat 0)))).owned =
+          o :: sampleInvocation.owned :=
+  witness_newFloat_denotation (S := sampleSingletons) (E := pinnedEnv)
+    sampleInvocation_multiSafe
+
+theorem witness_newUtf8String_denotation_closed :
+    Invocation.MultiSafe sampleSingletons
+        (sampleInvocation.alloc 9 (.str ⟨.ascii, []⟩)) ∧
+      ∃ o st, (ApiResult.newRef 9) = .newRef o ∧ st.wellFormed ∧
+        st.scalarOnly ∧
+        sampleInvocation.alloc 9 (.str ⟨.ascii, []⟩) =
+          sampleInvocation.alloc o (.str st) :=
+  witness_newUtf8String_denotation (S := sampleSingletons) (E := pinnedEnv)
+    sampleInvocation_multiSafe
+
+/-- Non-empty buffer-token state used to close the `DocView.deinit` contract. -/
+@[reducible] def docWitnessCell : Cell :=
+  { witnessInputCell with borrows := 1 }
+
+@[reducible] def docWitnessMem : Mem :=
+  { cells := fun id => if id = 0 then some docWitnessCell else none
+    gens := fun _ => 0
+    nextId := 1
+    freeList := [] }
+
+theorem witness_docViewDeinit_contract_closed :
+    ∃ m' : Mem,
+      docViewDeinit (sampleOps .memoryView)
+          { span := { ptr := witnessInputPtr, len := 0 },
+            buffer := some witnessInputPtr } docWitnessMem = some m' ∧
+        ∃ c : Cell, docWitnessMem.cells witnessInputPtr.prov.id = some c ∧
+          c.gen = witnessInputPtr.prov.gen ∧ c.borrows ≠ 0 ∧
+          m' = docWitnessMem.setCell witnessInputPtr.prov.id (subBorrow c) := by
+  have htok : ∀ tok,
+      ({ span := ({ ptr := witnessInputPtr, len := 0 } : Span),
+          buffer := some witnessInputPtr } : DocView).buffer =
+        some tok →
+      ∃ c : Cell, docWitnessMem.cells tok.prov.id = some c ∧
+        c.gen = tok.prov.gen ∧ c.borrows ≠ 0 := by
+    intro tok hb
+    simp only [Option.some.injEq] at hb
+    subst tok
+    exact ⟨docWitnessCell, rfl, rfl, by decide⟩
+  have h := docViewDeinit_contract (sampleOps_admissible .memoryView)
+    { span := ({ ptr := witnessInputPtr, len := 0 } : Span),
+      buffer := some witnessInputPtr } docWitnessMem htok
+  simpa using h
+
+private theorem utf8SeqLenStepNat_le_four (c : UInt8) :
+    utf8SeqLenStepNat c ≤ 4 := by
+  unfold utf8SeqLenStepNat
+  by_cases h1 : c < 0x80
+  · simp [h1]
+  · by_cases h2 : c < 0xE0
+    · simp [h1, h2]
+    · by_cases h3 : c < 0xF0
+      · simp [h1, h2, h3]
+      · simp [h1, h2, h3]
+
+theorem witness_utf8Step_contract_closed :
+    (∀ k, k < utf8SeqLenStepNat (utf8MemByte witnessInputPtr witnessMem 0) →
+      0 + k < 4 ∧ witnessInputPtr.Readable witnessMem (0 + k)) ∧
+    utf8StepDenote (utf8MemByte witnessInputPtr witnessMem) 0 4 =
+      (utf8SeqCpStepNat (fun k => utf8MemByte witnessInputPtr witnessMem (0 + k)),
+        utf8SeqLenStepNat (utf8MemByte witnessInputPtr witnessMem 0)) := by
+  refine utf8Step_contract (p := witnessInputPtr) (m := witnessMem) (i := 0) (len := 4)
+    (by decide) ?_ (by decide)
+  intro k hk
+  have hk4 : k < 4 := by
+    have hle := utf8SeqLenStepNat_le_four
+      (utf8MemByte witnessInputPtr witnessMem 0)
+    omega
+  refine ⟨witnessInputCell, ?_, rfl, ?_, ?_⟩
+  · rfl
+  · change 0 + k * 1 + 1 ≤ witnessInputCell.extent
+    simp [witnessInputCell]
+    omega
+  · intro j hj
+    have hj0 : j = 0 := by simp [witnessInputPtr] at hj; omega
+    subst hj0
+    simp [witnessInputPtr, witnessInputCell, hk4]
+
+@[reducible] def utf8CrossCell : Cell :=
+  { witnessInputCell with extent := 1, bytes := fun _ => 0xE2, init := fun _ => true }
+
+@[reducible] def utf8CrossMem : Mem :=
+  { cells := fun id => if id = 0 then some utf8CrossCell else none
+    gens := fun _ => 0
+    nextId := 1
+    freeList := [] }
+
+theorem witness_utf8Step_crossing_no_tail_closed :
+    witnessInputPtr.Readable utf8CrossMem 0 ∧
+      utf8StepDenote (utf8MemByte witnessInputPtr utf8CrossMem) 0 1 = (0, 1) := by
+  refine utf8Step_crossing_no_tail (p := witnessInputPtr) (m := utf8CrossMem)
+    (i := 0) (len := 1) (by decide) ?_ (by decide)
+  intro k hk
+  have hk0 : k = 0 := by omega
+  subst hk0
+  refine ⟨utf8CrossCell, ?_, rfl, ?_, ?_⟩
+  · rfl
+  · change 0 + 0 * 1 + 1 ≤ utf8CrossCell.extent
+    simp [utf8CrossCell]
+  · intro j hj
+    have hj0 : j = 0 := by simp [witnessInputPtr] at hj; omega
+    subst hj0
+    simp [utf8CrossCell]
+
+/-! ### MultiSafe replacement, pair frames and loop witnesses -/
+
+@[reducible] def replacePairCell7 : HeapObject :=
+  { obj := .dict [(4, 6), (5, 11)], refcnt := 2, immortal := false }
+
+@[reducible] def replacePairHeap : Heap :=
+  [ (0, { obj := .none, refcnt := 1, immortal := true }),
+    (1, { obj := .bool true, refcnt := 1, immortal := true }),
+    (2, { obj := .bool false, refcnt := 1, immortal := true }),
+    (3, { obj := .list [1, 7], refcnt := 1, immortal := false }),
+    (4, { obj := .str { kind := .ascii, codePoints := [0x61] }, refcnt := 1, immortal := false }),
+    (5, { obj := .str { kind := .ascii, codePoints := [0x62] }, refcnt := 2, immortal := false }),
+    (6, { obj := .str { kind := .ascii, codePoints := [0x76] }, refcnt := 2, immortal := false }),
+    (7, replacePairCell7),
+    (8, { obj := .int { sign := .positive, digits := [12345] }, refcnt := 1, immortal := false }),
+    (9, { obj := .list [], refcnt := 1, immortal := false }),
+    (10, { obj := .str { kind := .ascii, codePoints := [0x65] }, refcnt := 1, immortal := false }),
+    (11, { obj := .int { sign := .positive, digits := [7] }, refcnt := 1, immortal := false }) ]
+
+@[reducible] def replacePairBase : Invocation :=
+  { heap := replacePairHeap, owned := [7, 8, 5, 9, 3], borrowed := [4],
+    err := some { cls := .jsonDecode, message := "unexpectedByte",
+                  value := some 10, traceback := none } }
+
+@[reducible] def replacePairT : Invocation := replacePairBase.dictReplace 7 5 8
+@[reducible] def replacePairU : Invocation := replacePairT.releaseOne 5
+@[reducible] def replacePairV : Invocation := replacePairU.releaseOne 8
+
+@[reducible] def replacePairErr : PyErr :=
+  ⟨.type, "unhashable", none, none⟩
+
+theorem replacePairBase_multiSafe :
+    Invocation.MultiSafe sampleSingletons replacePairBase := by decide
+
+private theorem replacePair_lookup7 :
+    replacePairBase.heap.lookup 7 = some replacePairCell7 := by
+  simp [replacePairBase, replacePairHeap, replacePairCell7, Heap.lookup]
+
+private theorem replacePair_findKey :
+    replacePairBase.heap.findKeyEqualB [(4, 6), (5, 11)] 5 = some 5 := by decide
+
+private theorem replacePair_hpre :
+    (dictSetItemKnownHash pinnedEnv).pre replacePairBase
+      [.obj (some 7), .obj (some 5), .obj (some 8), .num 98] := by
+  unfold dictSetItemKnownHash
+  refine ⟨[(4, 6), (5, 11)], ⟨replacePairCell7, replacePair_lookup7, rfl⟩, ?_, ?_, ?_⟩
+  · decide
+  · decide
+  · decide
+
+private theorem replacePair_hpostK :
+    (dictSetItemKnownHash pinnedEnv).postOk replacePairBase
+      [.obj (some 7), .obj (some 5), .obj (some 8), .num 98]
+      (.int 0) [] replacePairT := by
+  unfold dictSetItemKnownHash
+  refine ⟨rfl, ?_⟩
+  unfold DictSetPost Invocation.dictUpsert
+  dsimp only [replacePairT, replacePairBase, replacePairHeap, replacePairCell7]
+  rw [show
+    (Heap.lookup
+      [(0, { obj := .none, refcnt := 1, immortal := true }),
+       (1, { obj := .bool true, refcnt := 1, immortal := true }),
+       (2, { obj := .bool false, refcnt := 1, immortal := true }),
+       (3, { obj := .list [1, 7], refcnt := 1, immortal := false }),
+       (4, { obj := .str { kind := .ascii, codePoints := [0x61] }, refcnt := 1, immortal := false }),
+       (5, { obj := .str { kind := .ascii, codePoints := [0x62] }, refcnt := 2, immortal := false }),
+       (6, { obj := .str { kind := .ascii, codePoints := [0x76] }, refcnt := 2, immortal := false }),
+       (7, { obj := .dict [(4, 6), (5, 11)], refcnt := 2, immortal := false }),
+       (8, { obj := .int { sign := .positive, digits := [12345] }, refcnt := 1, immortal := false }),
+       (9, { obj := .list [], refcnt := 1, immortal := false }),
+       (10, { obj := .str { kind := .ascii, codePoints := [0x65] }, refcnt := 1, immortal := false }),
+       (11, { obj := .int { sign := .positive, digits := [7] }, refcnt := 1, immortal := false })])
+      7 = some { obj := .dict [(4, 6), (5, 11)], refcnt := 2, immortal := false } from
+      replacePair_lookup7]
+  rfl
+
+theorem witness_knownHash_replace_multiSafe_closed :
+    Invocation.MultiSafe sampleSingletons replacePairT :=
+  knownHashSetItem_replace_multiSafe (S := sampleSingletons) (E := pinnedEnv)
+    (s := replacePairBase) (t := replacePairT) (d := 7) (k := 5) (val := 8)
+    (h := 98) (es := [(4, 6), (5, 11)]) (es' := [(4, 6), (5, 8)])
+    (old := 5) (oldVal := 11) (c := replacePairCell7) (r := .int 0) (out := [])
+    replacePairBase_multiSafe replacePair_lookup7 rfl replacePair_findKey
+    (by decide) (by decide) (by decide) (by decide) replacePair_hpre replacePair_hpostK
+
+private theorem replacePair_hpostKey :
+    (decRefOne pinnedEnv).postOk replacePairT [.obj (some 5)] (.null) [] replacePairU := by
+  unfold decRefOne
+  exact ⟨rfl, rfl⟩
+
+private theorem replacePair_hpostVal :
+    (decRefOne pinnedEnv).postOk replacePairU [.obj (some 8)] (.null) [] replacePairV := by
+  unfold decRefOne
+  exact ⟨rfl, rfl⟩
+
+theorem witness_dictSource_pair_replace_multiSafe_closed :
+    Invocation.MultiSafe sampleSingletons replacePairV ∧
+      replacePairU = replacePairT.releaseOne 5 ∧
+      replacePairV = replacePairU.releaseOne 8 ∧
+      replacePairV.owned.occurs 5 = replacePairT.owned.occurs 5 - 1 ∧
+      replacePairV.owned.occurs 8 = replacePairT.owned.occurs 8 - 1 := by
+  refine dictSource_pair_replace_multiSafe (S := sampleSingletons) (E := pinnedEnv)
+    (s := replacePairBase) (t := replacePairT) (u := replacePairU) (v := replacePairV)
+    (d := 7) (k := 5) (val := 8) (old := 5) (oldVal := 11) (h := 98)
+    (es := [(4, 6), (5, 11)]) (es' := [(4, 6), (5, 8)]) (c := replacePairCell7)
+    (rK := .int 0) (outK := []) (rK' := .null) (outV := []) (rV := .null)
+    replacePairBase_multiSafe replacePair_lookup7 rfl replacePair_findKey
+    (by decide) (by decide) (by decide) (by decide) replacePair_hpre replacePair_hpostK
+    (by decide) (by decide) (by decide) (by decide) (by decide)
+    replacePair_hpostKey replacePair_hpostVal
+
+theorem witness_dictPairSuccess_frame_closed :
+    DictMultiPairSuccess sampleSingletons 7 5 8 replacePairBase replacePairV :=
+  dictPairSuccess_multiSafe (S := sampleSingletons) (E := pinnedEnv)
+    (s := replacePairBase) (t := replacePairT) (u := replacePairU) (v := replacePairV)
+    (d := 7) (k := 5) (val := 8) (h := 98) (rK := .int 0) (outK := [])
+    (rK' := .null) (rV := .null) (outV := [])
+    witness_dictSource_pair_replace_multiSafe_closed replacePair_hpostK
+    (by decide) (by decide) (by decide)
+
+private theorem replacePair_postErr :
+    (dictSetItemKnownHash pinnedEnv).postErr replacePairBase
+      [.obj (some 7), .obj (some 5), .obj (some 8), .num 98]
+      (.int (-1)) [] replacePairErr (replacePairBase.raise replacePairErr) := by
+  unfold dictSetItemKnownHash
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+theorem witness_dictPairFailure_frame_closed :
+    DictMultiPairFailure sampleSingletons 7 5 8 replacePairBase
+      ((replacePairBase.raise replacePairErr).releaseOne 7) :=
+  dictPairFailure_multiSafe (S := sampleSingletons) (E := pinnedEnv)
+    (s := replacePairBase) (t := replacePairBase.raise replacePairErr)
+    (d := 7) (k := 5) (val := 8) (h := 98) (r := .int (-1)) (out := [])
+    (e := replacePairErr)
+    replacePairBase_multiSafe replacePair_postErr
+    (by decide) (by decide) (by decide) (by decide) (by decide)
+
+private theorem replacePair_hcount :
+    ∀ x, (pairIds [(5, 8)]).occurs x ≤ replacePairBase.owned.occurs x := by
+  intro x
+  by_cases h5 : x = 5
+  · subst x
+    decide
+  · by_cases h8 : x = 8
+    · subst x
+      decide
+    · have hnot : x ∉ pairIds [(5, 8)] := by
+        simp [pairIds, h5, h8]
+      rw [List.occurs_eq_zero_of_not_mem hnot]
+      omega
+
+theorem witness_dictSourceLoop_ok_multiSafe_closed :
+    Invocation.MultiSafe sampleSingletons replacePairV ∧
+      (7 : ObjId) ∈ replacePairV.owned ∧
+      (∀ x, replacePairV.owned.occurs x =
+        replacePairBase.owned.occurs x - (pairIds [(5, 8)]).occurs x) := by
+  let hloop : DictMultiLoopOk sampleSingletons 7 replacePairBase [(5, 8)] replacePairV :=
+    DictMultiLoopOk.step replacePairBase replacePairV [] replacePairV 5 8
+      witness_dictPairSuccess_frame_closed (DictMultiLoopOk.nil replacePairV)
+  refine dictSourceLoop_ok_multiSafe (S := sampleSingletons) (d := 7) hloop
+    replacePairBase_multiSafe (by decide) ?_ replacePair_hcount
+  intro p hp
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
+  rcases hp with rfl
+  exact ⟨by decide, by decide⟩
+
+theorem witness_dictSourceLoop_fail_multiSafe_closed :
+    Invocation.MultiSafe sampleSingletons
+        ((replacePairBase.raise replacePairErr).releaseOne 7) ∧
+      ((replacePairBase.raise replacePairErr).releaseOne 7).owned.occurs 7 =
+        replacePairBase.owned.occurs 7 - 1 ∧
+      ∀ p ∈ [(5, 8)],
+        p.1 ∈ ((replacePairBase.raise replacePairErr).releaseOne 7).owned ∧
+        p.2 ∈ ((replacePairBase.raise replacePairErr).releaseOne 7).owned := by
+  let hloop : DictMultiLoopFail sampleSingletons 7 replacePairBase [(5, 8)] [(5, 8)]
+      ((replacePairBase.raise replacePairErr).releaseOne 7) :=
+    DictMultiLoopFail.here replacePairBase
+      ((replacePairBase.raise replacePairErr).releaseOne 7) [] 5 8
+      witness_dictPairFailure_frame_closed
+  refine dictSourceLoop_fail_multiSafe (S := sampleSingletons) (d := 7) hloop
+    replacePairBase_multiSafe (by decide) ?_ replacePair_hcount
+  intro p hp
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hp
+  rcases hp with rfl
+  exact ⟨by decide, by decide⟩
+
 #print axioms r4cObligations
 #print axioms r4cObligation_ids_distinct
 #print axioms witness_source_wall_count_47
 #print axioms witness_dict_insert_duplicate
+#print axioms witness_dict_replace_multiSafe
+#print axioms witness_dictReplace_base
+#print axioms witness_builder_source_contracts
 #print axioms witness_raw_payload_bridge
+#print axioms sampleInvocation_multiSafe
+#print axioms witness_allocPost_multiSafe_closed
+#print axioms witness_raise_multiSafe_closed
+#print axioms witness_retainCached_denotation_closed
+#print axioms witness_newTrue_denotation_closed
+#print axioms witness_newFalse_denotation_closed
+#print axioms witness_newEmptyList_denotation_closed
+#print axioms witness_newEmptyDict_denotation_closed
+#print axioms witness_newUnsigned_denotation_closed
+#print axioms witness_newSigned_denotation_closed
+#print axioms witness_newFloat_denotation_closed
+#print axioms witness_newUtf8String_denotation_closed
+#print axioms witness_docViewDeinit_contract_closed
+#print axioms witness_utf8Step_contract_closed
+#print axioms witness_utf8Step_crossing_no_tail_closed
+#print axioms replacePairBase_multiSafe
+#print axioms witness_knownHash_replace_multiSafe_closed
+#print axioms witness_dictSource_pair_replace_multiSafe_closed
+#print axioms witness_dictPairSuccess_frame_closed
+#print axioms witness_dictPairFailure_frame_closed
+#print axioms witness_dictSourceLoop_ok_multiSafe_closed
+#print axioms witness_dictSourceLoop_fail_multiSafe_closed
 
 #print axioms Invocation.safeOfMultiSafeDedup
 #print axioms dictInsert_multiSafe
@@ -77,6 +543,32 @@ theorem witness_raw_payload_bridge :
 #print axioms dictSource_pair_success_multiSafe
 #print axioms dictSource_pair_failure_multiSafe
 #print axioms witness_dictInsert_multiSafe_duplicate
+#print axioms dictReplace_multiSafe
+#print axioms knownHashSetItem_replace_multiSafe
+#print axioms dictSource_pair_replace_multiSafe
+#print axioms dictPairSuccess_multiSafe
+#print axioms dictPairFailure_multiSafe
+#print axioms dictSourceLoop_ok_multiSafe
+#print axioms dictSourceLoop_fail_multiSafe
+#print axioms builderSourceSliceTexts
+#print axioms retainCached_denotation_multiSafe
+#print axioms newNone_denotation_multiSafe
+#print axioms newTrue_denotation_multiSafe
+#print axioms newFalse_denotation_multiSafe
+#print axioms newEmptyList_denotation_multiSafe
+#print axioms newEmptyDict_denotation_multiSafe
+#print axioms newUnsigned_denotation_multiSafe
+#print axioms newSigned_denotation_multiSafe
+#print axioms newFloat_denotation_multiSafe
+#print axioms newUtf8String_denotation_multiSafe
+#print axioms docViewDeinit_contract
+#print axioms utf8Step_contract
+#print axioms utf8Step_crossing_no_tail
+#print axioms builderInputWallZ0Features
+#print axioms builderInputWallZ0Features_cover
+#print axioms pyObject_payloadExtent_source_shape
+#print axioms bufferLength_nonExact_wall
+#print axioms rawPayload_release_preserves_cell
 #print axioms PayloadSource
 #print axioms rawPayloadCell
 #print axioms rawPayloadPtr

@@ -132,11 +132,47 @@ def sourceSlices : List SourceSlice :=
       "563a5f3a112f0bed7a6bf139b42a7da42a020040c0792ce238254eb7f778744e", 805⟩
   , ⟨"Zigolean/CPython/Private.lean", "PyHashT/hashScalar", 515, 536,
       "f90382cf462a116a0ee325835c2b11e1cef5faf3e1f123066971507f817fc22f",
-      "563a5f3a112f0bed7a6bf139b42a7da42a020040c0792ce238254eb7f778744e", 805⟩ ]
+      "563a5f3a112f0bed7a6bf139b42a7da42a020040c0792ce238254eb7f778744e", 805⟩
+  , ⟨"python/src/zigolean_dom.zig", "retainCached", 91, 95,
+      "7f5f0d28aac478b02387988327275f705ec2167f7ef72cf981527b01cc856876",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newNone", 969, 972,
+      "45716c2bb02d5f5ccb3ab8df5ff55c79ad3e92a2670dd3c84b6c4f7a4fa61e5d",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newTrue", 974, 977,
+      "ccf3bdbeaa9bc33321a6346080a10e1eb1fa8ad0ae396948cc937e3b8aa189dd",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newFalse", 979, 982,
+      "0e0ff718d6899df84bea8f6071431292b09b0fa1c6d1f284e95c20e9765fa3c2",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newUnsigned", 984, 986,
+      "cf442ee3f48de501d4276e493defb0204d04ba607494102699a8c114ca2aba46",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newSigned", 988, 990,
+      "0cd6ff248ee0d2c9984fdd8b9973653ba0e99d3dc6f8208cd48ab7b807fdf0ff",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newFloat", 992, 994,
+      "7fa087add40e3b31f97768a4e465d24398cd4aab404b78908cb9cc2e70b4573f",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newUtf8String", 1032, 1034,
+      "de2421cd714e9f46658e1d698210416c1e8d99cf54e070ee02611e90883441c0",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newEmptyList", 1105, 1107,
+      "0832ce771669312fd5dc34436663f89912df9d82f5c79dbb076ee7b49daafa22",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "newEmptyDict", 1109, 1111,
+      "900b7e53d8059618929e8f31b133eaf419126289e217681fc98df7fc2ffc1593",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_dom.zig", "utf8Step", 1147, 1151,
+      "6ba21931aa21cf2bc3bf50b05fca7130decc1f692dd65c1ec3025b4451f2aeb7",
+      "465b4a97e16828ffa53bd9b8695ebe493914060ff46a6466a633c941989ea345", 1772⟩
+  , ⟨"python/src/zigolean_json_ext.zig", "deinit", 929, 931,
+      "31c3e160c0ba17ff127d826b00a0888890a4c1793c696290d0f7910392ad0fb0",
+      "3cc9f43031ace542b695741e4dcefc478f92598bfaccaf9557f9c4708eae0843", 4027⟩ ]
 
 theorem sourceSlices_anchored :
     sourceSlices.all (fun s => s.anchoredB) = true := by decide
 
-theorem sourceSlices_nonempty : sourceSlices.length = 34 := by decide
+theorem sourceSlices_nonempty : sourceSlices.length = 46 := by decide
 
 end Zigolean.MemoryBridge

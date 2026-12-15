@@ -131,6 +131,10 @@ def obligations : List Obligation :=
       "DictMultiplicity.dictInsert_multiSafe / knownHashSetItem_contract_multiSafe / dictSource_pair_success_multiSafe and witness_dictInsert_multiSafe_duplicate"⟩
   , ⟨"N4-DO2M", .dictOwnership, .proved,
       "DictMultiplicity.knownHash_err_multiSafe / dictSource_pair_failure_multiSafe (one-occurrence release under MultiSafe)"⟩
+  , ⟨"N4-DO3M", .dictOwnership, .proved,
+      "DictMultiplicity.dictReplace_multiSafe / knownHashSetItem_replace_multiSafe / dictSource_pair_replace_multiSafe (duplicate-key replacement under MultiSafe)"⟩
+  , ⟨"N4-DO5M", .dictOwnership, .proved,
+      "DictMultiplicity.dictSourceLoop_ok_multiSafe / dictSourceLoop_fail_multiSafe (frame-based pair-loop composition under MultiSafe; callers supply per-step frames as in DictRefs Safe)"⟩
   , ⟨"N4-RC1", .refcounts, .wall,
       "Register.acquire_duplicate_not_safe (old Invocation.Safe owns a single Nodup set; retained unchanged)"⟩
   , ⟨"N4-RC1M", .refcounts, .proved,
