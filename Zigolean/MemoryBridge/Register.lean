@@ -127,6 +127,10 @@ def obligations : List Obligation :=
       "DictRefs.dictSource_hash_failure / dictSource_hash_success_known_pre (PyObject_Hash failure and success)"⟩
   , ⟨"N4-DO5", .dictOwnership, .conditional,
       "DictRefs.dictSourceLoop_ok / dictSourceLoop_fail (pair-loop composition; distinct owned pair ids and pair-step premises)"⟩
+  , ⟨"N4-DO1M", .dictOwnership, .proved,
+      "DictMultiplicity.dictInsert_multiSafe / knownHashSetItem_contract_multiSafe / dictSource_pair_success_multiSafe and witness_dictInsert_multiSafe_duplicate"⟩
+  , ⟨"N4-DO2M", .dictOwnership, .proved,
+      "DictMultiplicity.knownHash_err_multiSafe / dictSource_pair_failure_multiSafe (one-occurrence release under MultiSafe)"⟩
   , ⟨"N4-RC1", .refcounts, .wall,
       "Register.acquire_duplicate_not_safe (old Invocation.Safe owns a single Nodup set; retained unchanged)"⟩
   , ⟨"N4-RC1M", .refcounts, .proved,
@@ -143,6 +147,8 @@ def obligations : List Obligation :=
       "Register.bytesAsString_raw_not_tied and C3Walls.byteArrayAsString_raw_arbitrary / objectGetBuffer_raw_len_arbitrary"⟩
   , ⟨"N4-FF3", .ffiBoundary, .wall,
       "Register.bufferRelease_token_not_functional and C3Walls.objectGetBuffer_release_can_target_other"⟩
+  , ⟨"N4-FF4", .ffiBoundary, .proved,
+      "RawPayloadBridge: PayloadSource image, sampleSpanRead/sampleGetBuffer, bytearray query contracts, one-borrow release and witness_rawPayload_four; residual raw-payload walls are listed in rawPayloadResidualWalls"⟩
   , ⟨"N4-CB1", .compilerBoundary, .external,
       "X3 stock Zig compiler / LLVM not formalized"⟩ ]
 

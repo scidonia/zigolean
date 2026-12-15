@@ -6,6 +6,11 @@ Each row names one shipped source feature outside the admitted source model,
 with the repository-relative file, exact line anchor and line range.  The
 `#eval` check below reads every file at elaboration time and fails elaboration
 if an anchor is absent or lies outside the recorded range.
+
+The `utf8SeqLen`, `utf8SeqCp` and `unicodeWidth` slices are no longer wall
+rows: `SourceClosure.BuilderScalars` source-encodes and denotes them from the
+pinned `python/src/zigolean_dom.zig` slices.  The six `zigolean_json_ext.zig`
+row ranges follow the pinned source after the adapter-parity move.
 -/
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -91,14 +96,6 @@ def builderInputWalls : List BuilderSourceWall :=
       "pub fn newDictFromRefs(items: []?*PyObject) Fail!*PyObject {", 1385, 1413,
       "errorUnion/externCall/pointerCast/sliceStore",
       "newDictFromRefs: calls PyDict_New/_PyDict_NewPresized, PyObject_Hash, Py_Dict_SetItem_KnownHash and Py_DecRef; error unions, pointer casts, alignment casts and slice clearing; no source encoder/denotation for builder constructors"⟩
-  , ⟨"utf8SeqLen", "python/src/zigolean_dom.zig",
-      "pub inline fn utf8SeqLen(c: u8) usize {", 1038, 1043,
-      "bitwiseOps/scalarShifts",
-      "utf8SeqLen: pointer/scalar loads, bit shifts/masks and branch returns outside the admitted scalar subset"⟩
-  , ⟨"utf8SeqCp", "python/src/zigolean_dom.zig",
-      "pub inline fn utf8SeqCp(p: [*]const u8) u32 {", 1046, 1058,
-      "pointerLoads/bitwiseOps",
-      "utf8SeqCp: pointer loads/indexing, shifts/bit masks and record/scalar returns outside the admitted scalar subset"⟩
   , ⟨"utf8Step", "python/src/zigolean_dom.zig",
       "inline fn utf8Step(p: [*]const u8, i: usize, len: usize) Utf8Step {", 1147, 1151,
       "pointerLoads/recordReturn",
@@ -111,10 +108,6 @@ def builderInputWalls : List BuilderSourceWall :=
       "pub inline fn scanUtf8Body(p: [*]const u8, len: usize) Utf8Body {", 1204, 1216,
       "pointerLoads/recordReturn",
       "scanUtf8Body: pointer loads/indexing, loop state and record returns outside the admitted scalar subset"⟩
-  , ⟨"unicodeWidth", "python/src/zigolean_dom.zig",
-      "inline fn unicodeWidth(maxchar: u32) u32 {", 1222, 1224,
-      "scalarShifts/branches",
-      "unicodeWidth: scalar width branches and integer casts outside the admitted scalar subset"⟩
   , ⟨"Fused.init", "python/src/zigolean_dom.zig",
       "pub fn init(doc_len: u64) Fused {", 1511, 1516,
       "aggregateLayout/methodReceiver",
@@ -227,7 +220,7 @@ def builderInputWalls : List BuilderSourceWall :=
 theorem builderInputWalls_nonempty : builderInputWalls.length > 0 := by
   decide
 
-theorem builderInputWalls_count : builderInputWalls.length = 50 := by
+theorem builderInputWalls_count : builderInputWalls.length = 47 := by
   decide
 
 /-- Find the first 1-indexed line of `src` containing `anchor`, or `none`. -/
