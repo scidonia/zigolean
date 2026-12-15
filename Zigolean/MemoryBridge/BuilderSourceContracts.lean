@@ -5,10 +5,12 @@ constructors, the `DocView` buffer deinit, and the `utf8Step` byte scan.
 The module states the generic multiplicity-safe raise and allocation helpers,
 pins the twelve exact source-slice texts at elaboration time, and proves each
 constructor denotation preserves `Invocation.MultiSafe` (with an explicit
-freshness premise where the C3 post omits freshness).  The single canonical
-residual Z0 feature census for all 47 `BuilderSourceWalls.builderInputWalls`
-rows is `BuilderSourceWalls.builderInputWallZ0Features`; the wall manifest
-itself is unchanged.
+freshness premise where the C3 post omits freshness).  Seven of those rows are
+closed and removed from `BuilderSourceWalls.builderInputWalls`; `retainCached`,
+`newNone`/`newTrue`/`newFalse` and `newUtf8String` remain walls because their
+models abstract the source refcount lane/alias or string-content relation.  The
+canonical residual Z0 feature census for the remaining 40 rows is
+`BuilderSourceWalls.builderInputWallZ0Features`.
 -/
 import Zigolean.MemoryBridge.DictMultiplicity
 import Zigolean.MemoryBridge.RawPayloadBridge
@@ -770,7 +772,7 @@ theorem witness_newUtf8String_denotation {S : Singletons} {E : Env}
 
 /-! ## Residual Z0 feature walls
 
-The canonical 47-row residual feature census lives in
+The canonical residual feature census for the remaining 40 wall rows lives in
 `BuilderSourceWalls.builderInputWallZ0Features`; this module keeps only the
 source-level semantic contracts above.
 -/

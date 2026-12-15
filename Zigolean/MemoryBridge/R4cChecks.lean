@@ -4,7 +4,13 @@ R4c obligation ledger, witnesses and axiom census.
 The item reduces the builder/input/parser source wall manifest by
 source-encoding and denoting three builder scalar slices, corrects the six
 adapter-parity-shifted `zigolean_json_ext.zig` wall ranges, and advances the
-multiplicity-aware dict and raw-payload/release bridge.  Residual walls are
+multiplicity-aware dict and raw-payload/release bridge.  The current manifest
+closes seven pinned builder rows whose source-level contracts live in
+`BuilderSourceContracts` and records the remaining 40 source walls, including
+`retainCached`, `newNone`/`newTrue`/`newFalse` and `newUtf8String` (whose models
+abstract the lane update or string contents) and the seven refined candidate
+rows (the six transition/content candidates plus `newListFromRefs`) whose exact
+source transition/content denotations are still open.  Residual walls are
 recorded explicitly in the ledger below.
 -/
 import Zigolean.MemoryBridge.R4bChecks
@@ -26,7 +32,7 @@ def r4cObligations : List R4bObligation :=
   [ ⟨"R4c-SRC-1", "sourceClosure", "proved",
       "SourceClosure.BuilderScalars: utf8SeqLen, utf8SeqCp, unicodeWidth pinned, encoded, guarded, wf and denoted"⟩
   , ⟨"R4c-SRC-2", "sourceWalls", "proved",
-      "BuilderSourceWalls.builderInputWalls 50 -> 47 rows; six json_ext ranges corrected to current source"⟩
+      "historical: BuilderSourceWalls.builderInputWalls 50 -> 47 rows and six json_ext ranges corrected to current source; current wall state is recorded in R4c-SRC-3 and R4c-WALL-3"⟩
   , ⟨"R4c-DICT-1", "dictOwnership", "proved",
       "DictMultiplicity.dictInsert_multiSafe / knownHashSetItem_contract_multiSafe / knownHash_err_multiSafe"⟩
   , ⟨"R4c-DICT-2", "refcounts", "proved",
@@ -34,7 +40,7 @@ def r4cObligations : List R4bObligation :=
   , ⟨"R4c-DICT-3", "dictOwnership", "proved",
       "DictMultiplicity.dictReplace_multiSafe / knownHashSetItem_replace_multiSafe / dictSource_pair_replace_multiSafe / DictMultiPairSuccess / DictMultiPairFailure / dictSourceLoop_ok_multiSafe / dictSourceLoop_fail_multiSafe: duplicate-key replace and frame-based pair-loop composition under Invocation.MultiSafe"⟩
   , ⟨"R4c-SRC-3", "sourceClosure", "proved",
-      "BuilderSourceContracts: 12 exact source pins and source-level denotations/memory-safety contracts for retainCached, newNone/newTrue/newFalse, newUnsigned/newSigned/newFloat, newUtf8String, newEmptyList/newEmptyDict, utf8Step, DocView.deinit; BuilderSourceWalls.builderInputWallZ0Features records all 47 residual Z0 feature walls"⟩
+      "BuilderSourceContracts: 12 exact source pins and source-level denotations/memory-safety contracts; seven rows are removed from BuilderSourceWalls.builderInputWalls (newUnsigned/newSigned/newFloat, newEmptyList/newEmptyDict, utf8Step, DocView.deinit) while retainCached, newNone/newTrue/newFalse and newUtf8String remain walls because their models abstract the low 32-bit lane/alias/wrap update or string contents; builderInputWallZ0Features records the exact residual features for the remaining 40 wall rows (C1d bare-identifier direct calls, optional/error values, value orelse and pointer/plain-struct field forms excluded from the missing set; method/qualified call targets remain)"⟩
   , ⟨"R4c-PAYLOAD-1", "inputBuffer", "proved",
       "RawPayloadBridge: PayloadSource, Mem.ofRawPayload, WF, bytearray query contracts, getBuffer acquisition, one-borrow release"⟩
   , ⟨"R4c-WALL-1", "dictOwnership", "proved",
@@ -42,13 +48,13 @@ def r4cObligations : List R4bObligation :=
   , ⟨"R4c-WALL-2", "inputBuffer", "external",
       "RawPayloadBridge.rawPayloadResidualWalls (5) remain exact: pyObject_payloadExtent_source_shape (no bytearray/memoryview constructor), bufferLength_nonExact_wall (BufferLength admits 0 and 7 on the same dict cell), C3Model.releaseOne_erases_cell_wall contrasted with rawPayload_release_preserves_cell, C3Walls.byteArrayAsString_raw_arbitrary / objectGetBuffer_raw_len_arbitrary and C3Walls.objectGetBuffer_release_can_target_other; rawPayload_release_contract remains a parallel conjunction with no image-to-invocation heap correspondence"⟩
   , ⟨"R4c-WALL-3", "sourceWalls", "wall",
-      "BuilderSourceWalls.builderInputWalls 47 residual Z0 source rows unchanged; BuilderSourceWalls.builderInputWallZ0Features records exact required Z0 features per row (calls, error-union/optional types, orelse, extern fn/global, pointer field address/alias, method receivers, aggregate layout, std/memcpy/defer); source-level contracts provided for 9 builder constructors + retainCached + utf8Step + DocView.deinit (12 pinned slices)"⟩ ]
+      "BuilderSourceWalls.builderInputWalls reduced from 47 to 40 rows by removing the seven rows whose exact pins, denotations and memory-safety contracts are closed in BuilderSourceContracts while retaining retainCached, newNone/newTrue/newFalse and newUtf8String for abstracted lane/content models; builderInputWallZ0Features records required features for the remaining 40 rows (including retainCached alias/wrap/lane, newNone/newTrue/newFalse lane correspondence, newUtf8String content relation, newBigInt/newFloatLexeme cString transition and pointer-string content, Unicode writer loop/storage layout and code-point bounds, newListFromRefs/PyListObject layout, and newDictFromRefs hash failure/slot clearing/failure ownership), excluding bare-identifier direct calls, optional/error-union values, value orelse and pointer/plain-struct field forms from C1d (method/qualified call targets remain)"⟩ ]
 
 theorem r4cObligation_ids_distinct :
     (r4cObligations.map (fun o => o.id)).Nodup := by decide
 
-theorem witness_source_wall_count_47 :
-    builderInputWalls.length = 47 ∧
+theorem witness_source_wall_count_40 :
+    builderInputWalls.length = 40 ∧
       builderInputWalls.all (fun w => w.startLine ≤ w.endLine) = true := by
   refine ⟨builderInputWalls_count, ?_⟩
   decide
@@ -96,7 +102,7 @@ theorem witness_dict_replace_multiSafe :
 
 theorem witness_builder_source_contracts :
     builderSourceSliceTexts.length = 12 ∧
-      builderInputWallZ0Features.length = 47 ∧
+      builderInputWallZ0Features.length = 40 ∧
       (builderInputWallZ0Features.map Prod.fst) =
         builderInputWalls.map (fun w => w.symbol) := by
   refine ⟨by decide, builderInputWallZ0Features_count, ?_⟩
@@ -507,7 +513,7 @@ theorem witness_dictSourceLoop_fail_multiSafe_closed :
 
 #print axioms r4cObligations
 #print axioms r4cObligation_ids_distinct
-#print axioms witness_source_wall_count_47
+#print axioms witness_source_wall_count_40
 #print axioms witness_dict_insert_duplicate
 #print axioms witness_dict_replace_multiSafe
 #print axioms witness_dictReplace_base
