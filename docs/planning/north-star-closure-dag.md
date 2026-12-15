@@ -1,0 +1,32 @@
+# North-star closure DAG
+
+Status: active. Base `203c688`.
+
+Terminal claim: the shipped Python library's `loads` and `dumps` implementations
+meet the formal codec, parser, builder, memory-safety and performance contracts,
+with no UAF, double-free, out-of-bounds or invalid-free path, conditional only on
+the explicitly recorded external compiler/CPython/libc boundary.
+
+## Remaining obligations
+
+| ID | Item | Depends on | Current state |
+|---|---|---|---|
+| C1 | Parser source closure: encode and prove the remaining 35 parser wall rows and 56 Z0 feature wall rows; derive shipped-parser source refinement | R2h, R5 | open |
+| C2 | Encoder source closure: close remaining 3 encoder/CPython walls and derive shipped-encoder source/CPython-read refinement | R8g, R3, D1, D2 | open |
+| C3 | Memory closure: finish R4c and prove parser/encoder/CPython boundary safety, admissibility, ownership and no-fault results | R4b, R4c, M1, N4 | active/open |
+| C4 | Parser and builder refinement: instantiate `RefinesSource` for the actual parser and `loads` builder; prove `PyJson` construction matches `L`/C5 relations | C1, C2, L1/L2, C1-C7 | blocked |
+| C5 | End-to-end integration: `loads_dumps`, `dumps_loads`, refusal/limits/UTF-8/noncharacter correspondence, and final theorem/report | C3, C4, R6-R9 | blocked |
+| C6 | Performance preservation gate: public `loads`/`dumps` same-process paired benchmark across all workloads and adapters; no regression from proof-side changes | C5 | open; adapter parity landed, final gate not run |
+| C7 | External boundary: X3 Zig compiler/translation validation, X4 CPython interpreter, X5 libc/allocator. Either discharge externally or record as explicit assumptions in the terminal theorem | C5 | external |
+
+## Work rules
+
+- All Lean, Zig, Python and benchmark work runs on session-owned remote workers.
+- No local Lean, lake, Zig or Python build or scratch execution.
+- Each item reports exact changed paths, source hashes, remote build exit, axiom
+  census (`propext`, `Classical.choice`, `Quot.sound` only; no `sorryAx` or
+  `native_decide`), z1/z7, drift, Pass 1 and Pass 2.
+- No item is closed on a green build alone: statement fidelity, witness
+  non-vacuity, whole-project check and final-byte evidence are required.
+- External layers are not silently assumed proved. The final report must state
+  the exact trust boundary.
