@@ -572,7 +572,7 @@ end ComptimeAssertion
 /-! ## Operators, patterns, casts -/
 
 inductive BinOp where
-  | add | sub | addWrap | mul | mulWrap
+  | add | sub | addWrap | subWrap | mul | mulWrap
   | eq | ne | lt | le | gt | ge
   | and | or
   | bitAnd | bitOr | bitXor | shl | shr
@@ -1009,7 +1009,7 @@ def binOpTy (op : BinOp) (a b : Ty) : Option Ty :=
   | .add =>
       if a.ptrAddOK && b.isUnsigned then some a
       else if a == b && a.isInt then some a else none
-  | .sub | .addWrap | .mul | .mulWrap =>
+  | .sub | .addWrap | .subWrap | .mul | .mulWrap =>
       if a == b && a.isInt then some a else none
   | .bitAnd | .bitOr | .bitXor =>
       if a == b then

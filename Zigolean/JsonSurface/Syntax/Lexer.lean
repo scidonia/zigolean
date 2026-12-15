@@ -5,11 +5,13 @@ The lexer scans an `Array Char` and tracks the UTF-8 byte offset
 incrementally, so a span always counts bytes even though scanning counts
 characters. Whitespace and `//` line comments are skipped.
 
-Rejections raised here: `^`, `/`, `%` in any position, floats, unterminated
-literals, multiline strings, non-decimal integers, bad hex literals, lone `@`,
-and unknown characters. `?`, `*`, `[`, `]` and `align` are emitted as tokens
-because the position they occur in decides the rejection the parser reports
-(`E_OPT_PTR`, `E_OPT_SLICE`, `E_OPT_TYPE`, or the admitted pointer forms).
+Rejections raised here: `^`, `/`, bare `%`, floats, unterminated literals,
+multiline strings, non-decimal integers, bad hex literals, lone `@`, and
+unknown characters. Bare `%` is rejected while the wrapping forms `+%`, `-%`
+and `*%` are admitted as tokens. `?`, `*`, `[`, `]` and `align` are emitted
+as tokens because the position they occur in decides the rejection the parser
+reports (`E_OPT_PTR`, `E_OPT_SLICE`, `E_OPT_TYPE`, or the admitted pointer
+forms).
 -/
 
 import Zigolean.Surface.Span
@@ -273,7 +275,7 @@ mutual
       .error ⟨Span.of off p.2.1, .unsupportedLiteral "unterminated literal"⟩
 
   /-- Scan punctuation, applying maximal munch for the two-character tokens.
-  `^`, `%`, and a stray `/` are rejected here at their own span. -/
+  `^`, bare `%`, and a stray `/` are rejected here at their own span. -/
   partial def lexPunct (s : Array Char) (toks : Array Tok) (i off : Nat) (c : Char) :
       Except SyntaxError (Array Tok) :=
     if decide (c = '(') then emit1 s toks .lparen i off
@@ -317,10 +319,19 @@ mutual
     else if decide (c = '+') then
       match s[i + 1]? with
       | some c2 => if decide (c2 = '=') then emit2 s toks .plusEq i off
+                   else if decide (c2 = '%') then emit2 s toks .plusPercent i off
                    else emit1 s toks .plus i off
       | none => emit1End toks .plus off
-    else if decide (c = '-') then emit1 s toks .minus i off
-    else if decide (c = '*') then emit1 s toks .star i off
+    else if decide (c = '-') then
+      match s[i + 1]? with
+      | some c2 => if decide (c2 = '%') then emit2 s toks .minusPercent i off
+                   else emit1 s toks .minus i off
+      | none => emit1End toks .minus off
+    else if decide (c = '*') then
+      match s[i + 1]? with
+      | some c2 => if decide (c2 = '%') then emit2 s toks .starPercent i off
+                   else emit1 s toks .star i off
+      | none => emit1End toks .star off
     else if decide (c = '&') then emit1 s toks .amp i off
     else if decide (c = '|') then emit1 s toks .pipe i off
     else if decide (c = '~') then emit1 s toks .tilde i off

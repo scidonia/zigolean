@@ -8,6 +8,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.OptionBits
 import Zigolean.Theory.ZigSubset.SourceClosure.Noncharacter
 import Zigolean.Theory.ZigSubset.SourceClosure.Walls
 import Zigolean.Theory.ZigSubset.SourceClosure.Encoded
+import Zigolean.Theory.ZigSubset.SourceClosure.DigitOps
 import Zigolean.Theory.ZigSubset.SourceClosure.Hex4
 import Zigolean.Theory.ZigSubset.SourceClosure.PointerFields
 import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
@@ -433,5 +434,16 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_numGrammar_reject_exponent_marker
 #print axioms witness_ctz_zero_fuel
 #print axioms witness_ctz_nonzero
+#print axioms evalBin_wrap_spec
+#print axioms ctzNatAux_lt_of_pos_width
+#print axioms digitRun_program_wf
+#print axioms digitRun_program_denotation
+#print axioms digitValue_program_wf
+#print axioms digitValue_program_denotation
+#print axioms witness_digitRun_all_digits
+#print axioms witness_digitRun_nondigit
+#print axioms witness_digitValue_zero
+#print axioms witness_digitValue_one
+#print axioms witness_digitValue_len8
 
 end Zigolean.Theory.ZigSubset.SourceClosure

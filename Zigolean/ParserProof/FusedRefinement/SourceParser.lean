@@ -10,10 +10,12 @@ source hex escape decoder table over four initialized bytes, and
 `sink.hasNoncharByte` denotes the vector-block and scalar-tail byte scan over an
 initialized document buffer, and `sink.numGrammar` denotes the 16-lane
 digit-run probe and scalar number grammar over an initialized `n+16`-byte
-buffer with `n+16 < 2^64`.
+buffer with `n+16 < 2^64`.  The fused parser's `digitRun` and `digitValue`
+slices are source-encoded and denoted over the packed digit-run word and its
+decoded value.
 
 The shipped parser entry and the main parser methods remain outside the source
-encoder and the Z0 subset; `parserSourceWalls` names 37 unencoded parser-path
+encoder and the Z0 subset; `parserSourceWalls` names 35 unencoded parser-path
 slices (the fused entry/parser methods and the remaining sink lexical/walk
 functions) with their working-file anchors and blocking source forms.  The
 shipped `sink.neLit` slice is source-encoded and denoted over an initialized
@@ -190,13 +192,7 @@ deriving Repr, DecidableEq
 /-- The parser entry and method slices outside the source subset, each with
 the exact source anchor that blocks encoding or Z0 denotation. -/
 def parserSourceWalls : List ParserSourceWall :=
-  [ ⟨"digitRun", "python/src/zigolean_fused_ext.zig",
-      "inline fn digitRun(v: u64) DigitRun {", "wrappingArithmetic",
-      "wrapping subtraction/addition and an anonymous struct return are outside the encoder and Z0"⟩,
-    ⟨"digitValue", "python/src/zigolean_fused_ext.zig",
-      "inline fn digitValue(x: u64, len: u6) u64 {", "wrappingArithmetic",
-      "wrapping multiplication/addition are rejected by the source parser"⟩,
-    ⟨"Parser.skipWs", "python/src/zigolean_fused_ext.zig",
+  [ ⟨"Parser.skipWs", "python/src/zigolean_fused_ext.zig",
       "fn skipWs(self: *Parser) void {", "methodReceiver",
       "method receiver, pointer-field reads and break are not modeled"⟩,
     ⟨"Parser.run", "python/src/zigolean_fused_ext.zig",
@@ -302,12 +298,12 @@ def parserSourceWalls : List ParserSourceWall :=
       "fn walk(", "externBoundary",
       "extern calls, pointer/slice state, error unions and sink calls are not modeled"⟩ ]
 
-/-- The parser wall is non-empty and lists the 37 shipped parser-path slices
+/-- The parser wall is non-empty and lists the 35 shipped parser-path slices
 named here. -/
 theorem parserSourceWalls_nonempty : parserSourceWalls.length > 0 := by
   decide
 
-theorem parserSourceWalls_count : parserSourceWalls.length = 37 := by
+theorem parserSourceWalls_count : parserSourceWalls.length = 35 := by
   decide
 
 -- Every parser wall anchor occurs verbatim in its working file.

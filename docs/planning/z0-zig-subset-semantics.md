@@ -305,20 +305,29 @@ fact in `Program.layout`.
 
 ```lean
 inductive BinOp where
-  | add | sub | addWrap | mulWrap | eq | ne | lt | le | gt | ge | and | or
-inductive UnOp where | not | neg
+  | add | sub | addWrap | subWrap | mul | mulWrap
+  | eq | ne | lt | le | gt | ge
+  | and | or
+  | bitAnd | bitOr | bitXor | shl | shr
+inductive UnOp where | not | neg | bitNot
 inductive CastKind where
   | ascribe | intCast | truncate | bitCast | ptrCast | alignCast | constCast
 inductive Coercion where
   | arrayToSlice | arrayToManyPtr | manyPtrToSlice | mutToConstSlice
   | ptrToManyPtr | widenInt | sameWidthInt | toUnit
 inductive Builtin where
-  | sizeOf | offsetOf | memcpy | max | min
+  | sizeOf | offsetOf | memcpy | max | min | splat | ctz
 inductive Pat where
   | intExact (n : Nat) | intRange (lo hi : Nat) | enumVariant (name : String)
   | errorName (name : String) | else_
 deriving Repr, BEq, DecidableEq
 ```
+
+The wrapping operators `+%`, `-%`, and `*%` are `addWrap`, `subWrap`, and
+`mulWrap`: on equal-width unsigned operands they reduce modulo `2^w`. The
+pinned `digitRun` and `digitValue` source slices exercise `-%`, `+%`, and `*%`
+together with mixed-width shifts and `@ctz`; their source-to-model denotations
+live in `Zigolean.Theory.ZigSubset.SourceClosure.DigitOps`.
 
 ```lean
 mutual

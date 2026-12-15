@@ -320,6 +320,9 @@ mutual
         | .bitAnd => throw ⟨sp, .unsupportedOperator "&"⟩
         | .shl => bitBin sp site .shl expected a b
         | .shr => throw ⟨sp, .unsupportedOperator ">>"⟩
+        | .addWrap => throw ⟨sp, .unsupportedOperator "+%"⟩
+        | .subWrap => throw ⟨sp, .unsupportedOperator "-%"⟩
+        | .mulWrap => throw ⟨sp, .unsupportedOperator "*%"⟩
         | .mul => throw ⟨sp, .unsupportedOperator "*"⟩
         | .add | .sub =>
             if isIntLitS a then

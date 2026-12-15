@@ -287,7 +287,7 @@ def vectorBoolNatAux (i : Nat) : List Val → Option Nat
 def vectorBoolNat (xs : List Val) : Option Nat := vectorBoolNatAux 0 xs
 
 /-- Apply a binary operator to two values. Unsigned arithmetic faults on
-overflow/underflow; `+%` and `*%` wrap. Signed arithmetic is outside the
+overflow/underflow; `+%`, `-%` and `*%` wrap. Signed arithmetic is outside the
 executable subset and is named `unsupportedSignedArith`. Vector comparisons
 and bitwise operations act lane-wise. -/
 def evalBin (op : BinOp) (a b : Val) : Except SemFault Val :=
@@ -401,7 +401,7 @@ def evalBin (op : BinOp) (a b : Val) : Except SemFault Val :=
           | some (.int true _), _, _, _ => .error .unsupportedSignedArith
           | some _, some (.int true _), _, _ => .error .unsupportedSignedArith
           | _, _, _, _ => .error .typeMismatch
-  | .sub | .addWrap | .mul | .mulWrap =>
+  | .sub | .addWrap | .subWrap | .mul | .mulWrap =>
       match a.ty?, b.ty?, a.asNat?, b.asNat? with
       | some (.int s w), some (.int s' w'), some m, some n =>
           if s || s' || decide (w ≠ w') then .error .unsupportedSignedArith
@@ -416,6 +416,10 @@ def evalBin (op : BinOp) (a b : Val) : Except SemFault Val :=
                 else .error .underflow
             | .addWrap =>
                 match Val.ofIntAt? (.int false w) ((m + n) % mod) with
+                | some v => .ok v
+                | none => .error .overflow
+            | .subWrap =>
+                match Val.ofIntAt? (.int false w) ((m + mod - n) % mod) with
                 | some v => .ok v
                 | none => .error .overflow
             | .mul =>

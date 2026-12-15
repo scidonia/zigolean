@@ -363,6 +363,9 @@ mutual
         | .bitAnd => throw ⟨sp, .unsupportedOperator "&"⟩
         | .shl => throw ⟨sp, .unsupportedOperator "<<"⟩
         | .shr => throw ⟨sp, .unsupportedOperator ">>"⟩
+        | .addWrap => throw ⟨sp, .unsupportedOperator "+%"⟩
+        | .subWrap => throw ⟨sp, .unsupportedOperator "-%"⟩
+        | .mulWrap => throw ⟨sp, .unsupportedOperator "*%"⟩
         | .mul => throw ⟨sp, .unsupportedOperator "*"⟩
         | .eq | .ne | .lt | .le | .gt | .ge | .add | .sub => do
             let req : Zigolean.Core.TyReq :=

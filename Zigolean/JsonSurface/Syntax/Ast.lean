@@ -45,7 +45,8 @@ inductive UnOp where
 /-- An admitted binary operator. -/
 inductive BinOp where
   | orOp | andOp | eq | ne | lt | le | gt | ge
-  | bitOr | bitAnd | shl | shr | add | sub | mul
+  | bitOr | bitAnd | shl | shr | add | sub | addWrap | mul | mulWrap
+  | subWrap
   deriving Repr, BEq, DecidableEq
 
 /-- An admitted assignment operator. -/
