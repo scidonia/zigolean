@@ -604,6 +604,8 @@ def checkStmts (layouts : List String) (ctx : KCallCtx) (retAty : Aty) (fuel : N
           | .nestedBlock b => do
               checkBranch layouts ctx retAty n env (.block b)
               checkStmts layouts ctx retAty n env rest
+          | .continueStmt sp => throw ⟨sp, .unsupportedStmt "continue"⟩
+          | .switchStmt sp _ _ _ => throw ⟨sp, .unsupportedStmt "switch"⟩
 
 /-- Check a control-flow branch. -/
 def checkBranch (layouts : List String) (ctx : KCallCtx) (retAty : Aty) (fuel : Nat)
@@ -866,6 +868,8 @@ def rewriteStmt (layouts : List String) (fuel : Nat) (s : Syntax.Stmt) :
       | .nestedBlock b => do
           let b' ← rewriteBlock layouts n b
           pure (.nestedBlock b')
+      | .continueStmt sp => .error ⟨sp, .unsupportedStmt "continue"⟩
+      | .switchStmt sp _ _ _ => .error ⟨sp, .unsupportedStmt "switch"⟩
 
 /-- Rewrite a statement list. -/
 def rewriteStmts (layouts : List String) (fuel : Nat) (ss : List Syntax.Stmt) :

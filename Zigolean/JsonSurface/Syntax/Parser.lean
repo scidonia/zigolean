@@ -349,9 +349,9 @@ mutual
         let v ← parseExpr
         pure (.retExpr (Span.of kw.span.start v.span.stop) v)
 
-  /-- Parse one extended switch pattern: integer literal, character literal,
-  or global-constant identifier. -/
-  partial def parseSwitchPat : P SwitchPat := do
+  /-- Parse one switch-pattern atom: integer literal, character literal, or
+  global-constant identifier. -/
+  partial def parseSwitchPatAtom : P SwitchPat := do
     match ← peek? with
     | none => failEnd "switch pattern"
     | some t =>
@@ -369,6 +369,18 @@ mutual
                 advance
                 pure (.ident t.span n)
         | k => failWith t.span (.unexpectedToken "switch pattern" k.text)
+
+  /-- Parse an extended switch pattern: one atom, or `lo...hi` over two atoms. -/
+  partial def parseSwitchPat : P SwitchPat := do
+    let lo ← parseSwitchPatAtom
+    match ← peek? with
+    | some t =>
+        if t.kind == .dotDotDot then do
+          advance
+          let hi ← parseSwitchPatAtom
+          pure (.range (Span.of (SwitchPat.span lo).start (SwitchPat.span hi).stop) lo hi)
+        else pure lo
+    | none => pure lo
 
   /-- Parse the arm list of an extended switch expression; `else` supplies the
   default. Trailing commas are accepted. -/
@@ -852,7 +864,12 @@ mutual
           pure (.nestedBlock b)
       | .ident n =>
         match forbiddenOf n with
-        | some f => failWith t.span (.forbidden f)
+        | some f =>
+            if ← isExtended then
+              if n = "continue" then parseContinueStmt
+              else if n = "switch" then parseSwitchStmt
+              else failWith t.span (.forbidden f)
+            else failWith t.span (.forbidden f)
         | none => parseExprOrAssign
       | _ => parseExprOrAssign
 
@@ -929,6 +946,125 @@ mutual
         let v ← parseExpr
         let semi ← expectTok .semi "';'"
         pure (.ret (Span.of kw.start semi.stop) (some v))
+
+  /-- Parse a `continue;` statement in extension mode. -/
+  partial def parseContinueStmt : P Stmt := do
+    match ← peek? with
+    | none => failEnd "continue"
+    | some t =>
+        match t.kind with
+        | .ident "continue" => do
+            advance
+            let semi ← expectTok .semi "';'"
+            pure (.continueStmt (Span.of t.span.start semi.stop))
+        | k => failWith t.span (.unexpectedToken "continue" k.text)
+
+  /-- Parse one non-block switch-statement arm body, without a trailing
+  semicolon: `return [expr]`, `continue`, an assignment, or an expression. -/
+  partial def parseSwitchStmtArmStmt : P Stmt := do
+    match ← peek? with
+    | none => failEnd "switch arm statement"
+    | some t =>
+        match t.kind with
+        | .kwReturn => do
+            let kw ← expectTok .kwReturn "return"
+            match ← peek? with
+            | none => pure (.ret kw none)
+            | some t2 =>
+                if t2.kind == .comma || t2.kind == .rbrace then
+                  pure (.ret kw none)
+                else do
+                  let v ← parseExpr
+                  pure (.ret (Span.of kw.start v.span.stop) (some v))
+        | .ident "continue" => do
+            advance
+            pure (.continueStmt t.span)
+        | _ => do
+            let e ← parseExpr
+            match ← peek? with
+            | none => pure (.exprStmt e.span e)
+            | some t2 =>
+                match t2.kind with
+                | .eq => do
+                    advance
+                    let lhs ← exprToLValue e
+                    let v ← parseExpr
+                    pure (.assign (Span.of e.span.start v.span.stop) lhs .eq v)
+                | .plusEq => do
+                    advance
+                    let lhs ← exprToLValue e
+                    let v ← parseExpr
+                    pure (.assign (Span.of e.span.start v.span.stop) lhs .addEq v)
+                | .minusEq => do
+                    advance
+                    let lhs ← exprToLValue e
+                    let v ← parseExpr
+                    pure (.assign (Span.of e.span.start v.span.stop) lhs .subEq v)
+                | .pipeEq => do
+                    advance
+                    let lhs ← exprToLValue e
+                    let v ← parseExpr
+                    pure (.assign (Span.of e.span.start v.span.stop) lhs .orEq v)
+                | _ => pure (.exprStmt e.span e)
+
+  /-- Parse a switch-statement arm body: a block or one semicolon-free
+  statement. -/
+  partial def parseSwitchStmtArmBranch : P Branch := do
+    match ← peek? with
+    | none => failEnd "switch arm body"
+    | some t =>
+        if t.kind == .lbrace then do
+          let b ← parseBlock
+          pure (.block b)
+        else do
+          let s ← parseSwitchStmtArmStmt
+          pure (.stmt s)
+
+  /-- Parse the arm list of an extended switch statement; `else` supplies the
+  default. Trailing commas are accepted. -/
+  partial def parseSwitchStmtArms (acc : Array SwitchStmtArm) :
+      P (Array SwitchStmtArm × Option Branch) := do
+    match ← peek? with
+    | none => failEnd "'}'"
+    | some t =>
+        if t.kind == .rbrace then pure (acc, none)
+        else if t.kind == .kwElse then do
+          advance
+          let _ ← expectTok .arrow "'=>'"
+          let body ← parseSwitchStmtArmBranch
+          match ← peek? with
+          | some t2 => if t2.kind == .comma then advance else pure ()
+          | none => pure ()
+          pure (acc, some body)
+        else do
+          let pat ← parseSwitchPat
+          let _ ← expectTok .arrow "'=>'"
+          let body ← parseSwitchStmtArmBranch
+          let arm := SwitchStmtArm.mk pat body
+            (Span.of (SwitchPat.span pat).start (Branch.span body).stop)
+          let acc := acc.push arm
+          match ← peek? with
+          | none => failEnd "'}'"
+          | some t2 =>
+              if t2.kind == .comma then do
+                advance
+                parseSwitchStmtArms acc
+              else pure (acc, none)
+
+  /-- Parse `switch (scrut) { pat => branch, …, else => branch, }` as a
+  statement. -/
+  partial def parseSwitchStmt : P Stmt := do
+    match ← peek? with
+    | none => failEnd "switch statement"
+    | some sw =>
+        advance
+        let _ ← expectTok .lparen "'('"
+        let scrut ← parseExpr
+        let _ ← expectTok .rparen "')'"
+        let _ ← expectTok .lbrace "'{'"
+        let (arms, dflt?) ← parseSwitchStmtArms #[]
+        let rb ← expectTok .rbrace "'}'"
+        pure (.switchStmt (Span.of sw.span.start rb.stop) scrut arms dflt?)
 
   /-- Parse an assignment target or an expression statement. -/
   partial def parseExprOrAssign : P Stmt := do
@@ -1222,8 +1358,9 @@ def parse (src : String) : Except SyntaxError Module :=
   parseWith false src
 
 /-- Parse a Zig source text with the opt-in extension grammar (switch
-expressions, `return` in expression position, local `-=`/`|=`, and
-`@reduce(.Or, …)`). Strict `parse` is unchanged. -/
+expressions and statements with `...` ranges, `return` in expression position,
+`continue`, local `-=`/`|=`, and `@reduce(.Or, …)`). Strict `parse` is
+unchanged. -/
 def parseExt (src : String) : Except SyntaxError Module :=
   parseWith true src
 

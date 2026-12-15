@@ -60,6 +60,7 @@ inductive SwitchPat where
   | intLit (span : Span) (value : Nat)
   | charLit (span : Span) (text : String)
   | ident (span : Span) (name : String)
+  | range (span : Span) (lo hi : SwitchPat)
   deriving Repr, BEq, DecidableEq
 
 namespace SwitchPat
@@ -69,6 +70,7 @@ def span : SwitchPat → Span
   | .intLit s _ => s
   | .charLit s _ => s
   | .ident s _ => s
+  | .range s _ _ => s
 
 end SwitchPat
 
@@ -159,6 +161,10 @@ mutual
     | block (b : Block)
     | stmt (s : Stmt)
 
+  /-- One arm of an extended `switch` statement: pattern, body, span. -/
+  inductive SwitchStmtArm where
+    | mk (pat : SwitchPat) (body : Branch) (span : Span)
+
   /-- An admitted statement. -/
   inductive Stmt where
     | letConst (span : Span) (name : String) (ty : Option Ty) (init : Expr)
@@ -170,6 +176,9 @@ mutual
     | whileLoop (span : Span) (cond : Expr) (body : Branch) (cont : Option Stmt)
     | ret (span : Span) (value : Option Expr)
     | nestedBlock (b : Block)
+    | continueStmt (span : Span)
+    | switchStmt (span : Span) (scrut : Expr) (arms : Array SwitchStmtArm)
+        (dflt : Option Branch)
 
   /-- A brace-delimited sequence of statements. -/
   inductive Block where
@@ -185,9 +194,9 @@ mutual
 end
 
 deriving instance Repr for Ty, BuiltinArgs, Expr, FieldInit, LValue, Param, FieldDecl,
-  FnDecl, StructItem, Branch, Stmt, Block, Item, SwitchArm
+  FnDecl, StructItem, Branch, SwitchStmtArm, Stmt, Block, Item, SwitchArm
 deriving instance BEq for Ty, BuiltinArgs, Expr, FieldInit, LValue, Param, FieldDecl,
-  FnDecl, StructItem, Branch, Stmt, Block, Item, SwitchArm
+  FnDecl, StructItem, Branch, SwitchStmtArm, Stmt, Block, Item, SwitchArm
 
 /-- A parsed module: the top-level items covering the whole input. -/
 structure Module where
@@ -244,6 +253,14 @@ def span : SwitchArm → Span
   | .mk _ _ s => s
 
 end SwitchArm
+
+namespace SwitchStmtArm
+
+/-- The source span of a switch statement arm. -/
+def span : SwitchStmtArm → Span
+  | .mk _ _ s => s
+
+end SwitchStmtArm
 
 namespace FieldInit
 
@@ -322,6 +339,8 @@ def span : Stmt → Span
   | .whileLoop s _ _ _ => s
   | .ret s _ => s
   | .nestedBlock b => (match b with | .mk _ bs => bs)
+  | .continueStmt s => s
+  | .switchStmt s _ _ _ => s
 
 end Stmt
 

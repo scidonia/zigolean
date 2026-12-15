@@ -163,6 +163,8 @@ def stmtKind : Stmt → String
   | .whileLoop .. => "whileLoop"
   | .ret .. => "ret"
   | .nestedBlock .. => "nestedBlock"
+  | .continueStmt .. => "continueStmt"
+  | .switchStmt .. => "switchStmt"
 
 def itemKind : Item → String
   | .constDecl .. => "constDecl"

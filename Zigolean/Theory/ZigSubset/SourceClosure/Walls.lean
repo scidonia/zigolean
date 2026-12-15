@@ -3,9 +3,10 @@ Exact wall manifest for the shipped encoder/parser slices. Each row names one
 source form outside the Z0/JsonSurface denotation with its working-file anchor
 and reason. `SourceClosure.Checks` checks every anchor in the working tree and
 fails elaboration if one is absent. No wall row is a theorem assumption. The
-`specialMask`, `sink.hasNoncharByte` and `sink.numGrammar` slices are now
-source-encoded and denoted (`SpecialMask.lean`, `HasNonchar.lean`,
-`NumGrammar.lean`), and `@reduce(.Or, …)` on unsigned vectors is modeled
+`specialMask`, `sink.hasNoncharByte`, `sink.numGrammar` and fused `shortUtf8`
+slices are now source-encoded and denoted (`SpecialMask.lean`,
+`HasNonchar.lean`, `NumGrammar.lean`, `ShortUtf8.lean`), and
+`@reduce(.Or, …)` on unsigned vectors is modeled
 (`ReduceOr.lean`), so the remaining SIMD walls are array `@splat` and other
 SIMD forms outside the admitted lane-wise vector subset (vector `@ctz`/`@clz`
 remain unmodeled).
@@ -176,22 +177,9 @@ def wallRows : List WallRow :=
       lineAnchor := "pub const EncodeError = error{"
       status := "extension-surface-not-denoted"
       reason := "error-set declaration source elaboration is not denoted; Z0 represents finite sets directly" },
-    -- G9: control flow admitted by Z0 core but rejected by JsonSurface DenoteExt.
-    { kind := .jsonSurfaceControl
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "switch (c) {"
-      status := "extension-surface-not-denoted"
-      reason := "Z0 core admits switch with integer-range patterns; JsonSurface DenoteExt rejects switch and the shortUtf8 source slice is not encoded" },
-    { kind := .jsonSurfaceControl
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "while (i < n)"
-      status := "extension-surface-not-denoted"
-      reason := "Z0 core admits while with continue expressions; JsonSurface DenoteExt rejects while and the shortUtf8 source slice is not encoded" },
-    { kind := .jsonSurfaceControl
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "continue;"
-      status := "extension-surface-not-denoted"
-      reason := "Z0 core admits continue; JsonSurface DenoteExt rejects continue and the shortUtf8 source slice is not encoded" },
+    -- G9: switch with integer-range patterns, while/continue and continue
+    -- expressions are admitted by JsonSurface; the fused shortUtf8 slice is
+    -- source-encoded and denoted (`ShortUtf8.lean`).
     -- G10: error unions, optionals, try and defer admitted by Z0 core but rejected by JsonSurface DenoteExt.
     { kind := .jsonSurfaceErrorFlow
       source := "python/src/zigolean_fused_ext.zig"
@@ -364,10 +352,11 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 55 rows after the G1/G2 closures and the encoded
-`hex4At`, `specialMask`, `sink.hasNoncharByte` and `sink.numGrammar` source
-slices, and the `@reduce(.Or, …)` feature is now modeled. -/
-theorem wallRows_length : wallRows.length = 55 := by
+/-- The wall manifest has 52 rows after the G1/G2 closures and the encoded
+`hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte` and
+`sink.numGrammar` source slices, and the `@reduce(.Or, …)` feature is now
+modeled. -/
+theorem wallRows_length : wallRows.length = 52 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by

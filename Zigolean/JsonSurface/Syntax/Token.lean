@@ -25,7 +25,7 @@ inductive TokenKind where
   | kwIf | kwElse | kwWhile | kwReturn | kwAnd | kwOr | kwCallconv | kwAlign
   | kwTrue | kwFalse | kwNull | kwUndefined
   | lparen | rparen | lbrace | rbrace | lbracket | rbracket
-  | comma | colon | semi | dot | dotDot
+  | comma | colon | semi | dot | dotDot | dotDotDot
   | eq | eqEq | neq | lt | le | gt | ge
   | plus | plusEq | plusPercent | minus | minusPercent | minusEq | star | starPercent
   | amp | pipe | pipeEq | shl | shr | tilde | bang
@@ -73,6 +73,7 @@ def text : TokenKind → String
   | .semi => ";"
   | .dot => "."
   | .dotDot => ".."
+  | .dotDotDot => "..."
   | .eq => "="
   | .eqEq => "=="
   | .neq => "!="

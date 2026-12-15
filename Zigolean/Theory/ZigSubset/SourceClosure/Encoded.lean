@@ -457,6 +457,53 @@ def isAsciiFusedSourceText : String :=
   "    return true;\n" ++
   "}\n"
 
+def shortUtf8FusedSourceText : String :=
+  "fn shortUtf8(p: [*]const u8, n: u64) bool {\n" ++
+  "    var i: u64 = 0;\n" ++
+  "    while (i < n) {\n" ++
+  "        const c = p[@intCast(i)];\n" ++
+  "        if (c < 0x80) {\n" ++
+  "            i += 1;\n" ++
+  "            continue;\n" ++
+  "        }\n" ++
+  "        var need: u64 = 0;\n" ++
+  "        var lo: u8 = 0x80;\n" ++
+  "        var hi: u8 = 0xBF;\n" ++
+  "        switch (c) {\n" ++
+  "            0xC2...0xDF => need = 2,\n" ++
+  "            0xE0 => {\n" ++
+  "                need = 3;\n" ++
+  "                lo = 0xA0;\n" ++
+  "            },\n" ++
+  "            0xE1...0xEC => need = 3,\n" ++
+  "            0xED => {\n" ++
+  "                need = 3;\n" ++
+  "                hi = 0x9F;\n" ++
+  "            },\n" ++
+  "            0xEE...0xEF => need = 3,\n" ++
+  "            0xF0 => {\n" ++
+  "                need = 4;\n" ++
+  "                lo = 0x90;\n" ++
+  "            },\n" ++
+  "            0xF1...0xF3 => need = 4,\n" ++
+  "            0xF4 => {\n" ++
+  "                need = 4;\n" ++
+  "                hi = 0x8F;\n" ++
+  "            },\n" ++
+  "            else => return false,\n" ++
+  "        }\n" ++
+  "        if (i + need > n) return false;\n" ++
+  "        const second = p[@intCast(i + 1)];\n" ++
+  "        if (second < lo or second > hi) return false;\n" ++
+  "        var k: u64 = 2;\n" ++
+  "        while (k < need) : (k += 1) {\n" ++
+  "            if ((p[@intCast(i + k)] & 0xC0) != 0x80) return false;\n" ++
+  "        }\n" ++
+  "        i += need;\n" ++
+  "    }\n" ++
+  "    return true;\n" ++
+  "}\n"
+
 /-- SHA-256 digests of the exact slices above (inclusive line ranges, newline
 terminated), verified out of band with `sed -n 'start,endp' file | sha256sum`. -/
 def isWsFusedSha256 : String :=
@@ -529,6 +576,8 @@ def rejectOfSinkSha256 : String :=
   "5ade61e8e6f719740a46067e1100649a7cab87d709fba86ca98abd9d40cb9c9a"
 def isAsciiFusedSha256 : String :=
   "890b1254bfc97c0c997dbcca249b0d14af3f8edfcefe86d061845ab66d1fee9c"
+def shortUtf8FusedSha256 : String :=
+  "c2d0c23252c81caf4656d39be885aee77279cced5f6fa8c33cf28b40b1f8fda5"
 
 /-! ## Source-pinned table data -/
 
@@ -669,7 +718,9 @@ def sourcePins : List SourcePin :=
     ⟨"utf8SeqCp", "python/src/zigolean_dom.zig", 1046, 1058,
       utf8SeqCpDomSourceText, utf8SeqCpDomSha256⟩,
     ⟨"unicodeWidth", "python/src/zigolean_dom.zig", 1222, 1224,
-      unicodeWidthDomSourceText, unicodeWidthDomSha256⟩ ]
+      unicodeWidthDomSourceText, unicodeWidthDomSha256⟩,
+    ⟨"shortUtf8", "python/src/zigolean_fused_ext.zig", 1011, 1055,
+      shortUtf8FusedSourceText, shortUtf8FusedSha256⟩ ]
 
 
 private def isLowerHexDigest (s : String) : Bool :=
@@ -678,7 +729,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 32 := by decide
+theorem sourcePins_count : sourcePins.length = 33 := by decide
 
 
 theorem sourcePins_digests :
@@ -1841,6 +1892,118 @@ def unicodeWidthProgram : Program :=
   { funcs := [unicodeWidthFunc], externs := [], asserts := [], entry := 0,
     layout := [], globals := [], tables := [] }
 
+/-- The source-encoded `shortUtf8` slice: strict UTF-8 validity over an
+initialized `n`-byte document buffer with `n + 4 < 2^64`, lowering the
+lead-byte switch statement, continue paths, continuation loop, and length
+check. -/
+def shortUtf8Func : Func :=
+  let pTy : Ty := .manyPtr true Ty.u8
+  let pExpr : Expr := .local s100 0 pTy
+  let nExpr : Expr := .local s100 1 Ty.u64
+  let iExpr : Expr := .local s100 2 Ty.u64
+  let cExpr : Expr := .local s100 3 Ty.u8
+  let needExpr : Expr := .local s100 4 Ty.u64
+  let loExpr : Expr := .local s100 5 Ty.u8
+  let hiExpr : Expr := .local s100 6 Ty.u8
+  let secondExpr : Expr := .local s100 7 Ty.u8
+  let kExpr : Expr := .local s100 8 Ty.u64
+  let skip : Stmt := .skip s100
+  let retTrue : Stmt := .ret s100 (.boolLit s100 true)
+  let retFalse : Stmt := .ret s100 (.boolLit s100 false)
+  let idxI : Expr :=
+    .index s100 Ty.u8 pExpr (.cast s100 .intCast Ty.usize iExpr)
+  let condWhile : Expr := .binop s100 .bool .lt iExpr nExpr
+  let addI1 : Expr := .binop s100 Ty.u64 .add iExpr (.intLit s100 Ty.u64 1)
+  let contIf : Stmt := .seq s100 (.assign s100 2 addI1) (.cont s100)
+  let condC : Expr := .binop s100 .bool .lt cExpr (.intLit s100 Ty.u8 0x80)
+  let assignNeed : Nat → Stmt := fun v =>
+    .seq s100 (.assign s100 4 (.intLit s100 Ty.u64 v)) skip
+  let assignLo : Nat → Stmt := fun v =>
+    .seq s100 (.assign s100 5 (.intLit s100 Ty.u8 v)) skip
+  let assignHi : Nat → Stmt := fun v =>
+    .seq s100 (.assign s100 6 (.intLit s100 Ty.u8 v)) skip
+  let armBlockE0 : Stmt :=
+    .seq s100 (.assign s100 4 (.intLit s100 Ty.u64 3)) (assignLo 0xA0)
+  let armBlockED : Stmt :=
+    .seq s100 (.assign s100 4 (.intLit s100 Ty.u64 3)) (assignHi 0x9F)
+  let armBlockF0 : Stmt :=
+    .seq s100 (.assign s100 4 (.intLit s100 Ty.u64 4)) (assignLo 0x90)
+  let armBlockF4 : Stmt :=
+    .seq s100 (.assign s100 4 (.intLit s100 Ty.u64 4)) (assignHi 0x8F)
+  let switchArms : List (Pat × Stmt) :=
+    [(.intRange 0xC2 0xDF, assignNeed 2),
+     (.intExact 0xE0, armBlockE0),
+     (.intRange 0xE1 0xEC, assignNeed 3),
+     (.intExact 0xED, armBlockED),
+     (.intRange 0xEE 0xEF, assignNeed 3),
+     (.intExact 0xF0, armBlockF0),
+     (.intRange 0xF1 0xF3, assignNeed 4),
+     (.intExact 0xF4, armBlockF4)]
+  let switchStmt : Stmt :=
+    .switchStmt s100 cExpr switchArms (some retFalse)
+  let addINeed : Expr :=
+    .binop s100 Ty.u64 .add iExpr needExpr
+  let condLen : Expr := .binop s100 .bool .gt addINeed nExpr
+  let idxSecond : Expr :=
+    .index s100 Ty.u8 pExpr
+      (.cast s100 .intCast Ty.usize
+        (.binop s100 Ty.u64 .add iExpr (.intLit s100 Ty.u64 1)))
+  let condSecond : Expr :=
+    .binop s100 .bool .or
+      (.binop s100 .bool .lt secondExpr loExpr)
+      (.binop s100 .bool .gt secondExpr hiExpr)
+  let contK : Stmt :=
+    .seq s100
+      (.assign s100 8
+        (.binop s100 Ty.u64 .add kExpr (.intLit s100 Ty.u64 1)))
+      skip
+  let idxIK : Expr :=
+    .index s100 Ty.u8 pExpr
+      (.cast s100 .intCast Ty.usize
+        (.binop s100 Ty.u64 .add iExpr kExpr))
+  let condInner : Expr :=
+    .binop s100 .bool .ne
+      (.binop s100 Ty.u8 .bitAnd idxIK (.intLit s100 Ty.u8 0xC0))
+      (.intLit s100 Ty.u8 0x80)
+  let innerIf : Stmt :=
+    .seq s100 (.ite s100 condInner retFalse skip) skip
+  let condK : Expr := .binop s100 .bool .lt kExpr needExpr
+  let whileK : Stmt :=
+    .while s100 condK none (.seq s100 innerIf contK)
+  let assignINeed : Stmt :=
+    .seq s100 (.assign s100 2 addINeed) skip
+  let afterK : Stmt := .seq s100 whileK assignINeed
+  let varK : Stmt :=
+    .decl s100 .var 8 Ty.u64 (.intLit s100 Ty.u64 2) afterK
+  let ifSecond : Stmt :=
+    .seq s100 (.ite s100 condSecond retFalse skip) varK
+  let constSecond : Stmt :=
+    .decl s100 .const 7 Ty.u8 idxSecond ifSecond
+  let ifLen : Stmt :=
+    .seq s100 (.ite s100 condLen retFalse skip) constSecond
+  let switchSeq : Stmt := .seq s100 switchStmt ifLen
+  let varHi : Stmt :=
+    .decl s100 .var 6 Ty.u8 (.intLit s100 Ty.u8 0xBF) switchSeq
+  let varLo : Stmt :=
+    .decl s100 .var 5 Ty.u8 (.intLit s100 Ty.u8 0x80) varHi
+  let varNeed : Stmt :=
+    .decl s100 .var 4 Ty.u64 (.intLit s100 Ty.u64 0) varLo
+  let ifC : Stmt :=
+    .seq s100 (.ite s100 condC contIf skip) varNeed
+  let constC : Stmt := .decl s100 .const 3 Ty.u8 idxI ifC
+  let whileOuter : Stmt :=
+    .seq s100 (.while s100 condWhile none constC) retTrue
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, pTy⟩, ⟨s100, 1, Ty.u64⟩]
+    ret := .bool
+    body :=
+      .decl s100 .var 2 Ty.u64 (.intLit s100 Ty.u64 0) whileOuter }
+
+def shortUtf8Program : Program :=
+  { funcs := [shortUtf8Func], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
+
 /-! ## Build-time parse + encode checks -/
 
 private def matchesProgram (p : Program) (fs : List Func)
@@ -1987,6 +2150,10 @@ private def rejectOfCtx : EncCtx :=
 
 #guard (match encodeSourceExt? (plainCtx uniformSpans) isAsciiFusedSourceText with
   | some p => matchesProgram p [isAsciiFunc] [] []
+  | none => false)
+
+#guard (match encodeSourceExt? (plainCtx uniformSpans) shortUtf8FusedSourceText with
+  | some p => matchesProgram p [shortUtf8Func] [] []
   | none => false)
 
 /-! ## Pure-expression evaluation and the encoded predicate denotations -/

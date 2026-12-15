@@ -20,6 +20,10 @@ An unannotated local whose initializer has an inferable type uses that type.
 A named comptime-integer-literal local may instead be given a type by the
 caller's `EncCtx.comptimeLocalTypes`; this is not a default integer type and
 does not change the E1/C9 rejection of literals with no expected type.
+
+The encoder also lowers the opt-in extension forms used by the shipped parser
+slices: switch expressions and switch statements (including `...` range
+patterns), `return` in expression position, and `continue`.
 -/
 import Zigolean.Theory.ZigSubset.Semantics
 import Zigolean.JsonSurface.Syntax.Parser
@@ -248,6 +252,31 @@ private def defaultFieldExpr (sp : Span) (ty : Ty) (v : Nat) :
       if v < 2 ^ b then .ok (.intLit sp ty v)
       else .error "integer field default out of range"
   | _ => .error "non-scalar field default in Z0 source encoder"
+
+private def encSwitchPatAtom? (ctx : EncCtx) (scrutTy : Ty)
+    (pat : Zigolean.JsonSurface.Syntax.SwitchPat) : Option Nat :=
+  match pat with
+  | .intLit _ v => some v
+  | .charLit _ txt => decodeCharLit txt
+  | .ident _ n =>
+      match ctx.globals.find? (fun g => g.name == n) with
+      | some g => if g.ty == scrutTy then some g.value else none
+      | none => none
+  | .range _ _ _ => none
+
+/-- Encode a switch pattern: an integer or character literal, a typed global
+constant, or an inclusive `lo...hi` range over those atoms. -/
+private def encSwitchPat? (ctx : EncCtx) (scrutTy : Ty)
+    (pat : Zigolean.JsonSurface.Syntax.SwitchPat) : Option Pat :=
+  match pat with
+  | .range _ lo hi =>
+      match encSwitchPatAtom? ctx scrutTy lo, encSwitchPatAtom? ctx scrutTy hi with
+      | some a, some b => if a ≤ b then some (.intRange a b) else none
+      | _, _ => none
+  | p =>
+      match encSwitchPatAtom? ctx scrutTy p with
+      | some v => some (.intExact v)
+      | none => none
 
 partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
     (e : Zigolean.JsonSurface.Syntax.Expr) : Except String (Expr × Ty) :=
@@ -680,20 +709,7 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                     match xs with
                     | [] => .ok acc.reverse
                     | Zigolean.JsonSurface.Syntax.SwitchArm.mk pat body _ :: rest =>
-                        let patZ? : Option Pat :=
-                          match pat with
-                          | .intLit _ v => some (.intExact v)
-                          | .charLit _ txt =>
-                              match decodeCharLit txt with
-                              | some v => some (.intExact v)
-                              | none => none
-                          | .ident _ n =>
-                              match ctx.globals.find? (fun g => g.name == n) with
-                              | some g =>
-                                  if g.ty == scrutTy then some (.intExact g.value)
-                                  else none
-                              | none => none
-                        match patZ? with
+                        match encSwitchPat? ctx scrutTy pat with
                         | none => .error "unsupported switch pattern in Z0 source encoder"
                         | some pz =>
                             match encodeEncExpr ctx false (some resultTy) body with
@@ -786,6 +802,17 @@ private def encodeLocalInit (ctx : EncCtx) (name : String)
                       | .ok (ie, _) => .ok (ty, ie)
                   | _ => .error s!"comptime local type for {name} is not an integer type"
           | _ => .error s!"cannot resolve type of local {name}"
+
+mutual
+
+/-- Encode a control-flow branch: a block's statements, or one statement. -/
+partial def encodeEncBranch (ctx : EncCtx)
+    (b : Zigolean.JsonSurface.Syntax.Branch) : Except String Stmt :=
+  match b with
+  | .block blk =>
+      match blk with
+      | .mk stmts _ => encodeEncBlockStmts ctx stmts.toList
+  | .stmt st => encodeEncBlockStmts ctx [st]
 
 partial def encodeEncBlockStmts (ctx : EncCtx)
     (ss : List Zigolean.JsonSurface.Syntax.Stmt) : Except String Stmt :=
@@ -994,17 +1021,10 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                               (.assign ctx.spans.stmtSpan id rhs) body)
           | _ => .error "unsupported |= target in Z0 source encoder"
       | .ifThen _ cond thenB elseB =>
-          let encBranch (b : Zigolean.JsonSurface.Syntax.Branch) :
-              Except String Stmt :=
-            match b with
-            | .block blk =>
-                match blk with
-                | .mk stmts _ => encodeEncBlockStmts ctx stmts.toList
-            | .stmt st => encodeEncBlockStmts ctx [st]
           match encodeEncExpr ctx false (some .bool) cond with
           | .error msg => .error msg
           | .ok (ce, _) =>
-              match encBranch thenB with
+              match encodeEncBranch ctx thenB with
               | .error msg => .error msg
               | .ok thenS =>
                   match elseB with
@@ -1016,7 +1036,7 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                             (.ite ctx.spans.stmtSpan ce thenS
                               (.skip ctx.spans.stmtSpan)) body)
                   | some eb =>
-                      match encBranch eb with
+                      match encodeEncBranch ctx eb with
                       | .error msg => .error msg
                       | .ok elseS =>
                           match encodeEncBlockStmts ctx rest with
@@ -1025,17 +1045,10 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                               .ok (.seq ctx.spans.stmtSpan
                                 (.ite ctx.spans.stmtSpan ce thenS elseS) body)
       | .whileLoop _ cond body cont =>
-          let encBranch (b : Zigolean.JsonSurface.Syntax.Branch) :
-              Except String Stmt :=
-            match b with
-            | .block blk =>
-                match blk with
-                | .mk stmts _ => encodeEncBlockStmts ctx stmts.toList
-            | .stmt st => encodeEncBlockStmts ctx [st]
           match encodeEncExpr ctx false (some .bool) cond with
           | .error msg => .error msg
           | .ok (ce, _) =>
-              match encBranch body with
+              match encodeEncBranch ctx body with
               | .error msg => .error msg
               | .ok bodyS =>
                   let fullBody : Except String Stmt :=
@@ -1063,7 +1076,60 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
               | .ok body =>
                   .ok (.seq ctx.spans.stmtSpan
                     (.exprStmt ctx.spans.stmtSpan ve) body)
+      | .continueStmt _ =>
+          let c : Stmt := .cont ctx.spans.stmtSpan
+          match encodeEncBlockStmts ctx rest with
+          | .error msg => .error msg
+          | .ok restE =>
+              if rest.isEmpty then .ok c
+              else .ok (.seq ctx.spans.stmtSpan c restE)
+      | .switchStmt _ scrut arms dflt =>
+          match inferEncTy ctx scrut with
+          | none => .error "cannot infer switch scrutinee type"
+          | some scrutTy =>
+              if !scrutTy.isInt then
+                .error s!"switch scrutinee has non-integer type {reprStr scrutTy}"
+              else
+                match encodeEncExpr ctx false (some scrutTy) scrut with
+                | .error msg => .error msg
+                | .ok (se, _) =>
+                    let rec encArms
+                        (xs : List Zigolean.JsonSurface.Syntax.SwitchStmtArm)
+                        (acc : List (Pat × Stmt)) :
+                        Except String (List (Pat × Stmt)) :=
+                      match xs with
+                      | [] => .ok acc.reverse
+                      | Zigolean.JsonSurface.Syntax.SwitchStmtArm.mk pat body _ :: rest =>
+                          match encSwitchPat? ctx scrutTy pat with
+                          | none => .error "unsupported switch pattern in Z0 source encoder"
+                          | some pz =>
+                              match encodeEncBranch ctx body with
+                              | .error msg => .error msg
+                              | .ok bs => encArms rest ((pz, bs) :: acc)
+                    match encArms arms.toList [] with
+                    | .error msg => .error msg
+                    | .ok armsZ =>
+                        match dflt with
+                        | none =>
+                            let sw : Stmt := .switchStmt ctx.spans.stmtSpan se armsZ none
+                            match encodeEncBlockStmts ctx rest with
+                            | .error msg => .error msg
+                            | .ok body =>
+                                if rest.isEmpty then .ok sw
+                                else .ok (.seq ctx.spans.stmtSpan sw body)
+                        | some db =>
+                            match encodeEncBranch ctx db with
+                            | .error msg => .error msg
+                            | .ok dfltZ =>
+                                let sw : Stmt := .switchStmt ctx.spans.stmtSpan se armsZ (some dfltZ)
+                                match encodeEncBlockStmts ctx rest with
+                                | .error msg => .error msg
+                                | .ok body =>
+                                    if rest.isEmpty then .ok sw
+                                    else .ok (.seq ctx.spans.stmtSpan sw body)
       | _ => .error "unsupported statement form in Z0 source encoder"
+
+end
 
 partial def encodeEncFn (ctx : EncCtx) (fid : Nat)
     (f : Zigolean.JsonSurface.Syntax.FnDecl) : Except String Func :=
