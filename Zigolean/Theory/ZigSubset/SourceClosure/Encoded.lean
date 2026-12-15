@@ -304,6 +304,42 @@ def walkInvalidLimitSourceText : String :=
   "    return walk_limit;\n" ++
   "}\n"
 
+def digitRunFusedSourceText : String :=
+  "const DigitRun = struct {\n" ++
+  "    x: u64,\n" ++
+  "    len: u6,\n" ++
+  "};\n" ++
+  "\n" ++
+  "inline fn digitRun(v: u64) DigitRun {\n" ++
+  "    const x = v -% 0x3030303030303030;\n" ++
+  "    // A digit's byte has a zero high nibble in both `x` and `x + 6`; every\n" ++
+  "    // other byte sets one. A borrow from a byte below '0' only reaches later\n" ++
+  "    // bytes, and only after a byte that is already not a digit.\n" ++
+  "    const h = (x | (x +% 0x0606060606060606)) & 0xF0F0F0F0F0F0F0F0;\n" ++
+  "    if (h == 0) return .{ .x = x, .len = 8 };\n" ++
+  "    return .{ .x = x, .len = @intCast(@ctz(h) >> 3) };\n" ++
+  "}\n"
+
+def digitValueFusedSourceText : String :=
+  "inline fn digitValue(x: u64, len: u6) u64 {\n" ++
+  "    // Move the run's digits to the eight-byte word's most significant end, so\n" ++
+  "    // the pairwise multiply-add below reads them as the run's own value; the\n" ++
+  "    // bytes past the run are masked first because they are not digits.\n" ++
+  "    const keep: u64 = if (len == 8)\n" ++
+  "        ~@as(u64, 0)\n" ++
+  "    else\n" ++
+  "        (@as(u64, 1) << @as(u6, @intCast(8 * @as(u32, len)))) - 1;\n" ++
+  "    const shift: u6 = @intCast(8 * (8 - @as(u32, len)) & 63);\n" ++
+  "    const m = (x & keep) << shift;\n" ++
+  "    // Pairs first, then two 8-byte-lane multiply-adds pair the four pairs;\n" ++
+  "    // the product's high half is the eight-digit value.\n" ++
+  "    const a = m *% 10 +% (m >> 8);\n" ++
+  "    const lane = 0x000000FF000000FF;\n" ++
+  "    const t = ((a & lane) *% 0x000F424000000064) +%\n" ++
+  "        (((a >> 16) & lane) *% 0x0000271000000001);\n" ++
+  "    return t >> 32;\n" ++
+  "}\n"
+
 /-- SHA-256 digests of the exact slices above (inclusive line ranges, newline
 terminated), verified out of band with `sed -n 'start,endp' file | sha256sum`. -/
 def isWsFusedSha256 : String :=
@@ -353,6 +389,11 @@ def numGrammarSinkSha256 : String :=
 
 def sinkReasonDepthSha256 : String :=
   "0f171ffaa87ab86a237d573a19609f3b1c333a73362c8238dc198c61cd787852"
+
+def digitRunFusedSha256 : String :=
+  "c04a48384f3498c141add387edea3723e464a19c0cacadf9c8fc56e957e72453"
+def digitValueFusedSha256 : String :=
+  "4503315b50c2d543c71e9ea6e5e601b3e0260c0deb9c754518c73655067ab9c8"
 
 /-! ## Source-pinned table data -/
 
@@ -473,7 +514,11 @@ def sourcePins : List SourcePin :=
     ⟨"specialMask", "python/src/zigolean_fused_ext.zig", 108, 113,
       specialMaskFusedSourceText, specialMaskFusedSha256⟩,
     ⟨"sink.numGrammar", "python/src/zigolean_sink.zig", 308, 357,
-      numGrammarSinkSourceText, numGrammarSinkSha256⟩ ]
+      numGrammarSinkSourceText, numGrammarSinkSha256⟩,
+    ⟨"digitRun", "python/src/zigolean_fused_ext.zig", 162, 175,
+      digitRunFusedSourceText, digitRunFusedSha256⟩,
+    ⟨"digitValue", "python/src/zigolean_fused_ext.zig", 180, 197,
+      digitValueFusedSourceText, digitValueFusedSha256⟩ ]
 
 
 private def isLowerHexDigest (s : String) : Bool :=
@@ -482,7 +527,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 22 := by decide
+theorem sourcePins_count : sourcePins.length = 24 := by decide
 
 
 theorem sourcePins_digests :
@@ -558,6 +603,139 @@ def needsEscapeFunc : Func :=
 def needsEscapeProgram : Program :=
   { funcs := [needsEscapeFunc], externs := [], asserts := [], entry := 0,
     layout := [], globals := [], tables := [escapeTable] }
+
+def digitRunTy : Ty :=
+  .strct "DigitRun" false [("x", Ty.u64), ("len", .int false 6)]
+
+def digitRunFunc : Func :=
+  let xInit : Expr :=
+    .binop s100 Ty.u64 .subWrap
+      (.local s100 0 Ty.u64)
+      (.intLit s100 Ty.u64 3472328296227680304)
+  let hInit : Expr :=
+    .binop s100 Ty.u64 .bitAnd
+      (.binop s100 Ty.u64 .bitOr
+        (.local s100 1 Ty.u64)
+        (.binop s100 Ty.u64 .addWrap
+          (.local s100 1 Ty.u64)
+          (.intLit s100 Ty.u64 434041037028460038)))
+      (.intLit s100 Ty.u64 17361641481138401520)
+  let cond : Expr :=
+    .binop s100 .bool .eq
+      (.local s100 2 Ty.u64)
+      (.intLit s100 Ty.u64 0)
+  let retEight : Stmt :=
+    .ret s100
+      (.structLit s100 digitRunTy
+        [("x", .local s100 1 Ty.u64),
+         ("len", .intLit s100 (.int false 6) 8)])
+  let retCtz : Stmt :=
+    .ret s100
+      (.structLit s100 digitRunTy
+        [("x", .local s100 1 Ty.u64),
+         ("len",
+           .cast s100 .intCast (.int false 6)
+             (.binop s100 Ty.u64 .shr
+               (.builtin s100 Ty.u64 .ctz [.local s100 2 Ty.u64])
+               (.intLit s100 Ty.u64 3)))])
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, Ty.u64⟩]
+    ret := digitRunTy
+    body :=
+      .decl s100 .const 1 Ty.u64 xInit
+        (.decl s100 .const 2 Ty.u64 hInit
+          (.seq s100
+            (.ite s100 cond retEight (.skip s100))
+            retCtz)) }
+
+def digitRunProgram : Program :=
+  { funcs := [digitRunFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
+
+def digitValueFunc : Func :=
+  let u6 : Ty := .int false 6
+  let lenLocal : Expr := .local s100 1 u6
+  let keepCond : Expr :=
+    .binop s100 .bool .eq
+      (.local s100 1 u6)
+      (.intLit s100 u6 8)
+  let keepThen : Expr :=
+    .unop s100 Ty.u64 .bitNot
+      (.cast s100 .ascribe Ty.u64
+        (.intLit s100 Ty.u64 0))
+  let keepElse : Expr :=
+    .binop s100 Ty.u64 .sub
+      (.binop s100 Ty.u64 .shl
+        (.cast s100 .ascribe Ty.u64
+          (.intLit s100 Ty.u64 1))
+        (.cast s100 .ascribe u6
+          (.cast s100 .intCast u6
+            (.binop s100 Ty.u32 .mul
+              (.intLit s100 Ty.u32 8)
+              (.cast s100 .ascribe Ty.u32 lenLocal)))))
+      (.intLit s100 Ty.u64 1)
+  let keepInit : Expr :=
+    .ifE s100 Ty.u64 keepCond keepThen keepElse
+  let shiftInit : Expr :=
+    .cast s100 .intCast u6
+      (.binop s100 Ty.u32 .bitAnd
+        (.binop s100 Ty.u32 .mul
+          (.intLit s100 Ty.u32 8)
+          (.binop s100 Ty.u32 .sub
+            (.intLit s100 Ty.u32 8)
+            (.cast s100 .ascribe Ty.u32 lenLocal)))
+        (.intLit s100 Ty.u32 63))
+  let mInit : Expr :=
+    .binop s100 Ty.u64 .shl
+      (.binop s100 Ty.u64 .bitAnd
+        (.local s100 0 Ty.u64)
+        (.local s100 2 Ty.u64))
+      (.cast s100 .ascribe Ty.u64
+        (.local s100 3 u6))
+  let aInit : Expr :=
+    .binop s100 Ty.u64 .addWrap
+      (.binop s100 Ty.u64 .mulWrap
+        (.local s100 4 Ty.u64)
+        (.intLit s100 Ty.u64 10))
+      (.binop s100 Ty.u64 .shr
+        (.local s100 4 Ty.u64)
+        (.intLit s100 Ty.u64 8))
+  let laneInit : Expr :=
+    .intLit s100 Ty.u64 1095216660735
+  let tInit : Expr :=
+    .binop s100 Ty.u64 .addWrap
+      (.binop s100 Ty.u64 .mulWrap
+        (.binop s100 Ty.u64 .bitAnd
+          (.local s100 5 Ty.u64)
+          (.local s100 6 Ty.u64))
+        (.intLit s100 Ty.u64 4294967296000100))
+      (.binop s100 Ty.u64 .mulWrap
+        (.binop s100 Ty.u64 .bitAnd
+          (.binop s100 Ty.u64 .shr
+            (.local s100 5 Ty.u64)
+            (.intLit s100 Ty.u64 16))
+          (.local s100 6 Ty.u64))
+        (.intLit s100 Ty.u64 42949672960001))
+  { span := s100
+    id := 0
+    params := [⟨s100, 0, Ty.u64⟩, ⟨s100, 1, u6⟩]
+    ret := Ty.u64
+    body :=
+      .decl s100 .const 2 Ty.u64 keepInit
+        (.decl s100 .const 3 u6 shiftInit
+          (.decl s100 .const 4 Ty.u64 mInit
+            (.decl s100 .const 5 Ty.u64 aInit
+              (.decl s100 .const 6 Ty.u64 laneInit
+                (.decl s100 .const 7 Ty.u64 tInit
+                  (.ret s100
+                    (.binop s100 Ty.u64 .shr
+                      (.local s100 7 Ty.u64)
+                      (.intLit s100 Ty.u64 32)))))))) }
+
+def digitValueProgram : Program :=
+  { funcs := [digitValueFunc], externs := [], asserts := [], entry := 0,
+    layout := [], globals := [], tables := [] }
 
 def hex4Ty : Ty :=
   .strct "Hex4" false [("cp", Ty.u32), ("ok", .bool)]
@@ -1197,6 +1375,17 @@ private def matchesProgram (p : Program) (fs : List Func)
 
 #guard (match encodeSource? (plainCtx uniformSpans [escapeTable]) needsEscapeDumpsSourceText with
   | some p => matchesProgram p [needsEscapeFunc] [] [escapeTable]
+  | none => false)
+
+#guard (match encodeSource? (plainCtx uniformSpans) digitRunFusedSourceText with
+  | some p => matchesProgram p [digitRunFunc] [] []
+  | none => false)
+
+private def digitValueCtx : EncCtx :=
+  { plainCtx uniformSpans with comptimeLocalTypes := [("lane", Ty.u64)] }
+
+#guard (match encodeSource? digitValueCtx digitValueFusedSourceText with
+  | some p => matchesProgram p [digitValueFunc] [] []
   | none => false)
 
 #guard (match encodeSource? (plainCtx noncharacterSpans) isNoncharacterSourceText with

@@ -63,6 +63,27 @@ theorem evalUn_bitNot_spec (w m : Nat) (hw : 0 < w) (hm : m < 2 ^ w) :
     .ok (.scalar (.int false w ((2 ^ w - 1) - m))) := by
   simp [evalUn, Val.ty?, Val.asNat?]
 
+/-- Wrapping arithmetic on equal-width unsigned integers agrees with modular
+arithmetic on naturals. -/
+theorem evalBin_wrap_spec (w m n : Nat) (hw : 0 < w)
+    (hm : m < 2 ^ w) (hn : n < 2 ^ w) :
+  evalBin .addWrap (.scalar (.int false w m)) (.scalar (.int false w n)) =
+      .ok (.scalar (.int false w ((m + n) % 2 ^ w))) ∧
+  evalBin .subWrap (.scalar (.int false w m)) (.scalar (.int false w n)) =
+      .ok (.scalar (.int false w ((m + 2 ^ w - n) % 2 ^ w))) ∧
+  evalBin .mulWrap (.scalar (.int false w m)) (.scalar (.int false w n)) =
+      .ok (.scalar (.int false w ((m * n) % 2 ^ w))) := by
+  refine ⟨?_, ?_, ?_⟩
+  · have hmod : (m + n) % 2 ^ w < 2 ^ w :=
+      Nat.mod_lt _ (Nat.two_pow_pos w)
+    simp [evalBin, Val.ty?, Val.asNat?, Val.ofIntAt?, SVal.ofIntAt?, hmod]
+  · have hmod : (m + 2 ^ w - n) % 2 ^ w < 2 ^ w :=
+      Nat.mod_lt _ (Nat.two_pow_pos w)
+    simp [evalBin, Val.ty?, Val.asNat?, Val.ofIntAt?, SVal.ofIntAt?, hmod]
+  · have hmod : (m * n) % 2 ^ w < 2 ^ w :=
+      Nat.mod_lt _ (Nat.two_pow_pos w)
+    simp [evalBin, Val.ty?, Val.asNat?, Val.ofIntAt?, SVal.ofIntAt?, hmod]
+
 /-- `ctzNatAux` never exceeds the fuel it is given. -/
 theorem ctzNatAux_le (n fuel : Nat) : ctzNatAux n fuel ≤ fuel := by
   induction fuel generalizing n with
@@ -72,6 +93,34 @@ theorem ctzNatAux_le (n fuel : Nat) : ctzNatAux n fuel ≤ fuel := by
       split
       · exact Nat.zero_le _
       · have h := ih (n / 2)
+        omega
+
+/-- The trailing-zero count of a positive number below `2 ^ k` is below `k`. -/
+theorem ctzNatAux_lt_of_pos_width (n k : Nat) (hpos : 0 < n) (hlt : n < 2 ^ k) :
+    ctzNatAux n k < k := by
+  induction k generalizing n with
+  | zero => omega
+  | succ k ih =>
+      by_cases hodd : n % 2 = 1
+      · simp [ctzNatAux, hodd]
+      · have hn2pos : 0 < n / 2 := by
+          have hmod := Nat.mod_two_eq_zero_or_one n
+          have hdec := Nat.div_add_mod n 2
+          rcases hmod with h0 | h1
+          · omega
+          · exact absurd h1 hodd
+        have hn2lt : n / 2 < 2 ^ k := by
+          have hdec := Nat.div_add_mod n 2
+          have hmod := Nat.mod_two_eq_zero_or_one n
+          rcases hmod with h0 | h1
+          · have hpow : 2 ^ (k + 1) = 2 * 2 ^ k := by
+              rw [Nat.pow_succ]
+              omega
+            rw [hpow] at hlt
+            omega
+          · exact absurd h1 hodd
+        have hih := ih (n / 2) hn2pos hn2lt
+        simp only [ctzNatAux, if_neg hodd]
         omega
 
 /-- Unfolding lemma for a lazy `if` expression whose condition is true: only
@@ -248,6 +297,8 @@ theorem runTask_expr_splat (p : Program) (o : ExternOracle) (fuel : Nat)
 #print axioms and_lt_two_pow
 #print axioms evalBin_unsigned_bit_spec
 #print axioms evalUn_bitNot_spec
+#print axioms evalBin_wrap_spec
+#print axioms ctzNatAux_lt_of_pos_width
 #print axioms comptimeConst_eval_global
 #print axioms Expr.wf_comptimeConst
 #print axioms ctzNatAux_le

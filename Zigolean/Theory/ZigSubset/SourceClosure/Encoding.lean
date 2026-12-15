@@ -15,6 +15,11 @@ are pinned by the slice text, line range, and digest.
 This is a source-to-Z0 encoding for the admitted syntax only. It does not
 verify the Zig compiler's own lowering of these bytes; that boundary remains
 external.
+
+An unannotated local whose initializer has an inferable type uses that type.
+A named comptime-integer-literal local may instead be given a type by the
+caller's `EncCtx.comptimeLocalTypes`; this is not a default integer type and
+does not change the E1/C9 rejection of literals with no expected type.
 -/
 import Zigolean.Theory.ZigSubset.Semantics
 import Zigolean.JsonSurface.Syntax.Parser
@@ -49,6 +54,9 @@ structure EncCtx where
   defaults : List (String × List (String × Nat)) := []
   errorNames : List (String × Nat) := []
   layout : LayoutTable := []
+  /-- Explicit integer types for named, unannotated comptime-integer-literal
+  locals in pinned source slices. This is a per-context fact, not a default. -/
+  comptimeLocalTypes : List (String × Ty) := []
   next : Nat := 0
   retTy : Ty := .unit
   spans : EncSpans
@@ -198,8 +206,11 @@ private def zBinOp? : Zigolean.JsonSurface.Syntax.BinOp → Option BinOp
   | .shl => some .shl
   | .shr => some .shr
   | .add => some .add
+  | .addWrap => some .addWrap
   | .sub => some .sub
+  | .subWrap => some .subWrap
   | .mul => some .mul
+  | .mulWrap => some .mulWrap
 
 private def isCmpOp : Zigolean.JsonSurface.Syntax.BinOp → Bool
   | .eq | .ne | .lt | .le | .gt | .ge => true
@@ -607,6 +618,37 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                         .error s!"ctz result {reprStr aty} where {reprStr t} expected"
   | _ => .error "unsupported expression form in Z0 source encoder"
 
+private def encodeLocalInit (ctx : EncCtx) (name : String)
+    (ty? : Option Zigolean.JsonSurface.Syntax.Ty)
+    (init : Zigolean.JsonSurface.Syntax.Expr) : Except String (Ty × Expr) :=
+  match ty? with
+  | some t =>
+      match resolveEncTy ctx.types t with
+      | .ok ty =>
+          match encodeEncExpr ctx false (some ty) init with
+          | .error msg => .error msg
+          | .ok (ie, _) => .ok (ty, ie)
+      | .error _ => .error s!"cannot resolve type of local {name}"
+  | none =>
+      match inferEncTy ctx init with
+      | some ty =>
+          match encodeEncExpr ctx false (some ty) init with
+          | .error msg => .error msg
+          | .ok (ie, _) => .ok (ty, ie)
+      | none =>
+          match init with
+          | .intLit _ _ =>
+              match ctx.comptimeLocalTypes.find? (fun p : String × Ty => p.1 == name) with
+              | none => .error s!"cannot resolve type of local {name}"
+              | some (_, ty) =>
+                  match ty with
+                  | .int _ _ =>
+                      match encodeEncExpr ctx false (some ty) init with
+                      | .error msg => .error msg
+                      | .ok (ie, _) => .ok (ty, ie)
+                  | _ => .error s!"comptime local type for {name} is not an integer type"
+          | _ => .error s!"cannot resolve type of local {name}"
+
 partial def encodeEncBlockStmts (ctx : EncCtx)
     (ss : List Zigolean.JsonSurface.Syntax.Stmt) : Except String Stmt :=
   match ss with
@@ -631,49 +673,29 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                   if rest.isEmpty then .ok r
                   else .ok (.seq ctx.spans.stmtSpan r restE)
       | .letConst _ name ty? init =>
-          let ty? :=
-            match ty? with
-            | some t =>
-                match resolveEncTy ctx.types t with
-                | .ok tt => some tt
-                | .error _ => none
-            | none => inferEncTy ctx init
-          match ty? with
-          | none => .error s!"cannot resolve type of local {name}"
-          | some ty =>
-              match encodeEncExpr ctx false (some ty) init with
+          match encodeLocalInit ctx name ty? init with
+          | .error msg => .error msg
+          | .ok (ty, ie) =>
+              let id := ctx.next
+              let ctx' := { ctx with
+                locals := (name, id, ty, .const) :: ctx.locals
+                next := ctx.next + 1 }
+              match encodeEncBlockStmts ctx' rest with
               | .error msg => .error msg
-              | .ok (ie, _) =>
-                  let id := ctx.next
-                  let ctx' := { ctx with
-                    locals := (name, id, ty, .const) :: ctx.locals
-                    next := ctx.next + 1 }
-                  match encodeEncBlockStmts ctx' rest with
-                  | .error msg => .error msg
-                  | .ok body =>
-                      .ok (.decl ctx.spans.stmtSpan .const id ty ie body)
+              | .ok body =>
+                  .ok (.decl ctx.spans.stmtSpan .const id ty ie body)
       | .letVar _ name ty? init =>
-          let ty? :=
-            match ty? with
-            | some t =>
-                match resolveEncTy ctx.types t with
-                | .ok tt => some tt
-                | .error _ => none
-            | none => inferEncTy ctx init
-          match ty? with
-          | none => .error s!"cannot resolve type of local {name}"
-          | some ty =>
-              match encodeEncExpr ctx false (some ty) init with
+          match encodeLocalInit ctx name ty? init with
+          | .error msg => .error msg
+          | .ok (ty, ie) =>
+              let id := ctx.next
+              let ctx' := { ctx with
+                locals := (name, id, ty, .var) :: ctx.locals
+                next := ctx.next + 1 }
+              match encodeEncBlockStmts ctx' rest with
               | .error msg => .error msg
-              | .ok (ie, _) =>
-                  let id := ctx.next
-                  let ctx' := { ctx with
-                    locals := (name, id, ty, .var) :: ctx.locals
-                    next := ctx.next + 1 }
-                  match encodeEncBlockStmts ctx' rest with
-                  | .error msg => .error msg
-                  | .ok body =>
-                      .ok (.decl ctx.spans.stmtSpan .var id ty ie body)
+              | .ok body =>
+                  .ok (.decl ctx.spans.stmtSpan .var id ty ie body)
       | .assign _ lhs .eq value =>
           match lhs with
           | .ident _ name =>

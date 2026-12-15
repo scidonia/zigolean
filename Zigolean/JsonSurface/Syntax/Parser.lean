@@ -444,10 +444,18 @@ mutual
         advance
         let rhs ← parseMul
         parseAddLoop (.bin (Span.of lhs.span.start rhs.span.stop) .add lhs rhs)
+      else if t.kind == .plusPercent then do
+        advance
+        let rhs ← parseMul
+        parseAddLoop (.bin (Span.of lhs.span.start rhs.span.stop) .addWrap lhs rhs)
       else if t.kind == .minus then do
         advance
         let rhs ← parseMul
         parseAddLoop (.bin (Span.of lhs.span.start rhs.span.stop) .sub lhs rhs)
+      else if t.kind == .minusPercent then do
+        advance
+        let rhs ← parseMul
+        parseAddLoop (.bin (Span.of lhs.span.start rhs.span.stop) .subWrap lhs rhs)
       else pure lhs
 
   partial def parseMul : P Expr := do
@@ -462,6 +470,10 @@ mutual
         advance
         let rhs ← parseUnary
         parseMulLoop (.bin (Span.of lhs.span.start rhs.span.stop) .mul lhs rhs)
+      else if t.kind == .starPercent then do
+        advance
+        let rhs ← parseUnary
+        parseMulLoop (.bin (Span.of lhs.span.start rhs.span.stop) .mulWrap lhs rhs)
       else pure lhs
 
   partial def parseUnary : P Expr := do

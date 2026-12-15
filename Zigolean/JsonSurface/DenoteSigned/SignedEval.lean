@@ -406,6 +406,9 @@ theorem resolveExpr_site_irrelevant (expected : Option Zigolean.Core.Ty)
           exact h1
       | shr => simp only [resolveExpr] at h1 ⊢; exact h1
       | mul => simp only [resolveExpr] at h1 ⊢; exact h1
+      | addWrap => simp only [resolveExpr] at h1 ⊢; exact h1
+      | subWrap => simp only [resolveExpr] at h1 ⊢; exact h1
+      | mulWrap => simp only [resolveExpr] at h1 ⊢; exact h1
       | add =>
           have hsite' : s1.getD sp = s2.getD sp := hsite
           simp only [resolveExpr] at h1 ⊢
