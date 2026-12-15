@@ -29,3 +29,22 @@ Performance parity is not yet achieved across the full corpus. Proof-side change
 cause regressions (the built wheel matches NP1 exactly), but the parity criterion remains open.
 The next performance work must target the failed rows, starting with loads escape decoding and
 input-type paths, and dumps enum/default/option adapter paths.
+
+## C6b loads update (post-closure, `4dce5f7`)
+
+The final loads optimization (`11735ed`) was built into wheel
+`5ed9be3994de7c580fa0f3396779f6f11179c65b28457e13423279d8f33c48e4` and verified with the
+full remote gate suite, z1/z7, audit, and paired medians. Summary: 53 of 60 timed+input-type
+rows are at or below parity; 7 rows remain above parity with max 1.031733:
+
+- `p4/nested-arrays-1024` 1.004160
+- `p4/nested-objects` 1.005091
+- `corpus/depth-128-accept.json` 1.015527
+- `corpus/depth-520-accept.json` 1.029594
+- `corpus/depth-521-refuse.json` 1.024505
+- `corpus/empty-array.json` 1.031733
+- `corpus/empty-object.json` 1.027070
+
+Synthetic 0/12, p4 2/7, real 0/3, input types 0/12 above parity; repo corpus 5/26. The
+residual is per-call/per-container overhead (0.4-3.2%) and run-to-run variance; no correctness
+or behavior tradeoff was made. Dumps adapter/option rows recorded above remain open.
