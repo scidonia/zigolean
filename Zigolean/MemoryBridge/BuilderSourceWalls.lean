@@ -196,27 +196,27 @@ def builderInputWalls : List BuilderSourceWall :=
       "externStructLayout",
       "Py_buffer: C ABI aggregate layout not derived from source"⟩
   , ⟨"raiseFusedFailure", "python/src/zigolean_json_ext.zig",
-      "fn raiseFusedFailure(out: *sink.Outcome) void {", 832, 839,
+      "fn raiseFusedFailure(out: *sink.Outcome) void {", 904, 911,
       "errorSwitch/externCall/aggregateLayout",
       "raiseFusedFailure: switch over error status, PyErr_* C calls and sink.Outcome fields"⟩
   , ⟨"DocView.deinit", "python/src/zigolean_json_ext.zig",
-      "fn deinit(self: *DocView) void {", 857, 859,
+      "fn deinit(self: *DocView) void {", 929, 931,
       "methodReceiver/optionalPointerCapture/externCall",
       "DocView.deinit: method receiver, optional pointer capture if (self.buffer) |*b| and PyBuffer_Release extern call"⟩
   , ⟨"isSubtype", "python/src/zigolean_json_ext.zig",
-      "fn isSubtype(obj: *PyObject, t: *PyTypeObject) bool {", 866, 869,
+      "fn isSubtype(obj: *PyObject, t: *PyTypeObject) bool {", 938, 941,
       "alignmentCast/pointerFieldRead/orelse/externCall",
       "isSubtype: @ptrCast(@alignCast(...)), pointer field read obj.ob_type, orelse and extern PyType_IsSubtype"⟩
   , ⟨"docView", "python/src/zigolean_json_ext.zig",
-      "fn docView(obj: ?*PyObject) ?DocView {", 873, 923,
+      "fn docView(obj: ?*PyObject) ?DocView {", 945, 995,
       "optionalArgument/subtypeDispatch/externCalls/zeroes/optionalUnwrap/casts/returns",
       "docView: optional argument orelse, subtype dispatch, extern CPython calls (PyErr_*, PyUnicode_AsUTF8AndSize, PyBytes_AsStringAndSize, PyByteArray_AsString/Size, PyObject_GetBuffer, PyBuffer_Release), std.mem.zeroes(Py_buffer), optional unwrap p.?/buffer.buf.?, @ptrCast, integer casts and branch returns; pinned SourceSlices slice with no source-denotation row"⟩
   , ⟨"fusedLoads", "python/src/zigolean_json_ext.zig",
-      "fn fusedLoads(args: [*]const ?*PyObject) ?*PyObject {", 931, 940,
+      "fn fusedLoads(args: [*]const ?*PyObject) ?*PyObject {", 1003, 1012,
       "defer/optionalOrelse/externCall/sinkOutcome",
       "fusedLoads: defer view.deinit(), optional orelse, extern zigolean_fused_materialize, sink.Outcome initialization/fields and raiseFusedFailure"⟩
   , ⟨"zigolean_fused_materialize", "python/src/zigolean_json_ext.zig",
-      "extern fn zigolean_fused_materialize(", 1113, 1117,
+      "extern fn zigolean_fused_materialize(", 1185, 1189,
       "externBoundary/ABI",
       "zigolean_fused_materialize: cross-module extern boundary/ABI and hidden export call"⟩
   , ⟨"zigolean_tiny_materialize", "python/src/zigolean_fused_ext.zig",

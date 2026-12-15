@@ -1,18 +1,17 @@
 /-
 Source-level denotation for the shipped object-key dispatch `keyBody` in
-`python/src/zigolean_json_ext.zig` (`2650-2694`).
+`python/src/zigolean_json_ext.zig` (`3491-3528`).
 
 The slice is pinned by exact text and SHA-256 digest.  The model follows the
-source branch order over the observed type flags and call outcomes: an exact
-string key is read through `unicodeSpan` before the non-string-key option is
-consulted; a non-string key is refused unless `non_str_keys` is set; bool,
-None, long and float keys then produce their text; only after those does the
-capability gate return `NeedsSnapshot` when the walk is not Python-capable;
-the datetime date/datetime/time adapters, UUID adapter and enum subtype check
-run in source order; and any unmatched key or failed adapter call yields the
-corresponding `PyFailure` or `NonStringKeyType` refusal.  The CPython attribute
-and subtype call semantics remain the external X4 boundary;
-`Encoder.Checks` verifies the source pin anchor and digest shape.
+source branch order: an exact string key is read through `unicodeSpan` before
+the non-string-key option is consulted; a non-string key is refused unless
+`non_str_keys` is set; bool, None, long and float keys then produce their
+text; the adapter kind comes from `try adapterKind(ctx, key)`, and the switch
+dispatches `.date`, `.datetime` (with the `dateTimeHasTz(key) and
+!ctx.python_capable` snapshot gate), `.time`, `.uuid`, `.enum_member` (direct
+`enumKeyBody` result with its possible owned flag), `.dataclass` and `.other`.
+The CPython attribute and subtype call semantics remain the external X4
+boundary; `Encoder.Checks` verifies the source pin anchor and digest shape.
 -/
 import Zigolean.Theory.ZigSubset.Encoder.Relation
 
@@ -25,8 +24,8 @@ namespace Zigolean.CPython
 open Zigolean.Theory.ZigSubset.Encoder
 
 /-- Exact text of `keyBody`
-(`python/src/zigolean_json_ext.zig:2650-2694`),
-sha256 `d28ca5429037ce5f5ce3a528eafcb5c2fd9be9d1c062178990705127e719830f`. -/
+(`python/src/zigolean_json_ext.zig:3491-3528`),
+sha256 `609e551e9f4bc2297de10b76c3f17a6c01e7732e8aaaf35c47f09dc5369ccbc2`. -/
 def keyBodySourceText : String :=
   "fn keyBody(\n" ++
   "    ctx: *EncodeCtx,\n" ++
@@ -50,34 +49,33 @@ def keyBodySourceText : String :=
   "        const head: *const PyFloatPrefix = @ptrCast(key);\n" ++
   "        return .{ .text = try json_encode.keyFloatText(scratch, head.ob_fval) };\n" ++
   "    }\n" ++
-  "    // These key forms read the object through Python (a datetime offset, a\n" ++
-  "    // UUID string, an Enum value); the snapshot-free walk stops first.\n" ++
-  "    if (!ctx.python_capable) return error.NeedsSnapshot;\n" ++
-  "    if (datetime_types[0]) |dt| {\n" ++
-  "        if (typeIs(t, dt)) return .{ .text = try temporalKeyBody(scratch, key, .date) };\n" ++
+  "    const kind = try adapterKind(ctx, key);\n" ++
+  "    switch (kind) {\n" ++
+  "        .date => return .{ .text = try temporalKeyBody(scratch, key, .date) },\n" ++
+  "        .datetime => {\n" ++
+  "            if (dateTimeHasTz(key) and !ctx.python_capable) return error.NeedsSnapshot;\n" ++
+  "            return .{ .text = try temporalKeyBody(scratch, key, .datetime) };\n" ++
+  "        },\n" ++
+  "        .time => return .{ .text = try temporalKeyBody(scratch, key, .time) },\n" ++
+  "        .uuid => return .{ .text = try uuidKeyBody(ctx, scratch, key) },\n" ++
+  "        .enum_member => return enumKeyBody(ctx, key, scratch),\n" ++
+  "        .dataclass, .other => {\n" ++
+  "            setOffender(ctx, key);\n" ++
+  "            return error.NonStringKeyType;\n" ++
+  "        },\n" ++
   "    }\n" ++
-  "    if (datetime_types[1]) |dt| {\n" ++
-  "        if (typeIs(t, dt)) return .{ .text = try temporalKeyBody(scratch, key, .datetime) };\n" ++
-  "    }\n" ++
-  "    if (datetime_types[2]) |dt| {\n" ++
-  "        if (typeIs(t, dt)) return .{ .text = try temporalKeyBody(scratch, key, .time) };\n" ++
-  "    }\n" ++
-  "    if (uuid_type) |u| {\n" ++
-  "        if (typeIs(t, u)) return .{ .text = try uuidKeyBody(scratch, key) };\n" ++
-  "    }\n" ++
-  "    if (enum_enum) |e| {\n" ++
-  "        if (t) |known| {\n" ++
-  "            if (PyType_IsSubtype(@ptrCast(@alignCast(known)), e) != 0) return enumKeyBody(ctx, key, scratch);\n" ++
-  "        }\n" ++
-  "    }\n" ++
-  "    setOffender(ctx, key);\n" ++
-  "    return error.NonStringKeyType;\n" ++
   "}\n"
 
 def keyBodySha256 : String :=
-  "d28ca5429037ce5f5ce3a528eafcb5c2fd9be9d1c062178990705127e719830f"
+  "609e551e9f4bc2297de10b76c3f17a6c01e7732e8aaaf35c47f09dc5369ccbc2"
 
 theorem keyBodySource_pin_shape : keyBodySha256.length = 64 := by decide
+
+/-- The adapter kinds `adapterKind` can return, matching the source enum
+constants. -/
+inductive KeyAdapterKind
+  | other | date | datetime | time | uuid | enumMember | dataclass
+deriving Repr, DecidableEq
 
 /-- The returned key body: its text and whether the text owns a Python
 reference (the enum-key route may hand one back). -/
@@ -86,8 +84,8 @@ structure KeyBodyResult where
   owned : Bool := false
 deriving Repr, DecidableEq
 
-/-- The observed type flags and call outcomes `keyBody` branches on.  Adapter
-matches are false when the cached adapter type is absent. -/
+/-- The observed type flags, adapter-kind result and call outcomes `keyBody`
+branches on. -/
 structure KeyBodyObs where
   unicodeType : Bool
   nonStrKeys : Bool
@@ -98,12 +96,8 @@ structure KeyBodyObs where
   longType : Bool
   floatType : Bool
   pythonCapable : Bool
-  dateMatch : Bool
-  datetimeMatch : Bool
-  timeMatch : Bool
-  uuidMatch : Bool
-  enumTypePresent : Bool
-  enumSubtype : Bool
+  adapterKind : Except SourceError KeyAdapterKind
+  datetimeTz : Bool
   unicodeSpan : Option String
   intKey : Except SourceError String
   floatKey : Except SourceError String
@@ -135,20 +129,19 @@ def keyBodySource (o : KeyBodyObs) : Except SourceError KeyBodyResult :=
     textResult o.intKey
   else if o.floatType then
     textResult o.floatKey
-  else if o.pythonCapable = false then
-    .error .needsSnapshot
-  else if o.dateMatch then
-    textResult o.dateKey
-  else if o.datetimeMatch then
-    textResult o.datetimeKey
-  else if o.timeMatch then
-    textResult o.timeKey
-  else if o.uuidMatch then
-    textResult o.uuidKey
-  else if (o.enumTypePresent && o.enumSubtype) = true then
-    o.enumKey
-  else
-    .error .nonStringKeyType
+  else match o.adapterKind with
+    | .error e => .error e
+    | .ok .date => textResult o.dateKey
+    | .ok .datetime =>
+        if o.datetimeTz = true ∧ o.pythonCapable = false then
+          .error .needsSnapshot
+        else
+          textResult o.datetimeKey
+    | .ok .time => textResult o.timeKey
+    | .ok .uuid => textResult o.uuidKey
+    | .ok .enumMember => o.enumKey
+    | .ok .dataclass => .error .nonStringKeyType
+    | .ok .other => .error .nonStringKeyType
 
 /-- An exact string key is handled first, before the `non_str_keys` gate, and
 its missing span is `error.PyFailure`. -/
@@ -199,98 +192,120 @@ theorem keyBodySource_float (o : KeyBodyObs) (huni : o.unicodeType = false)
   unfold keyBodySource
   simp [huni, hnon, hbool, hnone, hlong, hfloat]
 
-/-- A non-scalar key in a snapshot-free walk stops with `NeedsSnapshot`
-before any adapter attribute or subtype call. -/
-theorem keyBodySource_needs_snapshot (o : KeyBodyObs)
+/-- A failing `adapterKind` call propagates its source error. -/
+theorem keyBodySource_adapter_error (o : KeyBodyObs)
     (huni : o.unicodeType = false) (hnon : o.nonStrKeys = true)
     (hbool : o.boolType = false) (hnone : o.noneAddrMatch = false)
     (hlong : o.longType = false) (hfloat : o.floatType = false)
-    (hcap : o.pythonCapable = false) :
-    keyBodySource o = .error .needsSnapshot := by
+    (e : SourceError) (hadapter : o.adapterKind = .error e) :
+    keyBodySource o = .error e := by
   unfold keyBodySource
-  simp [huni, hnon, hbool, hnone, hlong, hfloat, hcap]
+  simp [huni, hnon, hbool, hnone, hlong, hfloat, hadapter]
 
-/-- The adapter dispatch order: date, datetime, time, UUID, enum. -/
 theorem keyBodySource_date (o : KeyBodyObs)
     (huni : o.unicodeType = false) (hnon : o.nonStrKeys = true)
     (hbool : o.boolType = false) (hnone : o.noneAddrMatch = false)
     (hlong : o.longType = false) (hfloat : o.floatType = false)
-    (hcap : o.pythonCapable = true) (hdate : o.dateMatch = true) :
+    (hadapter : o.adapterKind = .ok .date) :
     keyBodySource o = textResult o.dateKey := by
   unfold keyBodySource
-  simp [huni, hnon, hbool, hnone, hlong, hfloat, hcap, hdate]
+  simp [huni, hnon, hbool, hnone, hlong, hfloat, hadapter]
 
-theorem keyBodySource_datetime (o : KeyBodyObs)
+theorem keyBodySource_datetime_no_tz (o : KeyBodyObs)
     (huni : o.unicodeType = false) (hnon : o.nonStrKeys = true)
     (hbool : o.boolType = false) (hnone : o.noneAddrMatch = false)
     (hlong : o.longType = false) (hfloat : o.floatType = false)
-    (hcap : o.pythonCapable = true) (hdate : o.dateMatch = false)
-    (hdt : o.datetimeMatch = true) :
+    (hadapter : o.adapterKind = .ok .datetime)
+    (hgate : o.datetimeTz = false ∨ o.pythonCapable = true) :
     keyBodySource o = textResult o.datetimeKey := by
+  rcases hgate with h | h
+  · unfold keyBodySource
+    simp [huni, hnon, hbool, hnone, hlong, hfloat, hadapter, h]
+  · unfold keyBodySource
+    simp [huni, hnon, hbool, hnone, hlong, hfloat, hadapter, h]
+
+theorem keyBodySource_datetime_needs_snapshot (o : KeyBodyObs)
+    (huni : o.unicodeType = false) (hnon : o.nonStrKeys = true)
+    (hbool : o.boolType = false) (hnone : o.noneAddrMatch = false)
+    (hlong : o.longType = false) (hfloat : o.floatType = false)
+    (hadapter : o.adapterKind = .ok .datetime)
+    (htz : o.datetimeTz = true) (hcap : o.pythonCapable = false) :
+    keyBodySource o = .error .needsSnapshot := by
   unfold keyBodySource
-  simp [huni, hnon, hbool, hnone, hlong, hfloat, hcap, hdate, hdt]
+  simp [huni, hnon, hbool, hnone, hlong, hfloat, hadapter, htz, hcap]
 
 theorem keyBodySource_time (o : KeyBodyObs)
     (huni : o.unicodeType = false) (hnon : o.nonStrKeys = true)
     (hbool : o.boolType = false) (hnone : o.noneAddrMatch = false)
     (hlong : o.longType = false) (hfloat : o.floatType = false)
-    (hcap : o.pythonCapable = true) (hdate : o.dateMatch = false)
-    (hdt : o.datetimeMatch = false) (htime : o.timeMatch = true) :
+    (hadapter : o.adapterKind = .ok .time) :
     keyBodySource o = textResult o.timeKey := by
   unfold keyBodySource
-  simp [huni, hnon, hbool, hnone, hlong, hfloat, hcap, hdate, hdt, htime]
+  simp [huni, hnon, hbool, hnone, hlong, hfloat, hadapter]
 
 theorem keyBodySource_uuid (o : KeyBodyObs)
     (huni : o.unicodeType = false) (hnon : o.nonStrKeys = true)
     (hbool : o.boolType = false) (hnone : o.noneAddrMatch = false)
     (hlong : o.longType = false) (hfloat : o.floatType = false)
-    (hcap : o.pythonCapable = true) (hdate : o.dateMatch = false)
-    (hdt : o.datetimeMatch = false) (htime : o.timeMatch = false)
-    (huuid : o.uuidMatch = true) :
+    (hadapter : o.adapterKind = .ok .uuid) :
     keyBodySource o = textResult o.uuidKey := by
   unfold keyBodySource
-  simp [huni, hnon, hbool, hnone, hlong, hfloat, hcap, hdate, hdt, htime, huuid]
+  simp [huni, hnon, hbool, hnone, hlong, hfloat, hadapter]
 
 theorem keyBodySource_enum (o : KeyBodyObs)
     (huni : o.unicodeType = false) (hnon : o.nonStrKeys = true)
     (hbool : o.boolType = false) (hnone : o.noneAddrMatch = false)
     (hlong : o.longType = false) (hfloat : o.floatType = false)
-    (hcap : o.pythonCapable = true) (hdate : o.dateMatch = false)
-    (hdt : o.datetimeMatch = false) (htime : o.timeMatch = false)
-    (huuid : o.uuidMatch = false) (henumT : o.enumTypePresent = true)
-    (henumS : o.enumSubtype = true) :
+    (hadapter : o.adapterKind = .ok .enumMember) :
     keyBodySource o = o.enumKey := by
   unfold keyBodySource
-  simp [huni, hnon, hbool, hnone, hlong, hfloat, hcap, hdate, hdt, htime,
-    huuid, henumT, henumS]
+  simp [huni, hnon, hbool, hnone, hlong, hfloat, hadapter]
 
-/-- An unmatched non-scalar key is refused as `NonStringKeyType`. -/
-theorem keyBodySource_unmatched (o : KeyBodyObs)
+theorem keyBodySource_dataclass (o : KeyBodyObs)
     (huni : o.unicodeType = false) (hnon : o.nonStrKeys = true)
     (hbool : o.boolType = false) (hnone : o.noneAddrMatch = false)
     (hlong : o.longType = false) (hfloat : o.floatType = false)
-    (hcap : o.pythonCapable = true) (hdate : o.dateMatch = false)
-    (hdt : o.datetimeMatch = false) (htime : o.timeMatch = false)
-    (huuid : o.uuidMatch = false)
-    (henum : (o.enumTypePresent && o.enumSubtype) = false) :
+    (hadapter : o.adapterKind = .ok .dataclass) :
     keyBodySource o = .error .nonStringKeyType := by
   unfold keyBodySource
-  simp [huni, hnon, hbool, hnone, hlong, hfloat, hcap, hdate, hdt, htime,
-    huuid, henum]
+  simp [huni, hnon, hbool, hnone, hlong, hfloat, hadapter]
 
-/-- An enum subclass check requires both the present object type and a nonzero
-subtype result; without them the key falls through to the refusal. -/
-theorem keyBodySource_enum_missing_type (o : KeyBodyObs)
+theorem keyBodySource_other (o : KeyBodyObs)
     (huni : o.unicodeType = false) (hnon : o.nonStrKeys = true)
     (hbool : o.boolType = false) (hnone : o.noneAddrMatch = false)
     (hlong : o.longType = false) (hfloat : o.floatType = false)
-    (hcap : o.pythonCapable = true) (hdate : o.dateMatch = false)
-    (hdt : o.datetimeMatch = false) (htime : o.timeMatch = false)
-    (huuid : o.uuidMatch = false) (hnotT : o.enumTypePresent = false) :
+    (hadapter : o.adapterKind = .ok .other) :
     keyBodySource o = .error .nonStringKeyType := by
   unfold keyBodySource
-  simp [huni, hnon, hbool, hnone, hlong, hfloat, hcap, hdate, hdt, htime,
-    huuid, hnotT]
+  simp [huni, hnon, hbool, hnone, hlong, hfloat, hadapter]
+
+def keyObsWithAdapter (k : Except SourceError KeyAdapterKind) (tz cap : Bool) :
+    KeyBodyObs :=
+  { unicodeType := false, nonStrKeys := true, nonStringKeyName := "key",
+    boolType := false, trueAddrMatch := false, noneAddrMatch := false,
+    longType := false, floatType := false, pythonCapable := cap,
+    adapterKind := k, datetimeTz := tz, unicodeSpan := none,
+    intKey := .ok "1", floatKey := .ok "1.5",
+    dateKey := .ok "2020-01-02", datetimeKey := .ok "2020-01-02T03:04:05",
+    timeKey := .ok "03:04:05", uuidKey := .ok "1234",
+    enumKey := .ok { text := "Color.RED", owned := false } }
+
+theorem witness_keyBody_adapterKind :
+    keyBodySource (keyObsWithAdapter (.ok .date) false true) =
+        .ok { text := "2020-01-02", owned := false } ∧
+      keyBodySource (keyObsWithAdapter (.ok .datetime) true false) =
+        .error .needsSnapshot ∧
+      keyBodySource
+          { keyObsWithAdapter (.ok .enumMember) false true with
+            enumKey := .ok { text := "Color.RED", owned := true } } =
+        .ok { text := "Color.RED", owned := true } ∧
+      keyBodySource (keyObsWithAdapter (.ok .dataclass) false true) =
+        .error .nonStringKeyType ∧
+      keyBodySource (keyObsWithAdapter (.ok .other) false true) =
+        .error .nonStringKeyType ∧
+      keyBodySource (keyObsWithAdapter (.error .pyFailure) false true) =
+        .error .pyFailure := by
+  simp [keyBodySource, keyObsWithAdapter, textResult]
 
 #print axioms keyBodySource_pin_shape
 #print axioms keyBodySource_string
@@ -299,13 +314,15 @@ theorem keyBodySource_enum_missing_type (o : KeyBodyObs)
 #print axioms keyBodySource_none
 #print axioms keyBodySource_long
 #print axioms keyBodySource_float
-#print axioms keyBodySource_needs_snapshot
+#print axioms keyBodySource_adapter_error
 #print axioms keyBodySource_date
-#print axioms keyBodySource_datetime
+#print axioms keyBodySource_datetime_no_tz
+#print axioms keyBodySource_datetime_needs_snapshot
 #print axioms keyBodySource_time
 #print axioms keyBodySource_uuid
 #print axioms keyBodySource_enum
-#print axioms keyBodySource_unmatched
-#print axioms keyBodySource_enum_missing_type
+#print axioms keyBodySource_dataclass
+#print axioms keyBodySource_other
+#print axioms witness_keyBody_adapterKind
 
 end Zigolean.CPython
