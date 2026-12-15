@@ -13,15 +13,21 @@ capture/release source loop denotations and refinement, in
 `longTag` / `longDigits` byte-memory and alignment denotations in
 `Zigolean.CPython.LayoutSource`, the `pow10_f64` table and `Encoder` declaration
 denotations plus `appendShortFloat`/`floatValue`/`putFloat` control and
-renderer-policy refinements in `EncoderFloatSource`, the source-level
-`copyBytes` block loop denotation in `Encoder.CopySource`, and the
+renderer-policy refinements in `EncoderFloatSource`, the source-level `copyBytes` block loop denotation in `Encoder.CopySource`, the
 source-level `encodeInt`/`encodeScalar` layout dispatch, `encodeIntSlow` and
 `unicodeSpanUncached` wrapper, `raiseEncodeError` table and `encodeDocument`
-retry-control denotation in `Zigolean.CPython.AdapterSource`, do not cover the
-forms below.  Each row pins a source form that is still outside the Z0
-source denotation or outside the repository's CPython model, with its
-working-file anchor and the reason.  `#eval` checks every anchor against the
-working files.  No row is a theorem assumption.
+retry-control denotation in `Zigolean.CPython.AdapterSource`, the layout-probe
+and adapter-type-fetch models in `Zigolean.CPython.ProbeSource`, the direct
+bytes-sink probe and ownership transitions in `Zigolean.CPython.SinkSource`,
+the combined-table `DictWalker` gate and traversal in
+`Zigolean.CPython.DictWalkSource`, and the object-key dispatch in
+`Zigolean.CPython.KeyBodySource`, do not cover the forms below.  Each row pins
+a source form that is still outside the Z0 source denotation or outside the
+repository's CPython model, with its working-file anchor and the reason.
+`#eval` checks every anchor against the working files.  No row is a theorem
+assumption.  The modules named above each state the CPython, allocator and
+compiler boundary their abstract observations leave external; the rows below
+are the forms still left unrefined.
 
 The rows split into two groups:
 
@@ -61,11 +67,6 @@ def r8Walls : List WallRow :=
     -- Encode adapter helpers outside the source model.
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn fetchAdapterTypes() void {"
-      status := "wall"
-      reason := "adapter type discovery imports CPython modules/types and reads type dictionaries; CPython API boundary" },
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn encodeIntSlow(ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {"
       status := "wall"
       reason := "AdapterSource pins the wrapper and proves its release/length/error path to intDecimal or PyFailure; PyObject_Str/PyUnicode_AsUTF8AndSize call semantics and interpreter decimal conversion remain CPython boundary" },
@@ -99,16 +100,6 @@ def r8Walls : List WallRow :=
       lineAnchor := "noinline fn unicodeSpanUncached(obj: *PyObject) ?[]const u8 {"
       status := "wall"
       reason := "AdapterSource pins the wrapper and proves its pointer/length result from the call outcome; PyUnicode_AsUTF8AndSize call semantics remain external" },
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn detectUnicodeLayout() void {"
-      status := "wall"
-      reason := "runtime probe of the interpreter's Unicode layout calls CPython allocation/string APIs and compares raw addresses" },
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn detectLongLayout() void {"
-      status := "wall"
-      reason := "runtime probe of the tagged PyLong layout calls PyLong_FromLongLong/Py_DecRef and reads raw words" },
     -- Adapter options, snapshot and entry boundary.
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
@@ -127,29 +118,9 @@ def r8Walls : List WallRow :=
       reason := "the pinned source loop denotation over the CPython Heap and the per-occurrence release semantics over M1 Mem and CPython Heap are proved in AdapterRefinement; Py_DecRef/free are CPython/allocator boundary" },
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "var bytes_sink_ready: bool = false;"
-      status := "wall"
-      reason := "private _PyBytes_Resize and PyBytes_* sink setup are CPython private-API boundary; the OwnerContract model is proved on M1" },
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn grow(ctx: *anyopaque, old: ?[*]u8, len: usize, new_cap: usize) ?[*]u8 {"
-      status := "wall"
-      reason := "BytesSink.grow invokes the private bytes resize and object allocation; CPython storage ownership is external" },
-    { kind := .aggregateLayout
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "const DictWalker = struct {"
-      status := "wall"
-      reason := "combined/split dict table walk reads CPython 3.12 PyDictKeysObject layouts and entries directly" },
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn encodeAdapter(comptime mode: Walk, ctx: *EncodeCtx, obj: *PyObject) EncodeFailure!void {"
       status := "wall"
       reason := "adapter traversal calls CPython attribute/call APIs for datetime, UUID, enum and dataclass objects; CPython.Options models the adapter graph and dispatch" },
-    { kind := .externBoundary
-      source := "python/src/zigolean_json_ext.zig"
-      lineAnchor := "fn keyBody("
-      status := "wall"
-      reason := "key dispatch reads CPython types/attributes and calls PyType_IsSubtype/PyObject_GetAttrString; CPython.Options models KeyValue/key eligibility" },
     { kind := .externBoundary
       source := "python/src/zigolean_json_ext.zig"
       lineAnchor := "fn encodeDocument("
@@ -170,7 +141,7 @@ theorem r8Walls_fields :
       !r.status.isEmpty && !r.reason.isEmpty) = true := by decide +kernel
 
 /-- The manifest carries both encoder-source and CPython-adapter walls. -/
-theorem r8Walls_length : r8Walls.length = 20 := by decide
+theorem r8Walls_length : r8Walls.length = 13 := by decide
 
 def r8WallSources : List String :=
   ["python/src/zigolean_dumps.zig", "python/src/zigolean_json_ext.zig"]

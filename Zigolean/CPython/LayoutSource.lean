@@ -9,8 +9,9 @@ denotations are abstract over the CPython 3.12 x86-64 layout record
 little-endian field loads at their measured offsets, the aligned pointer casts
 with explicit byte-readability and address-alignment obligations, and the
 byte/tag offsets the source performs under that record's assumptions. The
-interpreter API calls (`unicodeSpanUncached`, `detectUnicodeLayout`,
-`detectLongLayout`) remain the CPython boundary.
+interpreter API call `unicodeSpanUncached` remains the CPython boundary, and the
+layout-probe call results abstracted by `detectUnicodeLayout`/`detectLongLayout`
+remain external; their source control is denotated in `Zigolean.CPython.ProbeSource`.
 -/
 import Zigolean.CPython.Layout
 
