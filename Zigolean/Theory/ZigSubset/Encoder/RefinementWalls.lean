@@ -49,8 +49,20 @@ names the missing facts and sources: the Zig 0.17.1
 lines 55-80, `formatScientific` lines 195-259 and `binaryToDecimal` lines
 361-496, and the concrete IEEE-754 f64 primitives behind `roundToInteger` and
 `writeShortFloat` (Lean `Float.round` is opaque, `Float.Model` has no
-operation lemmas, and `FloatGlue` supplies only its five facts). Source
-control flow and byte output remain pinned and denoted in
+operation lemmas, and `FloatGlue` supplies only its five facts).
+`Zigolean.Theory.ZigSubset.Encoder.EncoderFloatRealization` adds the exact
+`float.zig` slice pins (including the Ryu helpers, tables and both 64-bit
+backends), models `render`/`formatScientific`/`binaryToDecimal`, proves the
+default-precision spelling and `0e0`/`-0e0`/special formatting,
+`min_buffer_size`/64-byte fit, the Step-4 shortest/trailing-zero/tie control,
+and the `roundToInteger`/`writeShortFloat` source-composition equality over a
+total primitive wall; the Step-4 control is proved for terminating
+positive-`vm` runs. Its residual `ZigFloatRealizationWall` and
+`floatRealizationResidualGaps` name exactly what remains: pinned Ryu table
+data and interval/round-trip correctness, the trailing-loop positive-`vm`
+invariant, X3 f64 literal/operation lowering to IEEE binary64 matching
+`Float.Model`, Lean `Float.round` opacity, finite bit-field decode, and the
+concrete integer-conversion short-form observation bridge. Source control flow and byte output remain pinned and denoted in
 `EncoderFloatKeySource`, `EncoderFloatSearchSource` and `EncoderFloatSource`.
 The adapter traversal branch tree and container-copy capability branch are
 pinned and denoted over abstract CPython observations in
@@ -60,6 +72,7 @@ interpreter call semantics and Zig compiler lowering remain the external
 X3/X4 boundary stated in those modules, not a source-form row.
 -/
 import Zigolean.Theory.ZigSubset.SourceClosure.Walls
+import Zigolean.Theory.ZigSubset.Encoder.EncoderFloatRealization
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -76,7 +89,7 @@ def r8Walls : List WallRow :=
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "try self.appendBytes(text);"
       status := "wall"
-      reason := "statement wall (not proved): EncoderFloatBoundary.FloatRendererWall/FloatPrimitiveWall and floatRealizationGaps name the missing facts and sources: Zig 0.17.1 lib/zig/std/fmt/float.zig sha256 f7b3a6f4d28eceb55a0f54bef14f3fcfe0881f108711839491fbde591f4c9a2c render lines 55-80, formatScientific 195-259, binaryToDecimal 361-496, and the concrete IEEE-754 f64 primitives behind roundToInteger/writeShortFloat (Lean Float.round opaque, Float.Model has no operation lemmas, FloatGlue only five facts); source control flow and bytes remain pinned and denoted in EncoderFloatKeySource, EncoderFloatSearchSource and EncoderFloatSource" }
+      reason := "statement wall (not proved): EncoderFloatBoundary.FloatRendererWall/FloatPrimitiveWall and floatRealizationGaps, refined by EncoderFloatRealization.ZigFloatRealizationWall and floatRealizationResidualGaps. Proved in EncoderFloatRealization: pinned float.zig slices, default-precision scientific spelling and 0e0/-0e0/special bytes, buffer fit, positive-vm Step-4 shortest/trailing-zero/tie control, and roundToInteger/writeShortFloat source composition over the total primitive wall. Remaining named gaps: pinned Ryu 64-bit table data lines 765-1176, interval containment/DecimalModel/shortest roundtrip, trailing-loop vm-positive invariant at lines 476-486, X3 f64 literal/operation lowering to IEEE binary64 matching Float.Model, Lean Float.round opacity at Float.lean line 525, finite bit-field decode, and the concrete integer-conversion short-form observation bridge. Source control flow and bytes remain pinned and denoted in EncoderFloatKeySource, EncoderFloatSearchSource and EncoderFloatSource" }
   ]
 
 /-- Every row has a nonempty source, anchor, status and reason. -/
