@@ -89,11 +89,13 @@ deriving Repr, DecidableEq
 
 def obligations : List Obligation :=
   [ ⟨"N4-IB1", .inputBuffer, .conditional,
-      "InputBuffer.fusedBoundary_preserves (ParserAdmissible premise)"⟩
+      "InputBuffer.fusedBoundary_preserves / ShippedFaultFreedom.fusedBoundary_fault_free (ParserAdmissible premise)"⟩
   , ⟨"N4-IB2", .inputBuffer, .conditional,
-      "InputBuffer.docView_fail_preserves_input (InputOps.Admissible premise)"⟩
+      "InputBuffer.docView_fail_preserves_input / ShippedFaultFreedom.docView_release_once (InputOps.Admissible premise)"⟩
   , ⟨"N4-IB3", .inputBuffer, .wall,
-      "statement wall (not proved): no M1 source-semantics instantiation for shipped zigolean_fused_ext.materialize; ParserFrameWall.memorySafety_allows_nonInputCell_loss shows MemorySafety does not guarantee preservation of non-input cells, MaterializeTransitionAdmissible names the required M1 frame interface, and InputBuffer/BoundaryWalls.parserAdmissible_not_automatic plus ParserFrameWall.inputOps_admissible_not_entail_parserAdmissible show the boundary does not entail the frame"⟩
+      "statement wall (not proved): no M1 source-semantics instantiation for shipped zigolean_fused_ext.materialize; ParserFrameWall.memorySafety_allows_nonInputCell_loss shows MemorySafety does not guarantee preservation of non-input cells, MaterializeTransitionAdmissible names the required M1 frame interface, and InputBuffer/BoundaryWalls.parserAdmissible_not_automatic plus ParserFrameWall.inputOps_admissible_not_entail_parserAdmissible show the boundary does not entail the frame; ShippedFaultFreedom.fusedBoundary_premises_independent confirms the two premises are independent"⟩
+  , ⟨"N4-IB4", .inputBuffer, .conditional,
+      "ShippedFaultFreedom.inputCell_not_freeable / staticEmpty_not_freeable / docView_success_span_readable / fusedBoundary_span_readable / fusedBoundary_fault_free / imageOps_fusedBoundary_fault_free: conditional on InputOps.Admissible, ParserAdmissible, WF, StaticEmpty, InputLive and distinct input/empty ids, the loads boundary yields WF memory, preserves input and static cells, leaves the static cell non-freeable and any non-Zig input cell non-freeable (refused with foreignFree), and hands only readable spans to the parser"⟩
   , ⟨"N4-LA6", .localAlloc, .proved,
       "BufferGrowth.sinkGrow_fail_spec (second-allocation rollback) and BufferGrowth.sinkGrow_ok_spec (success copy/free preservation) plus noOwnerEnsure_ok_spec/fail_spec, ownerEnsure_ok_spec/fail_spec (Buffer.ensure under AllocOp/OwnerGrow contracts)"⟩
   , ⟨"N4-LA7", .localAlloc, .proved,
@@ -141,6 +143,8 @@ def obligations : List Obligation :=
       "Multiplicity.acquire_multiSafe / acquire_duplicate_multiSafe / releaseOne_multiSafe / Safe.toMultiSafe and MultiplicityChecks.witness_duplicate_singleton_multiSafe (multiplicity-owned C2 extension accepts duplicate cached references while retaining borrow and exception invariants)"⟩
   , ⟨"N4-RC2", .refcounts, .proved,
       "BytesSink.sinkRelease_safe / sinkTake_safe"⟩
+  , ⟨"N4-RC3", .refcounts, .proved,
+      "ShippedFaultFreedom.releaseOneAll_no_double_release (exact occurrence discharge and no double release of an exhausted id)"⟩
   , ⟨"N4-EX1", .exceptions, .proved,
       "BytesSink.sinkRelease_safe (errRefs exclusion)"⟩
   , ⟨"N4-EX2", .exceptions, .conditional,
@@ -153,6 +157,8 @@ def obligations : List Obligation :=
       "Register.bufferRelease_token_not_functional and C3Walls.objectGetBuffer_release_can_target_other"⟩
   , ⟨"N4-FF4", .ffiBoundary, .proved,
       "RawPayloadBridge: PayloadSource image, sampleSpanRead/sampleGetBuffer, bytearray query contracts, one-borrow release and witness_rawPayload_four; residual raw-payload walls are listed in rawPayloadResidualWalls"⟩
+  , ⟨"N4-FF5", .ffiBoundary, .proved,
+      "ShippedFaultFreedom.imageOps_c3_bridge: model-level restatement that the concrete payload-image operations satisfy InputOps.Admissible and the definitionally equivalent C3StrengthenedPostClauses; C3Model realization theorems connect each C3 postOk result to the image span, while N4-FF1/N4-FF2/N4-FF3 retain the exact residual weakness of the old arbitrary-pointer/arbitrary-token C3 posts"⟩
   , ⟨"N4-CB1", .compilerBoundary, .external,
       "X3 stock Zig compiler / LLVM not formalized"⟩ ]
 

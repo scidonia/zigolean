@@ -6,10 +6,12 @@ The module states the generic multiplicity-safe raise and allocation helpers,
 pins the twelve exact source-slice texts at elaboration time, and proves each
 constructor denotation preserves `Invocation.MultiSafe` (with an explicit
 freshness premise where the C3 post omits freshness).  Seven of those rows are
-closed and removed from `BuilderSourceWalls.builderInputWalls`; `retainCached`,
-`newNone`/`newTrue`/`newFalse` and `newUtf8String` remain walls because their
-models abstract the source refcount lane/alias or string-content relation.  The
-canonical residual Z0 feature census for the remaining 40 rows is
+closed and removed from `BuilderSourceWalls.builderInputWalls`; `RefcountLane`
+closes `retainCached`, `newNone`, `newTrue` and `newFalse` by relating the
+pinned low-32-bit lane add/alias/wrap store to `Invocation.retainCachedModel`
+and `Invocation.MultiSafe`.  `newUtf8String` remains a wall because its model
+does not relate the returned string's contents to the pinned bytes.  The
+canonical residual Z0 feature census for the remaining 36 rows is
 `BuilderSourceWalls.builderInputWallZ0Features`.
 -/
 import Zigolean.MemoryBridge.DictMultiplicity
@@ -772,9 +774,10 @@ theorem witness_newUtf8String_denotation {S : Singletons} {E : Env}
 
 /-! ## Residual Z0 feature walls
 
-The canonical residual feature census for the remaining 40 wall rows lives in
+The canonical residual feature census for the remaining 36 wall rows lives in
 `BuilderSourceWalls.builderInputWallZ0Features`; this module keeps only the
-source-level semantic contracts above.
+source-level semantic contracts above, while `RefcountLane` carries the
+refcount-lane closures.
 -/
 
 /-! ## Axiom census -/
@@ -782,6 +785,7 @@ source-level semantic contracts above.
 #print axioms Invocation.raise_multiSafe
 #print axioms allocPost_multiSafe
 #print axioms builderSourceSliceTexts
+#print axioms Zigolean.MemoryBridge.closedBuilderSourceWalls_count
 #print axioms retainCachedDenotes
 #print axioms retainCached_denotation_multiSafe
 #print axioms newNoneDenotes

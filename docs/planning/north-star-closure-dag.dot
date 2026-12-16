@@ -16,7 +16,7 @@ digraph NorthStarClosure {
     label="Active closure"; fontcolor="#fcd34d"; color="#92400e"; style="rounded"; margin=14;
     C1 [label="C1 parser source closure\n31 parser walls · 52 feature walls\n41 source pins", fillcolor="#451a03", color="#f59e0b"];
     C2 [label="C2 encoder source closure\n1 wall: float renderer realization\nC2c boundary proof landed", fillcolor="#451a03", color="#f59e0b"];
-    C3 [label="C3 memory closure\n40 builder/input walls · 5 raw-payload walls\nC3c slice landed", fillcolor="#451a03", color="#f59e0b"];
+    C3 [label="C3 memory closure\n36 builder/input walls · 5 raw-payload walls\nC3c slice landed; M2 partial", fillcolor="#451a03", color="#f59e0b"];
     C6 [label="C6 performance preservation\nloads: 53/60 rows ≤ 1.0\nC6c dumps parity active", fillcolor="#451a03", color="#f59e0b"];
   }
 
