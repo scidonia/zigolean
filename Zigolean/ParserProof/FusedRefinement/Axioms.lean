@@ -153,6 +153,7 @@ set_option autoImplicit false
 #print axioms Zigolean.ParserProof.FusedRefinement.parserLeafSourceRefinement
 #print axioms Zigolean.ParserProof.FusedRefinement.sinkWalkSourceRefinement
 #print axioms Zigolean.ParserProof.FusedRefinement.parserErrorFlowSourceRefinement
+#print axioms Zigolean.ParserProof.FusedRefinement.policyCheckSourceRefinement
 #print axioms Zigolean.ParserProof.FusedRefinement.neLitSourceRefinement
 #print axioms Zigolean.ParserProof.FusedRefinement.specialMaskSourceRefinement
 #print axioms Zigolean.ParserProof.FusedRefinement.hasNoncharByteSourceRefinement

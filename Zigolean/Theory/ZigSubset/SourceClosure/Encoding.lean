@@ -54,6 +54,16 @@ deriving Repr, DecidableEq
 types, fresh-local counter, return type, and the span policy. -/
 structure EncCtx where
   locals : List (String × LocalId × Ty × Mutability) := []
+  /-- Names whose address is taken in the current function body. Detection is
+  function-wide by identifier name, so a same-named declaration in an
+  unrelated scope may be lowered too; active bindings shadow by name. -/
+  addrTaken : List String := []
+  /-- Address-taken mutable locals lowered to pointer locals: source name,
+  pointer local id, and pointed-to type. Entries shadow same-named `locals`
+  bindings; a shadowing declaration removes or replaces the entry. An
+  address-taken local whose initializer contains a return-in-if is not
+  modeled and is rejected by the encoder. -/
+  addrPointers : List (String × LocalId × Ty) := []
   globals : List GlobalDecl := []
   tables : List TableDecl := []
   types : List (String × Ty) := []
@@ -180,19 +190,155 @@ partial def lookupLocal (ctx : EncCtx) (n : String) :
   | some (_, id, ty, mt) => some (id, ty, mt)
   | none => none
 
+def lookupAddrPointer (ctx : EncCtx) (n : String) :
+    Option (LocalId × Ty) :=
+  match ctx.addrPointers.find? (fun p : String × LocalId × Ty => p.1 == n) with
+  | some (_, id, ty) => some (id, ty)
+  | none => none
+
+/-- Resolve an identifier used as an lvalue base: an address-taken local is
+read through its pointer local, and any other local uses its own local id.
+Returns the base expression and its source-visible type. -/
+private def pointerBase? (ctx : EncCtx) (sp : Span) (name : String) :
+    Option (Expr × Ty) :=
+  match lookupAddrPointer ctx name with
+  | some (pid, ty) =>
+      some (.deref sp ty (.local sp pid (.ptr false ty)), ty)
+  | none =>
+      match ctx.locals.find?
+          (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
+      | some (_, id, bty, _) => some (.local sp id bty, bty)
+      | none => none
+
+mutual
+
+/-- Collect the local names whose address is taken directly in an expression. -/
+partial def addrTakenExpr (e : Zigolean.JsonSurface.Syntax.Expr) : List String :=
+  match e with
+  | .intLit _ _ | .charLit _ _ | .stringLit _ _ | .boolLit _ _
+  | .nullLit _ | .undefinedLit _ | .ident _ _ => []
+  | .field _ recv _ => addrTakenExpr recv
+  | .deref _ e => addrTakenExpr e
+  | .index _ e idx => addrTakenExpr e ++ addrTakenExpr idx
+  | .range _ e lo hi => addrTakenExpr e ++ addrTakenExpr lo ++ addrTakenExpr hi
+  | .call _ callee args => addrTakenExpr callee ++ args.toList.flatMap addrTakenExpr
+  | .builtin _ _ args => addrTakenBuiltinArgs args
+  | .structLit _ _ fields => fields.toList.flatMap addrTakenFieldInit
+  | .anonStruct _ _ items =>
+      items.toList.flatMap fun it =>
+        match it with
+        | .field (.mk _ _ _ dflt _) =>
+            match dflt with
+            | some e => addrTakenExpr e
+            | none => []
+        | .fnDecl (.mk _ _ _ body _ _ _ _ _) =>
+            match body with
+            | some b => addrTakenBlock b
+            | none => []
+  | .unary _ op e =>
+      match op with
+      | .addrOf =>
+          match e with
+          | .ident _ n => [n]
+          | _ => addrTakenExpr e
+      | _ => addrTakenExpr e
+  | .bin _ _ lhs rhs => addrTakenExpr lhs ++ addrTakenExpr rhs
+  | .ifExpr _ cond thenE elseE =>
+      addrTakenExpr cond ++ addrTakenExpr thenE ++ addrTakenExpr elseE
+  | .comptimeExpr _ e => addrTakenExpr e
+  | .switchExpr _ scrut arms dflt =>
+      addrTakenExpr scrut ++ arms.toList.flatMap addrTakenSwitchArm ++ addrTakenExpr dflt
+  | .retExpr _ e => addrTakenExpr e
+  | .orelseExpr _ e d => addrTakenExpr e ++ addrTakenExpr d
+
+partial def addrTakenBuiltinArgs (a : Zigolean.JsonSurface.Syntax.BuiltinArgs) :
+    List String :=
+  match a with
+  | .exprs args => args.toList.flatMap addrTakenExpr
+  | .asArg _ e => addrTakenExpr e
+  | .sizeOf _ => []
+  | .offsetOf _ _ => []
+  | .importPath _ => []
+
+partial def addrTakenFieldInit (f : Zigolean.JsonSurface.Syntax.FieldInit) :
+    List String :=
+  match f with
+  | .mk _ _ value _ => addrTakenExpr value
+
+partial def addrTakenSwitchArm (a : Zigolean.JsonSurface.Syntax.SwitchArm) :
+    List String :=
+  match a with
+  | .mk _ body _ => addrTakenExpr body
+
+partial def addrTakenSwitchStmtArm (a : Zigolean.JsonSurface.Syntax.SwitchStmtArm) :
+    List String :=
+  match a with
+  | .mk _ body _ => addrTakenBranch body
+
+partial def addrTakenLValue (l : Zigolean.JsonSurface.Syntax.LValue) : List String :=
+  match l with
+  | .ident _ _ => []
+  | .field _ base _ => addrTakenLValue base
+  | .deref _ base => addrTakenLValue base
+  | .index _ base idx => addrTakenLValue base ++ addrTakenExpr idx
+
+partial def addrTakenBranch (b : Zigolean.JsonSurface.Syntax.Branch) : List String :=
+  match b with
+  | .block blk => addrTakenBlock blk
+  | .stmt s => addrTakenStmt s
+
+partial def addrTakenBlock (b : Zigolean.JsonSurface.Syntax.Block) : List String :=
+  match b with
+  | .mk stmts _ => stmts.toList.flatMap addrTakenStmt
+
+partial def addrTakenStmt (s : Zigolean.JsonSurface.Syntax.Stmt) : List String :=
+  match s with
+  | .letConst _ _ _ init => addrTakenExpr init
+  | .letVar _ _ _ init => addrTakenExpr init
+  | .assign _ lhs _ value => addrTakenLValue lhs ++ addrTakenExpr value
+  | .discard _ value => addrTakenExpr value
+  | .exprStmt _ e => addrTakenExpr e
+  | .ifThen _ cond thenB elseB =>
+      addrTakenExpr cond ++ addrTakenBranch thenB ++
+        (match elseB with
+         | some eb => addrTakenBranch eb
+         | none => [])
+  | .whileLoop _ cond body cont =>
+      addrTakenExpr cond ++ addrTakenBranch body ++
+        (match cont with
+         | some cs => addrTakenStmt cs
+         | none => [])
+  | .ret _ value =>
+      match value with
+      | some e => addrTakenExpr e
+      | none => []
+  | .nestedBlock b => addrTakenBlock b
+  | .continueStmt _ => []
+  | .breakStmt _ => []
+  | .switchStmt _ scrut arms dflt =>
+      addrTakenExpr scrut ++ arms.toList.flatMap addrTakenSwitchStmtArm ++
+        (match dflt with
+         | some db => addrTakenBranch db
+         | none => [])
+
+end
+
 partial def inferEncTy (ctx : EncCtx)
     (e : Zigolean.JsonSurface.Syntax.Expr) : Option Ty :=
   match e with
   | .ident _ n =>
-      match lookupLocal ctx n with
-      | some p => some p.2.1
+      match lookupAddrPointer ctx n with
+      | some (_, ty) => some ty
       | none =>
-          match ctx.globals.find? (fun g => g.name == n) with
-          | some g => some g.ty
+          match lookupLocal ctx n with
+          | some p => some p.2.1
           | none =>
-              match ctx.tables.find? (fun d => d.name == n) with
-              | some d => some d.ty
-              | none => none
+              match ctx.globals.find? (fun g => g.name == n) with
+              | some g => some g.ty
+              | none =>
+                  match ctx.tables.find? (fun d => d.name == n) with
+                  | some d => some d.ty
+                  | none => none
   | .charLit _ _ => some Ty.u8
   | .boolLit _ _ => some .bool
   | .bin _ op lhs rhs =>
@@ -221,9 +367,12 @@ partial def inferEncTy (ctx : EncCtx)
   | .unary _ .addrOf e =>
       match e with
       | .ident _ n =>
-          match lookupLocal ctx n with
-          | some (_, ty, .var) => some (.ptr false ty)
-          | _ => none
+          match lookupAddrPointer ctx n with
+          | some (_, ty) => some (.ptr false ty)
+          | none =>
+              match lookupLocal ctx n with
+              | some (_, ty, .var) => some (.ptr false ty)
+              | _ => none
       | _ => none
   | .unary _ _ e => inferEncTy ctx e
   | .deref _ e =>
@@ -482,33 +631,42 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
               .error "method call on function with no receiver parameter"
       | _ => .error "unsupported call target in Z0 source encoder"
   | .ident _ n =>
-      match lookupLocal ctx n with
-      | some p =>
-          let ty := p.2.1
+      match lookupAddrPointer ctx n with
+      | some (pid, ty) =>
+          let res : Expr := .deref sp ty (.local sp pid (.ptr false ty))
           match expected with
           | some t =>
-              if ty == t then .ok (.local sp p.1 ty, ty)
-              else if castOK .ascribe ty t then
-                .ok (.cast sp .ascribe t (.local sp p.1 ty), t)
+              if ty == t then .ok (res, ty)
               else .error s!"local {n} has type {reprStr ty}, expected {reprStr t}"
-          | none => .ok (.local sp p.1 ty, ty)
+          | none => .ok (res, ty)
       | none =>
-          match ctx.globals.find? (fun g => g.name == n) with
-          | some g =>
+          match lookupLocal ctx n with
+          | some p =>
+              let ty := p.2.1
               match expected with
-              | some t => if g.ty == t then
-                    .ok (.comptimeConst sp g.ty g.name, g.ty)
-                  else .error s!"global {n} has type {reprStr g.ty}, expected {reprStr t}"
-              | none => .ok (.comptimeConst sp g.ty g.name, g.ty)
+              | some t =>
+                  if ty == t then .ok (.local sp p.1 ty, ty)
+                  else if castOK .ascribe ty t then
+                    .ok (.cast sp .ascribe t (.local sp p.1 ty), t)
+                  else .error s!"local {n} has type {reprStr ty}, expected {reprStr t}"
+              | none => .ok (.local sp p.1 ty, ty)
           | none =>
-              match ctx.tables.find? (fun d => d.name == n) with
-              | some d =>
+              match ctx.globals.find? (fun g => g.name == n) with
+              | some g =>
                   match expected with
-                  | some t => if d.ty == t then
-                        .ok (.tableConst sp d.ty d.name, d.ty)
-                      else .error s!"table {n} has type {reprStr d.ty}, expected {reprStr t}"
-                  | none => .ok (.tableConst sp d.ty d.name, d.ty)
-              | none => .error s!"unbound name {n}"
+                  | some t => if g.ty == t then
+                        .ok (.comptimeConst sp g.ty g.name, g.ty)
+                      else .error s!"global {n} has type {reprStr g.ty}, expected {reprStr t}"
+                  | none => .ok (.comptimeConst sp g.ty g.name, g.ty)
+              | none =>
+                  match ctx.tables.find? (fun d => d.name == n) with
+                  | some d =>
+                      match expected with
+                      | some t => if d.ty == t then
+                            .ok (.tableConst sp d.ty d.name, d.ty)
+                          else .error s!"table {n} has type {reprStr d.ty}, expected {reprStr t}"
+                      | none => .ok (.tableConst sp d.ty d.name, d.ty)
+                  | none => .error s!"unbound name {n}"
   | .ifExpr _ cond thenE elseE =>
       let branchTy? : Option Ty :=
         match expected with
@@ -731,19 +889,29 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
   | .unary _ .addrOf e =>
       match e with
       | .ident _ n =>
-          match lookupLocal ctx n with
-          | none => .error s!"addrOf of unbound local {n}"
-          | some (id, ty, mt) =>
-              if mt != .var then
-                .error s!"addrOf of const local {n} is not encoded"
-              else
-                let ptrTy : Ty := .ptr false ty
-                match expected with
-                | some t =>
-                    if t != ptrTy then
-                      .error "addrOf result type mismatch in Z0 source encoder"
-                    else .ok (.addrOf sp ptrTy (.local sp id ty), ptrTy)
-                | none => .ok (.addrOf sp ptrTy (.local sp id ty), ptrTy)
+          match lookupAddrPointer ctx n with
+          | some (pid, ty) =>
+              let ptrTy : Ty := .ptr false ty
+              match expected with
+              | some t =>
+                  if t != ptrTy then
+                    .error "addrOf result type mismatch in Z0 source encoder"
+                  else .ok (.local sp pid ptrTy, ptrTy)
+              | none => .ok (.local sp pid ptrTy, ptrTy)
+          | none =>
+              match lookupLocal ctx n with
+              | none => .error s!"addrOf of unbound local {n}"
+              | some (id, ty, mt) =>
+                  if mt != .var then
+                    .error s!"addrOf of const local {n} is not encoded"
+                  else
+                    let ptrTy : Ty := .ptr false ty
+                    match expected with
+                    | some t =>
+                        if t != ptrTy then
+                          .error "addrOf result type mismatch in Z0 source encoder"
+                        else .ok (.addrOf sp ptrTy (.local sp id ty), ptrTy)
+                    | none => .ok (.addrOf sp ptrTy (.local sp id ty), ptrTy)
       | _ => .error "addrOf requires a direct mutable local in Z0 source encoder"
   | .unary _ .bitNot e =>
       let ty? : Option Ty :=
@@ -1095,6 +1263,8 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                     let id := ctx.next
                     let ctx' := { ctx with
                       locals := (name, id, ty, .var) :: ctx.locals
+                      addrPointers := ctx.addrPointers.filter
+                        (fun p : String × LocalId × Ty => p.1 != name)
                       next := ctx.next + 1 }
                     match encodeInitTree ctx' id ty init with
                     | .error msg => .error msg
@@ -1113,13 +1283,34 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                 let id := ctx.next
                 let ctx' := { ctx with
                   locals := (name, id, ty, .const) :: ctx.locals
+                  addrPointers := ctx.addrPointers.filter
+                    (fun p : String × LocalId × Ty => p.1 != name)
                   next := ctx.next + 1 }
                 match encodeEncBlockStmts ctx' rest with
                 | .error msg => .error msg
                 | .ok body =>
                     .ok (.decl ctx.spans.stmtSpan .const id ty ie body)
       | .letVar _ name ty? init =>
-          if exprHasRetIf init then
+          if ctx.addrTaken.contains name then
+            if exprHasRetIf init then
+              .error s!"address-taken local {name} with return-in-if initializer is not modeled in Z0 source encoder"
+            else
+              match encodeLocalInit ctx name ty? init with
+              | .error msg => .error msg
+              | .ok (ty, ie) =>
+                  let id := ctx.next
+                  let ctx' := { ctx with
+                    addrPointers := (name, id, ty) ::
+                      ctx.addrPointers.filter
+                        (fun p : String × LocalId × Ty => p.1 != name)
+                    next := ctx.next + 1 }
+                  match encodeEncBlockStmts ctx' rest with
+                  | .error msg => .error msg
+                  | .ok bodyZ =>
+                      let sp := ctx.spans.stmtSpan
+                      .ok (.decl sp .var id (.ptr false ty)
+                        (.addrOf sp (.ptr false ty) ie) bodyZ)
+          else if exprHasRetIf init then
             match resolveRetIfTy ctx name ty? with
             | .error msg => .error msg
             | .ok ty =>
@@ -1129,6 +1320,8 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                     let id := ctx.next
                     let ctx' := { ctx with
                       locals := (name, id, ty, .var) :: ctx.locals
+                      addrPointers := ctx.addrPointers.filter
+                        (fun p : String × LocalId × Ty => p.1 != name)
                       next := ctx.next + 1 }
                     match encodeInitTree ctx' id ty init with
                     | .error msg => .error msg
@@ -1147,6 +1340,8 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                 let id := ctx.next
                 let ctx' := { ctx with
                   locals := (name, id, ty, .var) :: ctx.locals
+                  addrPointers := ctx.addrPointers.filter
+                    (fun p : String × LocalId × Ty => p.1 != name)
                   next := ctx.next + 1 }
                 match encodeEncBlockStmts ctx' rest with
                 | .error msg => .error msg
@@ -1155,26 +1350,39 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
       | .assign _ lhs .eq value =>
           match lhs with
           | .ident _ name =>
-              match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
-              | none => .error s!"unbound assignment target {name}"
-              | some (_, id, ty, mt) =>
-                  if mt != .var then .error s!"assignment to const local {name}"
-                  else
-                    match encodeEncExpr ctx false (some ty) value with
-                    | .error msg => .error msg
-                    | .ok (ve, _) =>
-                        match encodeEncBlockStmts ctx rest with
+              match lookupAddrPointer ctx name with
+              | some (pid, ty) =>
+                  let ptrTy : Ty := .ptr false ty
+                  match encodeEncExpr ctx false (some ty) value with
+                  | .error msg => .error msg
+                  | .ok (ve, _) =>
+                      let baseE := Expr.local ctx.spans.exprSpan pid ptrTy
+                      let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.store ctx.spans.stmtSpan baseE idxE ve) body)
+              | none =>
+                  match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
+                  | none => .error s!"unbound assignment target {name}"
+                  | some (_, id, ty, mt) =>
+                      if mt != .var then .error s!"assignment to const local {name}"
+                      else
+                        match encodeEncExpr ctx false (some ty) value with
                         | .error msg => .error msg
-                        | .ok body =>
-                            .ok (.seq ctx.spans.stmtSpan
-                              (.assign ctx.spans.stmtSpan id ve) body)
+                        | .ok (ve, _) =>
+                            match encodeEncBlockStmts ctx rest with
+                            | .error msg => .error msg
+                            | .ok body =>
+                                .ok (.seq ctx.spans.stmtSpan
+                                  (.assign ctx.spans.stmtSpan id ve) body)
           | .field _ base name =>
               match base with
               | .ident _ bname =>
-                  match ctx.locals.find?
-                      (fun p : String × LocalId × Ty × Mutability => p.1 == bname) with
+                  match pointerBase? ctx ctx.spans.exprSpan bname with
                   | none => .error s!"unbound field assignment base {bname}"
-                  | some (_, id, bty, _) =>
+                  | some (baseE, bty) =>
                       match bty with
                       | .ptr false elem =>
                           match elem.fieldType? name with
@@ -1183,7 +1391,6 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                               match encodeEncExpr ctx false (some fty) value with
                               | .error msg => .error msg
                               | .ok (ve, _) =>
-                                  let baseE := Expr.local ctx.spans.exprSpan id bty
                                   match encodeEncBlockStmts ctx rest with
                                   | .error msg => .error msg
                                   | .ok body =>
@@ -1192,16 +1399,14 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                       | _ => .error "field assignment base is not a mutable pointer"
               | _ => .error "unsupported field assignment base"
           | .deref _ (.ident _ bname) =>
-              match ctx.locals.find?
-                  (fun p : String × LocalId × Ty × Mutability => p.1 == bname) with
+              match pointerBase? ctx ctx.spans.exprSpan bname with
               | none => .error s!"unbound deref assignment base {bname}"
-              | some (_, id, bty, _) =>
+              | some (baseE, bty) =>
                   match bty with
                   | .ptr false elem =>
                       match encodeEncExpr ctx false (some elem) value with
                       | .error msg => .error msg
                       | .ok (ve, _) =>
-                          let baseE := Expr.local ctx.spans.exprSpan id bty
                           let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
                           match encodeEncBlockStmts ctx rest with
                           | .error msg => .error msg
@@ -1213,28 +1418,43 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
       | .assign _ lhs .addEq value =>
           match lhs with
           | .ident _ name =>
-              match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
-              | none => .error s!"unbound assignment target {name}"
-              | some (_, id, ty, mt) =>
-                  if mt != .var then .error s!"assignment to const local {name}"
-                  else
-                    match encodeEncExpr ctx false (some ty) value with
-                    | .error msg => .error msg
-                    | .ok (ve, _) =>
-                        let localE := Expr.local ctx.spans.exprSpan id ty
-                        let rhs := Expr.binop ctx.spans.exprSpan ty .add localE ve
-                        match encodeEncBlockStmts ctx rest with
+              match lookupAddrPointer ctx name with
+              | some (pid, ty) =>
+                  let ptrTy : Ty := .ptr false ty
+                  match encodeEncExpr ctx false (some ty) value with
+                  | .error msg => .error msg
+                  | .ok (ve, _) =>
+                      let ptrE := Expr.local ctx.spans.exprSpan pid ptrTy
+                      let oldE := Expr.deref ctx.spans.exprSpan ty ptrE
+                      let rhs := Expr.binop ctx.spans.exprSpan ty .add oldE ve
+                      let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.store ctx.spans.stmtSpan ptrE idxE rhs) body)
+              | none =>
+                  match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
+                  | none => .error s!"unbound assignment target {name}"
+                  | some (_, id, ty, mt) =>
+                      if mt != .var then .error s!"assignment to const local {name}"
+                      else
+                        match encodeEncExpr ctx false (some ty) value with
                         | .error msg => .error msg
-                        | .ok body =>
-                            .ok (.seq ctx.spans.stmtSpan
-                              (.assign ctx.spans.stmtSpan id rhs) body)
+                        | .ok (ve, _) =>
+                            let localE := Expr.local ctx.spans.exprSpan id ty
+                            let rhs := Expr.binop ctx.spans.exprSpan ty .add localE ve
+                            match encodeEncBlockStmts ctx rest with
+                            | .error msg => .error msg
+                            | .ok body =>
+                                .ok (.seq ctx.spans.stmtSpan
+                                  (.assign ctx.spans.stmtSpan id rhs) body)
           | .field _ base name =>
               match base with
               | .ident _ bname =>
-                  match ctx.locals.find?
-                      (fun p : String × LocalId × Ty × Mutability => p.1 == bname) with
+                  match pointerBase? ctx ctx.spans.exprSpan bname with
                   | none => .error s!"unbound field assignment base {bname}"
-                  | some (_, id, bty, _) =>
+                  | some (baseE, bty) =>
                       match bty with
                       | .ptr false elem =>
                           match elem.fieldType? name with
@@ -1247,7 +1467,6 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                                 match encodeEncExpr ctx false (some fty) value with
                                 | .error msg => .error msg
                                 | .ok (ve, _) =>
-                                    let baseE := Expr.local ctx.spans.exprSpan id bty
                                     let readE := Expr.field ctx.spans.exprSpan fty baseE name
                                     let rhs := Expr.binop ctx.spans.exprSpan fty .add readE ve
                                     match encodeEncBlockStmts ctx rest with
@@ -1261,40 +1480,72 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
       | .assign _ lhs .subEq value =>
           match lhs with
           | .ident _ name =>
-              match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
-              | none => .error s!"unbound assignment target {name}"
-              | some (_, id, ty, mt) =>
-                  if mt != .var then .error s!"assignment to const local {name}"
-                  else
-                    match encodeEncExpr ctx false (some ty) value with
-                    | .error msg => .error msg
-                    | .ok (ve, _) =>
-                        let localE := Expr.local ctx.spans.exprSpan id ty
-                        let rhs := Expr.binop ctx.spans.exprSpan ty .sub localE ve
-                        match encodeEncBlockStmts ctx rest with
+              match lookupAddrPointer ctx name with
+              | some (pid, ty) =>
+                  let ptrTy : Ty := .ptr false ty
+                  match encodeEncExpr ctx false (some ty) value with
+                  | .error msg => .error msg
+                  | .ok (ve, _) =>
+                      let ptrE := Expr.local ctx.spans.exprSpan pid ptrTy
+                      let oldE := Expr.deref ctx.spans.exprSpan ty ptrE
+                      let rhs := Expr.binop ctx.spans.exprSpan ty .sub oldE ve
+                      let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.store ctx.spans.stmtSpan ptrE idxE rhs) body)
+              | none =>
+                  match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
+                  | none => .error s!"unbound assignment target {name}"
+                  | some (_, id, ty, mt) =>
+                      if mt != .var then .error s!"assignment to const local {name}"
+                      else
+                        match encodeEncExpr ctx false (some ty) value with
                         | .error msg => .error msg
-                        | .ok body =>
-                            .ok (.seq ctx.spans.stmtSpan
-                              (.assign ctx.spans.stmtSpan id rhs) body)
+                        | .ok (ve, _) =>
+                            let localE := Expr.local ctx.spans.exprSpan id ty
+                            let rhs := Expr.binop ctx.spans.exprSpan ty .sub localE ve
+                            match encodeEncBlockStmts ctx rest with
+                            | .error msg => .error msg
+                            | .ok body =>
+                                .ok (.seq ctx.spans.stmtSpan
+                                  (.assign ctx.spans.stmtSpan id rhs) body)
           | _ => .error "unsupported -= target in Z0 source encoder"
       | .assign _ lhs .orEq value =>
           match lhs with
           | .ident _ name =>
-              match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
-              | none => .error s!"unbound assignment target {name}"
-              | some (_, id, ty, mt) =>
-                  if mt != .var then .error s!"assignment to const local {name}"
-                  else
-                    match encodeEncExpr ctx false (some ty) value with
-                    | .error msg => .error msg
-                    | .ok (ve, _) =>
-                        let localE := Expr.local ctx.spans.exprSpan id ty
-                        let rhs := Expr.binop ctx.spans.exprSpan ty .bitOr localE ve
-                        match encodeEncBlockStmts ctx rest with
+              match lookupAddrPointer ctx name with
+              | some (pid, ty) =>
+                  let ptrTy : Ty := .ptr false ty
+                  match encodeEncExpr ctx false (some ty) value with
+                  | .error msg => .error msg
+                  | .ok (ve, _) =>
+                      let ptrE := Expr.local ctx.spans.exprSpan pid ptrTy
+                      let oldE := Expr.deref ctx.spans.exprSpan ty ptrE
+                      let rhs := Expr.binop ctx.spans.exprSpan ty .bitOr oldE ve
+                      let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.store ctx.spans.stmtSpan ptrE idxE rhs) body)
+              | none =>
+                  match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
+                  | none => .error s!"unbound assignment target {name}"
+                  | some (_, id, ty, mt) =>
+                      if mt != .var then .error s!"assignment to const local {name}"
+                      else
+                        match encodeEncExpr ctx false (some ty) value with
                         | .error msg => .error msg
-                        | .ok body =>
-                            .ok (.seq ctx.spans.stmtSpan
-                              (.assign ctx.spans.stmtSpan id rhs) body)
+                        | .ok (ve, _) =>
+                            let localE := Expr.local ctx.spans.exprSpan id ty
+                            let rhs := Expr.binop ctx.spans.exprSpan ty .bitOr localE ve
+                            match encodeEncBlockStmts ctx rest with
+                            | .error msg => .error msg
+                            | .ok body =>
+                                .ok (.seq ctx.spans.stmtSpan
+                                  (.assign ctx.spans.stmtSpan id rhs) body)
           | _ => .error "unsupported |= target in Z0 source encoder"
       | .ifThen _ cond thenB elseB =>
           match encodeEncExpr ctx false (some .bool) cond with
@@ -1452,6 +1703,8 @@ partial def encodeEncFn (ctx : EncCtx) (fid : Nat)
                     | .mk stmts _ =>
                         let ctx' := { ctx with
                           locals := locals
+                          addrTaken := addrTakenBlock b
+                          addrPointers := []
                           next := params.size
                           retTy := ret }
                         match encodeEncBlockStmts ctx' stmts.toList with

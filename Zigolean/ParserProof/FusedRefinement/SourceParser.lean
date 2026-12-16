@@ -15,11 +15,14 @@ slices are source-encoded and denoted over the packed digit-run word and its
 decoded value.
 
 The shipped parser entry and the main parser methods remain walled outside Z0
-denotation; `parserSourceWalls` names 29 parser-path slices (the fused
+denotation; `parserSourceWalls` names 28 parser-path slices (the fused
 entry/parser methods and the remaining sink lexical/walk functions) with their
 working-file anchors and blocking source forms or semantic walls. A slice can
 syntax-encode in the source encoder and still remain walled when Z0 semantics
-cannot express its boundary behavior.  The
+cannot express its boundary behavior.  The shipped `Parser.policyCheck` slice
+is source-encoded with its mutable `nc`/`sur` locals lowered to heap-backed
+pointer locals, and denotes the early return, the `llzig_body_scan` oracle
+call, and the noncharacter refusal over the `TwScan` body model.  The
 shipped `sink.neLit` slice is source-encoded and denoted over an initialized
 eight-byte buffer and eight-byte `ei` target.  The shipped `sink.utf8TailComplete`,
 `sink.rejectOf`, `isAscii`, and `shortUtf8` slices are source-encoded from their
@@ -43,6 +46,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.Encoded
 import Zigolean.Theory.ZigSubset.SourceClosure.Hex4
 import Zigolean.Theory.ZigSubset.SourceClosure.PointerFields
 import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
+import Zigolean.Theory.ZigSubset.SourceClosure.PolicyCheck
 import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
 import Zigolean.Theory.ZigSubset.SourceClosure.SpecialMask
 import Zigolean.Theory.ZigSubset.SourceClosure.HasNonchar
@@ -145,6 +149,58 @@ theorem parserErrorFlowSourceRefinement :
         st = { initialState with heap := parserFailHeap 1 18 offset }) :=
   ⟨fun reason offset hr ho => parserFail_program_denotation reason offset hr ho,
    fun offset ho => parserFailDepth_program_denotation offset ho⟩
+
+/-- The shipped `Parser.policyCheck` slice denotes its source-encoded lowered
+body: the early return on a high-byte-free body, the two `u64` out-parameters
+lowered to heap-backed pointer locals passed to `llzig_body_scan`, and the
+refusal through `Parser.fail` at `body_start + nc` when the scan reports a
+noncharacter, or an implicit unit success return. The extern boundary is the
+supplied `hscan` value at the exact call. -/
+theorem policyCheckSourceRefinement
+    (pbytes : Nat → UInt8) (n i0 body_start close : Nat) (body_high : Bool)
+    (o : ExternOracle)
+    (hn : n < 2 ^ 64) (hi0 : i0 < 2 ^ 64)
+    (hbs : body_start < 2 ^ 64) (hcl : close < 2 ^ 64)
+    (hle : body_start ≤ close) (hcln : close ≤ n)
+    (hscan :
+      o.call 1000
+        [.manyPtr { docPtrDesc with offset := body_start } Ty.u8,
+         .scalar (.int false 64 (close - body_start)),
+         .singlePtr (policyCellPtr 2) Ty.u64,
+         .singlePtr (policyCellPtr 3) Ty.u64]
+        (policyCheckPreScanHeap pbytes n i0) =
+      some (.ok
+        (.scalar (.int false 32
+          (Zigolean.ParserProof.StringBytes.twBodyScan
+            (policyCheckBody pbytes body_start close)).flags),
+         policyCheckPostScanHeap pbytes n i0
+           (Zigolean.ParserProof.StringBytes.twBodyScan
+             (policyCheckBody pbytes body_start close))))) :
+    ∃ v st,
+      call policyCheckProgram o 512 1
+        [.singlePtr parserPtr parserTy,
+         .scalar (.int false 64 body_start),
+         .scalar (.int false 64 close),
+         .scalar (.bool body_high)]
+        (policyCheckStartState pbytes n i0) = .ok v st ∧
+      (if body_high then
+         let s := Zigolean.ParserProof.StringBytes.twBodyScan
+           (policyCheckBody pbytes body_start close)
+         if s.nonchar then
+           v = .err scanErrorTy refusedCode ∧
+           st = { initialState with
+             heap := policyCheckFailHeap pbytes n i0 body_start s,
+             nextAlloc := 4 }
+         else
+           v = .ok scanErrorTy (.scalar .unit) ∧
+           st = { initialState with
+             heap := policyCheckPostScanHeap pbytes n i0 s,
+             nextAlloc := 4 }
+       else
+         v = .ok scanErrorTy (.scalar .unit) ∧
+         st = policyCheckStartState pbytes n i0) :=
+  policyCheck_program_denotation pbytes n i0 body_start close body_high o
+    hn hi0 hbs hcl hle hcln hscan
 
 /-- The shipped `sink.neLit` slice denotes its source body over the initialized
 eight-byte document buffer and eight-byte `ei` target, for `ln < 8`: it returns
@@ -370,9 +426,6 @@ def parserSourceWalls : List ParserSourceWall :=
     ⟨"Parser.parseObject", "python/src/zigolean_fused_ext.zig",
       "fn parseObject(self: *Parser, depth: u64) ScanError!void {", "methodReceiver",
       "try, recursive parser/sink method calls, optional pointer captures, and key-cache calls are not modeled"⟩,
-    ⟨"Parser.policyCheck", "python/src/zigolean_fused_ext.zig",
-      "fn policyCheck(self: *Parser, body_start: u64, close: u64, body_high: bool) ScanError!void {", "externBoundary",
-      "source parses and encodes to Z0 ExternDecl/callExtern/addrOf, but the extern writes the nc/sur out-parameters through pointers to address-of locals; Z0 addrOf copies a scalar local into a fresh heap cell and ExternOracle returns a value and heap (or error) without updating the local environment, so it cannot update the local bindings read by body_start + nc after the call"⟩,
     ⟨"Parser.codeBuf", "python/src/zigolean_fused_ext.zig",
       "fn codeBuf(self: *Parser, need: usize) Fail![]u32 {", "errorSetUnionSource",
       "the Scratch.ensure method call, @sizeOf, @alignCast and slice return are not modeled"⟩,
@@ -446,11 +499,11 @@ def parserSourceWalls : List ParserSourceWall :=
       "fn walk(", "externBoundary",
       "extern calls, pointer/slice state, catch/optional capture and sink calls are not modeled"⟩ ]
 
-/-- The parser wall is non-empty and lists the 29 shipped parser-path slices
+/-- The parser wall is non-empty and lists the 28 shipped parser-path slices
 named here. -/
 theorem parserSourceWalls_nonempty : parserSourceWalls.length > 0 := by
   decide
-theorem parserSourceWalls_count : parserSourceWalls.length = 29 := by
+theorem parserSourceWalls_count : parserSourceWalls.length = 28 := by
   decide
 
 -- Every parser wall anchor occurs verbatim in its working file.

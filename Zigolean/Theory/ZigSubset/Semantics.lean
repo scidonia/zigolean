@@ -1184,7 +1184,11 @@ def runTask (p : Program) (o : ExternOracle) : Nat → Task → TaskRes
             match r with
             | .normal st' =>
                 if f.ret == .unit then .run (.ok (.scalar .unit) (restore st'))
-                else .run (.fault .noReturn)
+                else
+                  match f.ret with
+                  | .errorUnion _ .unit =>
+                      .run (.ok (.ok f.ret (.scalar .unit)) (restore st'))
+                  | _ => .run (.fault .noReturn)
             | .returned v st' =>
                 if v.hasTy f.ret then .run (.ok v (restore st'))
                 else

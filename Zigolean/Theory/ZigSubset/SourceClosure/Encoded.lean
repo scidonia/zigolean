@@ -1919,12 +1919,11 @@ def policyCheckGlobals : List GlobalDecl :=
   [bodyNoncharacterGlobal, reasonNoncharacterGlobal]
 
 /-- The syntax-encoded `Parser.policyCheck` slice: the early return on a
-high-byte-free body, two u64 stack-local out-parameters passed by address to
-the `llzig_body_scan` extern, and the refusal through `Parser.fail` when the
-scan reports a noncharacter. The exact semantic wall is that `addrOf` copies a
-local into a fresh heap cell and `ExternOracle` returns a value and heap (or
-error) without updating the local environment, so the extern cannot update the
-local `nc` read by `body_start + nc`; the slice stays in `parserSourceWalls`. -/
+high-byte-free body, the two u64 out-parameters `nc` and `sur` lowered to
+pointer locals passed to the `llzig_body_scan` extern, and the refusal through
+`Parser.fail` reading the extern-updated `nc` as `body_start + nc.*` when the
+scan reports a noncharacter. The function body ends without an explicit
+return, so an error-union success return is the implicit `ok` of unit. -/
 def policyCheckFunc : Func :=
   let s : Span := s100
   let selfTy : Ty := parserPtrTy
@@ -1932,17 +1931,22 @@ def policyCheckFunc : Func :=
   let bodyStartLoc : Expr := .local s 1 Ty.u64
   let closeLoc : Expr := .local s 2 Ty.u64
   let bodyHighLoc : Expr := .local s 3 .bool
-  let ncLoc : Expr := .local s 4 Ty.u64
-  let surLoc : Expr := .local s 5 Ty.u64
+  let ncPtrTy : Ty := .ptr false Ty.u64
+  let surPtrTy : Ty := .ptr false Ty.u64
+  let ncPtrE : Expr := .local s 4 ncPtrTy
+  let surPtrE : Expr := .local s 5 surPtrTy
   let foundLoc : Expr := .local s 6 Ty.cUint
   let unitLit : Expr := .unitLit s
   let skip : Stmt := .skip s
   let retUnit : Stmt := .ret s unitLit
   let notHigh : Expr := .unop s .bool .not bodyHighLoc
+  let ncInit : Expr := .addrOf s ncPtrTy (.intLit s Ty.u64 0)
+  let surInit : Expr := .addrOf s surPtrTy (.intLit s Ty.u64 0)
+  let ncRead : Expr := .deref s Ty.u64 ncPtrE
   let earlySeq : Stmt :=
     .seq s (.ite s notHigh retUnit skip)
-      (.decl s .var 4 Ty.u64 (.intLit s Ty.u64 0)
-        (.decl s .var 5 Ty.u64 (.intLit s Ty.u64 0)
+      (.decl s .var 4 ncPtrTy ncInit
+        (.decl s .var 5 surPtrTy surInit
           (.decl s .const 6 Ty.cUint
             (.callExtern s 1000 Ty.cUint
               [.binop s (.manyPtr true Ty.u8) .add
@@ -1950,8 +1954,8 @@ def policyCheckFunc : Func :=
                   (.cast s .ascribe Ty.usize
                     (.cast s .intCast Ty.usize bodyStartLoc)),
                .binop s Ty.u64 .sub closeLoc bodyStartLoc,
-               .addrOf s (.ptr false Ty.u64) ncLoc,
-               .addrOf s (.ptr false Ty.u64) surLoc])
+               ncPtrE,
+               surPtrE])
             (.seq s
               (.ite s
                 (.binop s .bool .ne
@@ -1962,7 +1966,7 @@ def policyCheckFunc : Func :=
                   (.call s 0 scanErrorTy
                     [selfE,
                      .comptimeConst s Ty.cInt "reason_noncharacter",
-                     .binop s Ty.u64 .add bodyStartLoc ncLoc]))
+                     .binop s Ty.u64 .add bodyStartLoc ncRead]))
                 skip)
               skip))))
   { span := s
@@ -1971,6 +1975,17 @@ def policyCheckFunc : Func :=
       ⟨s, 2, Ty.u64⟩, ⟨s, 3, .bool⟩]
     ret := scanErrorTy
     body := earlySeq }
+
+def policyCheckProgram : Program :=
+  { funcs := [failFunc, policyCheckFunc],
+    externs := [bodyScanExternDecl],
+    asserts := [],
+    entry := 1,
+    layout := parserErrorLayout,
+    globals := policyCheckGlobals,
+    tables := [] }
+
+theorem policyCheck_program_wf : policyCheckProgram.wf = true := by decide
 
 
 /-! ## Extension slice programs -/
