@@ -29,6 +29,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.TinyParser
 import Zigolean.Theory.ZigSubset.SourceClosure.Features
 import Zigolean.Theory.ZigSubset.SourceClosure.FeatureForms
 import Zigolean.Theory.ZigSubset.SourceClosure.BuilderScalars
+import Zigolean.Theory.ZigSubset.SourceClosure.ExternDecls
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -116,6 +117,17 @@ private def fusedInventoryAnchors : List String :=
         nlBefore + 1 ≠ p.startLine || p.startLine + nlIn - 1 ≠ p.endLine then
       throw (IO.userError s!"SourceClosure source pin line mismatch: {p.symbol} in {p.path}: expected {p.startLine}-{p.endLine}")
   IO.println s!"SourceClosure source pins: {sourcePins.length} slices, all occur verbatim at their recorded line ranges"
+  for p in fusedBoundaryPins do
+    let src ← IO.FS.readFile p.path
+    if p.sourceText.length == 0 || (src.splitOn p.sourceText).length ≤ 1 then
+      throw (IO.userError s!"fused boundary source pin missing: {p.symbol} in {p.path}")
+    let before := (src.splitOn p.sourceText).headD ""
+    let nlBefore := (before.toList.filter (fun c => c = '\n')).length
+    let nlIn := (p.sourceText.toList.filter (fun c => c = '\n')).length
+    if p.startLine = 0 || p.endLine < p.startLine ||
+        nlBefore + 1 ≠ p.startLine || p.startLine + nlIn - 1 ≠ p.endLine then
+      throw (IO.userError s!"fused boundary source pin line mismatch: {p.symbol} in {p.path}: expected {p.startLine}-{p.endLine}")
+  IO.println s!"Fused boundary source pins: {fusedBoundaryPins.length} slices, all occur verbatim at their recorded line ranges"
 
 /-- A missing-global negative control for the C5 well-formedness contract. -/
 def optionsFromBitsProgramNoGlobals : Program :=
@@ -372,6 +384,12 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms witness_isNoncharacter_0x10FFFF
 #print axioms witness_isNoncharacter_0x110000
 #print axioms wallRows_length
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.leanllvmJsonUtf8Decl_wf
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.llzigBodyScanDecl_wf
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.tinyMaterializeDecl_wf
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.fusedBoundaryPins_count
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.fusedBoundaryPins_digests
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.policyCheckGlobals_wf
 #print axioms remainingUnsupported_nonempty
 #print axioms sourcePins_count
 #print axioms sourcePins_digests

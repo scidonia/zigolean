@@ -502,6 +502,39 @@ def tinyIsDigitSourceText : String :=
   "    return c >= '0' and c <= '9';\n" ++
   "}\n"
 
+def bodyNoncharacterSourceText : String :=
+  "const body_noncharacter: c_uint = 1;\n"
+
+def reasonNoncharacterSourceText : String :=
+  "pub const reason_noncharacter: c_int = 16;\n"
+
+def policyCheckFusedSourceText : String :=
+  "    fn policyCheck(self: *Parser, body_start: u64, close: u64, body_high: bool) ScanError!void {\n" ++
+  "        // A noncharacter's UTF-8 encoding always holds 0xB7 or 0xBF, so only\n" ++
+  "        // a body with a high byte can hold one; scanning the others is a\n" ++
+  "        // guaranteed no-op the staged walk performs for every body.\n" ++
+  "        if (!body_high) return;\n" ++
+  "        var nc: u64 = 0;\n" ++
+  "        var sur: u64 = 0;\n" ++
+  "        const found = llzig_body_scan(\n" ++
+  "            self.doc + @as(usize, @intCast(body_start)),\n" ++
+  "            close - body_start,\n" ++
+  "            &nc,\n" ++
+  "            &sur,\n" ++
+  "        );\n" ++
+  "        if ((found & body_noncharacter) != 0)\n" ++
+  "            return self.fail(sink.reason_noncharacter, body_start + nc);\n" ++
+  "    }\n"
+
+def leanllvmJsonUtf8ExternSourceText : String :=
+  "extern fn leanllvm_json_utf8(b: [*]const u8, n: u64, ungated: c_int) u64;\n"
+
+def llzigBodyScanExternSourceText : String :=
+  "extern fn llzig_body_scan(p: [*]const u8, n: u64, nc: *u64, sur: *u64) c_uint;\n"
+
+def tinyMaterializeExternSourceText : String :=
+  "extern fn zigolean_tiny_materialize(doc: [*]const u8, n: u64) ?*PyObject;\n"
+
 def tinyFieldsSourceText : String :=
   "const Tiny = struct {\n" ++
   "    doc: [*]const u8,\n" ++
@@ -638,6 +671,18 @@ def skipWsFusedSha256 : String :=
   "190a592c207eb27b02af08f1b01b2ad25510061e53236f641a40e333a9eeebc4"
 def tailCloseFusedSha256 : String :=
   "ce217357b6740666355ff511322780e1de73e6409d08dbca0ba974ebb851d4be"
+def bodyNoncharacterSha256 : String :=
+  "e0afdffe0c4ee3117d039d607f6805cc861f39c7c0d09ae5661553de1f109b3e"
+def reasonNoncharacterSha256 : String :=
+  "a7ab48816131b843a067e4a910f5e6f08244067801ff225ec743d9946f5de03c"
+def policyCheckFusedSha256 : String :=
+  "94be430159200d8d3191d35c05ee9ec181a9987fe2c9b84fc23f260cde0e1983"
+def leanllvmJsonUtf8ExternSha256 : String :=
+  "a29bc602c71a478c42e6d5741a8ea724ad57324014fa0c994e9f0fdba93d38f9"
+def llzigBodyScanExternSha256 : String :=
+  "c09e9873e8f049dc0c91ec71df48b4e83ac093ad75087b7c7b8d1e887f93d2dd"
+def tinyMaterializeExternSha256 : String :=
+  "7fdf5959b2f686535283c055f2b58ecfb5ab1e36f2823d8049c362e676e8f77f"
 def sinkReasonUnexpectedEndSha256 : String :=
   "1f282e2043eb73106fd2213c3af99104254a4cc3f0f3ea7985afc7530d9e590c"
 def neLitSinkSha256 : String :=
@@ -873,6 +918,7 @@ private def isLowerHexDigest (s : String) : Bool :=
 theorem sourcePins_count : sourcePins.length = 47 := by decide
 
 
+set_option maxHeartbeats 1000000 in
 theorem sourcePins_digests :
     sourcePins.all (fun p => isLowerHexDigest p.sha256) = true := by
   decide
@@ -1856,6 +1902,77 @@ def tailCloseProgram : Program :=
     globals := tailCloseGlobals,
     tables := [] }
 
+/-- The body-scan extern declaration pinned at `fused_ext:57`. Its semantics
+are the explicit `ExternOracle` boundary; only the declaration is modeled. -/
+def bodyScanExternDecl : ExternDecl :=
+  { id := 1000,
+    params := [.manyPtr true Ty.u8, Ty.u64, .ptr false Ty.u64, .ptr false Ty.u64],
+    ret := Ty.cUint, variadic := false, cCall := true }
+
+def bodyNoncharacterGlobal : GlobalDecl :=
+  ⟨"body_noncharacter", Ty.cUint, 1⟩
+
+def reasonNoncharacterGlobal : GlobalDecl :=
+  ⟨"reason_noncharacter", Ty.cInt, 16⟩
+
+def policyCheckGlobals : List GlobalDecl :=
+  [bodyNoncharacterGlobal, reasonNoncharacterGlobal]
+
+/-- The syntax-encoded `Parser.policyCheck` slice: the early return on a
+high-byte-free body, two u64 stack-local out-parameters passed by address to
+the `llzig_body_scan` extern, and the refusal through `Parser.fail` when the
+scan reports a noncharacter. The exact semantic wall is that `addrOf` copies a
+local into a fresh heap cell and `ExternOracle` returns a value and heap (or
+error) without updating the local environment, so the extern cannot update the
+local `nc` read by `body_start + nc`; the slice stays in `parserSourceWalls`. -/
+def policyCheckFunc : Func :=
+  let s : Span := s100
+  let selfTy : Ty := parserPtrTy
+  let selfE : Expr := .local s 0 selfTy
+  let bodyStartLoc : Expr := .local s 1 Ty.u64
+  let closeLoc : Expr := .local s 2 Ty.u64
+  let bodyHighLoc : Expr := .local s 3 .bool
+  let ncLoc : Expr := .local s 4 Ty.u64
+  let surLoc : Expr := .local s 5 Ty.u64
+  let foundLoc : Expr := .local s 6 Ty.cUint
+  let unitLit : Expr := .unitLit s
+  let skip : Stmt := .skip s
+  let retUnit : Stmt := .ret s unitLit
+  let notHigh : Expr := .unop s .bool .not bodyHighLoc
+  let earlySeq : Stmt :=
+    .seq s (.ite s notHigh retUnit skip)
+      (.decl s .var 4 Ty.u64 (.intLit s Ty.u64 0)
+        (.decl s .var 5 Ty.u64 (.intLit s Ty.u64 0)
+          (.decl s .const 6 Ty.cUint
+            (.callExtern s 1000 Ty.cUint
+              [.binop s (.manyPtr true Ty.u8) .add
+                  (.field s (.manyPtr true Ty.u8) selfE "doc")
+                  (.cast s .ascribe Ty.usize
+                    (.cast s .intCast Ty.usize bodyStartLoc)),
+               .binop s Ty.u64 .sub closeLoc bodyStartLoc,
+               .addrOf s (.ptr false Ty.u64) ncLoc,
+               .addrOf s (.ptr false Ty.u64) surLoc])
+            (.seq s
+              (.ite s
+                (.binop s .bool .ne
+                  (.binop s Ty.cUint .bitAnd foundLoc
+                    (.comptimeConst s Ty.cUint "body_noncharacter"))
+                  (.intLit s Ty.cUint 0))
+                (.ret s
+                  (.call s 0 scanErrorTy
+                    [selfE,
+                     .comptimeConst s Ty.cInt "reason_noncharacter",
+                     .binop s Ty.u64 .add bodyStartLoc ncLoc]))
+                skip)
+              skip))))
+  { span := s
+    id := 1
+    params := [⟨s, 0, selfTy⟩, ⟨s, 1, Ty.u64⟩,
+      ⟨s, 2, Ty.u64⟩, ⟨s, 3, .bool⟩]
+    ret := scanErrorTy
+    body := earlySeq }
+
+
 /-! ## Extension slice programs -/
 
 /-- The ordered `Reject` and `reason_*` scalar constants pinned at
@@ -2494,6 +2611,30 @@ private def tailCloseCtx : EncCtx :=
     funcSigs := [("fail", 0, [parserPtrTy, Ty.cInt, Ty.u64], scanErrorTy)],
     spans := uniformSpans }
 
+private def policyCheckCtx : EncCtx :=
+  { tables := [],
+    types := [("Parser", parserTy), ("Refusal", refusalTy),
+      ("ScanError", scanErrorTy)],
+    globals := policyCheckGlobals,
+    errorNames := errorNameTable,
+    layout := parserErrorLayout,
+    baseFuncs := [failFunc],
+    funcSigs := [("fail", 0, [parserPtrTy, Ty.cInt, Ty.u64], scanErrorTy)],
+    externs := [bodyScanExternDecl],
+    externSigs :=
+      [("llzig_body_scan", 1000,
+        [.manyPtr true Ty.u8, Ty.u64, .ptr false Ty.u64, .ptr false Ty.u64],
+        Ty.cUint)],
+    spans := uniformSpans }
+
+#guard (match encodeSourceExt? policyCheckCtx policyCheckFusedSourceText with
+  | some p => p.funcs == [failFunc, policyCheckFunc] &&
+      p.externs == [bodyScanExternDecl] &&
+      p.globals == policyCheckGlobals &&
+      p.layout == parserErrorLayout &&
+      p.asserts.isEmpty && p.tables.isEmpty && p.entry == 1
+  | none => false)
+
 #guard (match encodeSourceCtx? (plainCtx uniformSpans)
     sinkReasonUnexpectedEndSourceText with
   | some c => c.globals == tailCloseGlobals
@@ -2506,11 +2647,13 @@ private def tailCloseCtx : EncCtx :=
       p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 1
   | none => false)
 
+
 #guard (match encodeSourceCtx? (plainCtx uniformSpans) refusalFusedSourceText with
   | some c =>
       c.types.find? (fun p => p.1 == "Refusal") == some ("Refusal", refusalTy) &&
         c.defaults == [("Refusal", [("reason", 0), ("offset", 0), ("depth", 0)])]
   | none => false)
+
 
 #guard (match encodeSourceCtx? (plainCtx uniformSpans) sinkReasonDepthSourceText with
   | some c => c.globals == fusedErrorGlobals

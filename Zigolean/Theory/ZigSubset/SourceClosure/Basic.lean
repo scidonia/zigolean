@@ -26,4 +26,5 @@ import Zigolean.Theory.ZigSubset.SourceClosure.TailClose
 import Zigolean.Theory.ZigSubset.SourceClosure.TinyParser
 import Zigolean.Theory.ZigSubset.SourceClosure.Features
 import Zigolean.Theory.ZigSubset.SourceClosure.FeatureForms
+import Zigolean.Theory.ZigSubset.SourceClosure.ExternDecls
 import Zigolean.Theory.ZigSubset.SourceClosure.Checks

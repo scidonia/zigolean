@@ -69,6 +69,11 @@ structure EncCtx where
   /-- Callable signatures of the base and already encoded functions: name,
   function id, parameter types, and result type. -/
   funcSigs : List (String × Nat × List Ty × Ty) := []
+  /-- Extern declarations already in scope, and their callable signatures. -/
+  externs : List ExternDecl := []
+  externSigs : List (String × Nat × List Ty × Ty) := []
+  /-- First fresh id assigned to an extern declaration encoded from source. -/
+  nextExtern : Nat := 1000
   next : Nat := 0
   retTy : Ty := .unit
   spans : EncSpans
@@ -213,6 +218,13 @@ partial def inferEncTy (ctx : EncCtx)
       | some (_, ty) => some ty
       | none => none
   | .unary _ .not _ => some .bool
+  | .unary _ .addrOf e =>
+      match e with
+      | .ident _ n =>
+          match lookupLocal ctx n with
+          | some (_, ty, .var) => some (.ptr false ty)
+          | _ => none
+      | _ => none
   | .unary _ _ e => inferEncTy ctx e
   | .deref _ e =>
       match inferEncTy ctx e with
@@ -257,7 +269,10 @@ partial def inferEncTy (ctx : EncCtx)
       | .ident _ n =>
           match ctx.funcSigs.find? (fun p => p.1 == n) with
           | some (_, _, _, ret) => some ret
-          | none => none
+          | none =>
+              match ctx.externSigs.find? (fun p => p.1 == n) with
+              | some (_, _, _, ret) => some ret
+              | none => none
       | .field _ _ name =>
           match ctx.funcSigs.find? (fun p => p.1 == name) with
           | some (_, _, (_ :: _), ret) => some ret
@@ -339,9 +354,9 @@ private def encSwitchPat? (ctx : EncCtx) (scrutTy : Ty)
       | some v => some (.intExact v)
       | none => none
 
-private def encCallResult (sp : Span) (fid : Nat) (ret : Ty)
+private def encCallResultWith (isExtern : Bool) (sp : Span) (fid : Nat) (ret : Ty)
     (aes : List Expr) (expected : Option Ty) : Except String (Expr × Ty) :=
-  let res : Expr := .call sp fid ret aes
+  let res : Expr := if isExtern then .callExtern sp fid ret aes else .call sp fid ret aes
   match expected with
   | none => .ok (res, ret)
   | some t =>
@@ -350,11 +365,18 @@ private def encCallResult (sp : Span) (fid : Nat) (ret : Ty)
         .ok (.cast sp .ascribe t res, t)
       else .error s!"call result {reprStr ret} where {reprStr t} expected"
 
+private def encCallResult (sp : Span) (fid : Nat) (ret : Ty)
+    (aes : List Expr) (expected : Option Ty) : Except String (Expr × Ty) :=
+  encCallResultWith false sp fid ret aes expected
+
 private def callSig? (ctx : EncCtx)
     (callee : Zigolean.JsonSurface.Syntax.Expr) :
     Option (String × Nat × List Ty × Ty) :=
   match callee with
-  | .ident _ n => ctx.funcSigs.find? (fun p => p.1 == n)
+  | .ident _ n =>
+      match ctx.funcSigs.find? (fun p => p.1 == n) with
+      | some s => some s
+      | none => ctx.externSigs.find? (fun p => p.1 == n)
   | .field _ _ n => ctx.funcSigs.find? (fun p => p.1 == n)
   | _ => none
 
@@ -423,7 +445,6 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
       match callee with
       | .ident _ n =>
           match ctx.funcSigs.find? (fun p => p.1 == n) with
-          | none => .error "unsupported call target in Z0 source encoder"
           | some (_, fid, ps, ret) =>
               if args.size ≠ ps.length then
                 .error s!"call {n} arity mismatch"
@@ -431,6 +452,16 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
                 match (args.toList.zip ps).mapM step with
                 | .error msg => .error msg
                 | .ok aes => encCallResult sp fid ret aes expected
+          | none =>
+              match ctx.externSigs.find? (fun p => p.1 == n) with
+              | none => .error "unsupported call target in Z0 source encoder"
+              | some (_, fid, ps, ret) =>
+                  if args.size ≠ ps.length then
+                    .error s!"extern call {n} arity mismatch"
+                  else
+                    match (args.toList.zip ps).mapM step with
+                    | .error msg => .error msg
+                    | .ok aes => encCallResultWith true sp fid ret aes expected
       | .field _ recv name =>
           match ctx.funcSigs.find? (fun p => p.1 == name) with
           | none => .error "unsupported call target in Z0 source encoder"
@@ -697,6 +728,23 @@ partial def encodeEncExpr (ctx : EncCtx) (top : Bool) (expected : Option Ty)
       match encodeEncExpr ctx false (some .bool) e with
       | .error msg => .error msg
       | .ok (ee, _) => .ok (.unop sp .bool .not ee, .bool)
+  | .unary _ .addrOf e =>
+      match e with
+      | .ident _ n =>
+          match lookupLocal ctx n with
+          | none => .error s!"addrOf of unbound local {n}"
+          | some (id, ty, mt) =>
+              if mt != .var then
+                .error s!"addrOf of const local {n} is not encoded"
+              else
+                let ptrTy : Ty := .ptr false ty
+                match expected with
+                | some t =>
+                    if t != ptrTy then
+                      .error "addrOf result type mismatch in Z0 source encoder"
+                    else .ok (.addrOf sp ptrTy (.local sp id ty), ptrTy)
+                | none => .ok (.addrOf sp ptrTy (.local sp id ty), ptrTy)
+      | _ => .error "addrOf requires a direct mutable local in Z0 source encoder"
   | .unary _ .bitNot e =>
       let ty? : Option Ty :=
         match expected with
@@ -1497,14 +1545,45 @@ partial def encodeEncItems (ctx : EncCtx)
                       if !g.wf then .error s!"global {name} fails well-formedness"
                       else encodeEncItems { ctx with globals := ctx.globals ++ [g] } rest funcs
       | .fnItem f =>
-          let fid := ctx.baseFuncs.length + funcs.length
-          match encodeEncFn ctx fid f with
-          | .error msg => .error msg
-          | .ok fn =>
-              let ctx' := { ctx with
-                funcSigs := ctx.funcSigs ++
-                  [(fnDeclName f, fid, fn.params.map (fun p => p.ty), fn.ret)] }
-              encodeEncItems ctx' rest (funcs ++ [fn])
+          match f with
+          | .mk name params retTy body _ _ isExtern callconv _ =>
+              if isExtern then
+                if callconv.isSome then .error "callconv in Z0 source encoder"
+                else if body.isSome then .error "extern declaration with body in Z0 source encoder"
+                else
+                  let rec encExternParams (acc : List Ty)
+                      (ps : List Zigolean.JsonSurface.Syntax.Param) : Except String (List Ty) :=
+                    match ps with
+                    | [] => .ok acc.reverse
+                    | p :: more =>
+                        match p with
+                        | .mk _ pty _ isComptime =>
+                            if isComptime then .error "comptime parameter in extern declaration"
+                            else
+                              match resolveEncTy ctx.types pty with
+                              | .error msg => .error msg
+                              | .ok ptyz => encExternParams (ptyz :: acc) more
+                  match encExternParams [] params.toList, resolveEncTy ctx.types retTy with
+                  | .error msg, _ => .error msg
+                  | _, .error msg => .error msg
+                  | .ok psZ, .ok retZ =>
+                      let fid := ctx.nextExtern + ctx.externs.length
+                      let decl : ExternDecl :=
+                        { id := fid, params := psZ, ret := retZ,
+                          variadic := false, cCall := true }
+                      let ctx' := { ctx with
+                        externs := ctx.externs ++ [decl]
+                        externSigs := ctx.externSigs ++ [(name, fid, psZ, retZ)] }
+                      encodeEncItems ctx' rest funcs
+              else
+                let fid := ctx.baseFuncs.length + funcs.length
+                match encodeEncFn ctx fid f with
+                | .error msg => .error msg
+                | .ok fn =>
+                    let ctx' := { ctx with
+                      funcSigs := ctx.funcSigs ++
+                        [(fnDeclName f, fid, fn.params.map (fun p => p.ty), fn.ret)] }
+                    encodeEncItems ctx' rest (funcs ++ [fn])
       | _ => .error "unsupported top-level item in Z0 source encoder"
 
 partial def encodeJsonModule (ctx : EncCtx)
@@ -1515,7 +1594,7 @@ partial def encodeJsonModule (ctx : EncCtx)
       if funcs.isEmpty then .error "no function to encode"
       else .ok
         { funcs := ctx'.baseFuncs ++ funcs
-          externs := []
+          externs := ctx'.externs
           asserts := []
           entry := ctx'.baseFuncs.length
           layout := ctx'.layout
@@ -1528,6 +1607,16 @@ parse/encoding error. Used to derive context facts from pinned source
 declarations without requiring a function body in the same slice. -/
 partial def encodeSourceCtx? (ctx : EncCtx) (src : String) : Option EncCtx :=
   match Zigolean.JsonSurface.Syntax.parse src with
+  | .error _ => none
+  | .ok m =>
+      match encodeEncItems ctx m.items.toList [] with
+      | .error _ => none
+      | .ok (ctx', _) => some ctx'
+
+/-- Parse `src` with the opt-in extension grammar and encode its declaration
+items into an encoder context. -/
+partial def encodeSourceExtCtx? (ctx : EncCtx) (src : String) : Option EncCtx :=
+  match Zigolean.JsonSurface.Syntax.parseExt src with
   | .error _ => none
   | .ok m =>
       match encodeEncItems ctx m.items.toList [] with

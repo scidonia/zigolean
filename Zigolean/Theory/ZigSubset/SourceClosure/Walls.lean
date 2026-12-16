@@ -241,12 +241,15 @@ def wallRows : List WallRow :=
       lineAnchor := "inline for (0..ln) |e| {"
       status := "extension-surface-not-denoted"
       reason := "Z0 core admits inlineFor over ranges; JsonSurface rejects inline for and the fused literalAt source slice is not encoded" },
-    -- G11: extern/CPython boundaries.
+    -- G11: extern/CPython boundaries. The fused declarations are
+    -- source-encoded as Z0 `ExternDecl`s in `ExternDecls`, but their call
+    -- semantics remain the explicit `ExternOracle` boundary rather than a
+    -- discharged model, so the boundary wall rows stay.
     { kind := .externBoundary
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "extern fn leanllvm_json_utf8(b: [*]const u8, n: u64, ungated: c_int) u64;"
       status := "wall"
-      reason := "extern/CPython boundary semantics are not modeled" },
+      reason := "declaration source-encoded as ExternDecl; extern/CPython call semantics remain the explicit ExternOracle boundary" },
     { kind := .externBoundary
       source := "python/src/zigolean_dumps.zig"
       lineAnchor := "extern fn malloc(n: usize) ?*anyopaque;"
@@ -256,7 +259,7 @@ def wallRows : List WallRow :=
       source := "python/src/zigolean_fused_ext.zig"
       lineAnchor := "extern fn zigolean_tiny_materialize(doc: [*]const u8, n: u64) ?*PyObject;"
       status := "wall"
-      reason := "CPython object-boundary semantics are not modeled" },
+      reason := "declaration source-encoded as ExternDecl; CPython object-boundary call semantics remain the explicit ExternOracle boundary" },
     -- G12: missing builtins and unsupported forms.
     { kind := .intFromBool
       source := "python/src/zigolean_dumps.zig"
@@ -359,9 +362,11 @@ theorem wallRows_nonempty : wallRows.length > 0 := by
 
 /-- The wall manifest has 52 rows after the G1/G2 closures and the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte` and
-`sink.numGrammar` source slices; array `@splat` and scalar pointer-field reads
-with compound field assignment are modeled and witnessed, while the containing
-shipped slices remain walled by other unmodeled forms. -/
+`sink.numGrammar` source slices; the fused extern declarations are
+source-encoded as `ExternDecl`s in `ExternDecls` while their boundary
+semantics remain the explicit `ExternOracle` wall, array `@splat` and scalar
+pointer-field reads with compound field assignment are modeled and witnessed,
+while the containing shipped slices remain walled by other unmodeled forms. -/
 theorem wallRows_length : wallRows.length = 52 := by
   decide
 
