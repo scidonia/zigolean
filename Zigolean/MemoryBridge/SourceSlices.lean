@@ -189,12 +189,51 @@ def sourceSlices : List SourceSlice :=
       "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
   , ⟨"python/src/zigolean_dom.zig", "objectHashCached", 1808, 1812,
       "a3554abeb86835392fedc16094c9578bc8e028286147fb24b6d0128a20e26e22",
-      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩ ]
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "max_frames", 109, 109,
+      "3f84e01f2f2edcd0ee1e24fd9f7422d616766647f33132a7ef9a841a7b30cdb0",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "FusedFrame", 1448, 1452,
+      "02722c92f495ba58431a4e91567784659d81c3d6e1f35e57b80b176582023b47",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "key_cache_slots", 1467, 1467,
+      "ff6d689867a626009fa7972f743295f2beed2875c9c4651b69f871d4e6137539",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "key_cache_min_document", 1475, 1475,
+      "f1e27125d0f8822584706711611318fe9d04510fda83f46de015cb43ca39518d",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "KeyCache", 1490, 1497,
+      "4d69c8473b086efbca832d44aaa7f8288660d348cdbee25279d6dec53844e26b",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "init", 1528, 1533,
+      "ba62dbb47a1f3d621d7be555cfd9f56cdf61ce06f847ae423f4ef2c52bc4bb69",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "cacheUsable", 1626, 1630,
+      "58bae2ba0f3dea9ad00e22eea744e37f7b28a3b6013230ea976e36ad3ac37bcd",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "begin", 1738, 1746,
+      "d4656ef15cd8ff48c329df00d64186c71eae25a672bdb7122099f056e93b5c5a",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "beginArray", 1748, 1750,
+      "c798747e3cadc507eafb9f9aa6c0ae28c994f63bce840b78dc98322fd3fc9ecc",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "buildList", 1756, 1758,
+      "233d4cd14be284b8958a136221bb530646ffcc48048b8fe90fc8c5e7dd31b8c3",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+   , ⟨"python/src/zigolean_dom.zig", "buildDict", 1760, 1762,
+       "10c644e1f29f6d7a77f75b03660fe42f7a7099d3e38be9dc5a67a6c14947738f",
+       "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+   , ⟨"python/src/zigolean_dom.zig", "key_cache_max_load", 1468, 1468,
+       "574a7e095222b33644a2c2e86b7c6c05c0fec01e22861f02c8219454c9bee5b2",
+       "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+   , ⟨"python/src/zigolean_dom.zig", "KeyEntry", 1482, 1488,
+       "332b1aec4ea8b19fc31cf2e3f3ed150d67d4e57eacad09275b89c9f43cb97d9f",
+       "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩ ]
 
 theorem sourceSlices_anchored :
     sourceSlices.all (fun s => s.anchoredB) = true := by decide
 
-theorem sourceSlices_nonempty : sourceSlices.length = 53 := by decide
+theorem sourceSlices_nonempty : sourceSlices.length = 66 := by decide
 
 
 end Zigolean.MemoryBridge

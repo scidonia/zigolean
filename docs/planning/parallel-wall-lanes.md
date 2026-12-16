@@ -7,7 +7,7 @@ name, exact row order and content, count theorem, and anchor check:
 - parser source walls: `Zigolean/ParserProof/FusedRefinement/SourceParser.lean`
   (`parserSourceWalls`, 28 rows)
 - builder/input walls: `Zigolean/MemoryBridge/BuilderSourceWalls.lean`
-  (`builderInputWalls`, 30 rows; `builderInputWallZ0Features`, 30 rows)
+  (`builderInputWalls`, 21 rows; `builderInputWallZ0Features`, 21 rows)
 - Z0 source-closure walls: `Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean`
   (`wallRows`, 50 rows)
 
@@ -29,8 +29,8 @@ types live beside each manifest in its `Types.lean`.
 
 | Family module | Rows | Family | Owner lane |
 |---|---:|---|---|
-| `Zigolean/MemoryBridge/BuilderSourceWalls/DomConstructors.lean` | 6 | `zigolean_dom.zig` constructor and encoder helpers | `builder-dom-constructors` |
-| `Zigolean/MemoryBridge/BuilderSourceWalls/DomFused.lean` | 17 | `zigolean_dom.zig` `Fused` methods and `KeyCache` | `builder-dom-fused` |
+| `Zigolean/MemoryBridge/BuilderSourceWalls/DomConstructors.lean` | 3 | `zigolean_dom.zig` constructor and encoder helpers | `builder-dom-constructors` |
+| `Zigolean/MemoryBridge/BuilderSourceWalls/DomFused.lean` | 11 | `zigolean_dom.zig` `Fused` methods and `KeyCache` | `builder-dom-fused` |
 | `Zigolean/MemoryBridge/BuilderSourceWalls/JsonExt.lean` | 6 | `zigolean_json_ext.zig` views, loads and boundary | `builder-json-ext` |
 | `Zigolean/MemoryBridge/BuilderSourceWalls/FusedExt.lean` | 1 | `zigolean_fused_ext.zig` tiny-builder extern | `builder-fused-ext` |
 | `Zigolean/MemoryBridge/BuilderSourceWalls/Types.lean` | — | shared `BuilderSourceWall` | manifest owner |

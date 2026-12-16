@@ -23,7 +23,11 @@ denotations and span-read safety in `Utf8Strict`), `newListFromRefs`
 (`ListOwnership`), `newDictFromRefs` (`DictOwnership`), and
 `Fused.releaseRange`/`Fused.finishValue` (`FusedSourceContracts`, over
 `ReleaseInline`), each pinned in `BuilderSourceContracts`.
-`newUtf8String` and the remaining 30 rows stay walls because their models do not
+`newAsciiString`, `newUnicodeKnown`, `newUnicodeFromCodes` and the Fused
+control rows `init`, `cacheUsable`, `begin`, `beginArray`, `buildList` and
+`buildDict` are now closed by exact pins and source-level contracts in
+`UnicodeSourceContracts` and `FusedControlContracts`. `newUtf8String` and
+the remaining 21 rows stay walls because their models do not
 relate the returned string's contents or transition/loop behavior to the
 pinned body.  The rows below name the remaining missing source features; the
 `builderInputWallZ0Features`
@@ -69,15 +73,25 @@ def closedBuilderOwnershipWalls : List String :=
 theorem closedBuilderOwnershipWalls_count :
     closedBuilderOwnershipWalls.length = 6 := by decide
 
+/-- The nine shipped builder source rows closed by the source contracts in
+`UnicodeSourceContracts` and `FusedControlContracts`. -/
+def closedBuilderUnicodeControlWalls : List String :=
+  ["newAsciiString", "newUnicodeKnown", "newUnicodeFromCodes",
+    "Fused.init", "Fused.cacheUsable", "Fused.begin", "Fused.beginArray",
+    "Fused.buildList", "Fused.buildDict"]
+
+theorem closedBuilderUnicodeControlWalls_count :
+    closedBuilderUnicodeControlWalls.length = 9 := by decide
+
 theorem builderInputWalls_nonempty : builderInputWalls.length > 0 := by
   decide
 
-theorem builderInputWalls_count : builderInputWalls.length = 30 := by
+theorem builderInputWalls_count : builderInputWalls.length = 21 := by
   decide
 
 /-- Exact Z0 source-model features still required by each remaining
 builder/input/parser wall row.  This is the residual feature census reported to
-the parser/source closure lane for the 30 anchored rows still in
+the parser/source closure lane for the 21 anchored rows still in
 `builderInputWalls`, aggregated in exact base order across the per-family
 modules. -/
 def builderInputWallZ0Features : List (String × List String) :=
@@ -91,7 +105,7 @@ theorem builderInputWallZ0Features_cover :
       builderInputWalls.map (fun w => w.symbol) := by decide
 
 theorem builderInputWallZ0Features_count :
-    builderInputWallZ0Features.length = 30 := by decide
+    builderInputWallZ0Features.length = 21 := by decide
 
 /-- Find the first 1-indexed line of `src` containing `anchor`, or `none`. -/
 private def findAnchorLine? (src anchor : String) : Option Nat :=

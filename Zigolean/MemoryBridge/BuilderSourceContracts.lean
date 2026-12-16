@@ -3,7 +3,7 @@ Source-level denotations and memory-safety contracts for the shipped builder
 constructors, the `DocView` buffer deinit, and the `utf8Step` byte scan.
 
 The module states the generic multiplicity-safe raise and allocation helpers,
-pins the twenty exact source-slice texts at elaboration time, and proves each
+pins the thirty-six exact source-slice texts at elaboration time, and proves each
 constructor denotation preserves `Invocation.MultiSafe` (with an explicit
 freshness premise where the C3 post omits freshness).  The list includes the
 twelve original builder pins (seven of whose rows are closed and removed from
@@ -15,8 +15,10 @@ contracts live in `Utf8Strict`, `ListOwnership`, `DictOwnership`,
 `retainCached`, `newNone`, `newTrue` and `newFalse` by relating the pinned
 low-32-bit lane add/alias/wrap store to `Invocation.retainCachedModel` and
 `Invocation.MultiSafe`.  `newUtf8String` remains a wall because its model does
-not relate the returned string's contents to the pinned bytes.  The canonical
-residual Z0 feature census for the remaining 30 rows is
+not relate the returned string's contents to the pinned bytes.  The additional
+pins include the Unicode writer slices and the Fused control slices closed by
+`UnicodeSourceContracts` and `FusedControlContracts`.  The canonical residual
+Z0 feature census for the remaining 21 rows is
 `BuilderSourceWalls.builderInputWallZ0Features`.
 -/
 import Zigolean.MemoryBridge.DictMultiplicity
@@ -210,8 +212,8 @@ theorem allocPost_multiSafe {S : Singletons} {s t : Invocation} {k : PyObject}
 
 /-! ## Exact source-slice text pins -/
 
-/-- The twenty pinned source slices, with their exact inclusive line
-texts.  The `#eval` below reads the working files and fails elaboration on any
+/-- The thirty-six pinned source slices, with their exact inclusive line
+texts. The `#eval` below reads the working files and fails elaboration on any
 mismatch. -/
 def builderSourceSliceTexts : List (String × String × Nat × Nat × String) :=
   [ ("retainCached", "python/src/zigolean_dom.zig", 92, 96,
@@ -254,6 +256,38 @@ def builderSourceSliceTexts : List (String × String × Nat × Nat × String) :=
       "    pub fn finishValue(self: *Fused) Fail!*PyObject {\n        if (self.depth != 0) return error.BadTape;\n        if (self.pending) |e| {\n            self.releaseRange(0, self.stack_len);\n            self.stack_len = 0;\n            return e;\n        }\n        const root = self.root orelse return error.BadTape;\n        self.root = null;\n        return root;\n    }")
   , ("objectHashCached", "python/src/zigolean_dom.zig", 1808, 1812,
       "pub inline fn objectHashCached(o: *PyObject) isize {\n    const s: *const PyASCIIObject = @ptrCast(@alignCast(o));\n    if (s.hash != -1) return s.hash;\n    return PyObject_Hash(o);\n}")
+  , ("max_frames", "python/src/zigolean_dom.zig", 109, 109,
+      "pub const max_frames = 1024;")
+  , ("FusedFrame", "python/src/zigolean_dom.zig", 1448, 1452,
+      "const FusedFrame = struct {\n    is_object: bool,\n    start: usize,\n    failed: bool,\n};")
+   , ("key_cache_slots", "python/src/zigolean_dom.zig", 1467, 1467,
+       "const key_cache_slots = 512;")
+   , ("key_cache_max_load", "python/src/zigolean_dom.zig", 1468, 1468,
+       "const key_cache_max_load = 384;")
+   , ("KeyEntry", "python/src/zigolean_dom.zig", 1482, 1488,
+       "const KeyEntry = struct {\n    /// The member name's bytes in the caller's document, which outlives the\n    /// cache.\n    ptr: [*]const u8,\n    len: u32,\n    obj: *PyObject,\n};")
+  , ("key_cache_min_document", "python/src/zigolean_dom.zig", 1475, 1475,
+      "pub const key_cache_min_document: u64 = 128 * 1024;")
+  , ("KeyCache", "python/src/zigolean_dom.zig", 1490, 1497,
+      "const KeyCache = struct {\n    slots: [key_cache_slots]?KeyEntry,\n    used: u32 = 0,\n    /// Consecutive misses since the last hit, counted only once the table is\n    /// full.\n    miss_streak: u32 = 0,\n    disabled: bool = false,\n};")
+  , ("Fused.init", "python/src/zigolean_dom.zig", 1528, 1533,
+      "    pub fn init(doc_len: u64) Fused {\n        return .{\n            .stack = @constCast(&[_]?*PyObject{}),\n            .cache_enabled = doc_len >= key_cache_min_document,\n        };\n    }")
+  , ("Fused.cacheUsable", "python/src/zigolean_dom.zig", 1626, 1630,
+      "    pub inline fn cacheUsable(self: *const Fused) bool {\n        if (!self.cache_enabled) return false;\n        const cache = self.key_cache orelse return true;\n        return !cache.disabled;\n    }")
+  , ("Fused.begin", "python/src/zigolean_dom.zig", 1738, 1746,
+      "    inline fn begin(self: *Fused, is_object: bool) Fail!void {\n        if (self.depth == max_frames) return error.BadTape;\n        self.frames[self.depth] = .{\n            .is_object = is_object,\n            .start = self.stack_len,\n            .failed = false,\n        };\n        self.depth += 1;\n    }")
+  , ("Fused.beginArray", "python/src/zigolean_dom.zig", 1748, 1750,
+      "    pub inline fn beginArray(self: *Fused) Fail!void {\n        return self.begin(false);\n    }")
+  , ("Fused.buildList", "python/src/zigolean_dom.zig", 1756, 1758,
+      "    inline fn buildList(self: *Fused, start: usize, len: usize) Fail!*PyObject {\n        return newListFromRefs(self.stack[start .. start + len]);\n    }")
+  , ("Fused.buildDict", "python/src/zigolean_dom.zig", 1760, 1762,
+      "    inline fn buildDict(self: *Fused, start: usize, pairs: usize) Fail!*PyObject {\n        return newDictFromRefs(self.stack[start .. start + 2 * pairs]);\n    }")
+  , ("newAsciiString", "python/src/zigolean_dom.zig", 1016, 1031,
+      "pub inline fn newAsciiString(p: [*]const u8, len: usize) Fail!*PyObject {\n    const u = PyUnicode_New(@intCast(len), 0x7F) orelse return error.PyError;\n    if (len != 0) {\n        const base: [*]u8 = @ptrCast(u);\n        const data = base + @sizeOf(PyASCIIObject);\n        if (len <= 16) {\n            // A variable-length `@memcpy` is a compiler-rt call even for one\n            // byte; a short copy is cheaper as stores.\n            var k: usize = 0;\n            while (k < len) : (k += 1) data[k] = p[k];\n        } else {\n            @memcpy(data[0..len], p[0..len]);\n        }\n    }\n    return u;\n}")
+  , ("newUnicodeKnown", "python/src/zigolean_dom.zig", 1065, 1101,
+      "pub fn newUnicodeKnown(p: [*]const u8, byte_len: usize, nchars: usize, maxchar: u32) Fail!*PyObject {\n    const width = unicodeWidth(maxchar);\n    if (width <= 0x7F) return newAsciiString(p, byte_len);\n    const u = PyUnicode_New(@intCast(nchars), width) orelse return error.PyError;\n    if (nchars == 0) return u;\n    const base: [*]u8 = @ptrCast(u);\n    const data = base + @sizeOf(PyCompactUnicodeObject);\n    var i: usize = 0;\n    if (width < 0x100) {\n        var o: usize = 0;\n        while (i < byte_len) {\n            const step = utf8Step(p, i, byte_len);\n            i += step.len;\n            data[o] = @intCast(step.cp & 0xFF);\n            o += 1;\n        }\n    } else if (width < 0x10000) {\n        const units: [*]u16 = @ptrCast(@alignCast(data));\n        var o: usize = 0;\n        while (i < byte_len) {\n            const step = utf8Step(p, i, byte_len);\n            i += step.len;\n            units[o] = @intCast(step.cp & 0xFFFF);\n            o += 1;\n        }\n    } else {\n        const units: [*]u32 = @ptrCast(@alignCast(data));\n        var o: usize = 0;\n        while (i < byte_len) {\n            const step = utf8Step(p, i, byte_len);\n            i += step.len;\n            units[o] = step.cp;\n            o += 1;\n        }\n    }\n    return u;\n}")
+  , ("newUnicodeFromCodes", "python/src/zigolean_dom.zig", 1114, 1145,
+      "pub inline fn newUnicodeFromCodes(codes: [*]const u32, nchars: usize, maxchar: u32) Fail!*PyObject {\n    const width = unicodeWidth(maxchar);\n    const u = PyUnicode_New(@intCast(nchars), if (width == 0) 0x7F else width) orelse\n        return error.PyError;\n    if (nchars == 0) return u;\n    const base: [*]u8 = @ptrCast(u);\n    if (width <= 0x7F) {\n        const data = base + @sizeOf(PyASCIIObject);\n        var o: usize = 0;\n        while (o < nchars) : (o += 1) data[o] = @intCast(codes[o] & 0x7F);\n    } else if (width < 0x100) {\n        // `PyUnicode_New`'s one-byte kind also covers Latin-1, whose data\n        // begins after the compact header.\n        const data = base + @sizeOf(PyCompactUnicodeObject);\n        var o: usize = 0;\n        while (o < nchars) : (o += 1) data[o] = @intCast(codes[o] & 0xFF);\n    } else if (width < 0x10000) {\n        const units: [*]u16 = @ptrCast(@alignCast(base + @sizeOf(PyCompactUnicodeObject)));\n        var o: usize = 0;\n        while (o < nchars) : (o += 1) units[o] = @intCast(codes[o] & 0xFFFF);\n    } else {\n        const units: [*]u32 = @ptrCast(@alignCast(base + @sizeOf(PyCompactUnicodeObject)));\n        // The decoded code points already have the target width.\n        if (nchars <= 16) {\n            var o: usize = 0;\n            while (o < nchars) : (o += 1) units[o] = codes[o];\n        } else {\n            @memcpy(units[0..nchars], codes[0..nchars]);\n        }\n    }\n    return u;\n}")
   ]
 
 private def joinLines : List String → String
@@ -795,7 +829,7 @@ theorem witness_newUtf8String_denotation {S : Singletons} {E : Env}
 
 /-! ## Residual Z0 feature walls
 
-The canonical residual feature census for the remaining 30 wall rows lives in
+The canonical residual feature census for the remaining 21 wall rows lives in
 `BuilderSourceWalls.builderInputWallZ0Features`; this module keeps only the
 source-level semantic contracts above, while `RefcountLane` carries the
 refcount-lane closures.
