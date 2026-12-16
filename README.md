@@ -191,13 +191,14 @@ The geometric means are computed from the recorded per-workload ratios; the
 tabulated medians and per-document rows are in
 [`COMPETITORS.md`](Zigolean/ReleaseFast/Benchmark/COMPETITORS.md).*
 
-## Python package, as a second example
+## Python distribution: zjson
 
-[`python/`](python) builds `zigolean_json`, a CPython 3.12 manylinux extension
-with both directions of the JSON surface:
+The Python distribution lives in [`scidonia/zjson`](https://github.com/scidonia/zjson).
+That repository compiles the CPython extension sources in [`python/src/`](python/src)
+here with the pinned Zig toolchain and publishes the `zjson` package:
 
 ```python
-from zigolean_json import loads, dumps, OPT_INDENT_2
+from zjson import loads, dumps, OPT_INDENT_2
 
 value = loads(b'{"a":[1,true,null]}')       # bytes, bytearray, memoryview or str
 data = dumps(value)                          # compact UTF-8 JSON bytes
@@ -212,10 +213,9 @@ span remains an internal bound of the proof/legacy path. `dumps` supports
 `OPT_NON_STR_KEYS`, `OPT_STRICT_INTEGER`, and adapters for datetime/date/time,
 UUID, enum and dataclass values.
 
-The current wheel is `45ac6fda...`, with 48 wheel tests, 23 dumps tests, a
-510-document conformance suite, UTF-8/escape differentials and a leak/audit
-gate. The wheel is validated but not published to PyPI; platform support is
-CPython 3.12 / manylinux_2_17 / x86-64.
+The wheel packaging, release build, and Python distribution tests live in
+`zjson`; the CPython extension implementation and its development checks remain
+in this repository as the source of the library and its Lean anchors.
 
 Benchmarks are same-process, byte-for-byte inputs. On the real documents used
 for the parser work, public `loads` measured **280.3 MB/s** on NYC 311,
@@ -292,7 +292,7 @@ nix develop --offline -c lake build
 | `Zigolean/JsonSurface` | surface-denotation machine and simulation lemmas |
 | `Zigolean/Writer` | writer contracts, `TapePrefix`/`PrefixDisjoint` vocabulary, and caller proofs |
 | `Zigolean/ReleaseFast` | JSON parser, proof record, differential and benchmark evidence |
-| `python` | CPython 3.12 `zigolean_json` extension, wheel build, tests, and distribution checks |
+| `python` | CPython 3.12 extension implementation (`python/src`), tests, and Lean-anchored development checks; distribution build is in `zjson` |
 | `examples/zig` | Zig kernels used in the examples |
 | `docs/spec/zig-surface.md` | pinned supported Zig surface |
 | `differential`, `perf` | stock-Zig differential and benchmark harnesses |
