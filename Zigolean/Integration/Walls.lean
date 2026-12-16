@@ -10,11 +10,11 @@ kernel-checked figures those modules prove.
 The package records four independent groups:
 
 * parser source closure: `parserSourceWalls` (28 shipped parser-path slices,
-  `Zigolean/ParserProof/FusedRefinement/SourceParser.lean:416,506`) and the
+  `Zigolean/ParserProof/FusedRefinement/SourceParser.lean:412,422`) and the
   Z0 source-closure `wallRows` (50 rows,
-  `Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean:61,366`);
+  `Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean:47,80`);
 * builder/input and memory boundary: `builderInputWalls` (30 rows,
-  `Zigolean/MemoryBridge/BuilderSourceWalls.lean:50,193`), the raw-payload
+  `Zigolean/MemoryBridge/BuilderSourceWalls.lean:48,75`), the raw-payload
   residual list (5 rows, `Zigolean/MemoryBridge/RawPayloadBridge.lean:257,261`),
   and the named memory/input counterexample walls in
   `Zigolean/MemoryBridge/{BoundaryWalls,C3Walls,ParserFrameWall}.lean`;
@@ -65,22 +65,22 @@ obligations that are not closed at the current base.  The source line is the
 declaration line of the named theorem or definition. -/
 def wallLines : List WallLine :=
   [ ⟨"parser-source", "parserSourceWalls",
-      "Zigolean/ParserProof/FusedRefinement/SourceParser.lean", 416,
+      "Zigolean/ParserProof/FusedRefinement/SourceParser.lean", 412,
       "28 shipped parser-path slices outside Z0 denotation"⟩,
     ⟨"parser-source", "parserSourceWalls_count",
-      "Zigolean/ParserProof/FusedRefinement/SourceParser.lean", 506,
+      "Zigolean/ParserProof/FusedRefinement/SourceParser.lean", 422,
       "parser wall manifest cardinality 28"⟩,
     ⟨"z0-source", "wallRows",
-      "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 61,
+      "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 47,
       "50 Z0 feature/source wall rows"⟩,
     ⟨"z0-source", "wallRows_length",
-      "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 366,
+      "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 80,
       "Z0 wall manifest cardinality 50"⟩,
     ⟨"builder-input", "builderInputWalls",
-      "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 50,
+      "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 48,
       "30 shipped builder/input/parser source wall rows"⟩,
     ⟨"builder-input", "builderInputWalls_count",
-      "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 193,
+      "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 75,
       "builder/input wall manifest cardinality 30"⟩,
     ⟨"raw-payload", "rawPayloadResidualWalls",
       "Zigolean/MemoryBridge/RawPayloadBridge.lean", 257,
