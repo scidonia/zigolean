@@ -10,7 +10,7 @@ flowchart LR
   subgraph A["Active closure"]
     C1["C1 parser source closure<br/>31 parser walls · 52 feature walls<br/>41 source pins"]
     C2["C2 encoder source closure<br/>1 wall: float renderer realization<br/>C2c boundary proof landed"]
-    C3["C3 memory closure<br/>40 builder/input walls · 5 raw-payload walls<br/>C3c slice landed"]
+    C3["C3 memory closure<br/>36 builder/input walls · 5 raw-payload walls<br/>C3c slice landed; M2 partial"]
     C6["C6 performance preservation<br/>loads: 53/60 rows ≤ 1.0<br/>C6c dumps parity active"]
   end
   C4["C4 parser and builder refinement<br/>RefinesSource for shipped parser and loads builder<br/>blocked on C1/C2/C3"]

@@ -13,9 +13,12 @@ pinned `python/src/zigolean_dom.zig` slices.  Seven builder constructor and
 helper rows with exact pins and denotations in `BuilderSourceContracts`
 (`newUnsigned`/`newSigned`/`newFloat`, `newEmptyList`/`newEmptyDict`,
 `utf8Step` and `DocView.deinit`) are closed and removed from this manifest.
-`retainCached`, `newNone`, `newTrue`, `newFalse` and `newUtf8String` remain
-walls because their models do not relate the source low-32-bit refcount lane,
-pointer alias and conditional store, or the returned string's contents to the
+The refcount-lane rows (`retainCached`, `newNone`, `newTrue`, `newFalse`) are
+also closed: `RefcountLane` relates the pinned low-32-bit lane add, alias cast,
+conditional store and immortal saturation to `Invocation.retainCachedModel`
+and carries `Invocation.MultiSafe` through the singleton wrappers.
+`newUtf8String` and the remaining rows stay walls because their models do not
+relate the returned string's contents or transition/loop behavior to the
 pinned body.  The rows below name the remaining missing source features; the
 `builderInputWallZ0Features`
 census lists only the features those remaining rows still require, excluding
@@ -39,23 +42,7 @@ structure BuilderSourceWall where
 deriving Repr, DecidableEq
 
 def builderInputWalls : List BuilderSourceWall :=
-  [ ⟨"retainCached", "python/src/zigolean_dom.zig",
-      "pub inline fn retainCached(obj: *PyObject) void {", 92, 96,
-      "pointerAliasCast/wrappingAdd/conditionalLaneStore",
-      "retainCached: pointer alias cast @ptrCast(&obj.ob_refcnt) to *[2]u32, pointer field address, wrapping +% add, conditional lane store and the immortal saturation correspondence; retainCachedModel abstracts the lane update and does not derive it from the pinned body"⟩
-  , ⟨"newNone", "python/src/zigolean_dom.zig",
-      "pub inline fn newNone() Fail!*PyObject {", 970, 973,
-      "externCall/externGlobalAddress/refcountLaneCorrespondence",
-      "newNone: Py_IncRef extern call and _Py_NoneStruct global address; the contract uses retainCachedModel, which does not relate the source low 32-bit lane/wrap conditional store to the returned singleton reference"⟩
-  , ⟨"newTrue", "python/src/zigolean_dom.zig",
-      "pub inline fn newTrue() Fail!*PyObject {", 975, 978,
-      "externCall/externGlobalAddress/refcountLaneCorrespondence",
-      "newTrue: Py_IncRef extern call and _Py_TrueStruct global address; the contract uses retainCachedModel, which does not relate the source low 32-bit lane/wrap conditional store to the returned singleton reference"⟩
-  , ⟨"newFalse", "python/src/zigolean_dom.zig",
-      "pub inline fn newFalse() Fail!*PyObject {", 980, 983,
-      "externCall/externGlobalAddress/refcountLaneCorrespondence",
-      "newFalse: Py_IncRef extern call and _Py_FalseStruct global address; the contract uses retainCachedModel, which does not relate the source low 32-bit lane/wrap conditional store to the returned singleton reference"⟩
-  , ⟨"newBigInt", "python/src/zigolean_dom.zig",
+  [ ⟨"newBigInt", "python/src/zigolean_dom.zig",
       "pub fn newBigInt(doc: [*]const u8, start: u64, len: usize, scratch: *Scratch) Fail!*PyObject {", 1000, 1003,
       "externCall/tryStmt/cStringTransition/pointerString",
       "newBigInt: `try cString` failure propagation, cString scratch ensure/copy/NUL-terminator transition, plus PyLong_FromString extern call and a pointer-to-string content relation; the partial scratch bounds and CPython post do not tie doc/start/len to the returned pointer or model the cString failure branch"⟩
@@ -200,30 +187,26 @@ def builderInputWalls : List BuilderSourceWall :=
       "externBoundary/ABI",
       "zigolean_tiny_materialize: tiny-builder extern boundary called from materializeInner; no exact row for this extern declaration/call contract in the existing parser wall manifest"⟩ ]
 
+/-- The builder/input source wall rows closed after R4c by the refcount-lane
+source contracts in `RefcountLane`. -/
+def closedBuilderSourceWalls : List String :=
+  ["retainCached", "newNone", "newTrue", "newFalse"]
+
+theorem closedBuilderSourceWalls_count :
+    closedBuilderSourceWalls.length = 4 := by decide
+
 theorem builderInputWalls_nonempty : builderInputWalls.length > 0 := by
   decide
 
-theorem builderInputWalls_count : builderInputWalls.length = 40 := by
+theorem builderInputWalls_count : builderInputWalls.length = 36 := by
   decide
 
 /-- Exact Z0 source-model features still required by each remaining
 builder/input/parser wall row.  This is the residual feature census reported to
-the parser/source closure lane for the 40 anchored rows still in
+the parser/source closure lane for the 36 anchored rows still in
 `builderInputWalls`. -/
 def builderInputWallZ0Features : List (String × List String) :=
-  [ ⟨"retainCached",
-      ["pointer-field-address", "extern-struct-layout", "ptr-alias-cast",
-       "wrapping-add", "conditional-lane-store"]⟩
-  , ⟨"newNone",
-      ["extern-call", "extern-global-address",
-       "refcount-lane-correspondence"]⟩
-  , ⟨"newTrue",
-      ["extern-call", "extern-global-address",
-       "refcount-lane-correspondence"]⟩
-  , ⟨"newFalse",
-      ["extern-call", "extern-global-address",
-       "refcount-lane-correspondence"]⟩
-  , ⟨"newBigInt",
+  [ ⟨"newBigInt",
       ["extern-call", "try-stmt", "cString-transition", "scratch-slice",
        "pointer-to-string"]⟩
   , ⟨"newFloatLexeme",
@@ -337,7 +320,7 @@ theorem builderInputWallZ0Features_cover :
       builderInputWalls.map (fun w => w.symbol) := by decide
 
 theorem builderInputWallZ0Features_count :
-    builderInputWallZ0Features.length = 40 := by decide
+    builderInputWallZ0Features.length = 36 := by decide
 
 /-- Find the first 1-indexed line of `src` containing `anchor`, or `none`. -/
 private def findAnchorLine? (src anchor : String) : Option Nat :=

@@ -8,6 +8,8 @@ creation, the sink release/take, and the compact-Unicode extent contract.  The
 report only `propext`, `Classical.choice` and `Quot.sound` (or no axioms).
 -/
 import Zigolean.MemoryBridge.Register
+import Zigolean.MemoryBridge.RefcountLane
+import Zigolean.MemoryBridge.ShippedFaultFreedom
 import Zigolean.MemoryBridge.GrowthWitness
 import Zigolean.CPython.MultiplicityChecks
 import Zigolean.CPython.PrivateChecks

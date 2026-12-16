@@ -39,7 +39,27 @@ memory-safety obligation, not merely reduce counts:
 | Lane | Scope | Completion gate |
 |---|---|---|
 | M1 ParserClosure | Remaining 29 parser source walls and 52 Z0 feature walls | shipped parser source refinement (or exact external walls) |
-| M2 MemoryClosure | 40 builder/input walls, 5 raw-payload/C3 walls, `ParserAdmissible`, `InputOps.Admissible`, `MultiSafe`, C3 bridge | no UAF/double-free/OOB/invalid-free path for shipped `loads`/`dumps`; or exact remaining walls |
+| M2 MemoryClosure | 40 builder/input walls, 5 raw-payload/C3 walls, `ParserAdmissible`, `InputOps.Admissible`, `MultiSafe`, C3 bridge | partial: 36 builder/input walls (4 refcount-lane rows closed in `RefcountLane`), 5 exact raw-payload/C3 walls; `ShippedFaultFreedom` proves the conditional loads-boundary fault-freedom, one-release buffer-token and non-freeability results and the concrete `imageOps` C3 bridge; shipped `materialize` `ParserAdmissible` frame wall open |
 | M3 Integration | C4 parser/builder refinement and C5 `loads_dumps`/`dumps_loads`/memory theorem assembly | kernel-checked end-to-end theorem conditional only on X3-X5 |
+
+## M2 memory-closure evidence
+
+- `RefcountLane`: pinned low-32-bit refcount-lane add, alias cast, wrap store
+  and immortal saturation correspond to `Invocation.retainCachedModel` under
+  `Invocation.MultiSafe` below the all-ones lane saturation boundary
+  (`e.refcnt < 2^32 - 1`; the step up to the all-ones lane is covered, the
+  all-ones non-immortal lane is the explicit saturation wall); closes
+  `retainCached`, `newNone`, `newTrue`, `newFalse` (40 to 36 builder/input
+  source walls).
+- `ShippedFaultFreedom`: a non-Zig input cell and the static empty cell are
+  non-freeable (refused with `foreignFree`); every parser span is readable; a
+  buffer view releases its exact acquired borrow once, restoring the original
+  borrow count, and a second release is refused when that count was zero; the
+  loads boundary preserves cells and well-formedness; `releaseOneAll` cannot
+  over-release; the concrete payload image `imageOps` satisfies
+  `InputOps.Admissible` and the definitionally equivalent seven C3 clauses.
+- Remaining M2 walls: the shipped `ParserAdmissible` frame (N4-IB3), the 36
+  anchored builder/input source rows, and the 5 exact raw-payload/C3 walls
+  (`RawPayloadResidualWall`).
 
 All lanes are remote-only. External X3-X5 remain explicit trust assumptions.
