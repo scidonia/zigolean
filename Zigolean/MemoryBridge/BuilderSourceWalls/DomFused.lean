@@ -8,11 +8,7 @@ set_option autoImplicit false
 namespace Zigolean.MemoryBridge
 
 def builderInputWallsDomFused : List BuilderSourceWall :=
-  [ ⟨"Fused.init", "python/src/zigolean_dom.zig",
-      "pub fn init(doc_len: u64) Fused {", 1528, 1533,
-      "aggregateLayout/methodReceiver",
-      "Fused.init: Fused aggregate construction and document length field; layout not derived from source"⟩
-  , ⟨"Fused.deinit", "python/src/zigolean_dom.zig",
+  [ ⟨"Fused.deinit", "python/src/zigolean_dom.zig",
       "pub fn deinit(self: *Fused) void {", 1551, 1569,
       "methodReceiver/pointerCapture/freeSlice/defer",
       "Fused.deinit: method receiver, optional pointer captures, releaseRange over the stack range, cache slots and root, free of cache/stack/scratch slices, and aggregate layout"⟩
@@ -28,10 +24,6 @@ def builderInputWallsDomFused : List BuilderSourceWall :=
       "fn keyCache(self: *Fused) ?*KeyCache {", 1611, 1621,
       "methodReceiver/optionalPointerCapture",
       "Fused.keyCache: method receiver, conditional optional pointer capture over Fused fields and result optional"⟩
-  , ⟨"Fused.cacheUsable", "python/src/zigolean_dom.zig",
-      "pub inline fn cacheUsable(self: *const Fused) bool {", 1626, 1630,
-      "methodReceiver/optionalCapture",
-      "Fused.cacheUsable: const method receiver, optional pointer capture and cache layout fields"⟩
   , ⟨"Fused.ensure", "python/src/zigolean_dom.zig",
       "fn ensure(self: *Fused, need: usize) Fail!void {", 1642, 1662,
       "methodReceiver/errorUnion/stdMem/allocFree",
@@ -52,22 +44,6 @@ def builderInputWallsDomFused : List BuilderSourceWall :=
       "inline fn push(self: *Fused, value: ?*PyObject) Fail!void {", 1720, 1736,
       "methodReceiver/optionalUnwrap/errorUnion",
       "Fused.push: method receiver, optional argument unwrap, error union, stack/cache slot writes and trap/failure path"⟩
-  , ⟨"Fused.begin", "python/src/zigolean_dom.zig",
-      "inline fn begin(self: *Fused, is_object: bool) Fail!void {", 1738, 1746,
-      "methodReceiver/errorUnion",
-      "Fused.begin: method receiver, error union, stack mark push and nesting-depth write"⟩
-  , ⟨"Fused.beginArray", "python/src/zigolean_dom.zig",
-      "pub inline fn beginArray(self: *Fused) Fail!void {", 1748, 1750,
-      "methodReceiver/errorUnion",
-      "Fused.beginArray: method receiver, error union and delegation to begin"⟩
-  , ⟨"Fused.buildList", "python/src/zigolean_dom.zig",
-      "inline fn buildList(self: *Fused, start: usize, len: usize) Fail!*PyObject {", 1756, 1758,
-      "methodReceiver/errorUnion",
-      "Fused.buildList: method receiver, error union and list construction over the stack range"⟩
-  , ⟨"Fused.buildDict", "python/src/zigolean_dom.zig",
-      "inline fn buildDict(self: *Fused, start: usize, pairs: usize) Fail!*PyObject {", 1760, 1762,
-      "methodReceiver/errorUnion",
-      "Fused.buildDict: method receiver, error union and dict construction over the stack range"⟩
   , ⟨"Fused.end", "python/src/zigolean_dom.zig",
       "inline fn end(self: *Fused, is_object: bool) Fail!void {", 1764, 1782,
       "methodReceiver/optionalCapture/errorUnion",
@@ -78,10 +54,7 @@ def builderInputWallsDomFused : List BuilderSourceWall :=
       "KeyCache: array-of-optional-struct aggregate layout with pointer fields not derived from source; only supplied layout facts or encoded scalar fields would apply"⟩ ]
 
 def builderInputWallZ0FeaturesDomFused : List (String × List String) :=
-  [ ⟨"Fused.init",
-      ["aggregate-layout", "struct-defaults", "undefined-field",
-       "const-cast", "array-literal-address", "method-receiver"]⟩
-  , ⟨"Fused.deinit",
+  [ ⟨"Fused.deinit",
       ["method-receiver", "method-call", "optional-pointer-capture",
        "defer", "extern-call", "free-slice", "for-loop-over-pointer",
        "optional-unwrap"]⟩
@@ -95,9 +68,6 @@ def builderInputWallZ0FeaturesDomFused : List (String × List String) :=
   , ⟨"Fused.keyCache",
       ["method-receiver", "optional-pointer-capture",
        "alloc-slice", "memset", "optional-return"]⟩
-  , ⟨"Fused.cacheUsable",
-      ["method-receiver", "optional-pointer-capture", "orelse-return",
-       "aggregate-layout"]⟩
   , ⟨"Fused.ensure",
       ["method-receiver", "try-stmt",
        "std-math-maxInt", "alloc-slice", "alloc-free", "memcpy",
@@ -113,15 +83,6 @@ def builderInputWallZ0FeaturesDomFused : List (String × List String) :=
   , ⟨"Fused.push",
       ["method-receiver", "method-call", "optional-unwrap",
        "try-catch", "field-store", "extern-call"]⟩
-  , ⟨"Fused.begin",
-      ["method-receiver", "array-field-store",
-       "aggregate-literal"]⟩
-  , ⟨"Fused.beginArray",
-      ["method-receiver", "method-call"]⟩
-  , ⟨"Fused.buildList",
-      ["method-receiver", "slice-range"]⟩
-  , ⟨"Fused.buildDict",
-      ["method-receiver", "slice-range"]⟩
   , ⟨"Fused.end",
       ["method-receiver", "method-call", "optional-pointer-capture",
        "optional-unwrap", "array-field-read", "null-store",

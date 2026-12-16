@@ -13,8 +13,8 @@ The package records four independent groups:
   `Zigolean/ParserProof/FusedRefinement/SourceParser.lean:412,422`) and the
   Z0 source-closure `wallRows` (50 rows,
   `Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean:47,80`);
-* builder/input and memory boundary: `builderInputWalls` (30 rows,
-  `Zigolean/MemoryBridge/BuilderSourceWalls.lean:48,75`), the raw-payload
+* builder/input and memory boundary: `builderInputWalls` (21 rows,
+  `Zigolean/MemoryBridge/BuilderSourceWalls.lean:52,89`), the raw-payload
   residual list (5 rows, `Zigolean/MemoryBridge/RawPayloadBridge.lean:257,261`),
   and the named memory/input counterexample walls in
   `Zigolean/MemoryBridge/{BoundaryWalls,C3Walls,ParserFrameWall}.lean`;
@@ -77,11 +77,11 @@ def wallLines : List WallLine :=
       "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 80,
       "Z0 wall manifest cardinality 50"⟩,
     ⟨"builder-input", "builderInputWalls",
-      "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 48,
-      "30 shipped builder/input/parser source wall rows"⟩,
+      "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 52,
+      "21 shipped builder/input/parser source wall rows"⟩,
     ⟨"builder-input", "builderInputWalls_count",
-      "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 75,
-      "builder/input wall manifest cardinality 30"⟩,
+      "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 89,
+      "builder/input wall manifest cardinality 21"⟩,
     ⟨"raw-payload", "rawPayloadResidualWalls",
       "Zigolean/MemoryBridge/RawPayloadBridge.lean", 257,
       "5 residual raw-payload CPython boundary walls"⟩,
@@ -189,7 +189,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 28, z0Source := 50, builderInput := 30,
+      { parserSource := 28, z0Source := 50, builderInput := 21,
         encoderSource := 22, rawPayload := 5, floatGaps := 6 } := by
   unfold wallCounts
   rw [Zigolean.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -232,7 +232,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 28, z0Source := 50, builderInput := 30,
+    { parserSource := 28, z0Source := 50, builderInput := 21,
       encoderSource := 22, rawPayload := 5, floatGaps := 6 }
   lines_length : wallLines.length = 33
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
@@ -268,9 +268,9 @@ theorem memoryBridge_externalAssumptions_shape :
   · decide
   · exact Zigolean.MemoryBridge.external_statements_nonempty
 
-/-- The exact source slice manifest for the memory bridge has 53 pinned rows. -/
+/-- The exact source slice manifest for the memory bridge has 66 pinned rows. -/
 theorem memoryBridge_sourceSlices_count :
-    Zigolean.MemoryBridge.sourceSlices.length = 53 :=
+    Zigolean.MemoryBridge.sourceSlices.length = 66 :=
   Zigolean.MemoryBridge.sourceSlices_nonempty
 
 end Zigolean.Integration
