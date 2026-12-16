@@ -30,3 +30,16 @@ the explicitly recorded external compiler/CPython/libc boundary.
   non-vacuity, whole-project check and final-byte evidence are required.
 - External layers are not silently assumed proved. The final report must state
   the exact trust boundary.
+
+## Memory-safety closure wave
+
+Executing from `origin/main = d6b45cb`. The objective is to close the shipped-path
+memory-safety obligation, not merely reduce counts:
+
+| Lane | Scope | Completion gate |
+|---|---|---|
+| M1 ParserClosure | Remaining 29 parser source walls and 52 Z0 feature walls | shipped parser source refinement (or exact external walls) |
+| M2 MemoryClosure | 40 builder/input walls, 5 raw-payload/C3 walls, `ParserAdmissible`, `InputOps.Admissible`, `MultiSafe`, C3 bridge | no UAF/double-free/OOB/invalid-free path for shipped `loads`/`dumps`; or exact remaining walls |
+| M3 Integration | C4 parser/builder refinement and C5 `loads_dumps`/`dumps_loads`/memory theorem assembly | kernel-checked end-to-end theorem conditional only on X3-X5 |
+
+All lanes are remote-only. External X3-X5 remain explicit trust assumptions.
