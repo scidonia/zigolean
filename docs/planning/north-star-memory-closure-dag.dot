@@ -1,40 +1,50 @@
 digraph NorthStarMemoryClosure {
-  graph [rankdir=LR, bgcolor="#0b0e13", fontname="Inter", fontcolor="#e6edf5", fontsize=15, pad=0.45, nodesep=0.42, ranksep=0.58, compound=true];
-  node [shape=box, style="rounded,filled", fontname="Inter", fontsize=11, fontcolor="#e6edf5", color="#5b6675", penwidth=1.2, margin="0.16,0.10"];
-  edge [color="#6f7b8c", penwidth=1.0, arrowsize=0.7];
-
-  subgraph cluster_foundation {
-    label="Proved foundation"; fontcolor="#8fb3a0"; color="#2f5a3c"; style="rounded,dashed";
-    E [label="E1-E4\nJSON codec laws", fillcolor="#14361f", color="#39d353"];
-    C [label="C1-C7\nCPython contracts", fillcolor="#14361f", color="#39d353"];
-    P [label="L1 / L2 / L29b\nParser model + classification", fillcolor="#14361f", color="#39d353"];
-    EN [label="D1 / D2 + N1\nEncoder model + float glue", fillcolor="#14361f", color="#39d353"];
-    Z [label="Z0 + M1\nZig semantics + memory model", fillcolor="#14361f", color="#39d353"];
-    M3 [label="M3 Integration\n8 modules; 33-row wall package\nconditional end-to-end", fillcolor="#14361f", color="#39d353"];
+  rankdir=LR; bgcolor="#0b0e13"; fontname="Inter"; fontcolor="#e6edf5"; fontsize=14;
+  node [shape=box, style="rounded,filled", fontname="Inter", fontsize=12, color="#30363d", penwidth=1.2, margin="0.18,0.10"];
+  edge [color="#8b949e", arrowsize=0.7, fontname="Inter", fontsize=10, fontcolor="#8b949e"];
+  subgraph cluster_done { label="Proved / landed"; fontcolor="#3fb950"; color="#173a2a"; style="rounded";
+    E [label="E1-E4 JSON codec laws", fillcolor="#173a2a", color="#3fb950"];
+    C [label="C1-C7 CPython contracts", fillcolor="#173a2a", color="#3fb950"];
+    L [label="L1-L2 + L29b parser model", fillcolor="#173a2a", color="#3fb950"];
+    D [label="D1-D2 + N1 encoder laws", fillcolor="#173a2a", color="#3fb950"];
+    Z [label="Z0 + M1 memory model", fillcolor="#173a2a", color="#3fb950"];
+    M1B [label="M1b policyCheck", fillcolor="#173a2a", color="#3fb950"];
+    M2 [label="M2/M2b/M2c/M2e memory closures", fillcolor="#173a2a", color="#3fb950"];
+    M3 [label="M3 integration package (conditional)", fillcolor="#173a2a", color="#3fb950"];
+    P [label="Parallel wall-manifest split", fillcolor="#173a2a", color="#3fb950"];
   }
-
-  subgraph cluster_closure {
-    label="Remaining closure"; fontcolor="#f0b24a"; color="#6b4a14"; style="rounded,dashed";
-    M1 [label="M1 + M1b landed\nextern/callExtern/addrOf; address-taken bindings\npolicyCheck closed; 28 parser / 52 feature walls; 47 pins", fillcolor="#14361f", color="#39d353"];
-    M1c [label="M1c active\nnext parser/feature wall chunk", fillcolor="#3b2a0b", color="#f0a020", penwidth=1.4];
-    M2c [label="M2c active\nnext builder/input memory wall chunk", fillcolor="#3b2a0b", color="#f0a020", penwidth=1.4];
-    C1 [label="C1 Parser closure\n28 parser / 52 feature walls", fillcolor="#3b2a0b", color="#f0a020", penwidth=1.4];
-    C2 [label="C2 Encoder closure\nfloat-renderer boundary", fillcolor="#3b2a0b", color="#f0a020"];
-    C3 [label="C3 Memory closure\n36 builder/input + 5 raw-payload walls", fillcolor="#3b2a0b", color="#f0a020"];
-    M2 [label="M2 MemoryClosure\n4 refcount rows closed\nconditional fault-freedom", fillcolor="#3b2a0b", color="#f0a020"];
-    C4 [label="C4 Parser/builder refinement\nblocked on C1/C2/C3", fillcolor="#1b2028", color="#7d8794", fontcolor="#aeb7c2"];
-    C5 [label="C5 End-to-end theorem\nloads_dumps / dumps_loads\nunconditional memory safety", fillcolor="#1b2028", color="#7d8794", fontcolor="#aeb7c2"];
+  subgraph cluster_active { label="Active / partial"; fontcolor="#d29922"; color="#3b2a12"; style="rounded";
+    M1F [label="M1f findClose denotation (active)", fillcolor="#3b2a12", color="#d29922"];
+    C1 [label="C1 parser walls 28 / feature 50", fillcolor="#3b2a12", color="#d29922"];
+    C2 [label="C2 float-renderer boundary", fillcolor="#3b2a12", color="#d29922"];
+    C3 [label="C3 builder walls 21 + raw/C3 5", fillcolor="#3b2a12", color="#d29922"];
+    C6 [label="C6 performance residuals", fillcolor="#3b2a12", color="#d29922"];
   }
-
-  subgraph cluster_gates {
-    label="Release gates"; fontcolor="#c6a8ff"; color="#49336f"; style="rounded,dashed";
-    C6 [label="C6 Performance gate\nloads 53/60; dumps residuals", fillcolor="#3b2a0b", color="#f0a020"];
-    C7 [label="C7 External boundary\nX3 Zig compiler / X4 CPython / X5 libc", fillcolor="#241a3a", color="#b18cff"];
-    R [label="Proved memory-safe release\nnot yet achieved", fillcolor="#1b2028", color="#7d8794", fontcolor="#aeb7c2"];
+  subgraph cluster_blocked { label="Blocked / open"; fontcolor="#8b949e"; color="#1b2330"; style="rounded";
+    C4 [label="C4 parser/builder refinement", fillcolor="#1b2330", color="#6e7681"];
+    C5 [label="C5 unconditional memory-safety\n+ loads_dumps / dumps_loads", fillcolor="#1b2330", color="#6e7681"];
+    Z7 [label="Z7 release gate + zjson pin refresh", fillcolor="#1b2330", color="#6e7681"];
   }
-
-  E -> P; E -> EN; C -> M3; P -> M1; P -> C1; P -> C4; EN -> C2; EN -> C4;
-  Z -> M1; Z -> C3; M1 -> M1c; M1 -> C1; M1 -> C4; M2 -> M2c; M2c -> C3;
-  M1c -> C1; C1 -> C4; C2 -> C4; M3 -> C4; M3 -> C5; C4 -> C5; C3 -> C5;
-  C5 -> C6; C5 -> C7; C6 -> R; C7 -> R;
+  subgraph cluster_ext { label="External assumptions"; fontcolor="#a371f7"; color="#2b1b3a"; style="rounded";
+    X3 [label="X3 Zig compiler", fillcolor="#2b1b3a", color="#a371f7"];
+    X4 [label="X4 CPython interpreter", fillcolor="#2b1b3a", color="#a371f7"];
+    X5 [label="X5 libc / allocator / machine", fillcolor="#2b1b3a", color="#a371f7"];
+  }
+  E -> L -> C1;
+  C -> M2;
+  D -> C2;
+  Z -> C3;
+  M1B -> C1;
+  M2 -> M3;
+  M3 -> C4;
+  C1 -> C4;
+  C2 -> C4;
+  C3 -> C4;
+  C4 -> C5;
+  C4 -> Z7;
+  M1F -> C1;
+  C6 -> Z7;
+  X3 -> C4 [style=dashed];
+  X4 -> C4 [style=dashed];
+  X5 -> C4 [style=dashed];
 }

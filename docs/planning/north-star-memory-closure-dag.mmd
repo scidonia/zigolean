@@ -1,61 +1,54 @@
-%%{init: {'theme':'dark','themeVariables':{'background':'#0b0e13','primaryTextColor':'#e6edf5','lineColor':'#8b98a8'}}}%%
 flowchart LR
-  subgraph FOUNDATION["Proved foundation"]
-    E["E1-E4<br/>JSON codec laws"]:::done
-    C["C1-C7<br/>CPython contracts"]:::done
-    P["L1/L2/L29b<br/>Parser model + classification"]:::done
-    EN["D1/D2 + N1<br/>Encoder model + float glue"]:::done
-    Z["Z0 + M1<br/>Zig semantics + memory model"]:::done
-    M3["M3 Integration<br/>8 modules; 33-row wall package<br/>conditional end-to-end"]:::done
+  subgraph DONE["Proved / landed"]
+    E["E1-E4 JSON codec laws"]
+    C["C1-C7 CPython contracts"]
+    L["L1-L2 + L29b parser model"]
+    D["D1-D2 + N1 encoder laws"]
+    Z["Z0 + M1 memory model"]
+    M1B["M1b policyCheck"]
+    M2["M2 / M2b / M2c / M2e memory closures"]
+    M3["M3 integration package (conditional)"]
+    P["Parallel wall-manifest split"]
   end
-
-  subgraph CLOSURE["Remaining closure"]
-    M1["M1 + M1b landed<br/>extern/callExtern/addrOf; address-taken bindings<br/>policyCheck closed; 28 parser / 52 feature walls; 47 pins"]:::done
-    M1c["M1c active<br/>next parser/feature wall chunk"]:::active
-    M2c["M2c active<br/>next builder/input memory wall chunk"]:::active
-    C1["C1 Parser closure<br/>28 parser / 52 feature walls"]:::active
-    C2["C2 Encoder closure<br/>float-renderer boundary"]:::partial
-    C3["C3 Memory closure<br/>36 builder/input + 5 raw-payload walls"]:::partial
-    M2["M2 MemoryClosure<br/>4 refcount rows closed<br/>conditional fault-freedom"]:::partial
-    C4["C4 Parser/builder refinement<br/>blocked on C1/C2/C3"]:::blocked
-    C5["C5 End-to-end theorem<br/>loads_dumps / dumps_loads<br/>unconditional memory safety"]:::blocked
+  subgraph ACTIVE["Active / partial"]
+    M1F["M1f findClose denotation (active)"]
+    C1["C1 parser walls 28 / feature 50"]
+    C2["C2 float-renderer boundary"]
+    C3["C3 builder walls 21 + raw/C3 5"]
+    C6["C6 performance residuals"]
   end
-
-  subgraph GATES["Release gates"]
-    C6["C6 Performance gate<br/>loads 53/60; dumps residuals"]:::partial
-    C7["C7 External boundary<br/>X3 Zig compiler / X4 CPython / X5 libc"]:::external
-    R["Proved memory-safe release<br/>not yet achieved"]:::blocked
+  subgraph BLOCKED["Blocked / open"]
+    C4["C4 parser/builder refinement"]
+    C5["C5 unconditional memory-safety + loads_dumps/dumps_loads"]
+    Z7["Z7 release gate + zjson pin refresh"]
   end
-
-  E --> P
-  E --> EN
-  C --> M3
-  P --> M1
-  P --> C1
-  P --> C4
-  EN --> C2
-  EN --> C4
-  Z --> M1
+  subgraph EXT["External assumptions"]
+    X3["X3 Zig compiler"]
+    X4["X4 CPython interpreter"]
+    X5["X5 libc / allocator / machine"]
+  end
+  E --> L --> C1
+  C --> M2
+  D --> C2
   Z --> C3
-  M1 --> M1c
-  M1 --> C1
-  M1 --> C4
-  M2 --> M2c
-  M2c --> C3
-  M1c --> C1
+  M1B --> C1
+  M2 --> M3
+  M3 --> C4
   C1 --> C4
   C2 --> C4
-  M3 --> C4
-  M3 --> C5
+  C3 --> C4
   C4 --> C5
-  C3 --> C5
-  C5 --> C6
-  C5 --> C7
-  C6 --> R
-  C7 --> R
-
-  classDef done fill:#14361f,stroke:#39d353,color:#e6edf5,stroke-width:1.5px;
-  classDef active fill:#3b2a0b,stroke:#f0a020,color:#e6edf5,stroke-width:1.4px;
-  classDef partial fill:#3b2a0b,stroke:#f0a020,color:#e6edf5,stroke-width:1.0px;
-  classDef blocked fill:#1b2028,stroke:#7d8794,color:#aeb7c2;
-  classDef external fill:#241a3a,stroke:#b18cff,color:#e6edf5;
+  C4 --> Z7
+  M1F --> C1
+  C6 --> Z7
+  X3 -.-> C4
+  X4 -.-> C4
+  X5 -.-> C4
+  classDef done fill:#173a2a,stroke:#3fb950,color:#e6edf3;
+  classDef active fill:#3b2a12,stroke:#d29922,color:#e6edf3;
+  classDef blocked fill:#1b2330,stroke:#6e7681,color:#c9d1d9;
+  classDef external fill:#2b1b3a,stroke:#a371f7,color:#e6edf3;
+  class E,C,L,D,Z,M1B,M2,M3,P done;
+  class M1F,C1,C2,C3,C6 active;
+  class C4,C5,Z7 blocked;
+  class X3,X4,X5 external;
