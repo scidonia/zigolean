@@ -2045,4 +2045,152 @@ theorem tailClose_program_denotation
       · simpa [selfArg, startArg] using hcall
       · simp
 
+/-- A call to the tail-close function of any program with the same layout,
+globals, and `fail`/`tailClose` function identities denotes the tail scan and
+restores the caller's environment and defer stack. -/
+theorem tailCloseFunc_call_denotation
+    (p : Program) (o : ExternOracle)
+    (hlayout : p.layout = parserErrorLayout)
+    (hfunc0 : p.func? 0 = some failFunc)
+    (hfunc1 : p.func? 1 = some tailCloseFunc)
+    (hglob : p.globals = tailCloseGlobals)
+    (pbytes : Nat → UInt8) (n i0 start : Nat)
+    (hn : n + 2 < 2 ^ 64) (hs : start < 2 ^ 64) (hi : i0 < 2 ^ 64)
+    (st : State) (hheap : st.heap = parserDocHeap pbytes n i0)
+    (hnext : st.nextAlloc = 0)
+    (F : Nat) (hF : n + 400 ≤ F) :
+    match tailCloseModel pbytes n start with
+    | some q =>
+        runTask p o F
+            (.call 1 [.singlePtr parserPtr parserTy,
+              .scalar (.int false 64 start)] st) =
+          .run (.ok (.ok tailCloseRetTy (.scalar (.int false 64 q)))
+            { st with heap := parserDocHeap pbytes n i0 })
+    | none =>
+        runTask p o F
+            (.call 1 [.singlePtr parserPtr parserTy,
+              .scalar (.int false 64 start)] st) =
+          .run (.ok (.err tailCloseRetTy refusedCode)
+            { st with heap := tailCloseFailHeap pbytes n i0 }) := by
+  let startArg : Val := .scalar (.int false 64 start)
+  let paramEnv : Env := Env.ofParams tailCloseFunc.params [selfVal, startArg]
+  let entry : State := { st with env := paramEnv, defers := [] }
+  have hentryEq : entry = tlEntryState pbytes n i0 start := by
+    cases st with
+    | mk env heap defers nextAlloc =>
+        simp_all [entry, paramEnv, tlEntryState, tlEntryEnv, tailCloseFunc,
+          Env.ofParams, selfVal, startArg, startVal, initialState]
+  have hbodyMatch := runTlBody p o hlayout hfunc0 hglob pbytes n i0 start
+    hn hs hi (F - 2) (by omega)
+  have hlen : ([selfVal, startArg] : List Val).length =
+      tailCloseFunc.params.length := rfl
+  cases hm : tailCloseModel pbytes n start with
+  | none =>
+      have hb := hbodyMatch
+      rw [hm] at hb
+      rcases hb with ⟨stBody, hrun, hheapBody, hdef, hnextBody⟩
+      have hbody' : runTask p o (F - 2)
+          (.stmt entry tailCloseFunc.body) =
+          .ex (.returned (.err scanErrorTy refusedCode) stBody) := by
+        have hbdy : tailCloseFunc.body = declD := tailCloseFunc_body_eq
+        rw [hbdy, hentryEq]
+        simpa using hrun
+      have hblock : runTask p o (F - 1)
+          (.stmt entry (Stmt.block tailCloseFunc.span tailCloseFunc.body)) =
+          .ex (.returned (.err scanErrorTy refusedCode) stBody) := by
+        have h := sc_stmt_block_returned p o (F - 1) (by omega) entry
+          tailCloseFunc.span tailCloseFunc.body
+          (.err scanErrorTy refusedCode) stBody
+          (by
+            have h' : runTask p o (F - 1 - 1)
+                (.stmt { entry with defers := [] } tailCloseFunc.body) =
+                .ex (.returned (.err scanErrorTy refusedCode) stBody) := by
+              simpa [show F - 1 - 1 = F - 2 by omega, entry]
+                using hbody'
+            exact h')
+          hdef
+        have hstEq : ({ stBody with defers := [] } : State) = stBody := by
+          cases stBody with
+          | mk env heap defers nextAlloc => simp_all
+        simpa [entry, hstEq] using h
+      have hnotret : (.err scanErrorTy refusedCode : Val).hasTy
+          tailCloseFunc.ret = false := by
+        change tyEqD scanErrorTy tailCloseRetTy = false
+        decide
+      have hnotok : (.err scanErrorTy refusedCode : Val).hasTy Ty.u64 = false := by
+        change tyEqD scanErrorTy Ty.u64 = false
+        decide
+      have hcontains : scanErrorCodes.contains refusedCode = true := by decide
+      have hcallRun := sc_call_errorUnion_err p o F (by omega) 1
+        [selfVal, startArg] st tailCloseFunc scanErrorCodes Ty.u64
+        scanErrorTy refusedCode stBody hfunc1 hlen rfl hnotret hnotok
+        hcontains
+        (by
+          have h' : runTask p o (F - 1)
+              (.stmt { st with
+                env := Env.ofParams tailCloseFunc.params [selfVal, startArg],
+                defers := [] }
+                (Stmt.block tailCloseFunc.span tailCloseFunc.body)) =
+              .ex (.returned (.err scanErrorTy refusedCode) stBody) := by
+            simpa [entry] using hblock
+          exact h')
+      have hstate : { stBody with env := st.env, defers := st.defers } =
+          { st with heap := tailCloseFailHeap pbytes n i0 } := by
+        cases st with
+        | mk env heap defers nextAlloc =>
+            simp_all
+      simpa [startArg, hstate, tailCloseFunc, selfVal] using hcallRun
+  | some q =>
+      have hb := hbodyMatch
+      rw [hm] at hb
+      rcases hb with ⟨stBody, hrun, hheapBody, hdef, hnextBody⟩
+      have hbody' : runTask p o (F - 2)
+          (.stmt entry tailCloseFunc.body) =
+          .ex (.returned (.scalar (.int false 64 q)) stBody) := by
+        have hbdy : tailCloseFunc.body = declD := tailCloseFunc_body_eq
+        rw [hbdy, hentryEq]
+        simpa using hrun
+      have hblock : runTask p o (F - 1)
+          (.stmt entry (Stmt.block tailCloseFunc.span tailCloseFunc.body)) =
+          .ex (.returned (.scalar (.int false 64 q)) stBody) := by
+        have h := sc_stmt_block_returned p o (F - 1) (by omega) entry
+          tailCloseFunc.span tailCloseFunc.body
+          (.scalar (.int false 64 q)) stBody
+          (by
+            have h' : runTask p o (F - 1 - 1)
+                (.stmt { entry with defers := [] } tailCloseFunc.body) =
+                .ex (.returned (.scalar (.int false 64 q)) stBody) := by
+              simpa [show F - 1 - 1 = F - 2 by omega, entry]
+                using hbody'
+            exact h')
+          hdef
+        have hstEq : ({ stBody with defers := [] } : State) = stBody := by
+          cases stBody with
+          | mk env heap defers nextAlloc => simp_all
+        simpa [entry, hstEq] using h
+      have hvok : (.scalar (.int false 64 q) : Val).hasTy Ty.u64 = true := by
+        simp [Val.hasTy, Val.ty?, ty_beq_self]
+      have hnotret : (.scalar (.int false 64 q) : Val).hasTy
+          (.errorUnion scanErrorCodes Ty.u64) = false := by
+        change tyEqD Ty.u64 (.errorUnion scanErrorCodes Ty.u64) = false
+        decide
+      have hcallRun := sc_call_errorUnion_ok p o F (by omega) 1
+        [selfVal, startArg] st tailCloseFunc scanErrorCodes Ty.u64
+        (.scalar (.int false 64 q)) stBody hfunc1 hlen rfl hvok hnotret
+        (by
+          have h' : runTask p o (F - 1)
+              (.stmt { st with
+                env := Env.ofParams tailCloseFunc.params [selfVal, startArg],
+                defers := [] }
+                (Stmt.block tailCloseFunc.span tailCloseFunc.body)) =
+              .ex (.returned (.scalar (.int false 64 q)) stBody) := by
+            simpa [entry] using hblock
+          exact h')
+      have hstate : { stBody with env := st.env, defers := st.defers } =
+          { st with heap := parserDocHeap pbytes n i0 } := by
+        cases st with
+        | mk env heap defers nextAlloc =>
+            simp_all
+      simpa [startArg, hstate, tailCloseFunc, selfVal] using hcallRun
+
 end Zigolean.Theory.ZigSubset.SourceClosure

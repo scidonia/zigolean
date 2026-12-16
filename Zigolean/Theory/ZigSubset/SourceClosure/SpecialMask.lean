@@ -372,15 +372,15 @@ theorem specialMask_program_wf :
     specialMaskProgram.wf = true := by
   decide
 
-theorem specialMask_program_denotation (v : Nat → UInt8) :
-    ∃ out st,
-      runRaw specialMaskProgram ExternOracle.never 64 [specialMaskArg v] =
-        .ok out st ∧
-      out = .scalar (.int false 32 (specialMaskModel v)) ∧
-      st = initialState := by
-  let p : Program := specialMaskProgram
-  let o : ExternOracle := ExternOracle.never
-  let f : Func := specialMaskFunc
+private theorem specialMaskFunc_call_aux
+    (p : Program) (o : ExternOracle) (fid : Nat) (f : Func)
+    (hfunc : p.func? fid = some f)
+    (hparams : f.params = specialMaskFunc.params)
+    (hfret : f.ret = specialMaskFunc.ret)
+    (hbody : f.body = specialMaskFunc.body)
+    (v : Nat → UInt8) (st : State) (K : Nat) :
+    runTask p o (K + 64) (.call fid [specialMaskArg v] st) =
+      .run (.ok (.scalar (.int false 32 (specialMaskModel v))) st) := by
   let s : Span := s100
   let arg : Val := specialMaskArg v
   let qlanes : List Val := maskBoolLanes fun i => decide ((v i).toNat = 0x22)
@@ -395,12 +395,12 @@ theorem specialMask_program_denotation (v : Nat → UInt8) :
   let v123 : Val := .vector .bool (maskBoolLanes (maskPred v))
   let result : Val := .scalar (.int false 32 (specialMaskModel v))
   let stP : State :=
-    { initialState with env := Env.ofParams f.params [arg], defers := [] }
+    { st with env := Env.ofParams f.params [arg], defers := [] }
   let st1 : State := { stP with env := ⟨1, v1, .const⟩ :: stP.env }
   let st2 : State := { st1 with env := ⟨2, v2, .const⟩ :: st1.env }
   let st3 : State := { st2 with env := ⟨3, v3, .const⟩ :: st2.env }
   have h0 : Env.lookup stP.env 0 = some ⟨0, arg, .const⟩ := by
-    simp [stP, initialState, Env.ofParams, f, specialMaskFunc, Env.lookup]
+    simp [stP, Env.ofParams, hparams, specialMaskFunc, Env.lookup, arg]
   have h01 : Env.lookup st1.env 0 = some ⟨0, arg, .const⟩ := by
     simp [st1, Env.lookup, h0]
   have h02 : Env.lookup st2.env 0 = some ⟨0, arg, .const⟩ := by
@@ -411,45 +411,43 @@ theorem specialMask_program_denotation (v : Nat → UInt8) :
     simp [st3, st2, Env.lookup]
   have hb3 : Env.lookup st3.env 3 = some ⟨3, v3, .const⟩ := by
     simp [st3, Env.lookup]
-  -- initializers
-  have hinit1 : runTask p o 61 (.expr stP
+  have hinit1 : runTask p o (K + 61) (.expr stP
       (.binop s (.vector 32 .bool) .eq
         (.local s 0 (.vector 32 Ty.u8))
         (.cast s .ascribe (.vector 32 Ty.u8)
           (.builtin s (.vector 32 Ty.u8) .splat [.intLit s Ty.u8 0x22])))) =
       .ev (.ok v1 stP) := by
-    have h := runTask_expr_eqSplat p o s v 0x22 stP 56 h0 (by decide)
+    have h := runTask_expr_eqSplat p o s v 0x22 stP (K + 56) h0 (by decide)
     simpa [v1, qlanes, arg] using h
-  have hinit2 : runTask p o 60 (.expr st1
+  have hinit2 : runTask p o (K + 60) (.expr st1
       (.binop s (.vector 32 .bool) .eq
         (.local s 0 (.vector 32 Ty.u8))
         (.cast s .ascribe (.vector 32 Ty.u8)
           (.builtin s (.vector 32 Ty.u8) .splat [.intLit s Ty.u8 0x5C])))) =
       .ev (.ok v2 st1) := by
-    have h := runTask_expr_eqSplat p o s v 0x5C st1 55 h01 (by decide)
+    have h := runTask_expr_eqSplat p o s v 0x5C st1 (K + 55) h01 (by decide)
     simpa [v2, blanes, arg] using h
-  have hinit3 : runTask p o 59 (.expr st2
+  have hinit3 : runTask p o (K + 59) (.expr st2
       (.binop s (.vector 32 .bool) .lt
         (.local s 0 (.vector 32 Ty.u8))
         (.cast s .ascribe (.vector 32 Ty.u8)
           (.builtin s (.vector 32 Ty.u8) .splat [.intLit s Ty.u8 0x20])))) =
       .ev (.ok v3 st2) := by
-    have h := runTask_expr_ltSplat p o s v 0x20 st2 54 h02 (by decide)
+    have h := runTask_expr_ltSplat p o s v 0x20 st2 (K + 54) h02 (by decide)
     simpa [v3, clanes, arg] using h
-  -- inner OR of qm and bm
-  have hloc1 : runTask p o 55 (.expr st3 (.local s 1 (.vector 32 .bool))) =
+  have hloc1 : runTask p o (K + 55) (.expr st3 (.local s 1 (.vector 32 .bool))) =
       .ev (.ok v1 st3) := by
-    have h := runTask_expr_local p o 54 st3 s 1 (.vector 32 .bool)
+    have h := runTask_expr_local p o (K + 54) st3 s 1 (.vector 32 .bool)
       ⟨1, v1, .const⟩ hb1
     simpa using h
-  have hloc2 : runTask p o 55 (.expr st3 (.local s 2 (.vector 32 .bool))) =
+  have hloc2 : runTask p o (K + 55) (.expr st3 (.local s 2 (.vector 32 .bool))) =
       .ev (.ok v2 st3) := by
-    have h := runTask_expr_local p o 54 st3 s 2 (.vector 32 .bool)
+    have h := runTask_expr_local p o (K + 54) st3 s 2 (.vector 32 .bool)
       ⟨2, v2, .const⟩ hb2
     simpa using h
-  have hloc3 : runTask p o 56 (.expr st3 (.local s 3 (.vector 32 .bool))) =
+  have hloc3 : runTask p o (K + 56) (.expr st3 (.local s 3 (.vector 32 .bool))) =
       .ev (.ok v3 st3) := by
-    have h := runTask_expr_local p o 55 st3 s 3 (.vector 32 .bool)
+    have h := runTask_expr_local p o (K + 55) st3 s 3 (.vector 32 .bool)
       ⟨3, v3, .const⟩ hb3
     simpa using h
   have hlen12 : qlanes.length = blanes.length := by
@@ -467,12 +465,12 @@ theorem specialMask_program_denotation (v : Nat → UInt8) :
       (maskBoolLanes fun i => decide ((v i).toNat = 0x22) ||
         decide ((v i).toNat = 0x5C)) hlen12 hmap12
     simpa [v1, v2, v12] using h
-  have hinner : runTask p o 56 (.expr st3
+  have hinner : runTask p o (K + 56) (.expr st3
       (.binop s (.vector 32 .bool) .bitOr
         (.local s 1 (.vector 32 .bool))
         (.local s 2 (.vector 32 .bool)))) =
       .ev (.ok v12 st3) := by
-    have h := runTask_expr_binop p o 55 st3 s (.vector 32 .bool) .bitOr
+    have h := runTask_expr_binop p o (K + 55) st3 s (.vector 32 .bool) .bitOr
       (.local s 1 (.vector 32 .bool))
       (.local s 2 (.vector 32 .bool))
       v1 v2 v12 hloc1 hloc2 hor12
@@ -495,21 +493,20 @@ theorem specialMask_program_denotation (v : Nat → UInt8) :
         decide ((v i).toNat = 0x5C)) clanes
       (maskBoolLanes (maskPred v)) hlen123 hmap123
     simpa [v12, v3, v123] using h
-  have houter : runTask p o 57 (.expr st3
+  have houter : runTask p o (K + 57) (.expr st3
       (.binop s (.vector 32 .bool) .bitOr
         (.binop s (.vector 32 .bool) .bitOr
           (.local s 1 (.vector 32 .bool))
           (.local s 2 (.vector 32 .bool)))
         (.local s 3 (.vector 32 .bool)))) =
       .ev (.ok v123 st3) := by
-    have h := runTask_expr_binop p o 56 st3 s (.vector 32 .bool) .bitOr
+    have h := runTask_expr_binop p o (K + 56) st3 s (.vector 32 .bool) .bitOr
       (.binop s (.vector 32 .bool) .bitOr
         (.local s 1 (.vector 32 .bool))
         (.local s 2 (.vector 32 .bool)))
       (.local s 3 (.vector 32 .bool))
       v12 v3 v123 hinner hloc3 hor123
     simpa using h
-  -- bitCast evaluation
   have hbits := vectorBoolNat_maskEqLanes v
   have hlenMask : (maskBoolLanes (maskPred v)).length = 32 := by
     simp [maskBoolLanes]
@@ -517,7 +514,7 @@ theorem specialMask_program_denotation (v : Nat → UInt8) :
     have h := evalCast_bitCast_vector_bool 32 (maskBoolLanes (maskPred v))
       (specialMaskModel v) hlenMask hbits
     simpa [v123, result] using h
-  have hretExpr : runTask p o 58 (.expr st3
+  have hretExpr : runTask p o (K + 58) (.expr st3
       (.cast s .bitCast Ty.u32
         (.binop s (.vector 32 .bool) .bitOr
           (.binop s (.vector 32 .bool) .bitOr
@@ -525,9 +522,9 @@ theorem specialMask_program_denotation (v : Nat → UInt8) :
             (.local s 2 (.vector 32 .bool)))
           (.local s 3 (.vector 32 .bool))))) =
       .ev (.ok result st3) := by
-    rw [show (58 : Nat) = 57 + 1 by omega, runTask.eq_def]
+    rw [show K + 58 = (K + 57) + 1 by omega, runTask.eq_def]
     simp [evalThen, TaskRes.asEval, houter, hcastval]
-  have hret : runTask p o 59 (.stmt st3
+  have hret : runTask p o (K + 59) (.stmt st3
       (.ret s
         (.cast s .bitCast Ty.u32
           (.binop s (.vector 32 .bool) .bitOr
@@ -536,7 +533,7 @@ theorem specialMask_program_denotation (v : Nat → UInt8) :
               (.local s 2 (.vector 32 .bool)))
             (.local s 3 (.vector 32 .bool)))))) =
       .ex (.returned result st3) :=
-    runTask_stmt_ret p o 58 st3 s
+    runTask_stmt_ret p o (K + 58) st3 s
       (.cast s .bitCast Ty.u32
         (.binop s (.vector 32 .bool) .bitOr
           (.binop s (.vector 32 .bool) .bitOr
@@ -544,7 +541,6 @@ theorem specialMask_program_denotation (v : Nat → UInt8) :
             (.local s 2 (.vector 32 .bool)))
           (.local s 3 (.vector 32 .bool))))
       result st3 hretExpr
-  -- declarations
   let init1 : Expr :=
     .binop s (.vector 32 .bool) .eq
       (.local s 0 (.vector 32 Ty.u8))
@@ -571,70 +567,101 @@ theorem specialMask_program_denotation (v : Nat → UInt8) :
   let body2 : Stmt := .decl s .const 3 (.vector 32 .bool) init3 body3
   let body1 : Stmt := .decl s .const 2 (.vector 32 .bool) init2 body2
   let body0 : Stmt := .decl s .const 1 (.vector 32 .bool) init1 body1
-  have hdecl3 : runTask p o 60 (.stmt st2
+  have hfbody : f.body = body0 := by
+    rw [hbody]
+    rfl
+  have hdecl3 : runTask p o (K + 60) (.stmt st2
       (.decl s .const 3 (.vector 32 .bool) init3 body3)) =
       .ex (.returned result st3) := by
-    have h := runTask_stmt_decl p o 59 st2 s .const 3 (.vector 32 .bool)
+    have h := runTask_stmt_decl p o (K + 59) st2 s .const 3 (.vector 32 .bool)
       init3 body3 v3 st2 hinit3
     rw [h]
     simpa [st3, body3] using hret
-  have hdecl2 : runTask p o 61 (.stmt st1
+  have hdecl2 : runTask p o (K + 61) (.stmt st1
       (.decl s .const 2 (.vector 32 .bool) init2 body2)) =
       .ex (.returned result st3) := by
-    have h := runTask_stmt_decl p o 60 st1 s .const 2 (.vector 32 .bool)
+    have h := runTask_stmt_decl p o (K + 60) st1 s .const 2 (.vector 32 .bool)
       init2 body2 v2 st1 hinit2
     rw [h]
     simpa [st2, body2] using hdecl3
-  have hdecl1 : runTask p o 62 (.stmt stP
+  have hdecl1 : runTask p o (K + 62) (.stmt stP
       (.decl s .const 1 (.vector 32 .bool) init1 body1)) =
       .ex (.returned result st3) := by
-    have h := runTask_stmt_decl p o 61 stP s .const 1 (.vector 32 .bool)
+    have h := runTask_stmt_decl p o (K + 61) stP s .const 1 (.vector 32 .bool)
       init1 body1 v1 stP hinit1
     rw [h]
     simpa [st1, body1] using hdecl2
   have hdefers : st3.defers = [] := by
     simp [st3, st2, st1, stP]
-  have hblock : runTask p o 63
-      (.stmt stP (.block s f.body)) = .ex (.returned result st3) := by
-    have hb : runTask p o 62 (.stmt { stP with defers := [] } f.body) =
+  have hblock : runTask p o (K + 63)
+      (.stmt stP (.block f.span f.body)) = .ex (.returned result st3) := by
+    have hb : runTask p o (K + 62) (.stmt { stP with defers := [] } f.body) =
         .ex (.returned result st3) := by
       have hd : ({ stP with defers := [] } : State) = stP := by
         simp [stP]
-      rw [hd]
-      have hbodyEq : f.body = body0 := rfl
-      rw [hbodyEq]
+      rw [hd, hfbody]
       exact hdecl1
-    exact runTask_stmt_block_returned p o 61 stP s f.body result st3 hb hdefers
-  have hfunc : p.func? 0 = some f := by
-    simp [p, specialMaskProgram, f, specialMaskFunc, Program.func?]
-  have hlen : [arg].length = f.params.length := by
-    simp [f, specialMaskFunc]
-  have hcallBody : runTask p o 63
-      (.stmt { initialState with env := Env.ofParams f.params [arg], defers := [] }
+    have h := runTask_stmt_block_returned p o (K + 61) stP f.span f.body
+      result st3 hb hdefers
+    rw [show K + 63 = (K + 61) + 2 by omega]
+    exact h
+  have hlen : ([arg] : List Val).length = f.params.length := by
+    rw [hparams]
+    simp [arg, specialMaskFunc]
+  have hcallBody : runTask p o (K + 63)
+      (.stmt { st with env := Env.ofParams f.params [arg], defers := [] }
         (Stmt.block f.span f.body)) = .ex (.returned result st3) := by
-    simpa [stP, f, s, specialMaskFunc] using hblock
+    simpa [stP] using hblock
   have hretTy : result.hasTy f.ret = true := by
+    rw [hfret]
     have hlt := specialMaskModel_lt v
-    simp [result, f, specialMaskFunc, Val.hasTy, Val.ty?, hlt, ty_beq_self]
+    simp [result, specialMaskFunc, Val.hasTy, Val.ty?, hlt, ty_beq_self]
   let finalState : State :=
-    { st3 with env := initialState.env, defers := initialState.defers }
-  have hcall : runTask p o 64 (.call 0 [arg] initialState) =
+    { st3 with env := st.env, defers := st.defers }
+  have hcall : runTask p o (K + 64) (.call fid [arg] st) =
       .run (.ok result finalState) := by
-    exact runTask_call_returned p o 63 0 [arg] initialState f result st3
+    have h := runTask_call_returned p o (K + 63) fid [arg] st f result st3
       hfunc hlen hcallBody hretTy
-  have hfinal : finalState = initialState := by
-    simp [finalState, st3, st2, st1, stP, initialState]
-  have hrun : runRaw specialMaskProgram ExternOracle.never 64 [arg] =
-      .ok result initialState := by
-    have hcall' : runTask specialMaskProgram ExternOracle.never 64
-        (.call 0 [arg] initialState) = .run (.ok result finalState) := by
-      simpa [p, o] using hcall
-    simp only [runRaw, call]
-    change (runTask specialMaskProgram ExternOracle.never 64
-      (.call 0 [arg] initialState)).asRun = .ok result initialState
-    rw [hcall']
-    simp [hfinal, TaskRes.asRun]
-  exact ⟨result, initialState, hrun, rfl, rfl⟩
+    rw [show K + 64 = (K + 63) + 1 by omega]
+    simpa using h
+  have hfinal : finalState = st := by
+    cases st with
+    | mk env heap defers nextAlloc =>
+        simp [finalState, st3, st2, st1, stP]
+  have hres : runTask p o (K + 64) (.call fid [arg] st) =
+      .run (.ok result st) := by
+    rw [hcall, hfinal]
+  simpa [arg, result] using hres
+
+theorem specialMaskFunc_call_denotation
+    (p : Program) (o : ExternOracle) (fid : Nat) (f : Func)
+    (hfunc : p.func? fid = some f)
+    (hparams : f.params = specialMaskFunc.params)
+    (hfret : f.ret = specialMaskFunc.ret)
+    (hbody : f.body = specialMaskFunc.body)
+    (v : Nat → UInt8) (st : State) (F : Nat) (hF : 64 ≤ F) :
+    runTask p o F (.call fid [specialMaskArg v] st) =
+      .run (.ok (.scalar (.int false 32 (specialMaskModel v))) st) := by
+  obtain ⟨K, rfl⟩ : ∃ K, F = K + 64 := ⟨F - 64, by omega⟩
+  exact specialMaskFunc_call_aux p o fid f hfunc hparams hfret hbody v st K
+
+theorem specialMask_program_denotation (v : Nat → UInt8) :
+    ∃ out st,
+      runRaw specialMaskProgram ExternOracle.never 64 [specialMaskArg v] =
+        .ok out st ∧
+      out = .scalar (.int false 32 (specialMaskModel v)) ∧
+      st = initialState := by
+  have hfunc : specialMaskProgram.func? 0 = some specialMaskFunc := by
+    simp [specialMaskProgram, Program.func?, specialMaskFunc]
+  have hcall := specialMaskFunc_call_denotation specialMaskProgram
+    ExternOracle.never 0 specialMaskFunc hfunc rfl rfl rfl v initialState 64
+    (by decide)
+  have hraw : runRaw specialMaskProgram ExternOracle.never 64
+      [specialMaskArg v] =
+      .ok (.scalar (.int false 32 (specialMaskModel v))) initialState := by
+    have h := congrArg TaskRes.asRun hcall
+    simpa [runRaw, call, specialMaskProgram, TaskRes.asRun] using h
+  exact ⟨.scalar (.int false 32 (specialMaskModel v)), initialState, hraw, rfl, rfl⟩
 
 /-! ## Non-vacuity witnesses -/
 
