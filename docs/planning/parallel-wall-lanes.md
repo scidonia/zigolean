@@ -5,7 +5,7 @@ be reduced independently. Each manifest keeps one aggregator with the public
 name, exact row order and content, count theorem, and anchor check:
 
 - parser source walls: `Zigolean/ParserProof/FusedRefinement/SourceParser.lean`
-  (`parserSourceWalls`, 28 rows)
+  (`parserSourceWalls`, 27 rows)
 - builder/input walls: `Zigolean/MemoryBridge/BuilderSourceWalls.lean`
   (`builderInputWalls`, 21 rows; `builderInputWallZ0Features`, 21 rows)
 - Z0 source-closure walls: `Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean`
@@ -19,7 +19,7 @@ types live beside each manifest in its `Types.lean`.
 
 | Family module | Rows | Family | Owner lane |
 |---|---:|---|---|
-| `Zigolean/ParserProof/FusedRefinement/SourceWalls/ParserMethods.lean` | 12 | `Parser.*` entry and methods in `zigolean_fused_ext.zig` | `parser-methods` |
+| `Zigolean/ParserProof/FusedRefinement/SourceWalls/ParserMethods.lean` | 11 | `Parser.*` entry and methods in `zigolean_fused_ext.zig` | `parser-methods` |
 | `Zigolean/ParserProof/FusedRefinement/SourceWalls/FusedEntry.lean` | 3 | `validUtf8`, `materializeInner`, `materialize` | `parser-fused-entry` |
 | `Zigolean/ParserProof/FusedRefinement/SourceWalls/SinkEntry.lean` | 6 | sink table, context, failure, token and adapter entries | `parser-sink-entry` |
 | `Zigolean/ParserProof/FusedRefinement/SourceWalls/SinkWalk.lean` | 7 | sink walk, value loops and scalar walkers | `parser-sink-walk` |

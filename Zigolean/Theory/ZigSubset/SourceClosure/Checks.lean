@@ -26,6 +26,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.WalkLeaves
 import Zigolean.Theory.ZigSubset.SourceClosure.ParserHeap
 import Zigolean.Theory.ZigSubset.SourceClosure.SkipWs
 import Zigolean.Theory.ZigSubset.SourceClosure.TailClose
+import Zigolean.Theory.ZigSubset.SourceClosure.FindClose
 import Zigolean.Theory.ZigSubset.SourceClosure.TinyParser
 import Zigolean.Theory.ZigSubset.SourceClosure.Features
 import Zigolean.Theory.ZigSubset.SourceClosure.FeatureForms
@@ -557,6 +558,13 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms skipWs_program_denotation
 #print axioms tailClose_program_wf
 #print axioms tailClose_program_denotation
+#print axioms findCloseFunc_call_denotation
+#print axioms findClose_program_wf
+#print axioms findClose_program_denotation
+#print axioms witness_findClose_immediate_quote
+#print axioms witness_findClose_escaped_quote
+#print axioms witness_findClose_block_crossing
+#print axioms witness_findClose_tail_refusal
 #print axioms tinyIsRunEnd_program_denotation
 #print axioms tinySkipWs_program_wf
 #print axioms tinySkipWs_program_denotation

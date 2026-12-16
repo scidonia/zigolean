@@ -9,7 +9,7 @@ kernel-checked figures those modules prove.
 
 The package records four independent groups:
 
-* parser source closure: `parserSourceWalls` (28 shipped parser-path slices,
+* parser source closure: `parserSourceWalls` (27 shipped parser-path slices,
   `Zigolean/ParserProof/FusedRefinement/SourceParser.lean:412,422`) and the
   Z0 source-closure `wallRows` (50 rows,
   `Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean:47,80`);
@@ -66,10 +66,10 @@ declaration line of the named theorem or definition. -/
 def wallLines : List WallLine :=
   [ ⟨"parser-source", "parserSourceWalls",
       "Zigolean/ParserProof/FusedRefinement/SourceParser.lean", 412,
-      "28 shipped parser-path slices outside Z0 denotation"⟩,
+      "27 shipped parser-path slices outside Z0 denotation"⟩,
     ⟨"parser-source", "parserSourceWalls_count",
       "Zigolean/ParserProof/FusedRefinement/SourceParser.lean", 422,
-      "parser wall manifest cardinality 28"⟩,
+      "parser wall manifest cardinality 27"⟩,
     ⟨"z0-source", "wallRows",
       "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 47,
       "50 Z0 feature/source wall rows"⟩,
@@ -189,7 +189,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 28, z0Source := 50, builderInput := 21,
+      { parserSource := 27, z0Source := 50, builderInput := 21,
         encoderSource := 22, rawPayload := 5, floatGaps := 6 } := by
   unfold wallCounts
   rw [Zigolean.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -232,7 +232,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 28, z0Source := 50, builderInput := 21,
+    { parserSource := 27, z0Source := 50, builderInput := 21,
       encoderSource := 22, rawPayload := 5, floatGaps := 6 }
   lines_length : wallLines.length = 33
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true

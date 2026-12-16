@@ -15,7 +15,7 @@ slices are source-encoded and denoted over the packed digit-run word and its
 decoded value.
 
 The shipped parser entry and the main parser methods remain walled outside Z0
-denotation; `parserSourceWalls` names 28 parser-path slices (the fused
+denotation; `parserSourceWalls` names 27 parser-path slices (the fused
 entry/parser methods and the remaining sink lexical/walk functions) with their
 working-file anchors and blocking source forms or semantic walls. A slice can
 syntax-encode in the source encoder and still remain walled when Z0 semantics
@@ -415,11 +415,11 @@ def parserSourceWalls : List ParserSourceWall :=
     parserSourceWallsSinkEntry ++
     parserSourceWallsSinkWalk
 
-/-- The parser wall is non-empty and lists the 28 shipped parser-path slices
+/-- The parser wall is non-empty and lists the 27 shipped parser-path slices
 named here. -/
 theorem parserSourceWalls_nonempty : parserSourceWalls.length > 0 := by
   decide
-theorem parserSourceWalls_count : parserSourceWalls.length = 28 := by
+theorem parserSourceWalls_count : parserSourceWalls.length = 27 := by
   decide
 
 -- Every parser wall anchor occurs verbatim in its working file.
