@@ -14,10 +14,12 @@ buffer with `n+16 < 2^64`.  The fused parser's `digitRun` and `digitValue`
 slices are source-encoded and denoted over the packed digit-run word and its
 decoded value.
 
-The shipped parser entry and the main parser methods remain outside the source
-encoder and the Z0 subset; `parserSourceWalls` names 29 unencoded parser-path
-slices (the fused entry/parser methods and the remaining sink lexical/walk
-functions) with their working-file anchors and blocking source forms.  The
+The shipped parser entry and the main parser methods remain walled outside Z0
+denotation; `parserSourceWalls` names 29 parser-path slices (the fused
+entry/parser methods and the remaining sink lexical/walk functions) with their
+working-file anchors and blocking source forms or semantic walls. A slice can
+syntax-encode in the source encoder and still remain walled when Z0 semantics
+cannot express its boundary behavior.  The
 shipped `sink.neLit` slice is source-encoded and denoted over an initialized
 eight-byte buffer and eight-byte `ei` target.  The shipped `sink.utf8TailComplete`,
 `sink.rejectOf`, `isAscii`, and `shortUtf8` slices are source-encoded from their
@@ -343,7 +345,8 @@ theorem walkLeafSourceRefinement :
    fun reason offset hr ho =>
      walkLimitFile_program_denotation reason offset hr ho⟩
 
-/-- One unencoded parser source slice and its exact blocking source form. -/
+/-- One parser source slice outside Z0 denotation, with its exact blocking
+source form or semantic wall. -/
 structure ParserSourceWall where
   symbol : String
   source : String
@@ -352,8 +355,8 @@ structure ParserSourceWall where
   reason : String
 deriving Repr, DecidableEq
 
-/-- The parser entry and method slices outside the source subset, each with
-the exact source anchor that blocks encoding or Z0 denotation. -/
+/-- The parser entry and method slices outside Z0 denotation, each with the
+exact source anchor and the source or semantic blocker. -/
 def parserSourceWalls : List ParserSourceWall :=
   [ ⟨"Parser.run", "python/src/zigolean_fused_ext.zig",
       "fn run(self: *Parser) ScanError!void {", "errorSetUnionSource",
@@ -369,7 +372,7 @@ def parserSourceWalls : List ParserSourceWall :=
       "try, recursive parser/sink method calls, optional pointer captures, and key-cache calls are not modeled"⟩,
     ⟨"Parser.policyCheck", "python/src/zigolean_fused_ext.zig",
       "fn policyCheck(self: *Parser, body_start: u64, close: u64, body_high: bool) ScanError!void {", "externBoundary",
-      "the extern body-scan call and its out-parameter oracle effects are not modeled"⟩,
+      "source parses and encodes to Z0 ExternDecl/callExtern/addrOf, but the extern writes the nc/sur out-parameters through pointers to address-of locals; Z0 addrOf copies a scalar local into a fresh heap cell and ExternOracle returns a value and heap (or error) without updating the local environment, so it cannot update the local bindings read by body_start + nc after the call"⟩,
     ⟨"Parser.codeBuf", "python/src/zigolean_fused_ext.zig",
       "fn codeBuf(self: *Parser, need: usize) Fail![]u32 {", "errorSetUnionSource",
       "the Scratch.ensure method call, @sizeOf, @alignCast and slice return are not modeled"⟩,
