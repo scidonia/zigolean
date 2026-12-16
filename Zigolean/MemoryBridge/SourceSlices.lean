@@ -168,11 +168,33 @@ def sourceSlices : List SourceSlice :=
       "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
   , ⟨"python/src/zigolean_json_ext.zig", "deinit", 929, 931,
       "31c3e160c0ba17ff127d826b00a0888890a4c1793c696290d0f7910392ad0fb0",
-      "a4531b12a0c49e0e0804ba6a618641e4f33cc0b3c89829d628b4ef36fbc0bb11", 4833⟩ ]
+      "a4531b12a0c49e0e0804ba6a618641e4f33cc0b3c89829d628b4ef36fbc0bb11", 4833⟩
+  , ⟨"python/src/zigolean_dom.zig", "utf8StepStrict", 1162, 1200,
+      "87f03a4cdf9b346253691a3e8ccc0ac6b405e65120bde22ef69f8a47ca274997",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "scanUtf8Body", 1210, 1222,
+      "7adf0c99b428051a66bf37f016715b44d85d2445bdd9825f7b510ca84e2339ee",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "newListFromRefs", 1383, 1397,
+      "69a389ef4a0a995d3189f82e41a13bb89c42bcd8d9e41ec63a5a8ad205fea7cf",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "release", 1370, 1374,
+      "208552e616ade5aaebc6cc5bd75b21d7db1d635dcc80fcc637dc72a7c9ede53c",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "releaseRange", 1632, 1640,
+      "3799a5f7fb7bf5a943f958883a7c9dce4ca97c673a77c6edf3eeaab4d2cf100d",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "finishValue", 1794, 1804,
+      "0f0f19a3415659f3ed0e737bd32b951fd5a451e83427a87dfa72e73ef3d1776a",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩
+  , ⟨"python/src/zigolean_dom.zig", "objectHashCached", 1808, 1812,
+      "a3554abeb86835392fedc16094c9578bc8e028286147fb24b6d0128a20e26e22",
+      "b8f709fdbeb21944eaa842bbf82d2c666daef51191d9cd21a8ed019341072d78", 1812⟩ ]
 
 theorem sourceSlices_anchored :
     sourceSlices.all (fun s => s.anchoredB) = true := by decide
 
-theorem sourceSlices_nonempty : sourceSlices.length = 46 := by decide
+theorem sourceSlices_nonempty : sourceSlices.length = 53 := by decide
+
 
 end Zigolean.MemoryBridge

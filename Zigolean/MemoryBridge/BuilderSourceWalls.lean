@@ -17,7 +17,13 @@ The refcount-lane rows (`retainCached`, `newNone`, `newTrue`, `newFalse`) are
 also closed: `RefcountLane` relates the pinned low-32-bit lane add, alias cast,
 conditional store and immortal saturation to `Invocation.retainCachedModel`
 and carries `Invocation.MultiSafe` through the singleton wrappers.
-`newUtf8String` and the remaining rows stay walls because their models do not
+The builder source contracts close six more rows and remove them from this
+manifest: `utf8StepStrict` and `scanUtf8Body` (strict UTF-8 step and body-scan
+denotations and span-read safety in `Utf8Strict`), `newListFromRefs`
+(`ListOwnership`), `newDictFromRefs` (`DictOwnership`), and
+`Fused.releaseRange`/`Fused.finishValue` (`FusedSourceContracts`, over
+`ReleaseInline`), each pinned in `BuilderSourceContracts`.
+`newUtf8String` and the remaining 30 rows stay walls because their models do not
 relate the returned string's contents or transition/loop behavior to the
 pinned body.  The rows below name the remaining missing source features; the
 `builderInputWallZ0Features`
@@ -66,22 +72,6 @@ def builderInputWalls : List BuilderSourceWall :=
       "pub inline fn newUnicodeFromCodes(codes: [*]const u32, nchars: usize, maxchar: u32) Fail!*PyObject {", 1114, 1145,
       "externCall/unicodeWriteLoop/unicodeStorageLayout/alignCast/memcpy",
       "newUnicodeFromCodes: PyUnicode_New extern call, code-array pointer reads, width-dependent masking, pointer/alignment casts and @memcpy; no exact content denotation from codes/nchars/maxchar or allocation-to-storage correspondence"⟩
-  , ⟨"newListFromRefs", "python/src/zigolean_dom.zig",
-      "pub inline fn newListFromRefs(items: []const ?*PyObject) Fail!*PyObject {", 1383, 1397,
-      "externCall/listLayout/alignCast/slotStore",
-      "newListFromRefs: PyList_New extern call, PyListObject.ob_item layout and slot extent, @ptrCast(@alignCast(list)), optional unwrap of ob_item and slot stores/@memcpy over the runtime item list; no PyListObject storage model in C1d feature forms"⟩
-  , ⟨"newDictFromRefs", "python/src/zigolean_dom.zig",
-      "pub inline fn newDictFromRefs(items: []?*PyObject) Fail!*PyObject {", 1402, 1430,
-      "externCall/hashCacheLayout/itemSlotClear/hashFailureBranch",
-      "newDictFromRefs: pairs=items.len/2 and optional unwrap of item slots, objectHashCached/PyObject_Hash and its hash==-1 failure branch, _PyDict_NewPresized, _PyDict_SetItem_KnownHash, release/_PyDealloc and item-slot clearing; DictMultiplicity supplies pair frames and loop composition but no exact source denotation composes hash failure, slot clearing or failure ownership into one theorem"⟩
-  , ⟨"utf8StepStrict", "python/src/zigolean_dom.zig",
-      "pub inline fn utf8StepStrict(p: [*]const u8, i: usize, end: usize) ?Utf8Step {", 1162, 1200,
-      "optionalReturnWrap/pointerLoads/bitwiseOps",
-      "utf8StepStrict: optional return of a non-optional struct literal (the C1d optional form adds null and orelse but not the child-to-optional return coercion), switch range assignment, pointer loads/indexing, bitwise masks and bounded loop"⟩
-  , ⟨"scanUtf8Body", "python/src/zigolean_dom.zig",
-      "pub inline fn scanUtf8Body(p: [*]const u8, len: usize) Utf8Body {", 1210, 1222,
-      "optionalOrelseEarlyReturn/pointerLoads/recordReturn",
-      "scanUtf8Body: `utf8StepStrict(...) orelse return .{ ... }` needs an early-return operand inside orelse (C1d adds value orelse only), plus record return of Utf8Body and pointer-indexed loop state"⟩
   , ⟨"Fused.init", "python/src/zigolean_dom.zig",
       "pub fn init(doc_len: u64) Fused {", 1528, 1533,
       "aggregateLayout/methodReceiver",
@@ -106,10 +96,6 @@ def builderInputWalls : List BuilderSourceWall :=
       "pub inline fn cacheUsable(self: *const Fused) bool {", 1626, 1630,
       "methodReceiver/optionalCapture",
       "Fused.cacheUsable: const method receiver, optional pointer capture and cache layout fields"⟩
-  , ⟨"Fused.releaseRange", "python/src/zigolean_dom.zig",
-      "fn releaseRange(self: *Fused, start: usize, len: usize) void {", 1632, 1640,
-      "methodReceiver/sliceFor/pointerIndexedOptional",
-      "Fused.releaseRange: method receiver, for over stack slice, pointer-indexed optional stack slots and retain/release calls"⟩
   , ⟨"Fused.ensure", "python/src/zigolean_dom.zig",
       "fn ensure(self: *Fused, need: usize) Fail!void {", 1642, 1662,
       "methodReceiver/errorUnion/stdMem/allocFree",
@@ -150,10 +136,6 @@ def builderInputWalls : List BuilderSourceWall :=
       "inline fn end(self: *Fused, is_object: bool) Fail!void {", 1764, 1782,
       "methodReceiver/optionalCapture/errorUnion",
       "Fused.end: method receiver, optional pointer captures, error unions, stack range releases and aggregate result writes"⟩
-  , ⟨"Fused.finishValue", "python/src/zigolean_dom.zig",
-      "pub fn finishValue(self: *Fused) Fail!*PyObject {", 1794, 1804,
-      "methodReceiver/optionalCapture/errorUnion",
-      "Fused.finishValue: method receiver, optional pointer capture, error union, pending-root commit and result return"⟩
   , ⟨"KeyCache", "python/src/zigolean_dom.zig",
       "const KeyCache = struct {", 1490, 1497,
       "aggregateLayout/pointerFields",
@@ -195,15 +177,25 @@ def closedBuilderSourceWalls : List String :=
 theorem closedBuilderSourceWalls_count :
     closedBuilderSourceWalls.length = 4 := by decide
 
+/-- The six shipped builder source rows closed by the source contracts in
+`Utf8Strict`, `ListOwnership`, `DictOwnership`, `ReleaseInline` and
+`FusedSourceContracts`. -/
+def closedBuilderOwnershipWalls : List String :=
+  ["utf8StepStrict", "scanUtf8Body", "newListFromRefs", "newDictFromRefs",
+    "Fused.releaseRange", "Fused.finishValue"]
+
+theorem closedBuilderOwnershipWalls_count :
+    closedBuilderOwnershipWalls.length = 6 := by decide
+
 theorem builderInputWalls_nonempty : builderInputWalls.length > 0 := by
   decide
 
-theorem builderInputWalls_count : builderInputWalls.length = 36 := by
+theorem builderInputWalls_count : builderInputWalls.length = 30 := by
   decide
 
 /-- Exact Z0 source-model features still required by each remaining
 builder/input/parser wall row.  This is the residual feature census reported to
-the parser/source closure lane for the 36 anchored rows still in
+the parser/source closure lane for the 30 anchored rows still in
 `builderInputWalls`. -/
 def builderInputWallZ0Features : List (String × List String) :=
   [ ⟨"newBigInt",
@@ -224,19 +216,6 @@ def builderInputWallZ0Features : List (String × List String) :=
       ["extern-call", "orelse-early-return", "unicode-write-loop",
        "unicode-storage-layout", "ptr-cast", "align-cast", "size-of",
        "memcpy"]⟩
-  , ⟨"newListFromRefs",
-      ["extern-call", "orelse-early-return", "list-layout", "ptr-cast",
-       "align-cast", "memcpy", "optional-unwrap", "slot-store"]⟩
-  , ⟨"newDictFromRefs",
-      ["extern-call", "orelse-early-return", "hash-cache-layout",
-       "item-slot-clear", "hash-failure-branch", "optional-unwrap",
-       "setitem-failure-ownership", "dict-loop-transition"]⟩
-  , ⟨"utf8StepStrict",
-      ["optional-return-wrap", "switch-range-assign", "while-loop",
-       "pointer-load", "bitwise-ops"]⟩
-  , ⟨"scanUtf8Body",
-      ["optional-orelse-early-return", "while-loop", "optional-unwrap",
-       "record-literal", "if-return"]⟩
   , ⟨"Fused.init",
       ["aggregate-layout", "struct-defaults", "undefined-field",
        "const-cast", "array-literal-address", "method-receiver"]⟩
@@ -257,10 +236,6 @@ def builderInputWallZ0Features : List (String × List String) :=
   , ⟨"Fused.cacheUsable",
       ["method-receiver", "optional-pointer-capture", "orelse-return",
        "aggregate-layout"]⟩
-  , ⟨"Fused.releaseRange",
-      ["method-receiver", "while-loop", "optional-pointer-capture",
-       "slice-stack-index", "optional-unwrap", "extern-call",
-       "null-store"]⟩
   , ⟨"Fused.ensure",
       ["method-receiver", "try-stmt",
        "std-math-maxInt", "alloc-slice", "alloc-free", "memcpy",
@@ -289,9 +264,6 @@ def builderInputWallZ0Features : List (String × List String) :=
       ["method-receiver", "method-call", "optional-pointer-capture",
        "optional-unwrap", "array-field-read", "null-store",
        "try-stmt"]⟩
-  , ⟨"Fused.finishValue",
-      ["method-receiver", "method-call", "optional-pointer-capture",
-       "optional-unwrap", "field-store"]⟩
   , ⟨"KeyCache",
       ["aggregate-layout", "optional-array-field", "pointer-fields"]⟩
   , ⟨"Py_buffer",
@@ -320,7 +292,7 @@ theorem builderInputWallZ0Features_cover :
       builderInputWalls.map (fun w => w.symbol) := by decide
 
 theorem builderInputWallZ0Features_count :
-    builderInputWallZ0Features.length = 36 := by decide
+    builderInputWallZ0Features.length = 30 := by decide
 
 /-- Find the first 1-indexed line of `src` containing `anchor`, or `none`. -/
 private def findAnchorLine? (src anchor : String) : Option Nat :=

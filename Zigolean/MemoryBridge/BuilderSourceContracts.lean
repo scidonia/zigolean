@@ -3,15 +3,20 @@ Source-level denotations and memory-safety contracts for the shipped builder
 constructors, the `DocView` buffer deinit, and the `utf8Step` byte scan.
 
 The module states the generic multiplicity-safe raise and allocation helpers,
-pins the twelve exact source-slice texts at elaboration time, and proves each
+pins the twenty exact source-slice texts at elaboration time, and proves each
 constructor denotation preserves `Invocation.MultiSafe` (with an explicit
-freshness premise where the C3 post omits freshness).  Seven of those rows are
-closed and removed from `BuilderSourceWalls.builderInputWalls`; `RefcountLane`
-closes `retainCached`, `newNone`, `newTrue` and `newFalse` by relating the
-pinned low-32-bit lane add/alias/wrap store to `Invocation.retainCachedModel`
-and `Invocation.MultiSafe`.  `newUtf8String` remains a wall because its model
-does not relate the returned string's contents to the pinned bytes.  The
-canonical residual Z0 feature census for the remaining 36 rows is
+freshness premise where the C3 post omits freshness).  The list includes the
+twelve original builder pins (seven of whose rows are closed and removed from
+`BuilderSourceWalls.builderInputWalls`), plus eight pins for `utf8StepStrict`,
+`scanUtf8Body`, `newListFromRefs`, `newDictFromRefs`, `release`,
+`Fused.releaseRange`, `Fused.finishValue` and `objectHashCached`, whose source
+contracts live in `Utf8Strict`, `ListOwnership`, `DictOwnership`,
+`ReleaseInline` and `FusedSourceContracts`.  `RefcountLane` closes
+`retainCached`, `newNone`, `newTrue` and `newFalse` by relating the pinned
+low-32-bit lane add/alias/wrap store to `Invocation.retainCachedModel` and
+`Invocation.MultiSafe`.  `newUtf8String` remains a wall because its model does
+not relate the returned string's contents to the pinned bytes.  The canonical
+residual Z0 feature census for the remaining 30 rows is
 `BuilderSourceWalls.builderInputWallZ0Features`.
 -/
 import Zigolean.MemoryBridge.DictMultiplicity
@@ -205,7 +210,7 @@ theorem allocPost_multiSafe {S : Singletons} {s t : Invocation} {k : PyObject}
 
 /-! ## Exact source-slice text pins -/
 
-/-- The twelve newly pinned source slices, with their exact inclusive line
+/-- The twenty pinned source slices, with their exact inclusive line
 texts.  The `#eval` below reads the working files and fails elaboration on any
 mismatch. -/
 def builderSourceSliceTexts : List (String × String × Nat × Nat × String) :=
@@ -233,6 +238,22 @@ def builderSourceSliceTexts : List (String × String × Nat × Nat × String) :=
       "inline fn utf8Step(p: [*]const u8, i: usize, len: usize) Utf8Step {\n    const sl = utf8SeqLen(p[i]);\n    if (i + sl > len) return .{ .cp = 0, .len = 1 };\n    return .{ .cp = utf8SeqCp(p + i), .len = sl };\n}")
   , ("DocView.deinit", "python/src/zigolean_json_ext.zig", 929, 931,
       "    fn deinit(self: *DocView) void {\n        if (self.buffer) |*b| PyBuffer_Release(b);\n    }")
+  , ("utf8StepStrict", "python/src/zigolean_dom.zig", 1162, 1200,
+      "pub inline fn utf8StepStrict(p: [*]const u8, i: usize, end: usize) ?Utf8Step {\n    if (i >= end) return null;\n    const c = p[i];\n    if (c < 0x80) return .{ .cp = c, .len = 1 };\n    var need: usize = 0;\n    var lo: u8 = 0x80;\n    var hi: u8 = 0xBF;\n    switch (c) {\n        0xC2...0xDF => need = 2,\n        0xE0 => {\n            need = 3;\n            lo = 0xA0;\n        },\n        0xE1...0xEC => need = 3,\n        0xED => {\n            need = 3;\n            hi = 0x9F;\n        },\n        0xEE...0xEF => need = 3,\n        0xF0 => {\n            need = 4;\n            lo = 0x90;\n        },\n        0xF1...0xF3 => need = 4,\n        0xF4 => {\n            need = 4;\n            hi = 0x8F;\n        },\n        else => return null,\n    }\n    if (i + need > end) return null;\n    const second = p[i + 1];\n    if (second < lo or second > hi) return null;\n    var k: usize = 2;\n    while (k < need) : (k += 1) {\n        if ((p[i + k] & 0xC0) != 0x80) return null;\n    }\n    return .{ .cp = utf8SeqCp(p + i), .len = need };\n}")
+  , ("scanUtf8Body", "python/src/zigolean_dom.zig", 1210, 1222,
+      "pub inline fn scanUtf8Body(p: [*]const u8, len: usize) Utf8Body {\n    var nchars: usize = 0;\n    var maxchar: u32 = 0;\n    var i: usize = 0;\n    while (i < len) {\n        const step = utf8StepStrict(p, i, len) orelse\n            return .{ .nchars = 0, .maxchar = 0, .ok = false };\n        i += step.len;\n        nchars += 1;\n        if (step.cp > maxchar) maxchar = step.cp;\n    }\n    return .{ .nchars = nchars, .maxchar = maxchar, .ok = true };\n}")
+  , ("newListFromRefs", "python/src/zigolean_dom.zig", 1383, 1397,
+      "pub inline fn newListFromRefs(items: []const ?*PyObject) Fail!*PyObject {\n    const list = PyList_New(@intCast(items.len)) orelse return error.PyError;\n    if (items.len != 0) {\n        const lp: *PyListObject = @ptrCast(@alignCast(list));\n        if (items.len == 1) {\n            lp.ob_item.?[0] = items[0];\n        } else if (items.len <= 8) {\n            var j: usize = 0;\n            while (j < items.len) : (j += 1) lp.ob_item.?[j] = items[j];\n        } else {\n            @memcpy(lp.ob_item.?[0..items.len], items);\n        }\n    }\n    return list;\n}")
+  , ("newDictFromRefs", "python/src/zigolean_dom.zig", 1402, 1430,
+      "pub inline fn newDictFromRefs(items: []?*PyObject) Fail!*PyObject {\n    const pairs = items.len / 2;\n    const dict = if (pairs == 0)\n        (PyDict_New() orelse return error.PyError)\n    else\n        (_PyDict_NewPresized(@intCast(pairs)) orelse return error.PyError);\n\n    var p: usize = 0;\n    while (p < pairs) : (p += 1) {\n        const ki = 2 * p;\n        const vi = ki + 1;\n        const kobj = items[ki].?;\n        const vobj = items[vi].?;\n        const hash = objectHashCached(kobj);\n        if (hash == -1) {\n            Py_DecRef(dict);\n            return error.PyError;\n        }\n        if (_PyDict_SetItem_KnownHash(dict, kobj, vobj, hash) != 0) {\n            Py_DecRef(dict);\n            return error.PyError;\n        }\n        release(kobj);\n        items[ki] = null;\n        release(vobj);\n        items[vi] = null;\n    }\n    return dict;\n}")
+  , ("release", "python/src/zigolean_dom.zig", 1370, 1374,
+      "pub inline fn release(o: *PyObject) void {\n    if (@as(i32, @truncate(o.ob_refcnt)) < 0) return;\n    o.ob_refcnt -= 1;\n    if (o.ob_refcnt == 0) _Py_Dealloc(o);\n}")
+  , ("Fused.releaseRange", "python/src/zigolean_dom.zig", 1632, 1640,
+      "    fn releaseRange(self: *Fused, start: usize, len: usize) void {\n        var i = start;\n        while (i < start + len) : (i += 1) {\n            if (self.stack[i]) |o| {\n                release(o);\n                self.stack[i] = null;\n            }\n        }\n    }")
+  , ("Fused.finishValue", "python/src/zigolean_dom.zig", 1794, 1804,
+      "    pub fn finishValue(self: *Fused) Fail!*PyObject {\n        if (self.depth != 0) return error.BadTape;\n        if (self.pending) |e| {\n            self.releaseRange(0, self.stack_len);\n            self.stack_len = 0;\n            return e;\n        }\n        const root = self.root orelse return error.BadTape;\n        self.root = null;\n        return root;\n    }")
+  , ("objectHashCached", "python/src/zigolean_dom.zig", 1808, 1812,
+      "pub inline fn objectHashCached(o: *PyObject) isize {\n    const s: *const PyASCIIObject = @ptrCast(@alignCast(o));\n    if (s.hash != -1) return s.hash;\n    return PyObject_Hash(o);\n}")
   ]
 
 private def joinLines : List String → String
@@ -774,7 +795,7 @@ theorem witness_newUtf8String_denotation {S : Singletons} {E : Env}
 
 /-! ## Residual Z0 feature walls
 
-The canonical residual feature census for the remaining 36 wall rows lives in
+The canonical residual feature census for the remaining 30 wall rows lives in
 `BuilderSourceWalls.builderInputWallZ0Features`; this module keeps only the
 source-level semantic contracts above, while `RefcountLane` carries the
 refcount-lane closures.

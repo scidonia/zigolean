@@ -39,7 +39,7 @@ memory-safety obligation, not merely reduce counts:
 | Lane | Scope | Completion gate |
 |---|---|---|
 | M1 ParserClosure | Remaining 29 parser source walls and 52 Z0 feature walls | shipped parser source refinement (or exact external walls) |
-| M2 MemoryClosure | 40 builder/input walls, 5 raw-payload/C3 walls, `ParserAdmissible`, `InputOps.Admissible`, `MultiSafe`, C3 bridge | partial: 36 builder/input walls (4 refcount-lane rows closed in `RefcountLane`), 5 exact raw-payload/C3 walls; `ShippedFaultFreedom` proves the conditional loads-boundary fault-freedom, one-release buffer-token and non-freeability results and the concrete `imageOps` C3 bridge; shipped `materialize` `ParserAdmissible` frame wall open |
+| M2 MemoryClosure | 40 builder/input walls, 5 raw-payload/C3 walls, `ParserAdmissible`, `InputOps.Admissible`, `MultiSafe`, C3 bridge | partial: 30 builder/input walls (7 source-contract rows, 4 refcount-lane rows in `RefcountLane`, and 6 builder source contracts in `Utf8Strict`/`ListOwnership`/`DictOwnership`/`ReleaseInline`/`FusedSourceContracts` closed), 5 exact raw-payload/C3 walls; `ShippedFaultFreedom` proves the conditional loads-boundary fault-freedom, one-release buffer-token and non-freeability results and the concrete `imageOps` C3 bridge; shipped `materialize` `ParserAdmissible` frame wall open |
 | M3 Integration | C4 parser/builder refinement and C5 `loads_dumps`/`dumps_loads`/memory theorem assembly | kernel-checked end-to-end theorem conditional only on X3-X5 |
 
 ## M2 memory-closure evidence
@@ -51,6 +51,17 @@ memory-safety obligation, not merely reduce counts:
   all-ones non-immortal lane is the explicit saturation wall); closes
   `retainCached`, `newNone`, `newTrue`, `newFalse` (40 to 36 builder/input
   source walls).
+- Builder source contracts: `Utf8Strict` pins and proves strict UTF-8 step and
+  body-scan denotations with span-read safety (`utf8StepStrict`, `scanUtf8Body`);
+  `ListOwnership` proves the `newListFromRefs` slot-image/steal contract under
+  `Invocation.MultiSafe`; `DictOwnership` proves the `newDictFromRefs` pair-loop
+  ownership/slot-clearing contract with hash and set-item failure frames and
+  `objectHashCached`; `ReleaseInline` relates the inline `release` fast path to
+  `releaseOne` below the 32-bit lane boundary; `FusedSourceContracts` proves
+  `Fused.releaseRange` and `Fused.finishValue` over `FusedRefs.Valid`/`OwnedBound`
+  conditions (36 to 30 builder/input source walls). The 20 builder
+  source-contract slices are pinned exactly in `BuilderSourceContracts`, and the
+  53-row structural anchor manifest lives in `SourceSlices`/`slices.tsv`.
 - `ShippedFaultFreedom`: a non-Zig input cell and the static empty cell are
   non-freeable (refused with `foreignFree`); every parser span is readable; a
   buffer view releases its exact acquired borrow once, restoring the original
@@ -58,7 +69,7 @@ memory-safety obligation, not merely reduce counts:
   loads boundary preserves cells and well-formedness; `releaseOneAll` cannot
   over-release; the concrete payload image `imageOps` satisfies
   `InputOps.Admissible` and the definitionally equivalent seven C3 clauses.
-- Remaining M2 walls: the shipped `ParserAdmissible` frame (N4-IB3), the 36
+- Remaining M2 walls: the shipped `ParserAdmissible` frame (N4-IB3), the 30
   anchored builder/input source rows, and the 5 exact raw-payload/C3 walls
   (`RawPayloadResidualWall`).
 
