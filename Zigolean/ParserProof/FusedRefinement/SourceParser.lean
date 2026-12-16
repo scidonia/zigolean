@@ -62,6 +62,11 @@ import Zigolean.Theory.ZigSubset.SourceClosure.TailClose
 import Zigolean.Theory.ZigSubset.SourceClosure.TinyParser
 import Zigolean.ParserProof.ModelFused.Bytes
 import Zigolean.ParserProof.Core.Phases
+import Zigolean.ParserProof.FusedRefinement.SourceWalls.Types
+import Zigolean.ParserProof.FusedRefinement.SourceWalls.ParserMethods
+import Zigolean.ParserProof.FusedRefinement.SourceWalls.FusedEntry
+import Zigolean.ParserProof.FusedRefinement.SourceWalls.SinkEntry
+import Zigolean.ParserProof.FusedRefinement.SourceWalls.SinkWalk
 import LeanLLVM.JSON.Bytes
 
 set_option autoImplicit false
@@ -401,103 +406,14 @@ theorem walkLeafSourceRefinement :
    fun reason offset hr ho =>
      walkLimitFile_program_denotation reason offset hr ho⟩
 
-/-- One parser source slice outside Z0 denotation, with its exact blocking
-source form or semantic wall. -/
-structure ParserSourceWall where
-  symbol : String
-  source : String
-  lineAnchor : String
-  blocker : String
-  reason : String
-deriving Repr, DecidableEq
-
 /-- The parser entry and method slices outside Z0 denotation, each with the
-exact source anchor and the source or semantic blocker. -/
+exact source anchor and the source or semantic blocker.  The aggregator keeps
+the exact manifest order across the per-family modules in `SourceWalls/`. -/
 def parserSourceWalls : List ParserSourceWall :=
-  [ ⟨"Parser.run", "python/src/zigolean_fused_ext.zig",
-      "fn run(self: *Parser) ScanError!void {", "errorSetUnionSource",
-      "try/catch propagation, sink/keyCache method calls, and the source error-set alias declaration are not modeled"⟩,
-    ⟨"Parser.parseValueHere", "python/src/zigolean_fused_ext.zig",
-      "inline fn parseValueHere(self: *Parser, depth: u64) ScanError!void {", "methodReceiver",
-      "try, parser/sink/dom method calls whose signatures and bodies are unencoded, and optional value forms are not modeled"⟩,
-    ⟨"Parser.parseArray", "python/src/zigolean_fused_ext.zig",
-      "fn parseArray(self: *Parser, depth: u64) ScanError!void {", "methodReceiver",
-      "try, recursive parser/sink method calls, and sink stack/container methods are not modeled"⟩,
-    ⟨"Parser.parseObject", "python/src/zigolean_fused_ext.zig",
-      "fn parseObject(self: *Parser, depth: u64) ScanError!void {", "methodReceiver",
-      "try, recursive parser/sink method calls, optional pointer captures, and key-cache calls are not modeled"⟩,
-    ⟨"Parser.codeBuf", "python/src/zigolean_fused_ext.zig",
-      "fn codeBuf(self: *Parser, need: usize) Fail![]u32 {", "errorSetUnionSource",
-      "the Scratch.ensure method call, @sizeOf, @alignCast and slice return are not modeled"⟩,
-    ⟨"Parser.findClose", "python/src/zigolean_fused_ext.zig",
-      "fn findClose(self: *Parser, base0: u64, mask0: u32, pos0: u64) ScanError!u64 {", "sourceDenotationProofOpen",
-      "the exact source slice is pinned and encoded to findCloseProgram in FindClose.lean (with &= support), but its mask/block-loop Z0 denotation theorem is not yet proved; the wall remains"⟩,
-    ⟨"Parser.parseString", "python/src/zigolean_fused_ext.zig",
-      "inline fn parseString(self: *Parser, comptime cache_keys: bool) ScanError!void {", "comptimeType",
-      "comptime value parameter, catch, slice values and optional-pointer captures are not modeled"⟩,
-    ⟨"Parser.parseLiteral", "python/src/zigolean_fused_ext.zig",
-      "inline fn parseLiteral(self: *Parser) ScanError!void {", "methodReceiver",
-      "try, local record return, and the unencoded sink pushCached method are not modeled"⟩,
-    ⟨"Parser.literalAt", "python/src/zigolean_fused_ext.zig",
-      "inline fn literalAt(", "simdVector",
-      "string-literal bytes, comptime literal tables, and unencoded literalWord/dom singleton references are not modeled"⟩,
-    ⟨"Parser.literalWord", "python/src/zigolean_fused_ext.zig",
-      "inline fn literalWord(", "comptimeType",
-      "comptime slice/u64 parameters, inline for, and struct-valued Literal returns are not modeled"⟩,
-    ⟨"Parser.parseLiteralRun", "python/src/zigolean_fused_ext.zig",
-      "fn parseLiteralRun(self: *Parser) ScanError!void {", "methodReceiver",
-      "errdefer, try, pointer/slice stack stores, and unencoded sink reserve/stack methods are not modeled"⟩,
-    ⟨"Parser.parseNumber", "python/src/zigolean_fused_ext.zig",
-      "inline fn parseNumber(self: *Parser) ScanError!void {", "floatFormat",
-      "try, std.math, @floatFromInt, f64 arithmetic and f64/table literals are not modeled"⟩,
-    ⟨"validUtf8", "python/src/zigolean_fused_ext.zig",
-      "fn validUtf8(doc: [*]const u8, n: u64) Fail!bool {", "externBoundary",
-      "defer, optional-pointer capture, malloc/free, @memset/@memcpy and the extern UTF-8 call are not modeled"⟩,
-    ⟨"materializeInner", "python/src/zigolean_fused_ext.zig",
-      "fn materializeInner(doc: [*]const u8, n: u64, out: *sink.Outcome) Fail!?*PyObject {", "pointerFieldWrite",
-      "catch, defer, optional-pointer captures, extern/dom calls and sink/Fused initialization are not modeled"⟩,
-    ⟨"materialize", "python/src/zigolean_fused_ext.zig",
-      "fn materialize(doc: [*]const u8, n: u64, out: *sink.Outcome) callconv(.c) ?*PyObject {", "externBoundary",
-      "C calling convention, exported ABI, optional pointer and catch are outside the source subset"⟩,
-    ⟨"sink.ensureEntryTable", "python/src/zigolean_sink.zig",
-      "fn ensureEntryTable() void {", "atomicAccess",
-      "atomic load/store and the extern entry-table fill are not modeled"⟩,
-    ⟨"sink.Ctx", "python/src/zigolean_sink.zig",
-      "fn Ctx(comptime S: type) type {", "comptimeType",
-      "comptime type parameters and type-returning containers are not modeled"⟩,
-    ⟨"sink.sinkFail", "python/src/zigolean_sink.zig",
-      "inline fn sinkFail(c: anytype, e: Fail) c_int {", "anytypeParam",
-      "anytype parameters and sink-error pointer writes are not modeled"⟩,
-    ⟨"sink.valueAtToken", "python/src/zigolean_sink.zig",
-      "inline fn valueAtToken(", "jsonSurfaceErrorFlow",
-      "anytype receiver, context fields, catch/optional handling, sink calls and recursion are not modeled"⟩,
-    ⟨"sink.materialize", "python/src/zigolean_sink.zig",
-      "pub fn materialize(doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {", "pointerFieldWrite",
-      "exported adapter wrapper, catch/optional handling and sink calls are not modeled (scalar pointer-field writes are encoded)"⟩,
-    ⟨"sink.materializeWith", "python/src/zigolean_sink.zig",
-      "pub fn materializeWith(comptime S: type, doc: [*]const u8, n: u64, out: *Outcome) Fail!?*PyObject {", "comptimeType",
-      "comptime type parameters, anytype sink methods, catch/optional forms, extern calls and allocator operations are not modeled"⟩,
-    ⟨"sink.walkBody", "python/src/zigolean_sink.zig",
-      "inline fn walkBody(", "jsonSurfaceErrorFlow",
-      "anytype/comptime parameters, extern calls, try/catch propagation and pointer/slice state are not modeled"⟩,
-    ⟨"sink.stringValueAt", "python/src/zigolean_sink.zig",
-      "inline fn stringValueAt(", "methodReceiver",
-      "anytype/comptime parameters, sink calls and pointer/cursor operations are not modeled"⟩,
-    ⟨"sink.parseValueAt", "python/src/zigolean_sink.zig",
-      "fn parseValueAt(comptime empty: bool, comptime policy: bool, c: anytype, depth: u64) c_int {", "anytypeParam",
-      "comptime bool parameters, anytype receiver, catch/optional capture and recursion are not modeled"⟩,
-    ⟨"sink.objectLoop", "python/src/zigolean_sink.zig",
-      "fn objectLoop(comptime empty: bool, comptime policy: bool, c: anytype, depth: u64) c_int {", "anytypeParam",
-      "comptime bool parameters, anytype receiver, catch/optional capture and recursion are not modeled"⟩,
-    ⟨"sink.arrayLoop", "python/src/zigolean_sink.zig",
-      "fn arrayLoop(comptime empty: bool, comptime policy: bool, c: anytype, depth: u64) c_int {", "anytypeParam",
-      "comptime bool parameters, anytype receiver, catch/optional capture and recursion are not modeled"⟩,
-    ⟨"sink.scalarAt", "python/src/zigolean_sink.zig",
-      "inline fn scalarAt(", "jsonSurfaceErrorFlow",
-      "anytype receiver, context fields, catch/optional handling, sink calls and extern gap recovery are not modeled"⟩,
-    ⟨"sink.walk", "python/src/zigolean_sink.zig",
-      "fn walk(", "externBoundary",
-      "extern calls, pointer/slice state, catch/optional capture and sink calls are not modeled"⟩ ]
+  parserSourceWallsParserMethods ++
+    parserSourceWallsFusedEntry ++
+    parserSourceWallsSinkEntry ++
+    parserSourceWallsSinkWalk
 
 /-- The parser wall is non-empty and lists the 28 shipped parser-path slices
 named here. -/
