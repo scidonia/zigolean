@@ -10,9 +10,10 @@ flowchart LR
   end
 
   subgraph CLOSURE["Remaining closure"]
-    M1["M1 landed (partial)<br/>extern/callExtern/addrOf<br/>47 source pins; walls 29/52"]:::partial
-    M1b["M1b active<br/>address-taken local bindings<br/>Parser.policyCheck wall"]:::active
-    C1["C1 Parser closure<br/>29 parser / 52 feature walls"]:::active
+    M1["M1 + M1b landed<br/>extern/callExtern/addrOf; address-taken bindings<br/>policyCheck closed; 28 parser / 52 feature walls; 47 pins"]:::done
+    M1c["M1c active<br/>next parser/feature wall chunk"]:::active
+    M2c["M2c active<br/>next builder/input memory wall chunk"]:::active
+    C1["C1 Parser closure<br/>28 parser / 52 feature walls"]:::active
     C2["C2 Encoder closure<br/>float-renderer boundary"]:::partial
     C3["C3 Memory closure<br/>36 builder/input + 5 raw-payload walls"]:::partial
     M2["M2 MemoryClosure<br/>4 refcount rows closed<br/>conditional fault-freedom"]:::partial
@@ -36,12 +37,14 @@ flowchart LR
   EN --> C4
   Z --> M1
   Z --> C3
-  M1 --> M1b
-  M1b --> C1
-  M1b --> C4
+  M1 --> M1c
+  M1 --> C1
+  M1 --> C4
+  M2 --> M2c
+  M2c --> C3
+  M1c --> C1
   C1 --> C4
   C2 --> C4
-  M2 --> C3
   M3 --> C4
   M3 --> C5
   C4 --> C5
@@ -52,7 +55,7 @@ flowchart LR
   C7 --> R
 
   classDef done fill:#14361f,stroke:#39d353,color:#e6edf5,stroke-width:1.5px;
-  classDef active fill:#3b2a0b,stroke:#f0a020,color:#e6edf5,stroke-width:0.9px;
-  classDef partial fill:#3b2a0b,stroke:#f0a020,color:#e6edf5,stroke-width:1.2px;
+  classDef active fill:#3b2a0b,stroke:#f0a020,color:#e6edf5,stroke-width:1.4px;
+  classDef partial fill:#3b2a0b,stroke:#f0a020,color:#e6edf5,stroke-width:1.0px;
   classDef blocked fill:#1b2028,stroke:#7d8794,color:#aeb7c2;
   classDef external fill:#241a3a,stroke:#b18cff,color:#e6edf5;

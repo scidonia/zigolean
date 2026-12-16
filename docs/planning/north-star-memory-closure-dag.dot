@@ -15,9 +15,10 @@ digraph NorthStarMemoryClosure {
 
   subgraph cluster_closure {
     label="Remaining closure"; fontcolor="#f0b24a"; color="#6b4a14"; style="rounded,dashed";
-    M1 [label="M1 landed (partial)\nextern/callExtern/addrOf\n47 source pins; walls 29/52", fillcolor="#3b2a0b", color="#f0a020"];
-    M1b [label="M1b active\naddress-taken local bindings\nParser.policyCheck wall", fillcolor="#3b2a0b", color="#f0a020", penwidth=0.9];
-    C1 [label="C1 Parser closure\n29 parser / 52 feature walls", fillcolor="#3b2a0b", color="#f0a020", penwidth=0.9];
+    M1 [label="M1 + M1b landed\nextern/callExtern/addrOf; address-taken bindings\npolicyCheck closed; 28 parser / 52 feature walls; 47 pins", fillcolor="#14361f", color="#39d353"];
+    M1c [label="M1c active\nnext parser/feature wall chunk", fillcolor="#3b2a0b", color="#f0a020", penwidth=1.4];
+    M2c [label="M2c active\nnext builder/input memory wall chunk", fillcolor="#3b2a0b", color="#f0a020", penwidth=1.4];
+    C1 [label="C1 Parser closure\n28 parser / 52 feature walls", fillcolor="#3b2a0b", color="#f0a020", penwidth=1.4];
     C2 [label="C2 Encoder closure\nfloat-renderer boundary", fillcolor="#3b2a0b", color="#f0a020"];
     C3 [label="C3 Memory closure\n36 builder/input + 5 raw-payload walls", fillcolor="#3b2a0b", color="#f0a020"];
     M2 [label="M2 MemoryClosure\n4 refcount rows closed\nconditional fault-freedom", fillcolor="#3b2a0b", color="#f0a020"];
@@ -33,7 +34,7 @@ digraph NorthStarMemoryClosure {
   }
 
   E -> P; E -> EN; C -> M3; P -> M1; P -> C1; P -> C4; EN -> C2; EN -> C4;
-  Z -> M1; Z -> C3; M1 -> M1b; M1b -> C1; M1b -> C4; C1 -> C4; C2 -> C4;
-  M2 -> C3; M3 -> C4; M3 -> C5; C4 -> C5; C3 -> C5;
+  Z -> M1; Z -> C3; M1 -> M1c; M1 -> C1; M1 -> C4; M2 -> M2c; M2c -> C3;
+  M1c -> C1; C1 -> C4; C2 -> C4; M3 -> C4; M3 -> C5; C4 -> C5; C3 -> C5;
   C5 -> C6; C5 -> C7; C6 -> R; C7 -> R;
 }
