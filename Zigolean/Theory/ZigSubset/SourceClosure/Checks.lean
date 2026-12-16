@@ -12,6 +12,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.DigitOps
 import Zigolean.Theory.ZigSubset.SourceClosure.Hex4
 import Zigolean.Theory.ZigSubset.SourceClosure.PointerFields
 import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
+import Zigolean.Theory.ZigSubset.SourceClosure.PolicyCheck
 import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
 import Zigolean.Theory.ZigSubset.SourceClosure.SpecialMask
 import Zigolean.Theory.ZigSubset.SourceClosure.HasNonchar
@@ -390,6 +391,11 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms Zigolean.Theory.ZigSubset.SourceClosure.fusedBoundaryPins_count
 #print axioms Zigolean.Theory.ZigSubset.SourceClosure.fusedBoundaryPins_digests
 #print axioms Zigolean.Theory.ZigSubset.SourceClosure.policyCheckGlobals_wf
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.policyCheck_program_wf
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.policyCheck_program_denotation
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.witness_policyCheck_early
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.witness_policyCheck_clean_scan
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.witness_policyCheck_noncharacter
 #print axioms remainingUnsupported_nonempty
 #print axioms sourcePins_count
 #print axioms sourcePins_digests

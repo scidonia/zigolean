@@ -10,6 +10,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.DigitOps
 import Zigolean.Theory.ZigSubset.SourceClosure.Hex4
 import Zigolean.Theory.ZigSubset.SourceClosure.PointerFields
 import Zigolean.Theory.ZigSubset.SourceClosure.ErrorFlow
+import Zigolean.Theory.ZigSubset.SourceClosure.PolicyCheck
 import Zigolean.Theory.ZigSubset.SourceClosure.NeLit
 import Zigolean.Theory.ZigSubset.SourceClosure.SpecialMask
 import Zigolean.Theory.ZigSubset.SourceClosure.HasNonchar

@@ -9,12 +9,12 @@ kernel-checked figures those modules prove.
 
 The package records four independent groups:
 
-* parser source closure: `parserSourceWalls` (29 shipped parser-path slices,
-  `Zigolean/ParserProof/FusedRefinement/SourceParser.lean:357,450`) and the
+* parser source closure: `parserSourceWalls` (28 shipped parser-path slices,
+  `Zigolean/ParserProof/FusedRefinement/SourceParser.lean:416,506`) and the
   Z0 source-closure `wallRows` (52 rows,
-  `Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean:59,365`);
-* builder/input and memory boundary: `builderInputWalls` (40 rows,
-  `Zigolean/MemoryBridge/BuilderSourceWalls.lean:41,206`), the raw-payload
+  `Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean:59,370`);
+* builder/input and memory boundary: `builderInputWalls` (36 rows,
+  `Zigolean/MemoryBridge/BuilderSourceWalls.lean:44,201`), the raw-payload
   residual list (5 rows, `Zigolean/MemoryBridge/RawPayloadBridge.lean:257,261`),
   and the named memory/input counterexample walls in
   `Zigolean/MemoryBridge/{BoundaryWalls,C3Walls,ParserFrameWall}.lean`;
@@ -65,23 +65,23 @@ obligations that are not closed at the current base.  The source line is the
 declaration line of the named theorem or definition. -/
 def wallLines : List WallLine :=
   [ ⟨"parser-source", "parserSourceWalls",
-      "Zigolean/ParserProof/FusedRefinement/SourceParser.lean", 357,
-      "29 shipped parser-path slices outside the source encoder"⟩,
+      "Zigolean/ParserProof/FusedRefinement/SourceParser.lean", 416,
+      "28 shipped parser-path slices outside Z0 denotation"⟩,
     ⟨"parser-source", "parserSourceWalls_count",
-      "Zigolean/ParserProof/FusedRefinement/SourceParser.lean", 450,
-      "parser wall manifest cardinality 29"⟩,
+      "Zigolean/ParserProof/FusedRefinement/SourceParser.lean", 506,
+      "parser wall manifest cardinality 28"⟩,
     ⟨"z0-source", "wallRows",
       "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 59,
       "52 Z0 feature/source wall rows"⟩,
     ⟨"z0-source", "wallRows_length",
-      "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 365,
+      "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 370,
       "Z0 wall manifest cardinality 52"⟩,
     ⟨"builder-input", "builderInputWalls",
-      "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 41,
-      "40 shipped builder/input/parser source wall rows"⟩,
+      "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 44,
+      "36 shipped builder/input/parser source wall rows"⟩,
     ⟨"builder-input", "builderInputWalls_count",
-      "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 206,
-      "builder/input wall manifest cardinality 40"⟩,
+      "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 201,
+      "builder/input wall manifest cardinality 36"⟩,
     ⟨"raw-payload", "rawPayloadResidualWalls",
       "Zigolean/MemoryBridge/RawPayloadBridge.lean", 257,
       "5 residual raw-payload CPython boundary walls"⟩,
@@ -149,10 +149,10 @@ def wallLines : List WallLine :=
       "Zigolean/Theory/ZigSubset/Encoder/EncoderFloatBoundary.lean", 351,
       "float realization gap cardinality 6"⟩,
     ⟨"memory-register", "obligations_not_all_unproved",
-      "Zigolean/MemoryBridge/Register.lean", 166,
+      "Zigolean/MemoryBridge/Register.lean", 172,
       "memory bridge obligation register is not all proved"⟩,
     ⟨"memory-register", "northStar_not_complete",
-      "Zigolean/MemoryBridge/Register.lean", 270,
+      "Zigolean/MemoryBridge/Register.lean", 276,
       "M2/M3/M4 are not closed in the bridge register"⟩,
     ⟨"external", "externalBoundary",
       "Zigolean/CPython/Private.lean", 784,
@@ -189,7 +189,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 29, z0Source := 52, builderInput := 40,
+      { parserSource := 28, z0Source := 52, builderInput := 36,
         encoderSource := 22, rawPayload := 5, floatGaps := 6 } := by
   unfold wallCounts
   rw [Zigolean.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -232,7 +232,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 29, z0Source := 52, builderInput := 40,
+    { parserSource := 28, z0Source := 52, builderInput := 36,
       encoderSource := 22, rawPayload := 5, floatGaps := 6 }
   lines_length : wallLines.length = 33
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true
