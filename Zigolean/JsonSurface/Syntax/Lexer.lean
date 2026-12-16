@@ -373,6 +373,9 @@ private partial def mergeExtTokensAux (toks : Array Tok) (i : Nat)
             | .pipe, .eq =>
                 mergeExtTokensAux toks (i + 2)
                   (acc.push ⟨.pipeEq, Span.of t1.span.start t2.span.stop⟩)
+            | .amp, .eq =>
+                mergeExtTokensAux toks (i + 2)
+                  (acc.push ⟨.ampEq, Span.of t1.span.start t2.span.stop⟩)
             | .dotDot, .dot =>
                 mergeExtTokensAux toks (i + 2)
                   (acc.push ⟨.dotDotDot, Span.of t1.span.start t2.span.stop⟩)
@@ -380,7 +383,7 @@ private partial def mergeExtTokensAux (toks : Array Tok) (i : Nat)
           else mergeExtTokensAux toks (i + 1) (acc.push t1)
 
 /-- Lex a source under the opt-in extension grammar: strict tokenization plus
-the extension tokens `=>`, `-=`, `|=`, and `...`. -/
+the extension tokens `=>`, `-=`, `|=`, `&=`, and `...`. -/
 def lexExt (src : String) : Except SyntaxError (Array Tok) :=
   match lex src with
   | .error e => .error e

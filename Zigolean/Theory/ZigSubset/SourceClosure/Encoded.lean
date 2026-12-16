@@ -810,6 +810,77 @@ structure SourcePin where
   sha256 : String
 deriving Repr
 
+def failDomSourceText : String :=
+  "pub const Fail = error{ PyError, NoMemory, BadTape };\n"
+
+def scanErrorFusedSourceText : String :=
+  "const ScanError = Fail || error{Refused};\n"
+
+def encodeErrorDumpsSourceText : String :=
+  "pub const EncodeError = error{\n" ++
+  "    NoMemory,\n" ++
+  "    UnsupportedType,\n" ++
+  "    NonStringKey,\n" ++
+  "    NonStringKeyType,\n" ++
+  "    IntKeyRange,\n" ++
+  "    StrictInteger,\n" ++
+  "    CircularReference,\n" ++
+  "    DepthExceeded,\n" ++
+  "    NonFiniteFloat,\n" ++
+  "    UnbalancedContainer,\n" ++
+  "    DefaultRecursionLimit,\n" ++
+  "    TimeTzinfoSet,\n" ++
+  "};\n"
+
+def findCloseFusedSourceText : String :=
+  "    fn findClose(self: *Parser, base0: u64, mask0: u32, pos0: u64) ScanError!u64 {\n" ++
+  "        const d = self.doc;\n" ++
+  "        const n = self.n;\n" ++
+  "        var base = base0;\n" ++
+  "        var mask = mask0;\n" ++
+  "        var pos = pos0;\n" ++
+  "        while (true) {\n" ++
+  "            const c = d[@intCast(pos)];\n" ++
+  "            if (c == '\"') return pos;\n" ++
+  "            var advance = false;\n" ++
+  "            if (c == '\\\\') {\n" ++
+  "                // The escaped byte is at `pos + 1`; resume past it.\n" ++
+  "                const next = pos + 2;\n" ++
+  "                if (next >= base + 32) {\n" ++
+  "                    base = next;\n" ++
+  "                    advance = true;\n" ++
+  "                } else {\n" ++
+  "                    const clear: u5 = @intCast(next - base);\n" ++
+  "                    mask &= ~((@as(u32, 1) << clear) - 1);\n" ++
+  "                }\n" ++
+  "            } else {\n" ++
+  "                // A control byte does not end the body; the decoder reports\n" ++
+  "                // it at its own offset.\n" ++
+  "                mask &= mask - 1;\n" ++
+  "            }\n" ++
+  "            if (!advance and mask != 0) {\n" ++
+  "                pos = base + @as(u64, @ctz(mask));\n" ++
+  "                continue;\n" ++
+  "            }\n" ++
+  "            // The current block is spent: load the next one.\n" ++
+  "            if (advance) {\n" ++
+  "                if (base + 32 > n) return self.tailClose(base);\n" ++
+  "            } else {\n" ++
+  "                base += 32;\n" ++
+  "                if (base + 32 > n) return self.tailClose(base);\n" ++
+  "            }\n" ++
+  "            const p = d + @as(usize, @intCast(base));\n" ++
+  "            mask = specialMask(@as(*align(1) const @Vector(32, u8), @ptrCast(p)).*);\n" ++
+  "            while (mask == 0) {\n" ++
+  "                base += 32;\n" ++
+  "                if (base + 32 > n) return self.tailClose(base);\n" ++
+  "                const q = d + @as(usize, @intCast(base));\n" ++
+  "                mask = specialMask(@as(*align(1) const @Vector(32, u8), @ptrCast(q)).*);\n" ++
+  "            }\n" ++
+  "            pos = base + @as(u64, @ctz(mask));\n" ++
+  "        }\n" ++
+  "    }\n"
+
 def sourcePins : List SourcePin :=
   [ ⟨"isWs (fused)", "python/src/zigolean_fused_ext.zig", 82, 84,
       isWsFusedSourceText, isWsFusedSha256⟩,
@@ -906,7 +977,19 @@ def sourcePins : List SourcePin :=
     ⟨"walk isWs", "python/src/zigolean_walk.zig", 193, 195,
       isWsFusedSourceText, isWsFusedSha256⟩,
     ⟨"walk walkInvalid/walkLimit", "python/src/zigolean_walk.zig", 197, 209,
-      walkInvalidLimitWalkSourceText, walkInvalidLimitWalkSha256⟩ ]
+      walkInvalidLimitWalkSourceText, walkInvalidLimitWalkSha256⟩,
+    ⟨"dom Fail", "python/src/zigolean_dom.zig", 19, 19,
+      failDomSourceText,
+      "92c0ccc69ef9220062a70befe960da5ccba23bdf853421fd3f434bd8cb7a3738"⟩,
+    ⟨"fused ScanError", "python/src/zigolean_fused_ext.zig", 80, 80,
+      scanErrorFusedSourceText,
+      "bd79c7eb5c172e98343e677807bdcdb721633ef6ba07f1a7ab470d88dbfa98fd"⟩,
+    ⟨"dumps EncodeError", "python/src/zigolean_dumps.zig", 24, 37,
+      encodeErrorDumpsSourceText,
+      "1705026b28cd61967b673df9eda898b2ff4823117174898f0b16cd4e1ececca4"⟩,
+    ⟨"Parser.findClose", "python/src/zigolean_fused_ext.zig", 475, 521,
+      findCloseFusedSourceText,
+      "45c1f2e9bf1b48d903a2931d01c14bcf3cb8abe239a3f53e9cb5888dbbd58d22"⟩ ]
 
 
 private def isLowerHexDigest (s : String) : Bool :=
@@ -915,7 +998,7 @@ private def isLowerHexDigest (s : String) : Bool :=
       decide ((0x30 ≤ c.toNat ∧ c.toNat ≤ 0x39) ∨
         (0x61 ≤ c.toNat ∧ c.toNat ≤ 0x66)))
 
-theorem sourcePins_count : sourcePins.length = 47 := by decide
+theorem sourcePins_count : sourcePins.length = 51 := by decide
 
 
 set_option maxHeartbeats 1000000 in
@@ -1584,6 +1667,8 @@ def specialMaskFunc : Func :=
                     (.local s100 1 (.vector 32 .bool))
                     (.local s100 2 (.vector 32 .bool)))
                   (.local s100 3 (.vector 32 .bool)))))))}
+
+def specialMaskId2Func : Func := { specialMaskFunc with id := 2 }
 
 def specialMaskProgram : Program :=
   { funcs := [specialMaskFunc], externs := [], asserts := [], entry := 0,
@@ -2595,6 +2680,36 @@ private def sinkWalkCtx : EncCtx :=
       p.globals == sinkWalkGlobals &&
       p.layout == loadsErrorLayout &&
       p.externs.isEmpty && p.asserts.isEmpty && p.tables.isEmpty && p.entry == 0
+  | none => false)
+
+private def failDomCtx? : Option EncCtx :=
+  encodeSourceExtCtx? (plainCtx uniformSpans) failDomSourceText
+
+#guard (match failDomCtx? with
+  | some c =>
+      c.types.find? (fun p => p.1 == "Fail") ==
+          some ("Fail", .errorUnion [0, 1, 2] .unit) &&
+        c.errorNames == [("PyError", 0), ("NoMemory", 1), ("BadTape", 2)]
+  | none => false)
+
+private def scanErrorCtx? : Option EncCtx :=
+  match failDomCtx? with
+  | some c => encodeSourceExtCtx? c scanErrorFusedSourceText
+  | none => none
+
+#guard (match scanErrorCtx? with
+  | some c =>
+      c.types.find? (fun p => p.1 == "ScanError") ==
+          some ("ScanError", scanErrorTy) &&
+        c.errorNames == errorNameTable
+  | none => false)
+
+#guard (match encodeSourceExtCtx? (plainCtx uniformSpans)
+    encodeErrorDumpsSourceText with
+  | some c =>
+      c.types.find? (fun p => p.1 == "EncodeError") ==
+          some ("EncodeError", .errorUnion (List.range 12) .unit) &&
+        c.errorNames.length == 12
   | none => false)
 
 private def errorFlowCtx : EncCtx :=

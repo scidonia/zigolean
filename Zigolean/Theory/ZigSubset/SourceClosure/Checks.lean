@@ -31,6 +31,7 @@ import Zigolean.Theory.ZigSubset.SourceClosure.Features
 import Zigolean.Theory.ZigSubset.SourceClosure.FeatureForms
 import Zigolean.Theory.ZigSubset.SourceClosure.BuilderScalars
 import Zigolean.Theory.ZigSubset.SourceClosure.ExternDecls
+import Zigolean.Theory.ZigSubset.SourceClosure.ErrorSets
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -396,6 +397,14 @@ theorem witness_isNoncharacter_0x110000 :
 #print axioms Zigolean.Theory.ZigSubset.SourceClosure.witness_policyCheck_early
 #print axioms Zigolean.Theory.ZigSubset.SourceClosure.witness_policyCheck_clean_scan
 #print axioms Zigolean.Theory.ZigSubset.SourceClosure.witness_policyCheck_noncharacter
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.failDom_resolve
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.scanError_resolve
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.scanError_denotation
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.encodeError_resolve
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.encodeError_denotation
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.witness_errorSet_union_order
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.witness_scanError_members
+#print axioms Zigolean.Theory.ZigSubset.SourceClosure.witness_encodeError_members
 #print axioms remainingUnsupported_nonempty
 #print axioms sourcePins_count
 #print axioms sourcePins_digests

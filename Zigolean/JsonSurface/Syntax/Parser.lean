@@ -1055,6 +1055,11 @@ mutual
                     let lhs ← exprToLValue e
                     let v ← parseExpr
                     pure (.assign (Span.of e.span.start v.span.stop) lhs .orEq v)
+                | .ampEq => do
+                    advance
+                    let lhs ← exprToLValue e
+                    let v ← parseExpr
+                    pure (.assign (Span.of e.span.start v.span.stop) lhs .andEq v)
                 | _ => pure (.exprStmt e.span e)
 
   /-- Parse a switch-statement arm body: a block or one semicolon-free
@@ -1161,6 +1166,14 @@ mutual
                   let v ← parseExpr
                   let semi ← expectTok .semi "';'"
                   pure (.assign (Span.of e.span.start semi.stop) lhs .orEq v)
+                else failWith t2.span (.unexpectedToken "';'" t2.kind.text)
+            | .ampEq => do
+                if ← isExtended then do
+                  advance
+                  let lhs ← exprToLValue e
+                  let v ← parseExpr
+                  let semi ← expectTok .semi "';'"
+                  pure (.assign (Span.of e.span.start semi.stop) lhs .andEq v)
                 else failWith t2.span (.unexpectedToken "';'" t2.kind.text)
             | _ => do
                 let semi ← expectTok .semi "';'"
@@ -1354,15 +1367,110 @@ mutual
         | none => failWith t.span (.unsupportedForm "top-level declaration")
       | k => failWith t.span (.unexpectedToken "item" k.text)
 
+  /-- Parse the comma-separated names of an inline `error{…}` set after its
+  opening brace, returning the names and the closing brace span. -/
+  partial def parseErrorSetNames (acc : Array String) : P (Array String × Span) := do
+    match ← peek? with
+    | none => failEnd "'}'"
+    | some u =>
+        if u.kind == .rbrace then do
+          advance
+          pure (acc, u.span)
+        else do
+          let (nm, _) ← expectIdent
+          let acc := acc.push nm
+          match ← peek? with
+          | none => failEnd "'}'"
+          | some v =>
+              if v.kind == .comma then do
+                advance
+                parseErrorSetNames acc
+              else if v.kind == .rbrace then do
+                advance
+                pure (acc, v.span)
+              else
+                failWith v.span (.unexpectedToken "',' or '}'" v.kind.text)
+
+  /-- Parse one part of an extended error-set declaration: a named alias or an
+  inline `error{Name, …}` set. -/
+  partial def parseErrorSetPart : P ErrorSetPart := do
+    match ← peek? with
+    | none => failEnd "error set"
+    | some t =>
+        match t.kind with
+        | .ident n =>
+            match forbiddenOf n with
+            | some f => failWith t.span (.forbidden f)
+            | none => do
+                advance
+                if n = "error" then
+                  match ← peek? with
+                  | some lb =>
+                      if lb.kind == .lbrace then do
+                        advance
+                        let (names, stop) ← parseErrorSetNames #[]
+                        pure (.inline (Span.of t.span.start stop.stop) names)
+                      else pure (.alias t.span n)
+                  | none => pure (.alias t.span n)
+                else pure (.alias t.span n)
+        | k => failWith t.span (.unexpectedToken "error set part" k.text)
+
+  /-- Whether the upcoming tokens start an error-set declaration body: an
+  inline `error{…}` or `Name || …`. -/
+  partial def looksLikeErrorSet : P Bool := do
+    match ← peek? with
+    | none => pure false
+    | some t =>
+        match t.kind with
+        | .ident "error" =>
+            match ← peekAt? 1 with
+            | some t2 => pure (t2.kind == .lbrace)
+            | none => pure false
+        | .ident n =>
+            match forbiddenOf n with
+            | some _ => pure false
+            | none =>
+                match ← peekAt? 1, ← peekAt? 2 with
+                | some t2, some t3 => pure (t2.kind == .pipe && t3.kind == .pipe)
+                | _, _ => pure false
+        | _ => pure false
+
+  /-- Parse the `||`-separated continuation of an error-set declaration. -/
+  partial def parseErrorSetParts (acc : Array ErrorSetPart) : P (Array ErrorSetPart) := do
+    match ← peek? with
+    | none => pure acc
+    | some t =>
+        if t.kind == .pipe then
+          match ← peekAt? 1 with
+          | some t2 =>
+              if t2.kind == .pipe then do
+                advance
+                advance
+                let part ← parseErrorSetPart
+                parseErrorSetParts (acc.push part)
+              else failWith t.span (.unexpectedToken "'||'" t.kind.text)
+          | none => failEnd "'||'"
+        else pure acc
+
   partial def parseConstItem (isPub : Bool) (pubTok : Span) : P Item := do
     let kw ← expectTok .kwConst "const"
     let (name, _) ← expectIdent
     let ty? ← parseOptTyAnn
     let _ ← expectTok .eq "'='"
-    let init ← parseExpr
-    let semi ← expectTok .semi "';'"
-    let start := if isPub then pubTok.start else kw.start
-    pure (.constDecl (Span.of start semi.stop) isPub name ty? init)
+    let isES ← if ← isExtended then
+        if ty?.isNone then looksLikeErrorSet else pure false
+      else pure false
+    if isES then do
+      let first ← parseErrorSetPart
+      let parts ← parseErrorSetParts #[first]
+      let semi ← expectTok .semi "';'"
+      let start := if isPub then pubTok.start else kw.start
+      pure (.errorSetDecl (Span.of start semi.stop) isPub name parts)
+    else do
+      let init ← parseExpr
+      let semi ← expectTok .semi "';'"
+      let start := if isPub then pubTok.start else kw.start
+      pure (.constDecl (Span.of start semi.stop) isPub name ty? init)
 
   partial def parseVarItem (isPub : Bool) (pubTok : Span) : P Item := do
     let kw ← expectTok .kwVar "var"

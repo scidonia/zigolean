@@ -522,6 +522,7 @@ mutual
           | .addEq => throw (⟨sp, .unsupportedOperator "+="⟩ : DenoteError)
           | .subEq => throw (⟨sp, .unsupportedOperator "-="⟩ : DenoteError)
           | .orEq => throw (⟨sp, .unsupportedOperator "|="⟩ : DenoteError)
+          | .andEq => throw (⟨sp, .unsupportedOperator "&="⟩ : DenoteError)
           | .eq => do
             match ← resolveLValue lhs with
             | .local id ty => do
@@ -813,6 +814,7 @@ def scanItem (acc : ScanState) (it : Syntax.Item) : Except DenoteError ScanState
             calls := acc.tables.calls ++ calls } }
   | .varDecl sp _ _ _ _ => .error ⟨sp, .unsupportedItem "file-scope var"⟩
   | .comptimeBlock sp _ => .error ⟨sp, .comptimeOutsideCore⟩
+  | .errorSetDecl sp _ _ _ => .error ⟨sp, .unsupportedItem "error-set declaration"⟩
   | .fnItem f =>
       match f with
       | .mk name params retTy body _ _ isExtern _ sp =>

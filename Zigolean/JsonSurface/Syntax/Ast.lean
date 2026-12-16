@@ -51,7 +51,7 @@ inductive BinOp where
 
 /-- An admitted assignment operator. -/
 inductive AssignOp where
-  | eq | addEq | subEq | orEq
+  | eq | addEq | subEq | orEq | andEq
   deriving Repr, BEq, DecidableEq
 
 /-- One pattern in an extended `switch` expression: an integer literal, a
@@ -188,19 +188,27 @@ mutual
   inductive Block where
     | mk (stmts : Array Stmt) (span : Span)
 
+  /-- One part of a source-level error-set declaration: a named alias, or an
+  inline `error{…}` set of constructor names. -/
+  inductive ErrorSetPart where
+    | alias (span : Span) (name : String)
+    | inline (span : Span) (names : Array String)
+
   /-- A top-level declaration. -/
   inductive Item where
     | constDecl (span : Span) (isPub : Bool) (name : String) (ty : Option Ty) (init : Expr)
     | varDecl (span : Span) (isPub : Bool) (name : String) (ty : Option Ty) (init : Expr)
     | fnItem (f : FnDecl)
     | comptimeBlock (span : Span) (b : Block)
+    | errorSetDecl (span : Span) (isPub : Bool) (name : String)
+        (parts : Array ErrorSetPart)
 
 end
 
 deriving instance Repr for Ty, BuiltinArgs, Expr, FieldInit, LValue, Param, FieldDecl,
-  FnDecl, StructItem, Branch, SwitchStmtArm, Stmt, Block, Item, SwitchArm
+  FnDecl, StructItem, Branch, SwitchStmtArm, Stmt, Block, ErrorSetPart, Item, SwitchArm
 deriving instance BEq for Ty, BuiltinArgs, Expr, FieldInit, LValue, Param, FieldDecl,
-  FnDecl, StructItem, Branch, SwitchStmtArm, Stmt, Block, Item, SwitchArm
+  FnDecl, StructItem, Branch, SwitchStmtArm, Stmt, Block, ErrorSetPart, Item, SwitchArm
 
 /-- A parsed module: the top-level items covering the whole input. -/
 structure Module where
@@ -369,6 +377,7 @@ def span : Item → Span
   | .varDecl s _ _ _ _ => s
   | .fnItem f => f.span
   | .comptimeBlock s _ => s
+  | .errorSetDecl s _ _ _ => s
 
 end Item
 

@@ -26,6 +26,7 @@ def itemKind : Item → String
   | .varDecl .. => "varDecl"
   | .fnItem .. => "fnItem"
   | .comptimeBlock .. => "comptimeBlock"
+  | .errorSetDecl .. => "errorSetDecl"
 
 /-- One report line for an admitted fixture. -/
 def admitLine (name src : String) : IO Bool := do

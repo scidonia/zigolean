@@ -11,8 +11,8 @@ The package records four independent groups:
 
 * parser source closure: `parserSourceWalls` (28 shipped parser-path slices,
   `Zigolean/ParserProof/FusedRefinement/SourceParser.lean:416,506`) and the
-  Z0 source-closure `wallRows` (52 rows,
-  `Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean:59,370`);
+  Z0 source-closure `wallRows` (50 rows,
+  `Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean:61,366`);
 * builder/input and memory boundary: `builderInputWalls` (30 rows,
   `Zigolean/MemoryBridge/BuilderSourceWalls.lean:50,193`), the raw-payload
   residual list (5 rows, `Zigolean/MemoryBridge/RawPayloadBridge.lean:257,261`),
@@ -71,11 +71,11 @@ def wallLines : List WallLine :=
       "Zigolean/ParserProof/FusedRefinement/SourceParser.lean", 506,
       "parser wall manifest cardinality 28"⟩,
     ⟨"z0-source", "wallRows",
-      "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 59,
-      "52 Z0 feature/source wall rows"⟩,
+      "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 61,
+      "50 Z0 feature/source wall rows"⟩,
     ⟨"z0-source", "wallRows_length",
-      "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 370,
-      "Z0 wall manifest cardinality 52"⟩,
+      "Zigolean/Theory/ZigSubset/SourceClosure/Walls.lean", 366,
+      "Z0 wall manifest cardinality 50"⟩,
     ⟨"builder-input", "builderInputWalls",
       "Zigolean/MemoryBridge/BuilderSourceWalls.lean", 50,
       "30 shipped builder/input/parser source wall rows"⟩,
@@ -189,7 +189,7 @@ def wallCounts : WallCounts :=
 
 theorem wallCounts_exact :
     wallCounts =
-      { parserSource := 28, z0Source := 52, builderInput := 30,
+      { parserSource := 28, z0Source := 50, builderInput := 30,
         encoderSource := 22, rawPayload := 5, floatGaps := 6 } := by
   unfold wallCounts
   rw [Zigolean.ParserProof.FusedRefinement.parserSourceWalls_count,
@@ -232,7 +232,7 @@ theorem cpython_externalBoundary_open_and_refuted :
 /-- The kernel-checked wall package carried by the integration layer. -/
 structure RemainingWallPackage : Prop where
   counts : wallCounts =
-    { parserSource := 28, z0Source := 52, builderInput := 30,
+    { parserSource := 28, z0Source := 50, builderInput := 30,
       encoderSource := 22, rawPayload := 5, floatGaps := 6 }
   lines_length : wallLines.length = 33
   lines_coordinates : wallLines.all (fun w => 0 < w.line) = true

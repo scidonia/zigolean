@@ -650,6 +650,8 @@ def signedItem (ctx : List (String × List Aty × Aty)) (fuel : Nat) (it : Synta
         .ok (.varDecl sp isPub nm tyOpt' init')
   | .comptimeBlock sp b =>
       bindE (signedBlock [] ctx fuel none b) fun b' => .ok (.comptimeBlock sp b')
+  | .errorSetDecl sp isPub nm parts =>
+      .ok (.errorSetDecl sp isPub nm parts)
 
 def signedItems (ctx : List (String × List Aty × Aty)) (fuel : Nat) : List Syntax.Item → Except Zigolean.JsonSurface.Denote.DenoteError (List Syntax.Item)
   | [] => .ok []
@@ -1163,6 +1165,20 @@ theorem scanKernelExterns_signedItems (layouts : List String)
                         simp only [scanKernelExterns]
                       rw [hskip']
                       exact scanKernelExterns_signedItems layouts hlay ctx fuel rest rest' externs hsr he
+              | errorSetDecl sp2 isPub nm2 parts =>
+                  simp only [signedItem] at hsi
+                  cases hsi
+                  have hskip : scanKernelExterns layouts
+                      (Syntax.Item.errorSetDecl sp2 isPub nm2 parts :: rest) =
+                      scanKernelExterns layouts rest := by
+                    simp only [scanKernelExterns]
+                  rw [hskip] at he
+                  have hskip' : scanKernelExterns layouts
+                      (Syntax.Item.errorSetDecl sp2 isPub nm2 parts :: rest') =
+                      scanKernelExterns layouts rest' := by
+                    simp only [scanKernelExterns]
+                  rw [hskip']
+                  exact scanKernelExterns_signedItems layouts hlay ctx fuel rest rest' externs hsr he
 
 /-- The signed entry signature from the original module, with `c_int` slots
 intact: the last body-carrying, non-extern function's name, its runtime
@@ -1223,6 +1239,7 @@ theorem signedEntryOf_some {m : Syntax.Module} {s : KFuncSig}
       | constDecl _ _ _ _ _ => simp at h
       | varDecl _ _ _ _ _ => simp at h
       | comptimeBlock _ _ => simp at h
+      | errorSetDecl _ _ _ _ => simp at h
 
 /-- A denoted signed module: the kernel denotation of the rewritten module,
 the entry signature with its `c_int` slots intact, and the extern table with
