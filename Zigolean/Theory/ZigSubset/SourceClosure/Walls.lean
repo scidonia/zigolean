@@ -5,7 +5,9 @@ and reason. `SourceClosure.Checks` checks every anchor in the working tree and
 fails elaboration if one is absent. No wall row is a theorem assumption. The
 `specialMask`, `sink.hasNoncharByte`, `sink.numGrammar` and fused `shortUtf8`
 slices are now source-encoded and denoted (`SpecialMask.lean`,
-`HasNonchar.lean`, `NumGrammar.lean`, `ShortUtf8.lean`); `@reduce(.Or, …)` on
+`HasNonchar.lean`, `NumGrammar.lean`, `ShortUtf8.lean`); the shipped
+error-set declarations `dom.Fail`, fused `ScanError`, and dumps `EncodeError`
+are source-pinned and elaborated (`ErrorSets.lean`); `@reduce(.Or, …)` on
 unsigned vectors and array `@splat` are modeled (`ReduceOr.lean`,
 `Features.lean`), and scalar pointer-field reads with compound field
 assignment are modeled and witnessed (`Features.lean`). The form-level rows for
@@ -170,18 +172,10 @@ def wallRows : List WallRow :=
       lineAnchor := "for (sci[i..e_pos]) |ch| {"
       status := "wall"
       reason := "slice for-loop is not modeled" },
-    -- G10: source-level error-set union declaration flattening; Z0 core
-    -- already expresses finite error sets with explicit flattening.
-    { kind := .errorSetUnionSource
-      source := "python/src/zigolean_fused_ext.zig"
-      lineAnchor := "const ScanError = Fail || error{Refused};"
-      status := "extension-surface-not-denoted"
-      reason := "finite error sets are expressible in Z0 with explicit error-set flattening; source error-set union declaration elaboration is not denoted" },
-    { kind := .errorSetUnionSource
-      source := "python/src/zigolean_dumps.zig"
-      lineAnchor := "pub const EncodeError = error{"
-      status := "extension-surface-not-denoted"
-      reason := "error-set declaration source elaboration is not denoted; Z0 represents finite sets directly" },
+    -- G10: source-level error-set declarations are elaborated by
+    -- `ErrorSets.lean` (`dom.Fail`, fused `ScanError = Fail ||
+    -- error{Refused}`, and dumps `EncodeError`), which pins the exact
+    -- declarations and proves the alias/inline flattening relation.
     -- G9: switch with integer-range patterns, while/continue and continue
     -- expressions are admitted by JsonSurface; the fused shortUtf8 slice is
     -- source-encoded and denoted (`ShortUtf8.lean`).
@@ -360,14 +354,16 @@ def remainingUnsupported : List String :=
 theorem wallRows_nonempty : wallRows.length > 0 := by
   decide
 
-/-- The wall manifest has 52 rows after the G1/G2 closures and the encoded
+/-- The wall manifest has 50 rows after the G1/G2 closures, the encoded
 `hex4At`, `shortUtf8`, `specialMask`, `sink.hasNoncharByte` and
-`sink.numGrammar` source slices; the fused extern declarations are
-source-encoded as `ExternDecl`s in `ExternDecls` while their boundary
-semantics remain the explicit `ExternOracle` wall, array `@splat` and scalar
-pointer-field reads with compound field assignment are modeled and witnessed,
-while the containing shipped slices remain walled by other unmodeled forms. -/
-theorem wallRows_length : wallRows.length = 52 := by
+`sink.numGrammar` source slices, and the source-elaborated error-set
+declarations `dom.Fail`, fused `ScanError`, and dumps `EncodeError`; the fused
+extern declarations are source-encoded as `ExternDecl`s in `ExternDecls` while
+their boundary semantics remain the explicit `ExternOracle` wall, array
+`@splat` and scalar pointer-field reads with compound field assignment are
+modeled and witnessed, while the containing shipped slices remain walled by
+other unmodeled forms. -/
+theorem wallRows_length : wallRows.length = 50 := by
   decide
 
 theorem remainingUnsupported_nonempty : remainingUnsupported.length > 0 := by

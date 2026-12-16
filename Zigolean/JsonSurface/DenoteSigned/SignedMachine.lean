@@ -472,6 +472,11 @@ private theorem layoutNames_signedItems (ctx : List (String × List Aty × Aty))
                       cases hsi
                       simp only [layoutNames]
                       exact htail
+              | errorSetDecl sp2 isPub nm2 parts =>
+                  simp only [signedItem] at hsi
+                  cases hsi
+                  simp only [layoutNames]
+                  exact htail
 
 private theorem not_mem_layoutNames_of_shadow_none (items : List Syntax.Item)
     (h : shadowLayoutSpan? items = none) (nm : String)
@@ -503,6 +508,9 @@ private theorem not_mem_layoutNames_of_shadow_none (items : List Syntax.Item)
           simp only [shadowLayoutSpan?, layoutNames] at h ⊢
           exact ih h
       | comptimeBlock sp b =>
+          simp only [shadowLayoutSpan?, layoutNames] at h ⊢
+          exact ih h
+      | errorSetDecl sp isPub nm0 parts =>
           simp only [shadowLayoutSpan?, layoutNames] at h ⊢
           exact ih h
 
@@ -755,6 +763,12 @@ private theorem scanKernelExterns_signedItems_converse (layouts : List String)
                       simp only [scanKernelExterns] at he
                       exact scanKernelExterns_signedItems_converse layouts hlay ctx fuel
                         rest rest' es' hsr he
+              | errorSetDecl sp2 isPub nm2 parts =>
+                  simp only [signedItem] at hsi
+                  cases hsi
+                  simp only [scanKernelExterns] at he
+                  exact scanKernelExterns_signedItems_converse layouts hlay ctx fuel
+                    rest rest' es' hsr he
 
 
 open Zigolean.JsonSurface.DenoteKernel
@@ -985,6 +999,10 @@ private def entryCandidate? (it : Syntax.Item) : Option Syntax.Item :=
 @[simp] private theorem entryCandidate?_comptimeBlock (sp : Zigolean.Surface.Span) (b : Syntax.Block) :
     entryCandidate? (.comptimeBlock sp b) = none := rfl
 
+@[simp] private theorem entryCandidate?_errorSetDecl (sp : Zigolean.Surface.Span)
+    (isPub : Bool) (nm : String) (parts : Array Syntax.ErrorSetPart) :
+    entryCandidate? (.errorSetDecl sp isPub nm parts) = none := rfl
+
 private def entryCandidates (items : List Syntax.Item) : List Syntax.Item :=
   items.filterMap entryCandidate?
 
@@ -1106,6 +1124,13 @@ private theorem scanKernelFunctions_candidates (layouts : List String) (externs 
             scanKernelFunctions_candidates layouts externs fuel rest acc sigs h
           refine ⟨entries, ?_, hs, hp⟩
           rw [entryCandidates_cons_none _ _ (entryCandidate?_comptimeBlock sp b)]
+          exact hc
+      | errorSetDecl sp isPub nm parts =>
+          simp [scanKernelFunctions] at h
+          obtain ⟨entries, hc, hs, hp⟩ :=
+            scanKernelFunctions_candidates layouts externs fuel rest acc sigs h
+          refine ⟨entries, ?_, hs, hp⟩
+          rw [entryCandidates_cons_none _ _ (entryCandidate?_errorSetDecl sp isPub nm parts)]
           exact hc
 
 
@@ -1282,6 +1307,14 @@ private theorem entryCandidates_signedItems (ctx : List (String × List Aty × A
                         exact hc
                       · rw [entryCandidates, List.filterMap_cons, entryCandidate?_comptimeBlock]
                         exact hc'
+              | errorSetDecl sp2 isPub nm2 parts =>
+                  simp only [signedItem] at hsi
+                  cases hsi
+                  refine ⟨prs, ?_, ?_, hp⟩
+                  · rw [entryCandidates, List.filterMap_cons, entryCandidate?_errorSetDecl]
+                    exact hc
+                  · rw [entryCandidates, List.filterMap_cons, entryCandidate?_errorSetDecl]
+                    exact hc'
 
 private theorem getLast?_eq_none_iff {α : Type} : ∀ (l : List α), l.getLast? = none ↔ l = []
   | [] => by simp [List.getLast?]
@@ -1366,6 +1399,7 @@ private theorem lastEntryItem?_isFnItem {items : List Syntax.Item} {it : Syntax.
           | constDecl sp isPub nm ty init => simp [entryCandidate?] at hy
           | varDecl sp isPub nm ty init => simp [entryCandidate?] at hy
           | comptimeBlock sp b => simp [entryCandidate?] at hy
+          | errorSetDecl sp isPub nm parts => simp [entryCandidate?] at hy
         · exact ih hmem
 
 end Zigolean.JsonSurface.DenoteSigned

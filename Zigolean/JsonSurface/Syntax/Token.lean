@@ -28,7 +28,7 @@ inductive TokenKind where
   | comma | colon | semi | dot | dotDot | dotDotDot
   | eq | eqEq | neq | lt | le | gt | ge
   | plus | plusEq | plusPercent | minus | minusPercent | minusEq | star | starPercent
-  | amp | pipe | pipeEq | shl | shr | tilde | bang
+  | amp | ampEq | pipe | pipeEq | shl | shr | tilde | bang
   | arrow
   | question
   deriving Repr, BEq, DecidableEq
@@ -90,6 +90,7 @@ def text : TokenKind → String
   | .star => "*"
   | .starPercent => "*%"
   | .amp => "&"
+  | .ampEq => "&="
   | .pipe => "|"
   | .pipeEq => "|="
   | .shl => "<<"

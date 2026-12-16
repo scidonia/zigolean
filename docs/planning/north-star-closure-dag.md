@@ -11,7 +11,7 @@ the explicitly recorded external compiler/CPython/libc boundary.
 
 | ID | Item | Depends on | Current state |
 |---|---|---|---|
-| C1 | Parser source closure: encode and prove the remaining 29 parser source wall rows and 52 Z0 feature wall rows; derive shipped-parser source refinement | R2h, R5 | open |
+| C1 | Parser source closure: encode and prove the remaining 28 parser source wall rows and 50 Z0 feature wall rows; derive shipped-parser source refinement | R2h, R5 | open |
 | C2 | Encoder source closure: close remaining 3 encoder/CPython walls and derive shipped-encoder source/CPython-read refinement | R8g, R3, D1, D2 | open |
 | C3 | Memory closure: finish R4c and prove parser/encoder/CPython boundary safety, admissibility, ownership and no-fault results | R4b, R4c, M1, N4 | active/open |
 | C4 | Parser and builder refinement: instantiate `RefinesSource` for the actual parser and `loads` builder; prove `PyJson` construction matches `L`/C5 relations | C1, C2, L1/L2, C1-C7 | blocked |
@@ -38,7 +38,7 @@ memory-safety obligation, not merely reduce counts:
 
 | Lane | Scope | Completion gate |
 |---|---|---|
-| M1 ParserClosure | Remaining 29 parser source walls and 52 Z0 feature walls | shipped parser source refinement (or exact external walls) |
+| M1 ParserClosure | Remaining 28 parser source walls and 50 Z0 feature walls | shipped parser source refinement (or exact external walls) |
 | M2 MemoryClosure | 40 builder/input walls, 5 raw-payload/C3 walls, `ParserAdmissible`, `InputOps.Admissible`, `MultiSafe`, C3 bridge | partial: 30 builder/input walls (7 source-contract rows, 4 refcount-lane rows in `RefcountLane`, and 6 builder source contracts in `Utf8Strict`/`ListOwnership`/`DictOwnership`/`ReleaseInline`/`FusedSourceContracts` closed), 5 exact raw-payload/C3 walls; `ShippedFaultFreedom` proves the conditional loads-boundary fault-freedom, one-release buffer-token and non-freeability results and the concrete `imageOps` C3 bridge; shipped `materialize` `ParserAdmissible` frame wall open |
 | M3 Integration | C4 parser/builder refinement and C5 `loads_dumps`/`dumps_loads`/memory theorem assembly | kernel-checked end-to-end theorem conditional only on X3-X5 |
 

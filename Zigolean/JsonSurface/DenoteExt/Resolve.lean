@@ -671,6 +671,7 @@ mutual
           operator stays outside the fragment. -/
           | .subEq => throw (⟨sp, .unsupportedOperator "-="⟩ : DenoteError)
           | .orEq => throw (⟨sp, .unsupportedOperator "|="⟩ : DenoteError)
+          | .andEq => throw (⟨sp, .unsupportedOperator "&="⟩ : DenoteError)
           | .addEq => do
             match ← resolveLValue lhs with
             | .derefStore base => do
@@ -886,6 +887,7 @@ def scanItemE (acc : ScanStateE) (it : Syntax.Item) : Except DenoteError ScanSta
             calls := acc.tables.calls ++ calls } }
   | .varDecl sp _ _ _ _ => .error ⟨sp, .unsupportedItem "file-scope var"⟩
   | .comptimeBlock sp _ => .error ⟨sp, .comptimeOutsideCore⟩
+  | .errorSetDecl sp _ _ _ => .error ⟨sp, .unsupportedItem "error-set declaration"⟩
   | .fnItem f =>
       match f with
       | .mk name params retTy body _ _ isExtern _ sp =>

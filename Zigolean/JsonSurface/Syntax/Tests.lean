@@ -172,6 +172,7 @@ def itemKind : Item → String
   | .varDecl .. => "varDecl"
   | .fnItem .. => "fnItem"
   | .comptimeBlock .. => "comptimeBlock"
+  | .errorSetDecl .. => "errorSetDecl"
 
 def tyKind : Ty → String
   | .prim .. => "prim"

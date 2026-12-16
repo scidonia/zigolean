@@ -69,6 +69,9 @@ structure EncCtx where
   types : List (String × Ty) := []
   defaults : List (String × List (String × Nat)) := []
   errorNames : List (String × Nat) := []
+  /-- Named error sets already elaborated, with their members in declaration
+  order and assigned codes. -/
+  errorSets : List (String × List (String × Nat)) := []
   layout : LayoutTable := []
   /-- Explicit integer types for named, unannotated comptime-integer-literal
   locals in pinned source slices. This is a per-context fact, not a default. -/
@@ -1547,6 +1550,41 @@ partial def encodeEncBlockStmts (ctx : EncCtx)
                                 .ok (.seq ctx.spans.stmtSpan
                                   (.assign ctx.spans.stmtSpan id rhs) body)
           | _ => .error "unsupported |= target in Z0 source encoder"
+      | .assign _ lhs .andEq value =>
+          match lhs with
+          | .ident _ name =>
+              match lookupAddrPointer ctx name with
+              | some (pid, ty) =>
+                  let ptrTy : Ty := .ptr false ty
+                  match encodeEncExpr ctx false (some ty) value with
+                  | .error msg => .error msg
+                  | .ok (ve, _) =>
+                      let ptrE := Expr.local ctx.spans.exprSpan pid ptrTy
+                      let oldE := Expr.deref ctx.spans.exprSpan ty ptrE
+                      let rhs := Expr.binop ctx.spans.exprSpan ty .bitAnd oldE ve
+                      let idxE := Expr.intLit ctx.spans.exprSpan Ty.usize 0
+                      match encodeEncBlockStmts ctx rest with
+                      | .error msg => .error msg
+                      | .ok body =>
+                          .ok (.seq ctx.spans.stmtSpan
+                            (.store ctx.spans.stmtSpan ptrE idxE rhs) body)
+              | none =>
+                  match ctx.locals.find? (fun p : String × LocalId × Ty × Mutability => p.1 == name) with
+                  | none => .error s!"unbound assignment target {name}"
+                  | some (_, id, ty, mt) =>
+                      if mt != .var then .error s!"assignment to const local {name}"
+                      else
+                        match encodeEncExpr ctx false (some ty) value with
+                        | .error msg => .error msg
+                        | .ok (ve, _) =>
+                            let localE := Expr.local ctx.spans.exprSpan id ty
+                            let rhs := Expr.binop ctx.spans.exprSpan ty .bitAnd localE ve
+                            match encodeEncBlockStmts ctx rest with
+                            | .error msg => .error msg
+                            | .ok body =>
+                                .ok (.seq ctx.spans.stmtSpan
+                                  (.assign ctx.spans.stmtSpan id rhs) body)
+          | _ => .error "unsupported &= target in Z0 source encoder"
       | .ifThen _ cond thenB elseB =>
           match encodeEncExpr ctx false (some .bool) cond with
           | .error msg => .error msg
@@ -1720,6 +1758,42 @@ private def fnDeclName (f : Zigolean.JsonSurface.Syntax.FnDecl) : String :=
   match f with
   | .mk name _ _ _ _ _ _ _ _ => name
 
+def nextErrorCode (names : List (String × Nat)) : Nat :=
+  names.foldl (fun m p => max m (p.2 + 1)) 0
+
+def mergeErrorNames (acc : List (String × Nat))
+    (members : List (String × Nat)) : List (String × Nat) :=
+  members.foldl (fun a p =>
+    if a.any (fun q => q.1 == p.1) then a else a ++ [p]) acc
+
+def extendErrorNames (acc : List (String × Nat))
+    (names : List String) : List (String × Nat) :=
+  names.foldl (fun a nm =>
+    if a.any (fun q => q.1 == nm) then a
+    else a ++ [(nm, nextErrorCode a)]) acc
+
+/-- Resolve the `||`-separated parts of a source error-set declaration in
+declaration order: named aliases keep their members' codes, inline `error{…}`
+sets receive fresh codes after the accumulated members. -/
+def resolveErrorSetDecl (ctx : EncCtx)
+    (parts : List Zigolean.JsonSurface.Syntax.ErrorSetPart) :
+    Except String (List (String × Nat)) :=
+  let rec go (resolved : List (String × Nat))
+      (ps : List Zigolean.JsonSurface.Syntax.ErrorSetPart) :
+      Except String (List (String × Nat)) :=
+    match ps with
+    | [] => .ok resolved
+    | part :: more =>
+        match part with
+        | .alias _ aliasName =>
+            match ctx.errorSets.find? (fun p => p.1 == aliasName) with
+            | some (_, members) =>
+                go (mergeErrorNames resolved members) more
+            | none => .error s!"unknown error set {aliasName}"
+        | .inline _ names =>
+            go (extendErrorNames resolved names.toList) more
+  go [] parts
+
 partial def encodeEncItems (ctx : EncCtx)
     (items : List Zigolean.JsonSurface.Syntax.Item) (funcs : List Func) :
     Except String (EncCtx × List Func) :=
@@ -1797,6 +1871,18 @@ partial def encodeEncItems (ctx : EncCtx)
                       let g : GlobalDecl := ⟨name, gty, v⟩
                       if !g.wf then .error s!"global {name} fails well-formedness"
                       else encodeEncItems { ctx with globals := ctx.globals ++ [g] } rest funcs
+      | .errorSetDecl _ _ name parts =>
+          match resolveErrorSetDecl ctx parts.toList with
+          | .error msg => .error msg
+          | .ok members =>
+              let codes : ErrorSet := members.map (fun p => p.2)
+              let ty : Ty := .errorUnion codes .unit
+              let globalNames := mergeErrorNames ctx.errorNames members
+              let ctx' := { ctx with
+                types := (name, ty) :: ctx.types
+                errorSets := (name, members) :: ctx.errorSets
+                errorNames := globalNames }
+              encodeEncItems ctx' rest funcs
       | .fnItem f =>
           match f with
           | .mk name params retTy body _ _ isExtern callconv _ =>
